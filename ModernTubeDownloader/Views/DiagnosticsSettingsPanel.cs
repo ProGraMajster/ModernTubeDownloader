@@ -101,7 +101,7 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (disposed) return;
-            size.Text = services.Localization.Get("Diagnostics.Size", (bytes / 1048576d).ToString("N1", services.Localization.Culture));
+            size.Text = services.Localization.Get("Diagnostics.Size", bytes is { } count ? (count / 1048576d).ToString("N1", services.Localization.Culture) : "—");
             RefreshState();
         });
     }

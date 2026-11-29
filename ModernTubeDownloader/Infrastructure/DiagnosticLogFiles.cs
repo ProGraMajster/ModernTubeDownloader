@@ -14,18 +14,30 @@ internal static partial class DiagnosticLogFiles
 
     internal static bool IsEventFile(string name) => EventName().IsMatch(name);
 
-    internal static FileInfo[] List(string directory)
+    internal static FileInfo[] List(string directory, Action? unavailable = null)
     {
         try
         {
-            var info = new DirectoryInfo(directory);
-            if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint)) return [];
-            return info.EnumerateFiles("*.log")
-                .Where(file => (IsEventFile(file.Name) || LegacyName().IsMatch(file.Name)) &&
-                    !file.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                .OrderByDescending(file => file.LastWriteTimeUtc).ToArray();
+            var attributes = File.GetAttributes(directory);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            { unavailable?.Invoke(); return []; }
+            var result = new List<FileInfo>();
+            foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*.log"))
+            {
+                if (!IsEventFile(file.Name) && !LegacyName().IsMatch(file.Name)) continue;
+                try
+                {
+                    if (!File.GetAttributes(file.FullName).HasFlag(FileAttributes.ReparsePoint)) result.Add(file);
+                    else unavailable?.Invoke();
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                { unavailable?.Invoke(); }
+            }
+            return result.OrderByDescending(file => file.LastWriteTimeUtc).ToArray();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return []; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { unavailable?.Invoke(); return []; }
     }
 
     internal static int Prune(string directory, DiagnosticLogLimits limits, DateTimeOffset now, long reserve)

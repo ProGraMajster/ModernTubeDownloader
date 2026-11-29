@@ -40,19 +40,22 @@ internal sealed record DiagnosticPage(IReadOnlyList<DiagnosticRecord> Events, bo
 
 internal sealed class DiagnosticLogReader(AppPaths paths)
 {
-    internal DiagnosticLogSource[] List() =>
-        DiagnosticLogFiles.List(paths.LogDirectory).Where(file => DiagnosticLogFiles.IsEventFile(file.Name))
+    internal DiagnosticLogSource[] List(DiagnosticReadStats? stats = null) =>
+        DiagnosticLogFiles.List(paths.LogDirectory, stats is null ? null : () => stats.UnavailableFiles++)
+            .Where(file => DiagnosticLogFiles.IsEventFile(file.Name))
             .Select(file => new DiagnosticLogSource(file, false))
-            .Concat(InstallerLogs(paths.RootDirectory).Select(file => new DiagnosticLogSource(file, true)))
+            .Concat(InstallerLogs(paths.RootDirectory, stats).Select(file => new DiagnosticLogSource(file, true)))
             .OrderByDescending(source => source.File.LastWriteTimeUtc).ThenByDescending(source => source.File.Name, StringComparer.Ordinal)
             .Take(1024).ToArray();
 
-    internal static FileInfo[] InstallerLogs(string profile)
+    internal static FileInfo[] InstallerLogs(string profile, DiagnosticReadStats? stats = null)
     {
         try
         {
             var root = new DirectoryInfo(Path.Combine(profile, "Updates"));
-            if (!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint)) return [];
+            var attributes = File.GetAttributes(root.FullName);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            { if (stats is not null) stats.UnavailableFiles++; return []; }
             return root.EnumerateDirectories("runner-*")
                 .Where(directory => directory.Name.Length == 39 && Guid.TryParseExact(directory.Name[7..], "N", out _) &&
                     !directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -61,7 +64,8 @@ internal sealed class DiagnosticLogReader(AppPaths paths)
                     !file.Attributes.HasFlag(FileAttributes.ReparsePoint))
                 .OrderByDescending(file => file.LastWriteTimeUtc).Take(64).ToArray();
         }
-        catch (Exception error) when (IsStorageError(error)) { return []; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return []; }
+        catch (Exception error) when (IsStorageError(error)) { if (stats is not null) stats.UnavailableFiles++; return []; }
     }
 
     internal async Task<DiagnosticPage> PageAsync(DiagnosticFilter filter, int offset, int size, CancellationToken token)
@@ -83,7 +87,7 @@ internal sealed class DiagnosticLogReader(AppPaths paths)
     internal async IAsyncEnumerable<DiagnosticRecord> QueryAsync(DiagnosticFilter filter, DiagnosticReadStats stats,
         [EnumeratorCancellation] CancellationToken token)
     {
-        foreach (var source in List())
+        foreach (var source in List(stats))
             await foreach (var row in ReadAsync(source.File, stats, token).ConfigureAwait(false))
                 if (filter.Matches(row)) yield return row;
     }

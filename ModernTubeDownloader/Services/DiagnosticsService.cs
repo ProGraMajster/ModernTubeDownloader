@@ -63,8 +63,19 @@ internal sealed partial class DiagnosticsService : IDisposable
     private DiagnosticCounters CollectionState() => new(History: services.History.Count, Queue: services.Queue.Count,
         Live: services.Live.Count, Active: ProcessActivity.Count + (services.Organizer.IsBusy ? 1 : 0) + (services.Batch.IsOperating ? 1 : 0));
 
-    internal Task<long> SizeAsync() => Task.Run(() => DiagnosticLogFiles.List(services.Paths.LogDirectory).Sum(DiagnosticLogFiles.Length) +
-        DiagnosticLogReader.InstallerLogs(services.Paths.RootDirectory).Sum(DiagnosticLogFiles.Length));
+    internal Task<long?> SizeAsync() => Task.Run<long?>(() =>
+    {
+        var stats = new DiagnosticReadStats();
+        var logs = DiagnosticLogFiles.List(services.Paths.LogDirectory, () => stats.UnavailableFiles++)
+            .Concat(DiagnosticLogReader.InstallerLogs(services.Paths.RootDirectory, stats));
+        long total = 0;
+        foreach (var file in logs)
+        {
+            try { total += file.Length; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { stats.UnavailableFiles++; }
+        }
+        return stats.UnavailableFiles > 0 ? null : total;
+    });
 
     internal Task<int> RemoveOldAsync() => Task.Run(() =>
     {
@@ -164,9 +175,9 @@ internal sealed partial class DiagnosticsService : IDisposable
         var created = false;
         try
         {
-            var eligible = Reader.List();
-            var available = eligible.Length + DiagnosticLogFiles.List(services.Paths.LogDirectory).Count(file => !DiagnosticLogFiles.IsEventFile(file.Name));
             var stats = new DiagnosticReadStats();
+            var eligible = Reader.List(stats);
+            var available = eligible.Length + DiagnosticLogFiles.List(services.Paths.LogDirectory).Count(file => !DiagnosticLogFiles.IsEventFile(file.Name));
             int included = 0;
             long includedEvents = 0;
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))

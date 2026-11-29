@@ -18,9 +18,10 @@ public sealed class DiagnosticsCenterTests
         { CallSite = "private-sentinel", EventName = "private-sentinel", TargetVersion = "private-sentinel" };
         var old = record with { Timestamp = record.Timestamp.AddHours(-2) };
         var unknown = record with { SchemaVersion = 99 };
+        var damagedTimestamp = record with { Timestamp = DateTimeOffset.MinValue.AddMinutes(3), DurationMs = 600000 };
         var other = record with { OperationId = Guid.NewGuid() };
         var path = fixture.Log(session, 1);
-        await File.WriteAllTextAsync(path, Wire(old) + "\n" + Wire(unknown) + "\n{\n" + Wire(other) + "\n" +
+        await File.WriteAllTextAsync(path, Wire(old) + "\n" + Wire(unknown) + "\n" + Wire(damagedTimestamp) + "\n{\n" + Wire(other) + "\n" +
             Wire(record) + "\n" + Wire(record));
         var query = new DiagnosticFilter(DiagnosticLevel.Error, DiagnosticModule.Batch, record.Timestamp.AddMinutes(-1),
             record.Timestamp.AddMinutes(1), EventName: "Batch.Recover.Failed", Operation: operation, Session: session,
@@ -30,7 +31,7 @@ public sealed class DiagnosticsCenterTests
         Assert.Equal("Batch.Recover.Failed", found.EventName);
         Assert.Null(found.CallSite);
         Assert.Null(found.TargetVersion);
-        Assert.Equal(2, page.ReadStats.Malformed);
+        Assert.Equal(3, page.ReadStats.Malformed);
         Assert.Equal(1, page.ReadStats.Incomplete);
         Assert.Single((await fixture.Reader.PageAsync(query with { EventId = found.EventId }, 0, 2, default)).Events);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Reader.PageAsync(query, 0, 40, new(true)));

@@ -96,7 +96,7 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
         try
         {
             var value = JsonSerializer.Deserialize<DiagnosticRecord>(line, Json);
-            if (value is not { SchemaVersion: 1 } || value.Timestamp == default || !Enum.IsDefined(value.LogLevel) || !Enum.IsDefined(value.Module) ||
+            if (value is not { SchemaVersion: 1 } || value.Timestamp.Year < 2000 || !Enum.IsDefined(value.LogLevel) || !Enum.IsDefined(value.Module) ||
                 !Enum.IsDefined(value.Stage) || !Enum.IsDefined(value.Outcome) ||
                 value.ExceptionType is { } exception && !Enum.IsDefined(exception) ||
                 value.ApplicationSessionId == Guid.Empty || value.ApplicationVersion is not { Length: > 0 and <= 32 } version ||
@@ -106,6 +106,7 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
                 EventId = Id(value.Module, value.Stage, value.Outcome),
                 EventName = Name(value.Module, value.Stage, value.Outcome),
                 CancellationReason = value.Outcome == DiagnosticOutcome.Cancelled ? "CancellationRequested" : null,
+                DurationMs = value.DurationMs >= 0 ? value.DurationMs : null,
                 TargetVersion = ValidVersion(value.TargetVersion),
                 RelatedOperations = value.RelatedOperations is { Count: > 0 and <= 8 } ? value.RelatedOperations : null,
                 CallSite = null,
