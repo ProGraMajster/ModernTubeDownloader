@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$ApplicationPath, [Parameter(Mandatory)][string]$Fixture,
     [Parameter(Mandatory)][string]$Evidence, [ValidateRange(60,14400)][int]$DurationSeconds = 7200,
-    [ValidatePattern('^\d+\.\d+$')][string]$InterfaceChoiceFamily = '')
+    [ValidatePattern('^\d+\.\d+$')][string]$InterfaceChoiceFamily = '', [ValidateSet('Soak','VerifyMinimize')][string]$Scenario = 'Soak')
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7 -or -not $IsWindows) { throw 'The owner/sampler requires PowerShell7 on Windows.' }
 $ApplicationPath = [IO.Path]::GetFullPath($ApplicationPath); $Fixture = [IO.Path]::GetFullPath($Fixture); $Evidence = [IO.Path]::GetFullPath($Evidence)
@@ -124,7 +124,7 @@ try {
     $application = Start-Process -FilePath $ApplicationPath -WindowStyle Hidden -PassThru
     $appIdentity = Identity $application $ApplicationPath
     foreach ($name in $oldEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $oldEnvironment[$name]) }
-    $client = Start-Script $windowsPowerShell $nativeScript @{ OwnedProcessId = $application.Id; OwnedStartUtcTicks = $appIdentity.startUtcTicks; ApplicationPath = $ApplicationPath; DataRoot = $qaProfile; Evidence = $Evidence; DurationSeconds = $DurationSeconds } 'native-client'
+    $client = Start-Script $windowsPowerShell $nativeScript @{ OwnedProcessId = $application.Id; OwnedStartUtcTicks = $appIdentity.startUtcTicks; ApplicationPath = $ApplicationPath; DataRoot = $qaProfile; Evidence = $Evidence; DurationSeconds = $DurationSeconds; Scenario = $Scenario } 'native-client'
     $owned = @{ parent = (Identity (Get-Process -Id $PID)); application = $appIdentity; client = (Identity $client $windowsPowerShell) }
     $manifest = Join-Path $Evidence 'owned-processes.json'; $owned | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifest -Encoding UTF8
     $watchdog = Start-Script $pwsh $watchdogScript @{ Manifest = $manifest; Evidence = $Evidence; MaximumSeconds = ($DurationSeconds + 60) } 'watchdog'
@@ -206,7 +206,8 @@ foreach ($key in @($fixtureBefore.Keys) + @($fixtureAfter.Keys) | Select-Object 
 $nativeResult = $null; $nativeResultFile = Join-Path $Evidence 'native-result.json'
 try { if (Test-Path -LiteralPath $nativeResultFile) { $nativeResult = Get-Content -LiteralPath $nativeResultFile -Raw | ConvertFrom-Json } }
 catch { $failures.Add('Native result could not be read: ' + $_.ToString()) }
-if (-not $nativeResult -or $nativeResult.result -ne 'PASS' -or $nativeResult.activeSeconds -lt $DurationSeconds) { $failures.Add('Full continuous native duration was not completed successfully') }
+if (-not $nativeResult -or $nativeResult.result -ne 'PASS' -or $nativeResult.scenario -ne $Scenario -or
+    ($Scenario -eq 'Soak' -and $nativeResult.activeSeconds -lt $DurationSeconds)) { $failures.Add('The requested native scenario did not complete successfully') }
 if (-not $heartbeatObserved) { $failures.Add('No valid UI heartbeat counters were observed') }
 $watchdogResult = $null; $watchdogResultFile = Join-Path $Evidence 'watchdog-result.json'
 try { if (Test-Path -LiteralPath $watchdogResultFile) { $watchdogResult = Get-Content -LiteralPath $watchdogResultFile -Raw | ConvertFrom-Json } }
