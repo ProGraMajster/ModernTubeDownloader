@@ -100,12 +100,18 @@ public sealed class DiagnosticLoggingTests
                 Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
                 for (var i = 0; i < 100; i++) logger.Event(Message(DiagnosticLevel.Trace, i + 2));
                 logger.Event(Message(DiagnosticLevel.Warn, 321));
+                logger.Event(Message(DiagnosticLevel.Error, 322));
+                logger.Event(Message(DiagnosticLevel.Fatal, 323));
             }
             finally { release.Set(); }
         }
         var records = Read(fixture.Paths.LogDirectory);
         Assert.Contains(records, row => row.LogLevel == DiagnosticLevel.Warn && row.Counts?.Items == 321);
-        Assert.Contains(records, row => row.Module == DiagnosticModule.Logging && row.Counts?.Dropped >= 90);
+        Assert.Contains(records, row => row.LogLevel == DiagnosticLevel.Error && row.Counts?.Items == 322);
+        Assert.Contains(records, row => row.LogLevel == DiagnosticLevel.Fatal && row.Counts?.Items == 323);
+        Assert.Equal(101, records.Count(row => row.LogLevel == DiagnosticLevel.Trace) +
+            records.Where(row => row.EventName == "Logging.Run.Skipped").Sum(row => row.Counts?.Dropped ?? 0));
+        Assert.All(records.Where(row => row.EventName == "Logging.Run.Skipped"), row => Assert.Equal(0, row.Counts?.Errors));
     }
 
     [Theory]
@@ -214,7 +220,10 @@ public sealed partial class ExperiencePresentationTests
         var forged = DiagnosticRecord.Create(new(DiagnosticModule.Updater, DiagnosticStage.Run, DiagnosticOutcome.Failed,
             OperationId: sessionId), sessionId, FileAppLogger.ApplicationVersion) with { CallSite = secret, EventName = secret, CancellationReason = secret };
         var path = Path.Combine(root, $"MTD-events-v1-{DateTime.UtcNow:yyyyMMdd}-{sessionId:N}-000001.log");
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(forged, DiagnosticRecord.Json) + "\n" + secret);
+        var skipped = DiagnosticRecord.Create(new(DiagnosticModule.Logging, DiagnosticStage.Run, DiagnosticOutcome.Skipped,
+            DiagnosticLevel.Warn, Counts: new(Dropped: 17, Errors: 0)), sessionId, FileAppLogger.ApplicationVersion);
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(forged, DiagnosticRecord.Json) + "\n" +
+            JsonSerializer.Serialize(skipped, DiagnosticRecord.Json) + "\n" + secret);
         var updater = Path.Combine(services.Paths.RootDirectory, "Updates", "runner-" + sessionId.ToString("N"));
         Directory.CreateDirectory(updater);
         await File.WriteAllTextAsync(Path.Combine(updater, "request.json.diagnostics.jsonl"), JsonSerializer.Serialize(forged, DiagnosticRecord.Json) + "\n");
@@ -227,12 +236,19 @@ public sealed partial class ExperiencePresentationTests
         {
             Assert.Contains(zip.Entries, x => x.FullName.StartsWith("updater/", StringComparison.Ordinal));
             Assert.Contains(zip.Entries, x => x.Name == "settings-redacted.json");
+            var sawDrops = false;
             foreach (var entry in zip.Entries)
             {
                 using var reader = new StreamReader(entry.Open());
-                Assert.DoesNotContain(secret, await reader.ReadToEndAsync());
+                var payload = await reader.ReadToEndAsync();
+                Assert.DoesNotContain(secret, payload);
+                if (entry.FullName.StartsWith("logs/", StringComparison.Ordinal))
+                    sawDrops |= payload.Split('\n', StringSplitOptions.RemoveEmptyEntries).Any(line =>
+                        JsonSerializer.Deserialize<DiagnosticRecord>(line, DiagnosticRecord.Json) is
+                            { EventName: "Logging.Run.Skipped", Counts: { Dropped: 17, Errors: 0 } });
                 Assert.DoesNotContain("CookieFilePath", entry.Name, StringComparison.OrdinalIgnoreCase);
             }
+            Assert.True(sawDrops, "The ZIP must retain the safe loss counters.");
         }
         var cancelled = Path.Combine(services.Paths.RootDirectory, "cancelled.zip");
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => services.Diagnostics.ExportAsync(cancelled, true, new(true)));

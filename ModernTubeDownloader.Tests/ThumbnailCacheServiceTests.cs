@@ -147,6 +147,47 @@ public sealed class ThumbnailCacheServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task EvictionRespectsRecencyAndKeepsAlreadyDisplayedCopiesAlive()
+    {
+        var paths = AppPaths.Create(root);
+        Directory.CreateDirectory(paths.ThumbnailCacheDirectory);
+        using var offline = new HttpClient(new RejectNetworkHandler());
+        const int pixels = 128 * 72 * 4;
+        using var cache = new ThumbnailCacheService(paths, new NullAppLogger(), client: offline, memoryBudgetBytes: 2 * pixels);
+        const string a = "https://fixture.invalid/a", b = "https://fixture.invalid/b", c = "https://fixture.invalid/c";
+        Write(a, SKColors.Blue); Write(b, SKColors.Green); Write(c, SKColors.Yellow);
+        using var first = await cache.GetDisplayAsync(a, 128, default);
+        using var evicted = await cache.GetDisplayAsync(b, 128, default);
+        using var touch = await cache.GetDisplayAsync(a, 128, default);
+        using var third = await cache.GetDisplayAsync(c, 128, default);
+        Assert.NotNull(first); Assert.NotNull(evicted); Assert.NotNull(touch); Assert.NotNull(third);
+        Assert.Equal(2 * pixels, cache.CachedBytes);
+
+        Write(a, SKColors.Red); Write(b, SKColors.Magenta);
+        using var kept = await cache.GetDisplayAsync(a, 128, default);
+        using var redecoded = await cache.GetDisplayAsync(b, 128, default);
+        Assert.Equal(SKColors.Blue, kept!.GetPixel(1, 1));
+        Assert.Equal(SKColors.Magenta, redecoded!.GetPixel(1, 1));
+        Assert.Equal(SKColors.Green, evicted.GetPixel(1, 1));
+        Assert.Equal(2, cache.CachedCount);
+        Assert.Equal(2 * pixels, cache.CachedBytes);
+        cache.Dispose();
+        Assert.Equal(0, cache.CachedBytes);
+        Assert.Equal(SKColors.Blue, first.GetPixel(1, 1));
+        Assert.Equal(SKColors.Yellow, third.GetPixel(1, 1));
+
+        void Write(string url, SKColor color)
+        {
+            var file = Path.Combine(paths.ThumbnailCacheDirectory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".img");
+            using var bitmap = new SKBitmap(320, 180);
+            bitmap.Erase(color);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var encoded = image.Encode(SKEncodedImageFormat.Png, 90);
+            File.WriteAllBytes(file, encoded.ToArray());
+        }
+    }
+
+    [Fact]
     public async Task CancellingOneViewDoesNotCancelSharedThumbnailLoad()
     {
         var handler = new DelayedImageHandler();

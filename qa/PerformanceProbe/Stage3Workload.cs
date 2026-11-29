@@ -79,7 +79,8 @@ internal static class Stage3Workload
         const int eventsPerLevel = 384;
         var operation = Guid.NewGuid();
         var modes = new[] { "Standard", "Debug", "Trace" };
-        var levels = new[] { DiagnosticLevel.Info, DiagnosticLevel.Debug, DiagnosticLevel.Trace };
+        DiagnosticLevel[] normalLevels = [DiagnosticLevel.Info, DiagnosticLevel.Debug, DiagnosticLevel.Trace];
+        DiagnosticLevel[] priorityLevels = [DiagnosticLevel.Warn, DiagnosticLevel.Error, DiagnosticLevel.Fatal];
         foreach (var mode in modes)
         {
             var paths = AppPaths.Create(Path.Combine(root, mode));
@@ -102,6 +103,8 @@ internal static class Stage3Workload
             using var logger = new FileAppLogger(paths.LogDirectory);
             var setDetail = typeof(FileAppLogger).GetMethod("SetDetail", Internal)!.CreateDelegate<Action<bool, bool>>(logger);
             setDetail(mode != "Standard", mode == "Trace");
+            var offeredByLevel = normalLevels.Concat(priorityLevels).ToDictionary(level => level.ToString(), level =>
+                !logger.IsEnabled(level) ? 0 : level >= DiagnosticLevel.Warn ? batches : batches * eventsPerLevel);
             var initialCpu = process.TotalProcessorTime;
             var initialAllocation = GC.GetTotalAllocatedBytes();
             var clock = Stopwatch.StartNew();
@@ -110,10 +113,13 @@ internal static class Stage3Workload
                 for (var item = 0; item < eventsPerLevel; item++)
                 {
                     var counts = new DiagnosticCounters(Items: item, Total: eventsPerLevel, Queue: 10_000, Active: 4);
-                    foreach (var level in levels)
+                    foreach (var level in normalLevels)
                         logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Run, DiagnosticOutcome.Progress, level, operation,
                             DurationMs: item, Counts: counts));
                 }
+                foreach (var level in priorityLevels)
+                    logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Run, DiagnosticOutcome.Progress, level, operation,
+                        Counts: new(Items: batch)));
                 await Task.Delay(12);
             }
             logger.Dispose();
@@ -124,21 +130,30 @@ internal static class Stage3Workload
             var workingSet = process.WorkingSet64;
             var privateBytes = process.PrivateMemorySize64;
             var logs = Directory.GetFiles(paths.LogDirectory, "MTD-events-v1-*.log");
-            int events = 0, drops = 0;
+            int events = 0, normalDrops = 0, priorityDrops = 0;
+            var writtenByLevel = offeredByLevel.Keys.ToDictionary(level => level, _ => 0);
             foreach (var file in logs)
             {
                 foreach (var line in File.ReadLines(file))
                 {
                     using var payload = JsonDocument.Parse(line);
                     var entry = payload.RootElement;
-                    if (entry.GetProperty("eventName").GetString() != "Logging.Run.Skipped") { events++; continue; }
+                    if (entry.GetProperty("eventName").GetString() != "Logging.Run.Skipped")
+                    {
+                        writtenByLevel[entry.GetProperty("logLevel").GetString()!]++;
+                        events++;
+                        continue;
+                    }
                     var counts = entry.GetProperty("counts");
-                    if (counts.TryGetProperty("dropped", out var normal)) drops += normal.GetInt32();
-                    if (counts.TryGetProperty("errors", out var priority)) drops += priority.GetInt32();
+                    if (counts.TryGetProperty("dropped", out var normal)) normalDrops += normal.GetInt32();
+                    if (counts.TryGetProperty("errors", out var priority)) priorityDrops += priority.GetInt32();
                 }
             }
-            if (events + drops != batches * eventsPerLevel * (Array.IndexOf(modes, mode) + 1))
-                throw new InvalidOperationException("Written events and logger drop records did not account for the workload.");
+            var droppedByLevel = offeredByLevel.ToDictionary(row => row.Key, row => row.Value - writtenByLevel[row.Key]);
+            if (normalLevels.Sum(level => droppedByLevel[level.ToString()]) != normalDrops ||
+                priorityLevels.Sum(level => droppedByLevel[level.ToString()]) != priorityDrops ||
+                droppedByLevel.Values.Any(value => value < 0))
+                throw new InvalidOperationException("Per-level loss does not match the bounded logger counters.");
             using var offline = new HttpClient(new LocalOnlyHandler());
             using var services = AppServices.Create(paths, httpClient: offline, deferWorkStart: true);
             await services.Tools.Initialization;
@@ -148,13 +163,13 @@ internal static class Stage3Workload
             var zip = Path.Combine(paths.RootDirectory, "synthetic-diagnostics.zip");
             clock.Restart();
             var (included, excluded) = await export(zip, true, CancellationToken.None);
-            Console.WriteLine(JsonSerializer.Serialize(new { mode, events, drops, logBytes = logs.Sum(file => new FileInfo(file).Length),
+            Console.WriteLine(JsonSerializer.Serialize(new { mode, events, drops = normalDrops + priorityDrops, normalDrops, priorityDrops, writtenByLevel, droppedByLevel, logBytes = logs.Sum(file => new FileInfo(file).Length),
                 cpu, wall, bytesAllocated, workingSet, privateBytes, included, excluded,
                 exportMs = clock.Elapsed.TotalMilliseconds, exportBytes = new FileInfo(zip).Length }));
         }
     }
 
-    private sealed class LocalOnlyHandler : HttpMessageHandler
+    internal sealed class LocalOnlyHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Network access is unavailable in this benchmark.");
