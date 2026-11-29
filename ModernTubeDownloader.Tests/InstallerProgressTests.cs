@@ -7,6 +7,25 @@ namespace ModernTubeDownloader.Tests;
 public sealed class InstallerProgressTests
 {
     [Fact]
+    public void UpdaterKeepsTerminalEvidenceWithinTheExistingLogBudget()
+    {
+        const int recordSize = 470;
+        long stored = 0;
+        for (int i = 0; i < 5000; i++)
+            if (InstallerLogBudget.CanAppend(stored, recordSize, DiagnosticOutcome.Progress)) stored += recordSize;
+        Assert.InRange(stored, 39 * 1024, InstallerLogBudget.MaximumBytes - InstallerLogBudget.TerminalReserve);
+        Assert.False(InstallerLogBudget.CanAppend(stored, recordSize, DiagnosticOutcome.Progress));
+        foreach (var terminal in Enumerable.Repeat(DiagnosticOutcome.Failed, 16)
+                     .Concat([DiagnosticOutcome.Completed, DiagnosticOutcome.Failed, DiagnosticOutcome.Completed]))
+        {
+            Assert.True(InstallerLogBudget.CanAppend(stored, recordSize, terminal));
+            stored += recordSize;
+        }
+        Assert.False(InstallerLogBudget.CanAppend(InstallerLogBudget.MaximumBytes - 1, recordSize, DiagnosticOutcome.Completed));
+        Assert.InRange(stored, 1, InstallerLogBudget.MaximumBytes);
+    }
+
+    [Fact]
     public void FramesRequireExactRevisionOperationAndIncreasingSequence()
     {
         var operation = Guid.NewGuid();

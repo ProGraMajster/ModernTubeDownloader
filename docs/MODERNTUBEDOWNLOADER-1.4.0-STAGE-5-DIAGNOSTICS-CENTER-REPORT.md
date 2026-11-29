@@ -32,6 +32,10 @@ Monitor Dispatchera jest opcją w ustawieniach diagnostycznych. Zadanie w tle ut
 
 Akcja ZIP może objąć bieżącą sesję, ostatnią dobę, aktualny filtr lub wszystkie dostępne rekordy. Ten sam czytnik zasila eksport i interfejs. Manifest zawiera wersję schematu, selektor zakresu, liczbę zdarzeń i plików oraz przypadki pominięte. Wartości wpisane na wolnym polu wyszukiwania są wyłączone z manifestu. Pakiet zapisuje wyłącznie ustrukturyzowane zdarzenia i kontrolowane zestawienie aplikacji, środowiska i ustawień. Anulowanie usuwa tworzony plik tymczasowy, a eksport publikuje nowy plik po ukończeniu bez wysyłki przez aplikację. Przykładowa paczka ze źródeł syntetycznych jest w lokalnych artefaktach kwalifikacji.
 
+## Budżet dziennika aktualizatora
+
+Próba aktualizacji paczką 823 plików wykazała wcześniejsze przepełnienie dziennika instalatora przed zapisaniem wyniku. W istniejącym limicie 64 KiB zarezerwowano 24 KiB na etapy inne niż postęp, a licznik postępu plików jest próbkowany co 10% w każdej fazie. Pełny strumień postępu nadal trafia do niezależnego okna instalatora. Wynik zawiera licznik skróconych próbek. W ponowionej próbie aktualizator zapisał 25 178 bajtów i 174 pominięte próbki. Czytnik połączył 56 zdarzeń aplikacji i pomocnika w jedną zakończoną operację z wersją docelową. Instalację przeprowadzono na izolowanej kopii, z jawnie wyłączonym restartem GUI.
+
 ## Podglądy wykonane przez ModernFormsTestHost
 
 | Widok | Podgląd |

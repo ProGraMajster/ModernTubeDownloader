@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Updates;
@@ -21,6 +22,8 @@ internal static class Program
         InstallerProgressChannel? progress = null;
         var version = DiagnosticRecord.ExecutingVersion;
         string? targetVersion = null;
+        var progressBuckets = new Dictionary<DiagnosticStage, int>();
+        int omittedProgress = 0;
 
         void Record(DiagnosticStage current, DiagnosticOutcome outcome, DiagnosticCounters? counts = null, Exception? error = null)
         {
@@ -34,8 +37,14 @@ internal static class Program
                 UpdatePackageSecurity.EnsureNoReparsePoints(file);
                 lock (logGate)
                 {
-                    if (File.Exists(file) && new FileInfo(file).Length >= 64 * 1024) return;
-                    File.AppendAllText(file, JsonSerializer.Serialize(entry, DiagnosticRecord.Json) + "\n");
+                    var line = JsonSerializer.Serialize(entry, DiagnosticRecord.Json) + "\n";
+                    var length = File.Exists(file) ? new FileInfo(file).Length : 0;
+                    if (!InstallerLogBudget.CanAppend(length, Encoding.UTF8.GetByteCount(line), outcome))
+                    {
+                        if (outcome == DiagnosticOutcome.Progress) Interlocked.Increment(ref omittedProgress);
+                        return;
+                    }
+                    File.AppendAllText(file, line);
                 }
             }
             catch (Exception logError) when (logError is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -100,7 +109,7 @@ internal static class Program
             }
             stage = DiagnosticStage.Commit;
             UpdateTransaction.Install(request.Installation, extracted, files, beforeCopy: null, observe: ObserveTransaction);
-            Record(DiagnosticStage.Installation, DiagnosticOutcome.Completed, new(Files: files.Count));
+            Record(DiagnosticStage.Installation, DiagnosticOutcome.Completed, new(Files: files.Count, Dropped: Volatile.Read(ref omittedProgress)));
         }
         catch (Exception error)
         {
@@ -109,7 +118,7 @@ internal static class Program
             var recovery = transaction?.Recovery ?? UpdateRecoveryStatus.Unknown;
             var secondary = transaction?.RecoveryFailures ?? [];
             var original = primary?.Error ?? error;
-            Record(DiagnosticStage.Installation, DiagnosticOutcome.Failed, new(Context: (int)recovery), original);
+            Record(DiagnosticStage.Installation, DiagnosticOutcome.Failed, new(Context: (int)recovery, Dropped: Volatile.Read(ref omittedProgress)), original);
             Record(FailureStage(primary?.Operation, stage), DiagnosticOutcome.Failed,
                 new(Code: primary is null ? null : (int)primary.Operation, Context: (int)recovery, Errors: secondary.Count), original);
             foreach (var failure in secondary.Take(16))
@@ -188,7 +197,19 @@ internal static class Program
 
         void ObserveTransaction(DiagnosticStage current, DiagnosticOutcome outcome, DiagnosticCounters? counts, Exception? error)
         {
-            Record(current, outcome, counts, error);
+            if (outcome != DiagnosticOutcome.Progress) Record(current, outcome, counts, error);
+            else
+            {
+                // Preserve phase transitions and sample file counts in ten-percent buckets.
+                // Every notification still reaches the independent installer progress window.
+                var bucket = counts is { Files: { } done, Total: > 0 } ? (int)(done * 10 / counts.Total.Value) : 0;
+                if (progressBuckets.GetValueOrDefault(current, -1) < bucket)
+                {
+                    progressBuckets[current] = bucket;
+                    Record(current, outcome, counts, error);
+                }
+                else Interlocked.Increment(ref omittedProgress);
+            }
             if (outcome == DiagnosticOutcome.Failed) return;
             var phase = current switch
             {
