@@ -55,6 +55,7 @@ internal sealed partial class BatchImportView : UserControl
         Add("Paste", () => _ = RunAsync(async () => await ImportClipboardTextAsync(await Clipboard.GetTextAsync() ?? "")));
         buttons["Paste"].Visible = false;
         Add("Examples", () => _ = RunAsync(ShowExamplesAsync));
+        Add("Recovery", () => _ = RunAsync(ShowRecoveryAsync));
         Add("Automatic", () => _ = RunAsync(ImportAndDownloadAsync));
         Add("ResumeQueue", () => _ = RunAsync(ResumeQueueAsync));
         Add("Organize", () => OrganizeRequested?.Invoke(this, EventArgs.Empty));
@@ -134,6 +135,15 @@ internal sealed partial class BatchImportView : UserControl
         if (await dialog.ShowDialog(FindForm()!) == DialogResult.OK)
             await ImportFilesAsync(dialog.FileNames);
     }
+    private async Task ShowRecoveryAsync()
+    {
+        using var dialog = new BatchRecoveryForm(services);
+        using var registration = RegisterDialog?.Invoke(dialog);
+        await dialog.ShowDialog(FindForm()!);
+        if (dialog.SelectedSession is { } id)
+            Present(await services.Batch.OpenAsync(id, OperationToken));
+    }
+
     private async Task ShowExamplesAsync()
     {
         using var dialog = new Form { Text = services.Localization["Batch.Examples"], Size = new System.Drawing.Size(700, 570), MinimumSize = new System.Drawing.Size(520, 400) };
@@ -202,7 +212,7 @@ internal sealed partial class BatchImportView : UserControl
             {
                 "Close" => true,
                 "Automatic" => !busy && !operating,
-                "Organize" => !busy,
+                "Organize" or "Recovery" => !busy,
                 "Cancel" => busy || operating,
                 "Analyze" or "Add" => !busy && session is not null && !operating,
                 "Pause" => !busy && session is not null && services.Batch.IsAnalyzing,

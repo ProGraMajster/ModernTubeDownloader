@@ -2,6 +2,14 @@
 
 ModernTubeDownloader uses the ModernFormsNext `AccessibleObject` tree through `ModernFormsNext.Automation` and its Windows named-pipe bridge. The bridge is **off by default** and is compiled only into Debug builds. A normal `ModernTubeDownloader.exe` launch has no Automation endpoint. Release builds exclude the automation packages and reject `--automation`.
 
+## Wybór środowiska testów
+
+- Do regresji usług, zapisu, dużych profili i testów wydajności preferuj procesy bez interfejsu, `ModernFormsTestHost` i syntetyczne katalogi danych.
+- Testy wymagające aktywnego pulpitu wykonuj w odrębnej, przygotowanej sesji Windows. Długi przebieg na pulpicie używanym przez użytkownika pozostaw do kwalifikacji w osobnym środowisku.
+- Krótką próbę wymagającą fokusu na pulpicie użytkownika zaplanuj dopiero po uzyskaniu jego zgody. Nie przejmuj cyklicznie fokusu, kursora ani klawiatury.
+- Przy ręcznym przerwaniu zachowaj wynik surowy, oznacz próbę jako nieukończoną i opisz dostępne pomiary. Zapisuj oddzielnie wyniki testów usług, headless oraz natywnego UI.
+- Podczas pracy nad modułem uruchamiaj związane z nim testy. Pełną walidację wykonuj przy integracji i w GitHub CI.
+
 ## Start and discover
 
 Candidate.3 added `NotificationsSection`, `NotificationEnabled`, all individual `Notification<Property>` checkboxes, `NotificationSound`, `NotificationPresentation`, `NotificationDiagnostics`, `NotificationsTest` and `NotificationsReset`. Native smoke: `scripts/Test-Automation.ps1 -NotificationsSmoke -CaptureVisual -Language pl -Theme Dark`. Add `-NotificationManualHoldSeconds 180` only when a human is ready to observe/click the real OS notification. The test uses an isolated data root and fake media tools; OS provider/submission is real, but fake media is not a real download qualification. Close that owned QA process before rebuild or another smoke. Candidate 1.2 Settings has eleven categories; the original scroll regression uses DEBUG-only all-cards mode and checked 18 cards. The 1.3 candidate adds the interface card, so its current all-cards check requires exactly 19. The old 14-card count is historical.
