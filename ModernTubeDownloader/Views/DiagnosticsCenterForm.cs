@@ -155,8 +155,8 @@ internal sealed partial class DiagnosticsCenterForm : Form
                 if (left > 0 && left + button.Width + 6 > width) { tabRows++; left = 0; }
                 left += button.Width + 6;
             }
-            tabs.SetBounds(16, 44, width, tabRows * (buttonHeight + 5));
             title.SetBounds(16, 6, width, AppTypography.TextHeight(35));
+            tabs.SetBounds(16, title.Bottom + 3, width, tabRows * (buttonHeight + 5));
             status.SetBounds(16, Math.Max(tabs.Bottom + 36, surface.Height - buttonHeight - 6), width, buttonHeight);
             body.SetBounds(16, tabs.Bottom + 8, width, Math.Max(36, status.Top - tabs.Bottom - 14));
             var offset = body.DisplayRectangle.Location;

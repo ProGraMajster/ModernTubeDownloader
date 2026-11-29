@@ -58,6 +58,17 @@ Akcja ZIP może objąć bieżącą sesję, ostatnią dobę, aktualny filtr lub w
 
 Próba miliona zdarzeń osiągnęła 3296,9 ms łącznego CPU podczas pełnego wyszukiwania. Working set, pamięć prywatna i sterta w tabeli to odczyty po operacji. Podane alokacje są sumą przejściową, a nie wielkością katalogu wyników. Oś agreguje rekordy tej samej operacji. Paginacja i korelacja dużych danych działają w tle.
 
+### Eksport dużych partii
+
+| Eksportowane zdarzenia | Czas / CPU (ms) | Working set / prywatna (MiB) | ZIP (MiB) |
+| ---: | ---: | ---: | ---: |
+| 1000 | 78,6 / 62,5 | 61,8 / 22,8 | 0,0 |
+| 10 000 | 90,4 / 93,8 | 78,7 / 36,9 | 0,0 |
+| 100 000 | 750,4 / 750,0 | 83,7 / 41,7 | 0,3 |
+| 1 000 000 | 2868,5 / 3656,3 | 93,9 / 46,6 | 2,9 |
+
+Wybrano tę samą operację dla całej partii w każdym rozmiarze. Manifest potwierdził liczbę zapisanych rekordów. Skróty źródłowych plików logów były identyczne po próbie. Anulowanie aktywnego eksportu miliona rekordów zakończyło się bez pliku wynikowego i bez pliku tymczasowego. Pomiar używa powtarzalnych wpisów syntetycznych, od których zależy współczynnik kompresji.
+
 ### Narzut widoku i logowania
 
 | Tryb | Czas / CPU (ms) | Working set (MiB) | Prywatna (MiB) | Sterta końcowa / alokacje (MiB) | Kontrolki | Ostatnia odpowiedź UI (ms) |
@@ -73,7 +84,7 @@ Krótka próba porównuje te same usługi i proces. Każde okno pomiaru trwa ok.
 
 ### Testy i integracja
 
-- Pasek nawigacji, zapytania, wykresy i wszystkie sekcje zostały sprawdzone cztery razy headless w kombinacjach Classic/Modern oraz jasny/ciemny.
+- Pasek nawigacji, zapytania, wykresy i wszystkie sekcje zostały sprawdzone headless w czterech kombinacjach Classic/Modern oraz jasny/ciemny. Dodatkowo główna nawigacja przeszła próbę klawiatury przy DPI 100%, 125%, 150% i 225% oraz skali tekstu do 200%. Zależność położenia zakładek od wysokości nagłówka objęto regresją.
 - **45/45** lokalnych testów ukierunkowanych zaliczyło m.in. scenariusze loggera z przepełnieniem, kontrolę pól prywatnych w ZIP, trzy progi blokady Dispatchera, błędy aktualizatora i odzyskiwanie po przerwaniach.
 - Stan gotowości do integracji wynika ze standardowego GitHub CI uruchomionego dla PR tego etapu. [PR etapu 5](https://github.com/ProGraMajster/ModernTubeDownloader/pulls?q=is%3Apr+head%3Awork%2F1.4-diagnostics-center) · [GitHub CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/workflows/ci.yml?query=branch%3Awork%2F1.4-diagnostics-center)
 

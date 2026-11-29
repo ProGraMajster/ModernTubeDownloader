@@ -97,6 +97,40 @@ public sealed partial class ExperiencePresentationTests
         await services.ShutdownAsync();
     }
 
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(1.25, 100)]
+    [InlineData(1.5, 150)]
+    [InlineData(2.25, 200)]
+    public async Task DiagnosticsCenterScalesAndAllowsKeyboardNavigation(double dpi, int textScale)
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        using (var host = ModernFormsTestHost.Create())
+        {
+            services.Appearance.Initialize();
+            AppTypography.SetScale(textScale);
+            using var owner = new Form();
+            var viewport = new TestViewport(1120, 890, dpi);
+            var parent = host.Show(owner, viewport);
+            using var form = new DiagnosticsCenterForm(services);
+            var window = host.ShowDialog(form, parent, viewport);
+            var surface = form.Controls.OfType<Panel>().Single();
+            var title = surface.Controls.OfType<Label>().Single(value => value.Text == services.Localization["Diagnostics.Center.Overview"]);
+            var tabs = surface.Controls.OfType<FlowLayoutPanel>().Single();
+            Assert.True(title.Bottom <= tabs.Top);
+            var events = Find<Button>(surface, "DiagnosticsCenterTabLogs");
+            Assert.True(window.Input.Focus(events));
+            window.Input.PressKey(Keys.Space);
+            host.ProcessPendingWork();
+            Assert.Equal(services.Localization["Diagnostics.Center.Logs"], title.Text);
+            Ui(host, form.Close);
+            Pump(host, () => window.IsClosed);
+            host.Dispatcher.ThrowUnhandledExceptions();
+        }
+        await services.ShutdownAsync();
+    }
+
     [Fact]
     public async Task DiagnosticsCenterMeasuresOverheadAcrossSectionsAndRealTrace()
     {
