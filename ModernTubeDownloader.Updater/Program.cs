@@ -20,6 +20,7 @@ internal static class Program
         var logGate = new object();
         InstallerProgressChannel? progress = null;
         var version = DiagnosticRecord.ExecutingVersion;
+        string? targetVersion = null;
 
         void Record(DiagnosticStage current, DiagnosticOutcome outcome, DiagnosticCounters? counts = null, Exception? error = null)
         {
@@ -28,7 +29,7 @@ internal static class Program
                 var level = error is not null ? DiagnosticLevel.Error :
                     outcome == DiagnosticOutcome.Failed ? DiagnosticLevel.Warn : DiagnosticLevel.Info;
                 var entry = DiagnosticRecord.Create(new(DiagnosticModule.Updater, current, outcome, level, id,
-                    DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts), session, version);
+                    DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts) { TargetVersion = targetVersion }, session, version);
                 var file = requestPath + ".diagnostics.jsonl";
                 UpdatePackageSecurity.EnsureNoReparsePoints(file);
                 lock (logGate)
@@ -66,6 +67,7 @@ internal static class Program
             request = JsonSerializer.Deserialize<UpdaterRequest>(await File.ReadAllTextAsync(requestPath))
                 ?? throw new InvalidDataException("Empty updater request.");
             id = request.OperationId ?? id;
+            targetVersion = request.ExpectedProductVersion;
             Record(stage, DiagnosticOutcome.Completed);
             if (request.ProgressLanguage is { Length: > 0 and <= 16 } language && id != Guid.Empty && Environment.UserInteractive)
             {
@@ -98,6 +100,7 @@ internal static class Program
             }
             stage = DiagnosticStage.Commit;
             UpdateTransaction.Install(request.Installation, extracted, files, beforeCopy: null, observe: ObserveTransaction);
+            Record(DiagnosticStage.Installation, DiagnosticOutcome.Completed, new(Files: files.Count));
         }
         catch (Exception error)
         {
@@ -106,6 +109,7 @@ internal static class Program
             var recovery = transaction?.Recovery ?? UpdateRecoveryStatus.Unknown;
             var secondary = transaction?.RecoveryFailures ?? [];
             var original = primary?.Error ?? error;
+            Record(DiagnosticStage.Installation, DiagnosticOutcome.Failed, new(Context: (int)recovery), original);
             Record(FailureStage(primary?.Operation, stage), DiagnosticOutcome.Failed,
                 new(Code: primary is null ? null : (int)primary.Operation, Context: (int)recovery, Errors: secondary.Count), original);
             foreach (var failure in secondary.Take(16))
