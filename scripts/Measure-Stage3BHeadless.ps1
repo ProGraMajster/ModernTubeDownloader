@@ -25,7 +25,9 @@ $results = foreach ($size in $Sizes) {
         $variants = if ($Variant -eq 'Both') { @('Before','After') } else { @($Variant) }
         foreach ($version in $variants) {
             $root = Join-Path $temp ('mtd-automation-smoke-stage3b-headless-' + [guid]::NewGuid().ToString('N'))
-            Copy-Item -LiteralPath $source -Destination $root -Recurse
+            [void][IO.Directory]::CreateDirectory($root)
+            Get-ChildItem -LiteralPath $source -Force | Where-Object { $_.Name -notlike 'performance-*.jsonl' -and $_.Name -ine 'logs' } |
+                ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $root -Recurse }
             $settingsFile = Join-Path $root 'settings.json'
             $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable
             $settings.diagnostics = @{ advanced = ($DiagnosticMode -ne 'Standard'); includeTrace = ($DiagnosticMode -eq 'Trace') }
@@ -41,8 +43,13 @@ $results = foreach ($size in $Sizes) {
                 else { @{ result = 'FAIL'; root = $root; records = $size; style = $mode; exitCode = $code } }
             $measured.variant = $version; $measured.diagnosticMode = $DiagnosticMode
             $measured | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Evidence "$key.result.json") -Encoding utf8NoBOM
-            Get-ChildItem -LiteralPath $root -Filter 'performance-*.jsonl' -File |
-                ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Evidence "$key-events.jsonl") }
+            $performance = @(Get-ChildItem -LiteralPath $root -Filter 'performance-*.jsonl' -File)
+            if ($code -eq 0 -and ($performance.Count -ne 1 -or $performance[0].Name -ne ('performance-' + $measured.pid + '.jsonl'))) {
+                throw "Missing or ambiguous application telemetry for $key"
+            }
+            if ($performance.Count -eq 1) {
+                Copy-Item -LiteralPath $performance[0].FullName -Destination (Join-Path $Evidence "$key-events.jsonl")
+            }
             Write-Host "$key $($measured.result)"
             $measured
         }

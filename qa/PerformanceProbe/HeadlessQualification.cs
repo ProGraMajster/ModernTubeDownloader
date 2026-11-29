@@ -103,7 +103,7 @@ internal static partial class HeadlessQualification
             services.ShutdownAsync().GetAwaiter().GetResult();
         }
         finally { stop(); }
-        Console.WriteLine(JsonSerializer.Serialize(new { revision = GetRevision(), root, style, records, timings, checkpoints, roundTrips, maxPumpGap, result = "PASS" }));
+        Console.WriteLine(JsonSerializer.Serialize(new { revision = GetRevision(), pid = Environment.ProcessId, root, style, records, timings, checkpoints, roundTrips, maxPumpGap, result = "PASS" }));
     }
 
     private static bool HasCounts(string label, int expected, int records)
