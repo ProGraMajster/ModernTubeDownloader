@@ -104,7 +104,7 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
         f.Queue.Remove(f.Queue.Snapshot().Single().Id);
         await service.RefreshQueueAsync(session);
         var row = Assert.Single(session.Snapshot());
-        Assert.Null(row.QueueItemId); Assert.Equal(BatchEntryStatus.Failed, row.Status);
+        Assert.Equal(row.Id, row.QueueItemId); Assert.True(row.AdmissionPending); Assert.Equal(BatchEntryStatus.Failed, row.Status);
         Assert.Equal("Batch.Error.QueueMissing", row.ErrorKey);
     }
 

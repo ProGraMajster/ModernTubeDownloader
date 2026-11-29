@@ -21,6 +21,7 @@ public sealed partial class BatchImportService : IDisposable
     private readonly object sync = new();
     private CancellationTokenSource? analysisCancellation;
     private Task analysis = Task.CompletedTask;
+    private readonly SemaphoreSlim openGate = new(1, 1);
     private readonly SemaphoreSlim importGate = new(1, 1);
     private readonly SemaphoreSlim destinationGate = new(1, 1);
     private Task automatic = Task.CompletedTask;
@@ -46,11 +47,22 @@ public sealed partial class BatchImportService : IDisposable
     public Task<IReadOnlyList<BatchImportSession>> RecentAsync(CancellationToken token = default) => store.RecentAsync(token);
     public async Task<BatchImportSession> OpenAsync(Guid id, CancellationToken token = default)
     {
-        lock (sync) if (loaded.TryGetValue(id, out var existing)) return existing;
-        var session = await Task.Run(() => store.LoadAsync(id, token), token).ConfigureAwait(false);
-        lock (sync) { if (loaded.TryGetValue(id, out var existing)) return existing; loaded.Add(id, session); }
-        TrackSession(session);
-        await RefreshQueueAsync(session, token); return session;
+        await openGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            lock (sync) if (loaded.TryGetValue(id, out var existing)) return existing;
+            var session = await Task.Run(() => store.LoadAsync(id, token), token).ConfigureAwait(false);
+            lock (sync) loaded.Add(id, session);
+            TrackSession(session);
+            try { await RefreshQueueAsync(session, token).ConfigureAwait(false); }
+            catch
+            {
+                lock (sync) loaded.Remove(id);
+                throw;
+            }
+            return session;
+        }
+        finally { openGate.Release(); }
     }
     public async Task<BatchImportSession> ImportAsync(string file, string quality = "best", PreferredVideoContainer container = PreferredVideoContainer.Auto,
         int workers = 1, CancellationToken token = default, IProgress<BatchOperationProgress>? progress = null)
@@ -151,7 +163,7 @@ public sealed partial class BatchImportService : IDisposable
             ActiveSessionId = session.Id; session.Paused = false; session.WorkflowPhase = BatchWorkflowPhase.Analyzing; resume.TrySetResult();
             Guid[] ids;
             lock (session.Sync) ids = session.Entries.Where(entry => !entry.Removed &&
-                entry.QueueItemId is null &&
+                entry.QueueItemId is null && !entry.AdmissionPending &&
                 !string.IsNullOrEmpty(entry.Identity) && entry.ErrorKey is not ("Batch.Error.Url" or "Batch.Error.Schema" or "Batch.Error.CsvRow" or "Batch.Error.Quality" or "Batch.Error.Container" or "Range.Error.Invalid") &&
                 (entry.Status is BatchEntryStatus.Pending or BatchEntryStatus.Failed or BatchEntryStatus.Cancelled or BatchEntryStatus.AuthRequired) &&
                 (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Id).ToArray();
@@ -296,7 +308,7 @@ public sealed partial class BatchImportService : IDisposable
             BatchImportEntry original, owner, copy;
             lock (session.Sync)
             {
-                if (!session.ById.TryGetValue(id, out var entry) || entry.Removed || entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Validating || entry.QueueItemId is not null) continue;
+                if (!session.ById.TryGetValue(id, out var entry) || entry.Removed || entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Validating || entry.QueueItemId is not null || entry.AdmissionPending) continue;
                 original = entry.Copy(); owner = entry;
                 if (remove) { entry.Removed = true; entry.Status = BatchEntryStatus.Skipped; }
                 else { if (quality is not null) entry.Quality = quality; if (container is not null) entry.Container = container.Value; if (range is not null) entry.Range = range; entry.EstimatedSizeBytes = null; }
@@ -343,7 +355,13 @@ public sealed partial class BatchImportService : IDisposable
         IProgress<BatchOperationProgress>? progress)
     {
         await destinationGate.WaitAsync(token).ConfigureAwait(false);
-        try { return await AddReadyWithDestinationCoreAsync(session, selected, token, progress).ConfigureAwait(false); }
+        try
+        {
+            await RefreshQueueCoreAsync(session, token).ConfigureAwait(false);
+            await session.ReconciliationGate.WaitAsync(token).ConfigureAwait(false);
+            try { return await AddReadyWithDestinationCoreAsync(session, selected, token, progress).ConfigureAwait(false); }
+            finally { session.ReconciliationGate.Release(); }
+        }
         finally { destinationGate.Release(); }
     }
     private async Task<int> AddReadyWithDestinationCoreAsync(BatchImportSession session, IReadOnlySet<Guid>? selected, CancellationToken token,
@@ -354,7 +372,7 @@ public sealed partial class BatchImportService : IDisposable
         BatchImportEntry[] entries;
         lock (session.Sync)
         {
-            entries = session.Entries.Where(entry => !entry.Removed && entry.Status == BatchEntryStatus.Ready && (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Copy()).ToArray();
+            entries = session.Entries.Where(entry => !entry.Removed && !entry.AdmissionPending && entry.QueueItemId is null && entry.Status == BatchEntryStatus.Ready && (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Copy()).ToArray();
             foreach (var entry in entries) session.ById[entry.Id].Status = BatchEntryStatus.Validating;
         }
         var added = 0; var processed = 0;
@@ -383,7 +401,26 @@ public sealed partial class BatchImportService : IDisposable
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 { BatchImportEntry failed; lock (session.Sync) { var row = session.ById[entry.Id]; row.Status = BatchEntryStatus.Failed; row.ErrorKey = "Batch.Error.Options"; row.Revision++; failed = row.Copy(); } logger.Error("Batch queue preparation failed for entry " + entry.Id, ex); await store.SaveEntryAsync(session, failed); NotifySession(session); }
             }
-            var result = queue.AddRangeSkippingDuplicates(candidates.Select(value => value.Item).ToArray()); added += result.Added;
+            if (candidates.Count == 0)
+            {
+                processed += chunk.Length;
+                progress?.Report(new("Add", processed, entries.Length));
+                continue;
+            }
+            var intent = new List<BatchImportEntry>(candidates.Count);
+            lock (session.Sync)
+                foreach (var candidate in candidates)
+                {
+                    var row = session.ById[candidate.Entry.Id];
+                    row.AdmissionPending = true;
+                    row.Revision++;
+                    intent.Add(row.Copy());
+                }
+            // The canonical ID is durable before admission can notify the scheduler.
+            // A crash with no surviving queue/history evidence requires a review.
+            await store.SaveEntriesAsync(session, intent, token, durable: true).ConfigureAwait(false);
+            var result = queue.AddRangeSkippingDuplicates(candidates.Select(value => value.Item).ToArray());
+            added += result.Added;
             var queueIds = queue.Snapshot().Select(item => item.Id).ToHashSet();
             var updates = new List<BatchImportEntry>();
             foreach (var candidate in candidates)
@@ -393,12 +430,13 @@ public sealed partial class BatchImportService : IDisposable
                 { updated = session.ById[candidate.Entry.Id]; updated.EstimatedSizeBytes = candidate.Item.EstimatedSizeBytes; if (queueIds.Contains(candidate.Item.Id)) { updated.QueueItemId = candidate.Item.Id; updated.Status = BatchEntryStatus.AddedToQueue; } else updated.Status = BatchEntryStatus.Duplicate; updated.Revision++; updated = updated.Copy(); }
                 updates.Add(updated);
             }
-            // Keep links to admitted runtime jobs even if their durable checkpoint
-            // fails; never reset those rows to Ready and submit them a second time.
-            // Admission already happened: cancellation stops the next chunk, not
-            // this chunk's link journal/durable checkpoint. Shutdown awaits it too.
-            await store.SaveEntriesAsync(session, updates, CancellationToken.None).ConfigureAwait(false);
+            // Preserve runtime links even when the checkpoint pauses storage. In
+            // that case the durable intent still prevents a repeat on restart.
             await queue.CheckpointBeforeStartAsync(CancellationToken.None).ConfigureAwait(false);
+            foreach (var update in updates) update.AdmissionPending = false;
+            await store.SaveEntriesAsync(session, updates, CancellationToken.None, durable: true).ConfigureAwait(false);
+            lock (session.Sync)
+                foreach (var update in updates) session.ById[update.Id].AdmissionPending = false;
             NotifySession(session);
             processed += chunk.Length; progress?.Report(new("Add", processed, entries.Length));
         }
@@ -429,49 +467,85 @@ public sealed partial class BatchImportService : IDisposable
         // An unreadable canonical store must never be interpreted as an empty queue.
         if (queue.LoadFailed) return;
         var updates = new List<BatchImportEntry>();
-        BatchImportEntry[] entries; lock (session.Sync) entries = session.Entries.Where(value => value.QueueItemId is not null).Select(value => value.Copy()).ToArray();
-        // Links are created only after canonical admission. Copy them first so a
-        // concurrent handoff cannot look missing in an older queue snapshot.
-        var queueItems = queue.ProgressSnapshot().ToDictionary(item => item.Id);
-        IReadOnlySet<Guid>? completedHistory = null;
-        foreach (var entry in entries)
+        BatchImportEntry[] entries;
+        lock (session.Sync)
+            entries = session.Entries.Where(value => value.QueueItemId is not null ||
+                !value.Removed && (value.AdmissionPending || value.Status == BatchEntryStatus.Ready)).Select(value => value.Copy()).ToArray();
+        if (entries.Length > 0)
         {
-            token.ThrowIfCancellationRequested();
-            if (!queueItems.TryGetValue(entry.QueueItemId!.Value, out var item))
+            // Only the stable operation ID or an already persisted explicit link
+            // can establish ownership. URL/destination equality can only deduplicate.
+            var requested = entries.Select(row => row.QueueItemId ?? row.Id).ToHashSet();
+            var jobs = queue.ProgressSnapshot(requested).ToDictionary(item => item.Id);
+            IReadOnlySet<Guid>? completedHistory = null;
+            foreach (var entry in entries)
             {
-                completedHistory ??= completedHistoryIds?.Invoke() ?? new HashSet<Guid>();
+                token.ThrowIfCancellationRequested();
+                var id = entry.QueueItemId ?? entry.Id;
+                var linkedId = entry.QueueItemId;
+                var status = entry.Status;
+                var error = entry.ErrorKey;
+                var uncertain = entry.AdmissionPending;
+                if (jobs.TryGetValue(id, out var item))
+                {
+                    linkedId = id;
+                    uncertain = false;
+                    status = item.Status switch
+                    {
+                        DownloadStatus.Completed => BatchEntryStatus.Completed,
+                        DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial or DownloadStatus.Interrupted => BatchEntryStatus.Failed,
+                        DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or DownloadStatus.Merging or DownloadStatus.Finalizing => BatchEntryStatus.Downloading,
+                        _ => BatchEntryStatus.AddedToQueue
+                    };
+                    if (error == "Batch.Error.QueueMissing" || status == BatchEntryStatus.Completed) error = null;
+                }
+                else if (status != BatchEntryStatus.Completed && (linkedId is not null || uncertain || status == BatchEntryStatus.Ready))
+                {
+                    completedHistory ??= completedHistoryIds?.Invoke();
+                    if (ObservedCompleted(id) || completedHistory?.Contains(id) == true)
+                    {
+                        linkedId = id;
+                        status = BatchEntryStatus.Completed;
+                        error = null;
+                        uncertain = false;
+                    }
+                    else if (linkedId is not null || uncertain)
+                    {
+                        status = BatchEntryStatus.Failed;
+                        error = "Batch.Error.QueueMissing";
+                        uncertain = true;
+                    }
+                }
+                if (status == entry.Status && linkedId == entry.QueueItemId && error == entry.ErrorKey && uncertain == entry.AdmissionPending) continue;
                 lock (session.Sync)
                 {
-                    var row = session.ById[entry.Id].Copy();
-                    if (row.QueueItemId != entry.QueueItemId) continue;
-                    if (row.Status == BatchEntryStatus.Completed) continue;
-                    if (ObservedCompleted(entry.QueueItemId.Value) || completedHistory.Contains(entry.QueueItemId.Value))
-                    {
-                        row.Status = BatchEntryStatus.Completed; row.ErrorKey = null;
-                        row.Revision = ++session.ById[entry.Id].Revision; updates.Add(row.Copy()); continue;
-                    }
-                    row.Status = BatchEntryStatus.Failed;
-                    row.QueueItemId = null; row.ErrorKey = "Batch.Error.QueueMissing";
-                    row.Revision = ++session.ById[entry.Id].Revision; updates.Add(row.Copy());
+                    var current = session.ById[entry.Id];
+                    if (current.Revision != entry.Revision || current.Status != entry.Status) continue;
+                    var row = current.Copy();
+                    row.QueueItemId = linkedId;
+                    row.Status = status;
+                    row.ErrorKey = error;
+                    row.AdmissionPending = uncertain;
+                    row.Revision = ++current.Revision;
+                    updates.Add(row);
                 }
-                continue;
             }
-            var status = item.Status == DownloadStatus.Completed ? BatchEntryStatus.Completed : item.Status is DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial or DownloadStatus.Interrupted ? BatchEntryStatus.Failed :
-                item.Status is DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or DownloadStatus.Merging or DownloadStatus.Finalizing ? BatchEntryStatus.Downloading : BatchEntryStatus.AddedToQueue;
-            if (status == entry.Status) continue;
-            BatchImportEntry updated; lock (session.Sync) { var row = session.ById[entry.Id].Copy(); if (row.QueueItemId != entry.QueueItemId) continue; row.Status = status; row.Revision = ++session.ById[entry.Id].Revision; updated = row; }
-            updates.Add(updated);
         }
         if (updates.Count > 0)
         {
             // Publish status only after the journal is durable. A failed append must
             // remain retryable rather than letting a terminal manifest outrun its rows.
+            if (updates.Any(value => value.QueueItemId is not null && !value.AdmissionPending) && queue.Storage.State.IsBlocked)
+                await queue.CheckpointBeforeStartAsync(token).ConfigureAwait(false);
             await store.SaveEntriesAsync(session, updates, token).ConfigureAwait(false);
             lock (session.Sync)
                 foreach (var updated in updates)
                     if (session.ById[updated.Id].Revision == updated.Revision)
                     { session.ById[updated.Id] = updated; session.Entries[updated.Ordinal - 1] = updated; }
             NotifySession(session);
+            logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match, DiagnosticOutcome.Completed, OperationId: Guid.NewGuid(),
+                Counts: new(Items: updates.Count, Queue: updates.Count(row => row.QueueItemId is not null),
+                    Missing: updates.Count(row => row.AdmissionPending), Context: 2)));
         }
         var phase = CurrentWorkflowPhase(session);
         if (phase != session.WorkflowPhase || session.PendingPhaseCommit) await PersistPhaseAsync(session, phase).ConfigureAwait(false);

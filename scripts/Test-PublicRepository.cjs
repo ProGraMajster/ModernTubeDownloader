@@ -23,6 +23,8 @@ const allowedBinary = new Set([
 ]);
 // Bind reviewed native captures from isolated synthetic profiles to their exact bytes.
 const reviewedPreviewHashes = new Map([
+  ['docs/batch-recovery/classic-light.png', 'e4de8c48070cdef64718e9eb73a4101bfa4da9963567287869768564aa534e35'],
+  ['docs/batch-recovery/modern-dark.png', 'ce603f9090454fd61e696c7bc88ff251ded7780549ab2a5913337a1bd5e381a6'],
   ['ModernTubeDownloader/Assets/PreviewClassic.png', '32cd4eed3719c33e89734e6486e6388d893409ffd429afcb97b467bae5f0896c'],
   ['ModernTubeDownloader/Assets/PreviewModern.png', 'ad6810ad6f31d3360c30bb1a231d145512ee423e78264de263ed65195dedc5df'],
   ['docs/diagnostics-1.3.2/classic.png', '25adb027fa9ccdd3e9e363e76ca57d0614d9d9aa428ca1ceeba34e89976a7e94'],

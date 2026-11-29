@@ -122,16 +122,34 @@ public sealed partial class BatchImportTests
         if (completeWithoutNewline) await File.WriteAllTextAsync(journal, committed.TrimEnd('\r', '\n'));
         else await File.AppendAllTextAsync(journal, "{\"id\":\"torn");
         var original = await File.ReadAllBytesAsync(journal);
-        var recovered = await f.Store.LoadAsync(session.Id);
-        Assert.Equal(BatchEntryStatus.Ready, Assert.Single(recovered.Snapshot()).Status);
-        var next = Assert.Single(recovered.Snapshot()); next.Status = BatchEntryStatus.Completed; next.Revision++;
-        await f.Store.SaveEntryAsync(recovered, next);
+        var inspection = await f.Store.InspectAsync(session.Id);
+        Assert.Equal(original, await File.ReadAllBytesAsync(journal));
+        await Assert.ThrowsAsync<InvalidDataException>(() => f.Store.LoadAsync(session.Id));
+        if (!completeWithoutNewline)
+        {
+            Assert.Equal(BatchRecoveryState.PartiallyRecoverable, inspection.State);
+            Assert.Equal(BatchRecoveryReason.TornJournal, inspection.Reason);
+            Assert.False(inspection.Actions.HasFlag(BatchRecoveryActions.Repair));
+            var target = Path.Combine(f.Root, "readable.jsonl");
+            var export = await service.ExportRecoveryAsync(session.Id, target);
+            Assert.Equal(1, export.ExportableRows);
+            Assert.Equal(row.Id, JsonSerializer.Deserialize<BatchImportEntry>(Assert.Single(await File.ReadAllLinesAsync(target)), JsonDefaults.Options)!.Id);
+            Assert.Equal(original, await File.ReadAllBytesAsync(journal));
+            return;
+        }
+        Assert.Equal(BatchRecoveryState.Recoverable, inspection.State);
+        await service.RepairAsync(session.Id);
+        await service.RepairAsync(session.Id);
+        var backup = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(journal)!, "updates.jsonl.backup-*"));
+        Assert.Equal(original, await File.ReadAllBytesAsync(backup));
+        Assert.Equal(original.Append((byte)'\n'), await File.ReadAllBytesAsync(journal));
         var reopened = await f.Store.LoadAsync(session.Id);
-        Assert.Equal(row.Id, Assert.Single(reopened.Snapshot()).Id);
-        Assert.Equal(BatchEntryStatus.Completed, Assert.Single(reopened.Snapshot()).Status);
-        var backups = Directory.GetFiles(Path.GetDirectoryName(journal)!, "updates.jsonl.torn-*");
-        if (completeWithoutNewline) Assert.Empty(backups);
-        else Assert.Equal(original, await File.ReadAllBytesAsync(Assert.Single(backups)));
+        var next = Assert.Single(reopened.Snapshot());
+        Assert.Equal(row.Id, next.Id);
+        next.Status = BatchEntryStatus.Completed;
+        next.Revision++;
+        await f.Store.SaveEntryAsync(reopened, next);
+        Assert.Equal(BatchEntryStatus.Completed, Assert.Single((await f.Store.LoadAsync(session.Id)).Snapshot()).Status);
     }
 
     [Fact]
@@ -143,7 +161,7 @@ public sealed partial class BatchImportTests
         var journal = Path.Combine(f.Root, "Batch", session.Id.ToString("N"), "updates.jsonl");
         await File.WriteAllTextAsync(journal, "{broken\n" + JsonSerializer.Serialize(Assert.Single(session.Snapshot()), JsonDefaults.Options));
         var original = await File.ReadAllBytesAsync(journal);
-        await Assert.ThrowsAsync<JsonException>(() => f.Store.LoadAsync(session.Id));
+        await Assert.ThrowsAsync<InvalidDataException>(() => f.Store.LoadAsync(session.Id));
         Assert.Equal(original, await File.ReadAllBytesAsync(journal));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(journal)!, "updates.jsonl.torn-*"));
     }
@@ -163,7 +181,7 @@ public sealed partial class BatchImportTests
     [InlineData(false)]
     [InlineData(true)]
     [Trait("Scenario", "BATCH-C08")]
-    public async Task BatchCompletionAppendAfterTornWriteRepairsBeforeNewRecordWithoutRestart(bool terminatedTail)
+    public async Task BatchCompletionAppendAfterTornWriteLeavesTheJournalUntouched(bool terminatedTail)
     {
         await using var f = new Fixture(); using var service = f.Service();
         var session = await service.ImportAsync(await f.File(".txt", "https://example.test/one"));
@@ -173,11 +191,11 @@ public sealed partial class BatchImportTests
         await File.AppendAllTextAsync(journal, "{torn" + (terminatedTail ? "\n" : ""));
         var damaged = await File.ReadAllBytesAsync(journal);
         row.Status = BatchEntryStatus.Completed; row.Revision++;
-        await f.Store.SaveEntryAsync(session, row); // Deliberately no LoadAsync first.
-        var saved = await f.Store.LoadAsync(session.Id);
-        Assert.Equal(BatchEntryStatus.Completed, Assert.Single(saved.Snapshot()).Status);
-        Assert.Equal(row.Revision, Assert.Single(saved.Snapshot()).Revision);
-        Assert.Equal(damaged, await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(Path.GetDirectoryName(journal)!, "updates.jsonl.torn-*"))));
+        await Assert.ThrowsAsync<JsonException>(() => f.Store.SaveEntryAsync(session, row));
+        var inspection = await f.Store.InspectAsync(session.Id);
+        Assert.Equal(terminatedTail ? BatchRecoveryReason.JournalRecord : BatchRecoveryReason.TornJournal, inspection.Reason);
+        Assert.Equal(damaged, await File.ReadAllBytesAsync(journal));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(journal)!, "updates.jsonl.backup-*"));
     }
 
     [Fact]

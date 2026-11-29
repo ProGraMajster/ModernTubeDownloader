@@ -38,7 +38,9 @@ Sprawdzić uczciwy ETA, kopiowanie wolnego dysku, błędną sumę, brak miejsca,
 
 ## Batch i diagnostyka
 
-Batch rozróżnia przyczyny niespójności w dzienniku, utrzymuje własne trwałe metadane i oddziela prezentację od danych. Testy #28 mają objąć ucięty dziennik, brak markera, obcy identyfikator, nieobsługiwane wersje, poprawne sesje obok uszkodzonych i nieprzerwane działanie dużej listy. Diagnostykę rozwijać na istniejącym formacie JSON Lines i filtrze eksportu. Monitor UI wysyła sygnał z osobnego wątku i mierzy czas odpowiedzi Dispatchera, również gdy UI nie odpowiada. Pozyskiwanie zrzutów pamięci i wysyłka danych wymagają wyraźnej akcji użytkownika. [#28](https://github.com/ProGraMajster/ModernTubeDownloader/issues/28) · [#32](https://github.com/ProGraMajster/ModernTubeDownloader/issues/32)
+Etap 4 dodaje wspólny obszar odzyskiwania w Classic i Modern Dashboard. Skan rozróżnia sesje poprawne, przerwane, niejednoznaczne i częściowo odzyskiwalne. Naprawa w pełni zapisanego rekordu zachowuje zweryfikowaną kopię. Niepełne rekordy pozostają w oryginale, a czytelne dane można wyeksportować. Trwały zamiar przekazania i identyfikator zadania pozwalają uzgodnić kolejkę i Historię bez powtórzenia wcześniejszego pobrania. Kwalifikację natywną prowadzić w osobnej sesji Windows zgodnie z zasadami testowania. [Raport etapu 4](MODERNTUBEDOWNLOADER-1.4.0-STAGE-4-BATCH-RECOVERY-REPORT.md) · [Zasady testowania](../AUTOMATION_TESTING.md) · [#28](https://github.com/ProGraMajster/ModernTubeDownloader/issues/28)
+
+Etap 5 rozwija odczyt i filtrowanie JSON Lines, eksport wskazanego zakresu oraz pomiary czasu odpowiedzi Dispatchera. Pozyskiwanie zrzutów pamięci i wysyłka danych wymagają wyraźnej akcji użytkownika. [#32](https://github.com/ProGraMajster/ModernTubeDownloader/issues/32)
 
 ## Kolejność
 

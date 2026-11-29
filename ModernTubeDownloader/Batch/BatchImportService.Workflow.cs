@@ -81,16 +81,7 @@ public sealed partial class BatchImportService
             if (session.OutputDirectory is { } destination) DownloadOutputPolicy.NormalizeDirectory(destination);
             session.AutomaticRequested = true;
             await PersistPhaseAsync(session, BatchWorkflowPhase.Analyzing).ConfigureAwait(false);
-            // Recover a link lost between a durable canonical admission and the Batch journal.
-            var recovered = new List<BatchImportEntry>();
-            lock (session.Sync)
-                foreach (var entry in session.Entries.Where(entry => !entry.Removed && entry.QueueItemId is null))
-                    if (queue.Find(entry.Id) is { } existing)
-                    {
-                        entry.QueueItemId = existing.Id; entry.Status = BatchEntryStatus.AddedToQueue;
-                        entry.Revision++; recovered.Add(entry.Copy());
-                    }
-            if (recovered.Count > 0) { await store.SaveEntriesAsync(session, recovered, token).ConfigureAwait(false); NotifySession(session); }
+            await RefreshQueueAsync(session, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             await RetryFailedAsync(session, token: token).ConfigureAwait(false);
             var pending = StartAnalysisAsync(session, null, true);
@@ -139,6 +130,7 @@ public sealed partial class BatchImportService
         if (jobs.Any(value => value.Status is DownloadStatus.Merging or DownloadStatus.Finalizing)) return BatchWorkflowPhase.Finalizing;
         if (jobs.Any(value => value.Status is DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or DownloadStatus.Waiting)) return BatchWorkflowPhase.Downloading;
         if (jobs.Any(value => value.Status == DownloadStatus.Queued)) return queue.IsPaused ? BatchWorkflowPhase.WaitingForQueue : BatchWorkflowPhase.Downloading;
+        if (entries.Any(value => value.AdmissionPending)) return BatchWorkflowPhase.Attention;
         if (session.WorkflowPhase is BatchWorkflowPhase.Cancelled or BatchWorkflowPhase.Paused) return session.WorkflowPhase;
         if (entries.Any(value => value.Status is BatchEntryStatus.Failed or BatchEntryStatus.AuthRequired or BatchEntryStatus.Unsupported)) return BatchWorkflowPhase.Attention;
         return entries.Count > 0 && entries.All(value => value.Status is BatchEntryStatus.Completed or BatchEntryStatus.Duplicate or BatchEntryStatus.Skipped)
@@ -171,8 +163,8 @@ public sealed partial class BatchImportService
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        { logger.Error("Batch startup admission remains blocked by an unreadable session.", error); return true; }
-        return queue.LoadFailed || IsOperating;
+        { return true; }
+        return queue.LoadFailed || IsOperating || await store.HasUnfinishedSessionsAsync(token).ConfigureAwait(false);
     }
 
     /// <summary>Explicit retry uses the same canonical job, destination and pause state.</summary>
