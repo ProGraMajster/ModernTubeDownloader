@@ -62,7 +62,8 @@ internal static partial class HeadlessQualification
                 {
                     clock.Restart();
                     Control<Button>("HistoryFilterErrors")!.PerformClick();
-                    Pump(() => VisibleSummary() is { } text && !HasCounts(text, records, records));
+                    // The mixed benchmark fixture marks every 21st entry as partial.
+                    Pump(() => Matches((records + 20) / 21));
                     timings["filterMs"] = clock.Elapsed.TotalMilliseconds;
                     Control<Button>("HistoryFilterAll")!.PerformClick();
                     Pump(() => Matches(records));

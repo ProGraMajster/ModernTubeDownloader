@@ -109,6 +109,7 @@ public sealed class DiagnosticLoggingTests
         Assert.Contains(records, row => row.LogLevel == DiagnosticLevel.Warn && row.Counts?.Items == 321);
         Assert.Contains(records, row => row.LogLevel == DiagnosticLevel.Error && row.Counts?.Items == 322);
         Assert.Contains(records, row => row.LogLevel == DiagnosticLevel.Fatal && row.Counts?.Items == 323);
+        Assert.Contains(records, row => row.Module == DiagnosticModule.Logging && row.Counts?.Dropped >= 90);
         Assert.Equal(101, records.Count(row => row.LogLevel == DiagnosticLevel.Trace) +
             records.Where(row => row.EventName == "Logging.Run.Skipped").Sum(row => row.Counts?.Dropped ?? 0));
         Assert.All(records.Where(row => row.EventName == "Logging.Run.Skipped"), row => Assert.Equal(0, row.Counts?.Errors));
