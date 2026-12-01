@@ -27,6 +27,7 @@ internal sealed partial class HistoryView : UserControl
     private readonly Panel pager = new();
     private readonly Button classicPrevious = new() { AccessibleAutomationId = "HistoryPreviousPage" };
     private readonly Button classicNext = new() { AccessibleAutomationId = "HistoryNextPage" };
+    private readonly Button auditLocations = new DashboardButton { AccessibleAutomationId = "HistoryAuditLocations", Enabled = false };
     private readonly Label pageSummary = new() { AccessibleAutomationId = "HistoryPageSummary" };
     private readonly ModernFormsNext.Timer debounce = new() { Interval = 200 };
     private CancellationTokenSource? filtering;
@@ -52,7 +53,16 @@ internal sealed partial class HistoryView : UserControl
         AppUi.BindBackground(header);
         pageTitle = AppUi.Heading(string.Empty, 24f);
         pageSubtitle = AppUi.Muted();
-        header.Controls.AddRange([pageTitle, pageSubtitle]);
+        AppUi.Secondary(auditLocations);
+        auditLocations.Click += async (_, _) =>
+        {
+            if (FindForm() is not { } owner || filtered.Count == 0 || services.History.LoadFailed) return;
+            var items = filtered.Skip(page * HistoryPage.Size).Take(HistoryPage.Size).ToArray();
+            var selected = items.FirstOrDefault(entry => entry.QueueItemId == selectedId && entry.FinalPath == selectedPath);
+            using var audit = new HistoryLocationAuditForm(services, selected, items, filtered);
+            await audit.ShowDialog(owner);
+        };
+        header.Controls.AddRange([pageTitle, pageSubtitle, auditLocations]);
 
         searchPanel = new Panel();
         AppUi.Card(searchPanel);
@@ -119,8 +129,10 @@ internal sealed partial class HistoryView : UserControl
         const int page = 28;
         var width = Math.Max(540, ClientSize.Width - (page * 2));
         header.SetBounds(page, 14, width, AppTypography.TextHeight(62));
-        pageTitle.SetBounds(0, 0, width, 36);
+        var auditWidth = Math.Min(width / 2, DashboardVisual.ActionWidth(auditLocations));
+        pageTitle.SetBounds(0, 0, Math.Max(1, width - auditWidth - 8), 36);
         pageSubtitle.SetBounds(0, 38, width, 24);
+        auditLocations.SetBounds(width - auditWidth, 0, auditWidth, AppTypography.TextHeight(36));
         AppTypography.ReflowRows(header);
         searchPanel.SetBounds(page, header.Bottom + 8, width, AppTypography.TextHeight(76));
         search.SetBounds(18, 16, width - 36, 44);
@@ -288,6 +300,7 @@ internal sealed partial class HistoryView : UserControl
         emptyTitle.Text = services.History.LoadFailed ? text["History.UnavailableTitle"] : total == 0 ? text["History.EmptyTitle"] : text["History.NoResultsTitle"];
         emptyBody.Text = services.History.LoadFailed ? text["History.UnavailableBody"] : total == 0 ? text["History.EmptyBody"] : text["History.NoResultsBody"];
         classicPrevious.Enabled = page > 0;
+        auditLocations.Enabled = filtered.Count > 0 && !services.History.LoadFailed;
         classicNext.Enabled = page + 1 < HistoryPage.Count(filtered.Count);
         pageSummary.Text = text.Get("History.PageSummary", page + 1, HistoryPage.Count(filtered.Count), filtered.Count, total);
         ResizeCards(); list.PerformLayout();
@@ -317,6 +330,7 @@ internal sealed partial class HistoryView : UserControl
     {
         pageTitle.Text = text[dashboard ? "Nav.History" : "History.Title"];
         pageSubtitle.Text = text["History.Subtitle"];
+        auditLocations.Text = text["HistoryLocationAudit.Title"];
         search.Placeholder = text["History.SearchPlaceholder"];
         classicPrevious.Text = text["Playlist.PreviousPage"];
         classicNext.Text = text["Playlist.NextPage"];

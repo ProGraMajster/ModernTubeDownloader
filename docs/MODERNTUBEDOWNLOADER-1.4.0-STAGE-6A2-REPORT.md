@@ -9,8 +9,8 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | Issue | Status | Evidence or next acceptance boundary |
 | --- | --- | --- |
 | #10 Smart Queue | PARTIAL | Persistent priority, fair admission and local bulk commands with named presets. Web Remote priority controls and native accessibility remain open. |
-| #11 Named presets | IMPLEMENTED IN PR | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
-| #12 History location audit and relinking | PENDING | Establish file identity and a recoverable checkpoint across both stores. |
+| #11 Named presets | INTEGRATED | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
+| #12 History location audit and relinking | PARTIAL | The read-only audit and bounded candidate search are implemented. Identity corroboration, the recoverable two-store update, and duplicate guidance remain open. |
 | #13 FFprobe verification | IMPLEMENTED IN PR | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
 | #14 Scheduled VOD | PENDING | Extend queue admission and the existing clock contract with durable UTC due times. |
 | #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
@@ -35,6 +35,8 @@ PR #46 was integrated as `9f22c5f0b295a96db4ab808a0b44f537e0f2bed0` after both r
 
 [Named download presets PR #47](https://github.com/ProGraMajster/ModernTubeDownloader/pull/47)
 
+PR #47 merged as `5314397478987028f5076b71c3ec26bf5b323a45` after both hosted checks succeeded on `ea8b3e4`. Its merge includes the exact hashes needed by the repository audit. [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46725130281) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46725148313) · [Development merge CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46727897709)
+
 The shared catalog saves up to 100 presets with stable IDs and schema version 1. The resolver applies global settings, then a named preset, then explicit job options. Video and playlist show effective values before application. Batch stores a separate snapshot with the selected list, preserves an explicitly saved destination, and retains per-row format overrides. Existing Batch metadata uses its recorded destination until the user explicitly edits it. Queue bulk application excludes claimed, active and retry/recovery jobs. Prepared downloads keep their output flags and chosen directory across retries, even after catalog changes. Existing file conflicts use the non-overwriting path for presets.
 
 Release qualification covered 143 queue, Batch, localization, presentation and dependency tests. The 16-case focused qualification passed again after pinning the preset actions to the dialog footer. Tests retained explicit Batch destination and row options on reopen, rejected invalid catalog writes and checked existing job options after preset deletion. The 2,700-record queue round trip took 173 ms in this run and the 1,300-record Batch test took 29.5 s, including analysis, checkpoints and reconciliation. These are isolated test durations. The Stage 3 benchmark remains qualified separately.
@@ -53,6 +55,16 @@ Media verification reads finalized containers up to a 15-second deadline. It ope
 The optional automatic mode defaults to off. It accepts only fresh, finalized History entries, with up to 16 waiting items and one bounded process shared with manual verification. A full automatic buffer skips additional entries and records a diagnostic event. Users can run the manual action from either shell. Download and LIVE completion states remain independent of media verification.
 
 34 Release tests passed with the local real-tool smoke enabled. FakeTool covered timeout, cancellation, missing and corrupt files, tool unavailability, oversized simultaneous output, invalid JSON, no streams, a container mismatch and protection of a changed History reference. The real-tool test generated a one-second PCM WAV in an isolated profile, verified it, then checked an invalid WAV. Both shells rendered the result through ModernFormsTestHost. Native window behavior, a real download or recording followed by verification, and test coverage for permission-denied and offline-drive cases remain open.
+
+[FFprobe verification PR #49](https://github.com/ProGraMajster/ModernTubeDownloader/pull/49) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726850064) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615)
+
+### History file locations
+
+The History action runs on demand in both shells. Scope options cover the selected item, its current page, or the first 10,000 filtered rows. It keeps the original location status visible and displays provisional matches separately. Search covers only folders selected by the user. It considers at most five roots, 20,000 visited filesystem entries, eight subfolder levels and five displayed candidates per name. Link and system paths are excluded and incomplete searches are flagged. The current slice compares candidate names and recorded file size. The candidate results are advisory, so matching names and sizes cannot change any reference.
+
+15 targeted Release tests passed, including paging, two isolated shell tests, read-only media and History evidence, a bounded search and cancellation. The 10,000-address test took 1.19 seconds for repeated reads of a small synthetic file in one local volume. It measures test execution with warm directory metadata. Removable media, permission-denied handling and a distinct-file large-volume test remain for isolated qualification.
+
+Continue #12 with corroborated candidate identity, stale-file revalidation and the existing Organizer ownership boundary. Persist intent before either store changes, replay by canonical IDs and revalidate the destination during recovery. Test a failure between the two store writes and contention with Organizer. Add duplicate guidance for VOD, playlist and Batch using current file availability without full-history or full-disk scans on enqueue.
 
 ## Stage 6B and Stage 7
 

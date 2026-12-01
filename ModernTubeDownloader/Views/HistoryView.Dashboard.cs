@@ -153,11 +153,14 @@ internal sealed partial class HistoryView
         var center = inline ? width - right - 12 : width;
         AppTypography.Bind(pageTitle, 20, FontStyle.Bold);
         header.SetBounds(18 + origin.X, 18 + origin.Y, width, line);
-        var titleWidth = Math.Min(width, HistoryTable.MeasuredWidth(pageTitle) + 8);
+        var auditWidth = Math.Min(width / 2, DashboardVisual.ActionWidth(auditLocations));
+        var captionWidth = Math.Max(0, width - auditWidth - 12);
+        var titleWidth = Math.Min(captionWidth, HistoryTable.MeasuredWidth(pageTitle) + 8);
         pageTitle.SetBounds(0, 0, titleWidth, line);
-        pageSubtitle.Visible = width - titleWidth > AppTypography.TextHeight(300);
-        pageSubtitle.SetBounds(titleWidth + 16, 6, Math.Max(0, width - titleWidth - 16), line - 6);
+        pageSubtitle.Visible = captionWidth - titleWidth > AppTypography.TextHeight(300);
+        pageSubtitle.SetBounds(titleWidth + 16, 6, Math.Max(0, captionWidth - titleWidth - 16), line - 6);
         pageSubtitle.TextAlign = ContentAlignment.MiddleLeft;
+        auditLocations.SetBounds(width - auditWidth, 0, auditWidth, line);
         export!.Text = text["Dashboard.ExportHistory"]; DownloadsVisual.Button(export, true);
         var exportWidth = Math.Max(AppTypography.TextHeight(160), DashboardVisual.ActionWidth(export, true));
         var dateWidth = AppTypography.TextHeight(174);

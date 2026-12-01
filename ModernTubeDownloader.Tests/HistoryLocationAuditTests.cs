@@ -1,0 +1,95 @@
+using ModernFormsNext;
+using ModernFormsNext.Testing;
+using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Services;
+using ModernTubeDownloader.Settings;
+using ModernTubeDownloader.Theming;
+using ModernTubeDownloader.Views;
+using Path = System.IO.Path;
+
+namespace ModernTubeDownloader.Tests;
+
+public sealed partial class ExperiencePresentationTests
+{
+    [Fact]
+    public async Task HistoryLocationAuditKeepsMissingStatusAndShowsUnconfirmedCandidatesWithoutWrites()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var root = services.Paths.RootDirectory;
+        var present = Path.Combine(root, "present.mp4");
+        var missing = Path.Combine(root, "original", "same.mp4");
+        var candidateRoot = Path.Combine(root, "search");
+        var candidate = Path.Combine(candidateRoot, "same.mp4");
+        var nested = Path.Combine(candidateRoot, "nested");
+        Directory.CreateDirectory(nested);
+        await File.WriteAllBytesAsync(present, [1, 2, 3]);
+        await File.WriteAllBytesAsync(candidate, [1, 2, 3]); // Matching name and size remain unconfirmed.
+        await File.WriteAllBytesAsync(Path.Combine(nested, "same.mp4"), [4, 5]);
+        DownloadHistoryEntry[] rows = [TestRow(present), TestRow(missing)];
+        foreach (var row in rows) await services.History.AddAsync(row);
+        var before = await File.ReadAllBytesAsync(services.Paths.HistoryFile);
+        var audit = HistoryLocationAudit.Run(rows, [candidateRoot], null, default);
+        Assert.False(audit.SearchIncomplete);
+        Assert.Equal(HistoryLocationStatus.Present, audit.Rows[0].Status);
+        Assert.Equal(HistoryLocationStatus.Missing, audit.Rows[1].Status);
+        Assert.Equal(2, audit.Rows[1].Candidates.Count);
+        Assert.Contains(audit.Rows[1].Candidates, entry => entry.Path == candidate && entry.MatchesRecordedSize == true);
+        Assert.Contains(audit.Rows[1].Candidates, entry => entry.MatchesRecordedSize == false);
+        Assert.Equal(before, await File.ReadAllBytesAsync(services.Paths.HistoryFile));
+        Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(candidate));
+        Assert.False(File.Exists(missing));
+        Assert.True(HistoryLocationAudit.Run(rows, [Path.Combine(root, "offline-search")], null, default).SearchIncomplete);
+        await services.ShutdownAsync();
+    }
+
+    [Fact]
+    public void HistoryLocationAuditReadsTenThousandAddressesWithCancellableScope()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Root);
+        var file = Path.Combine(fixture.Root, "synthetic.mp4");
+        File.WriteAllBytes(file, [1, 2, 3]);
+        var sample = TestRow(file);
+        var rows = Enumerable.Range(0, HistoryLocationAudit.MaximumRecords)
+            .Select(_ => sample with { QueueItemId = Guid.NewGuid() }).ToArray();
+        var report = HistoryLocationAudit.Run(rows, [], null, default);
+        Assert.Equal(rows.Length, report.Rows.Count);
+        Assert.All(report.Rows, row => Assert.Equal(HistoryLocationStatus.Present, row.Status));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() => HistoryLocationAudit.Run(rows, [], null, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoryLocationAuditRendersInBothShells(bool modern)
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var sample = TestRow(Path.Combine(services.Paths.RootDirectory, "missing.mp4"));
+        await services.History.AddAsync(sample);
+        using (var host = ModernFormsTestHost.Create())
+        {
+            services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
+            services.Appearance.Initialize();
+            using var owner = new Form();
+            using var history = new HistoryView(services, modern) { Visible = false };
+            owner.Controls.Add(history);
+            var parent = host.Show(owner, 1280, 900);
+            Ui(host, () => history.Visible = true);
+            Pump(host, () => Find<Button>(history, "HistoryAuditLocations").Enabled);
+            using var form = new HistoryLocationAuditForm(services, sample, [sample], [sample]);
+            var modal = host.ShowDialog(form, parent, new TestViewport(950, 720));
+            var surface = form.Controls.OfType<Panel>().Single();
+            Click(host, surface, "HistoryAuditStart");
+            Pump(host, () => Find<ListBox>(surface, "HistoryAuditResults").Items.Count == 1);
+            Assert.Contains(services.Localization["MediaVerification.FileMissing"], Find<TextBox>(surface, "HistoryAuditDetails").Text);
+            Ui(host, form.Close);
+            Pump(host, () => modal.IsClosed);
+            host.Dispatcher.ThrowUnhandledExceptions();
+        }
+        await services.ShutdownAsync();
+    }
+}

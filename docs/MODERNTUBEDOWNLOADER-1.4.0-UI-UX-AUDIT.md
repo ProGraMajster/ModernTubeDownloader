@@ -37,3 +37,5 @@ TestHost captured the shared Queue actions and Named presets dialogs in both she
 ## Media verification
 
 The verification dialog presents the probe status separately from the transfer status. Check localized wrapping of result reasons, focus restoration to the History row or queue card, and the optional automatic-verification setting at increased text scale. [Stage 6A.2 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#b--history-and-media-reliability)
+
+The History location audit keeps the recorded-path status visible alongside possible matches. Review keyboard navigation of scope and result pages, the folder picker, and long filenames in the candidate details. Show the identity evidence and confirmation in the same workflow when relinking is available.
