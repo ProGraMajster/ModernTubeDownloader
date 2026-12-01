@@ -211,7 +211,8 @@ internal sealed partial class DiagnosticsCenterForm
             var (snapshot, page, anchor) = await Task.Run(async () =>
             {
                 var reader = diagnostics.Reader;
-                var snapshot = start == 0 ? reader.CaptureSnapshot() : null;
+                // A page loaded against the old paging anchor cannot establish a live baseline.
+                var snapshot = start == 0 && renewAnchor ? reader.CaptureSnapshot() : null;
                 if (previousSnapshot is not null && snapshot is not null &&
                     await DiagnosticLogReader.CanKeepPageAsync(previousSnapshot, snapshot, active, token))
                     return (snapshot, (DiagnosticPage?)null, oldAnchor);

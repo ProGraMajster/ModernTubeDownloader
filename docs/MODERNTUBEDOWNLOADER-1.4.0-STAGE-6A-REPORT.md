@@ -68,6 +68,8 @@ Przy milionie zdarzeń (221 MB) pełny pierwszy odczyt w Release zajął 2330 ms
 
 Dodatkowa próba TestHost objęła 20 przełączeń z aktywnym filtrem i zamknięć Centrum. Każde przełączenie anulowało bieżący odczyt i zwalniało kontrolki. Po każdym zamknięciu liczba aktywnych obserwatorów wynosiła zero.
 
+Regresja powrotu z dalszej strony ujawniła, że poprzedni znacznik czasu strony mógł utrzymać widok bez wpisów dopisanych podczas przeglądania. Poprawka ponawia aktualny odczyt przy powrocie do śledzenia. TestHost potwierdza pojawienie się nowego pasującego zdarzenia bez czekania na kolejny dopisek.
+
 ## Kwalifikacja, 16 języków i publikacja
 
 | Próba | Wynik lokalny |
