@@ -42,6 +42,12 @@ Etap 4 dodaje wspólny obszar odzyskiwania w Classic i Modern Dashboard. Skan ro
 
 Etap 5 dodaje wspólne Centrum diagnostyczne w Classic i Modern Dashboard. Obejmuje odczyt strumieniowy i filtrowanie JSON Lines, oś operacji i prób aktualizacji, grupowanie błędów, opcjonalne sondy Dispatchera, wykresy z ograniczoną historią i filtrowany eksport. Pomiary obejmują do miliona zdarzeń, narzut sześciu ustawień oraz rzeczywiste zdarzenie TRACE. W końcowej kwalifikacji pozostają zakresy natywne, długa sesja i przyczyna błędu instalatora. [Raport etapu 5](MODERNTUBEDOWNLOADER-1.4.0-STAGE-5-DIAGNOSTICS-CENTER-REPORT.md) · [#32](https://github.com/ProGraMajster/ModernTubeDownloader/issues/32) · [#9](https://github.com/ProGraMajster/ModernTubeDownloader/issues/9) · [#23](https://github.com/ProGraMajster/ModernTubeDownloader/issues/23)
 
+## Etap 6A, etap 6B i kwalifikacja
+
+Etap 6A obejmuje audyt wszystkich 25 przypisań milestone, kontrolę dwuprocesowego aktualizatora i próbkę eksportu z kodu Release na załączonym runtime. Śledzenie dzienników ogranicza odczyt przy braku zmian i niepasujących dopiskach. Web Remote stronicuje kolejkę i pozwala szukać po tytule oraz statusie. [Raport etapu 6A](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A-REPORT.md) · [Audyt milestone](MODERNTUBEDOWNLOADER-1.4.0-ISSUES-AUDIT.md) · [Robocze zmiany](development/1.4.0-working-changes.md)
+
+Etap 6B ma osobne kryteria odbioru dla tabeli i szczegółów logów, wykresów, odzyskiwania Batch oraz dostępności. Stage 7 obejmuje czysty Windows, fizyczne DPI, godzinny test w odrębnej sesji, migracje i aktualizator, realne narzędzia i media oraz finalny pomiar. #9, #20, #23, #28 i #32 pozostają otwarte. [Zakres UI/UX](MODERNTUBEDOWNLOADER-1.4.0-UI-UX-AUDIT.md) · [Checklista Stage 7](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md)
+
 ## Kolejność
 
 1. Zakończyć integrację technologii oraz pomiary kwalifikujące nowy runtime.

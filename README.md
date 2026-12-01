@@ -4,7 +4,7 @@
 
 A Windows desktop application for analyzing, downloading and recording media through [yt-dlp](https://github.com/yt-dlp/yt-dlp), with a native [ModernFormsNext](https://github.com/ProGraMajster/ModernFormsNext) interface.
 
-**[ModernTubeDownloader 1.3.0 for Windows x64](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.0)** · [Release notes](docs/releases/v1.3.0.md) · [Changelog](CHANGELOG.md) · [Polskie podsumowanie](docs/releases/v1.3.0.pl.md)
+**[ModernTubeDownloader 1.3.2 for Windows x64](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2)** · [Changelog](CHANGELOG.md) · [1.4.0 development roadmap](docs/MODERNTUBEDOWNLOADER-1.4.0-ROADMAP.md)
 
 The official release page is authoritative for published assets and publication state.
 See [supported sources](SUPPORTED_SOURCES.md), [cookie synchronization](COOKIE_SYNC.md),
@@ -52,9 +52,9 @@ not qualify a later binary or an untested physical environment.
 
 ## Installation
 
-Windows 10/11 **x64**, and internet access to install the tools on first start. The self-contained ZIP includes .NET 11: no separate .NET or manual yt-dlp/FFmpeg/Deno installation is required.
+Use Windows 10/11 **x64** and internet access for initial tool setup. The published 1.3.2 ZIP includes the .NET 10 runtime. Development packages for 1.4.0-dev.1 include .NET 11 in the ZIP and can launch without a global .NET 11 installation. See the [Windows qualification matrix](docs/QUALIFY-1.4.0-STAGE-2.md) for environments awaiting verification.
 
-1. Download `ModernTubeDownloader-1.3.0-win-x64.zip` and its `.sha256` from [the official release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.0), and compare SHA-256.
+1. Download `ModernTubeDownloader-1.3.2-win-x64.zip` and its `.sha256` from [the official release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2), and compare SHA-256.
 2. Extract it to a writable folder. Do not run it from inside the ZIP.
 3. Run `ModernTubeDownloader.exe`.
 
