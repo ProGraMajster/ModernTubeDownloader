@@ -5,6 +5,9 @@ let messageKey = "", polling = false, queueSignature = null, liveSignature = nul
 function setText(node,value){if(node.textContent!==value)node.textContent=value}
 let language = i18n.language, paused = false, timer = null, refreshing = false, authenticationRequired = true, admissionDeadline = 0;
 const thumbnails = new Map();
+const pendingThumbnails = new Map();
+let queueView = {page:0,status:"",q:""};
+let visibleThumbnails = new Set();
 function t(key){return i18n.t(key)}
 function applyLanguage(){
   if(document.documentElement.lang!==language)document.documentElement.lang=language;
@@ -49,7 +52,7 @@ async function api(path, method="GET", body){
   }
   return response.status===204?null:response.headers.get("content-type")?.includes("application/json")?response.json():null;
 }
-function showLogin(){sessionRevision++;queueSignature=null;liveSignature=null;$("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;$("connection").textContent=t("offline");for(const url of thumbnails.values())URL.revokeObjectURL(url);thumbnails.clear()}
+function showLogin(){sessionRevision++;queueSignature=null;liveSignature=null;$("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;$("connection").textContent=t("offline");retainThumbnails([])}
 function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;$("connection").textContent=t("online");}
 function button(label,handler){const element=document.createElement("button");element.type="button";element.textContent=label;element.addEventListener("click",handler);return element}
 function duration(seconds){const total=Math.max(0,Math.floor(seconds||0));return [Math.floor(total/3600),Math.floor(total%3600/60),total%60].map(value=>String(value).padStart(2,"0")).join(":")}
@@ -58,7 +61,29 @@ async function action(path,method="POST"){
 }
 async function loadThumbnail(id,img){
   if(thumbnails.has(id)){img.src=thumbnails.get(id);return}
-  try{const headers={ };const response=await fetch(`/api/queue/${id}/thumbnail`,{headers,cache:"no-store"});if(!response.ok)return;const url=URL.createObjectURL(await response.blob());thumbnails.set(id,url);img.src=url}catch{}
+  let pending=pendingThumbnails.get(id);
+  if(!pending){
+    const controller=new AbortController();
+    pending={controller,promise:fetch(`/api/queue/${id}/thumbnail`,{cache:"no-store",signal:controller.signal})
+      .then(async response=>{
+        if(!response.ok)return;
+        const blob=await response.blob();
+        if(controller.signal.aborted||!visibleThumbnails.has(id))return;
+        const url=URL.createObjectURL(blob);
+        thumbnails.set(id,url);
+        return url;
+      }).catch(()=>undefined).finally(()=>{
+        if(pendingThumbnails.get(id)?.controller===controller)pendingThumbnails.delete(id);
+      })};
+    pendingThumbnails.set(id,pending);
+  }
+  const url=await pending.promise;
+  if(url&&thumbnails.get(id)===url)img.src=url;
+}
+function retainThumbnails(ids){
+  visibleThumbnails=new Set(ids);
+  for(const [id,url] of thumbnails)if(!visibleThumbnails.has(id)){URL.revokeObjectURL(url);thumbnails.delete(id)}
+  for(const [id,pending] of pendingThumbnails)if(!visibleThumbnails.has(id)){pending.controller.abort();pendingThumbnails.delete(id)}
 }
 function renderItem(item,compact){
   const row=document.createElement("article");row.className=`queueItem${compact?" compact":""}`;
@@ -74,14 +99,21 @@ function renderItem(item,compact){
   if(!compact){const transfer=document.createElement("div");transfer.className="meta";transfer.textContent=[item.speed?`${(item.speed/1048576).toFixed(1)} MiB/s`:null,item.etaSeconds?`${t("eta")} ${Math.round(item.etaSeconds)} ${t("seconds")}`:null,item.error||null].filter(Boolean).join(" · ");content.append(transfer);{const bar=document.createElement("progress");bar.className="progress";bar.max=100;bar.value=Math.max(0,Math.min(100,item.progress||0));content.append(bar)}}
   content.append(actions);row.append(content);return row;
 }
-function render(items){
-  const present=new Set(items.map(item=>item.id));for(const [id,url] of thumbnails)if(!present.has(id)){URL.revokeObjectURL(url);thumbnails.delete(id)}
+function renderQueue({items,page,pageSize,total}){
   const active=items.filter(item=>item.status!=="Completed"),completed=items.filter(item=>item.status==="Completed");
+  retainThumbnails(active.filter(item=>item.hasThumbnail).map(item=>item.id));
   const host=$("queue");host.replaceChildren(...active.map(item=>renderItem(item,false)));
-  if(!active.length){const empty=document.createElement("div");empty.className="empty";empty.textContent=t("queue");host.append(empty)}
-  $("completedSection").hidden=completed.length===0;
+  if(!items.length){const empty=document.createElement("div");empty.className="empty";empty.textContent=t("queueNoResults");host.append(empty)}
+  const results=$("completedSection");
+  results.hidden=completed.length===0;
+  if(queueView.status==="completed")results.open=true;
   $("completedSummary").textContent=`${t("completed")} (${completed.length})`;
   $("completedQueue").replaceChildren(...completed.map(item=>renderItem(item,true)));
+  const numbers=new Intl.NumberFormat(language);
+  const pages=Math.max(1,Math.ceil(total/pageSize));
+  setText($("queuePage"),`${numbers.format(page+1)} / ${numbers.format(pages)} · ${numbers.format(total)}`);
+  $("queuePrevious").disabled=page===0;
+  $("queueNext").disabled=page+1>=pages;
 }
 
 function renderLive(sessions){
@@ -106,7 +138,45 @@ function renderLive(sessions){
 }
 
 function updateCountdown(){const seconds=Math.max(0,Math.ceil((admissionDeadline-Date.now())/1000));const label=$("admissionCountdown");label.hidden=seconds===0;label.textContent=seconds?`${t("next")} ${seconds} ${t("seconds")}`:""}
-async function refresh(){if(document.hidden||refreshing)return;refreshing=true;const requestedLanguage=language,requestedSession=sessionRevision;try{const [status,queue,live]=await Promise.all([api("/api/status"),api("/api/queue"),api("/api/live")]);if(requestedLanguage!==language||requestedSession!==sessionRevision)return;const authChanged=authenticationRequired!==status.authenticationRequired;authenticationRequired=status.authenticationRequired;if(authChanged)applyLanguage();paused=status.paused;admissionDeadline=status.remainingAdmissionSeconds>0?Date.now()+status.remainingAdmissionSeconds*1000:0;updateCountdown();setText($("pauseButton"),t(paused?"resume":"pause"));const nextQueue=JSON.stringify([language,queue]),nextLive=JSON.stringify([language,live]);if(nextQueue!==queueSignature){render(queue);queueSignature=nextQueue}if(nextLive!==liveSignature){renderLive(live);liveSignature=nextLive}if($("dashboard").hidden)showDashboard()}catch(error){if(error.message!=="auth")message("connectionFailed")}finally{refreshing=false;if(requestedLanguage!==language&&!$("dashboard").hidden)void refresh()}}
+async function refresh(){
+  if(document.hidden||refreshing)return;
+  refreshing=true;
+  const requestedLanguage=language,requestedSession=sessionRevision,requestedQueue=queueView;
+  try{
+    const query=new URLSearchParams(requestedQueue);
+    const [status,queue,live]=await Promise.all([api("/api/status"),api(`/api/queue/page?${query}`),api("/api/live")]);
+    if(requestedLanguage!==language||requestedSession!==sessionRevision||requestedQueue!==queueView)return;
+    const lastPage=Math.max(0,Math.ceil(queue.total/queue.pageSize)-1);
+    if(queue.page>lastPage){queueView={...queueView,page:lastPage};return}
+    const authChanged=authenticationRequired!==status.authenticationRequired;
+    authenticationRequired=status.authenticationRequired;
+    if(authChanged)applyLanguage();
+    paused=status.paused;
+    admissionDeadline=status.remainingAdmissionSeconds>0?Date.now()+status.remainingAdmissionSeconds*1000:0;
+    updateCountdown();
+    setText($("pauseButton"),t(paused?"resume":"pause"));
+    const nextQueue=JSON.stringify([language,requestedQueue,queue]),nextLive=JSON.stringify([language,live]);
+    if(nextQueue!==queueSignature){renderQueue(queue);queueSignature=nextQueue}
+    if(nextLive!==liveSignature){renderLive(live);liveSignature=nextLive}
+    if($("dashboard").hidden)showDashboard();
+  }catch(error){if(error.message!=="auth")message("connectionFailed")}
+  finally{
+    refreshing=false;
+    if(requestedSession===sessionRevision&&(requestedLanguage!==language||requestedQueue!==queueView))void refresh();
+  }
+}
+$("queueFilters").addEventListener("submit",event=>{
+  event.preventDefault();
+  queueView={page:0,status:$("queueStatus").value,q:$("queueSearch").value.trim()};
+  void refresh();
+});
+function changeQueuePage(offset){
+  queueView={...queueView,page:Math.max(0,queueView.page+offset)};
+  $("queuePrevious").disabled=$("queueNext").disabled=true;
+  void refresh();
+}
+$("queuePrevious").addEventListener("click",()=>changeQueuePage(-1));
+$("queueNext").addEventListener("click",()=>changeQueuePage(1));
 $("loginForm").addEventListener("submit",async event=>{
   event.preventDefault();const submit=$("connectButton");submit.disabled=true;
   try{await api("/api/pair","POST",{code:$("pairingCode").value.trim()});$("pairingCode").value="";message("");await refresh()}

@@ -19,6 +19,8 @@
   let locales=[{code:"en",nativeName:"English (United States)",region:"neutral"},{code:"pl",nativeName:"Polski",region:"PL"}];
   resources.en.followApp="Follow app";resources.en.browserLanguage="Browser language";
   resources.pl.followApp="Z aplikacji";resources.pl.browserLanguage="Język przeglądarki";
+  Object.assign(resources.en,{queueSearchLabel:"Title",queueStatusLabel:"Status",queueAny:"All",queueQueued:"Queued",queueActive:"Downloading",queueFailed:"Failed",queueCompleted:"Completed",queueFilterApply:"Apply",queuePrevious:"Previous page",queueNext:"Next page",queueNoResults:"No matching downloads"});
+  Object.assign(resources.pl,{queueSearchLabel:"Tytuł",queueStatusLabel:"Status",queueAny:"Wszystkie",queueQueued:"W kolejce",queueActive:"Pobieranie",queueFailed:"Niepowodzenie",queueCompleted:"Ukończono",queueFilterApply:"Zastosuj",queuePrevious:"Poprzednia strona",queueNext:"Następna strona",queueNoResults:"Brak pasujących pobrań"});
   function match(code){const lower=String(code||"").toLowerCase();return Object.keys(resources).find(key=>key.toLowerCase()===lower)||Object.keys(resources).find(key=>key.split('-')[0]===lower.split('-')[0])}
   function resolve(preference, languages, desktopLanguage="en"){
     if(preference!=="app"&&preference!=="browser"&&preference!=="auto")return match(preference)||"en";

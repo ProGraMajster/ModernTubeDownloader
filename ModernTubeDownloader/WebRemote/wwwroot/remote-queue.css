@@ -6,4 +6,7 @@
 .queueItem.compact{display:block;padding:10px 0}
 .queueItem.compact .actions{margin-top:4px}
 .queueItem.compact .actions button{min-height:30px}
+.queuePagination{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+#queueFilters{align-items:end;margin-bottom:12px}
+#queueFilterApply{justify-self:start;margin-top:8px}
 @media(prefers-color-scheme:light){.countdown{color:#155caa}.completedSection{border-color:#e2e9f2}.completedSection summary{color:#526783}}

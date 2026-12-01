@@ -62,6 +62,25 @@ public sealed class DownloadQueueService
             return items.ToArray();
     }
 
+    internal (IReadOnlyList<(DownloadQueueItem Item, int Position)> Items, int Total) ReadPage(
+        int offset, int size, Func<DownloadQueueItem, bool> matches, CancellationToken token)
+    {
+        lock (sync)
+        {
+            var page = new List<(DownloadQueueItem, int)>(size);
+            int total = 0;
+            for (var index = 0; index < items.Count; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                var item = items[index];
+                if (!matches(item)) continue;
+                if (total >= offset && page.Count < size) page.Add((item, index + 1));
+                total++;
+            }
+            return (page, total);
+        }
+    }
+
     public IReadOnlyList<DownloadNotificationState> NotificationSnapshot()
     {
         lock (sync) return items.Select(DownloadNotificationState.From).ToArray();

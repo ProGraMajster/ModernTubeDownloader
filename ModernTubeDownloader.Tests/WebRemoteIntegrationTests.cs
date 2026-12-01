@@ -137,6 +137,7 @@ public sealed class WebRemoteIntegrationTests
             using (var mode = JsonDocument.Parse(await client.GetStringAsync("/api/auth-mode")))
                 Assert.True(mode.RootElement.GetProperty("authenticationRequired").GetBoolean());
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue/page?page=0")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid");
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
             var oldToken = services.WebRemote.Token;
@@ -246,6 +247,33 @@ public sealed class WebRemoteIntegrationTests
             Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/queue/{failed.Id}")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/queue/{Guid.NewGuid()}/cancel", null)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/queue/{item.Id}/down", null)).StatusCode); // A single item cannot move.
+
+            var sample = Enumerable.Range(0, 65).Select(index => new DownloadQueueItem
+            {
+                VideoId = $"page-{index}", Title = $"Needle {index}",
+                Status = index % 2 == 0 ? DownloadStatus.Failed : DownloadStatus.Queued
+            }).ToArray();
+            Assert.Equal(65, services.Queue.AddRangeSkippingDuplicates(sample).Added);
+            using (var first = JsonDocument.Parse(await client.GetStringAsync("/api/queue/page?page=0&status=failed&q=needle")))
+            using (var second = JsonDocument.Parse(await client.GetStringAsync("/api/queue/page?page=1&status=failed&q=needle")))
+            {
+                Assert.Equal(33, first.RootElement.GetProperty("total").GetInt32());
+                Assert.Equal(30, first.RootElement.GetProperty("items").GetArrayLength());
+                var tail = second.RootElement.GetProperty("items").EnumerateArray().ToArray();
+                Assert.Equal(3, tail.Length);
+                Assert.Equal(sample[60].Id, tail[0].GetProperty("id").GetGuid());
+                Assert.Equal(62, tail[0].GetProperty("position").GetInt32());
+                Assert.Equal("Failed", tail[0].GetProperty("status").GetString());
+                Assert.False(tail[0].TryGetProperty("sourceUrl", out _));
+                Assert.False(tail[0].TryGetProperty("finalFile", out _));
+            }
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/queue/page?page=-1")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/queue/page?page=0&status=unrecognized")).StatusCode);
+            using (var foreignPage = new HttpRequestMessage(HttpMethod.Get, "/api/queue/page?page=0"))
+            {
+                foreignPage.Headers.TryAddWithoutValidation("Origin", "http://untrusted.example");
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(foreignPage)).StatusCode);
+            }
 
             services.Settings.Current.WebRemoteRequireAuthentication = false;
             await services.Settings.SaveAsync();

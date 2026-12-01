@@ -302,24 +302,26 @@ public sealed class WebRemoteHost : IDisposable
         app.MapGet("/api/status", () => Results.Json(new
         {
             paused = services.Queue.IsPaused,
-            count = services.Queue.Snapshot().Count,
+            count = services.Queue.Count,
             language = services.Settings.Current.Language,
             authenticationRequired = services.Settings.Current.WebRemoteRequireAuthentication,
             remainingAdmissionSeconds = services.Processor.RemainingAdmissionDelay?.TotalSeconds
         }));
-        app.MapGet("/api/queue", (HttpContext context) => Results.Json(services.Queue.Snapshot().Select((item, index) => new
+        app.MapGet("/api/queue", (HttpContext context) => Results.Json(services.Queue.Snapshot()
+            .Select((item, index) => QueueRow(item, index + 1, Locale(context))).ToArray()));
+        app.MapGet("/api/queue/page", (HttpContext context, int page, string? status, string? q, CancellationToken token) =>
         {
-            id = item.Id, position = index + 1, title = item.Title, status = item.Status.ToString(),
-            statusText = Locale(context)[$"Status.{item.Status}"],
-            progress = item.ProgressPercent, speed = item.SpeedBytesPerSecond,
-            etaSeconds = item.Eta?.TotalSeconds,
-            quality = Locale(context)[$"Quality.{QualityPreset.Find(item.QualityPresetId).Id}"],
-            container = Locale(context)[$"Container.{item.PreferredVideoContainer}"],
-            range = item.RequestedRange?.DisplayText,
-            retryAttempt = item.AttemptCount, maximumAttempts = item.MaximumAttempts,
-            error = item.FailureMessageKey is { } key ? Locale(context)[key] : null,
-            hasThumbnail = !string.IsNullOrWhiteSpace(item.ThumbnailUrl)
-        }).ToArray()));
+            const int pageSize = 30;
+            if (page < 0 || page > int.MaxValue / pageSize || q is { Length: > 120 } ||
+                status is not (null or "" or "queued" or "active" or "failed" or "completed"))
+                return Results.BadRequest();
+            var query = q?.Trim();
+            var (items, total) = services.Queue.ReadPage(page * pageSize, pageSize,
+                item => MatchesStatus(item.Status, status) &&
+                    (string.IsNullOrEmpty(query) || item.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) == true), token);
+            var locale = Locale(context);
+            return Results.Json(new { page, pageSize, total, items = items.Select(entry => QueueRow(entry.Item, entry.Position, locale)).ToArray() });
+        });
         app.MapGet("/api/queue/{id:guid}/thumbnail", async (Guid id, CancellationToken cancellationToken) =>
         {
             var item = services.Queue.Find(id);
@@ -390,6 +392,29 @@ public sealed class WebRemoteHost : IDisposable
         services.Logger.Info($"Web remote action={(paused ? "pause" : "resume")} ClientIp={context.Connection.RemoteIpAddress} Result=ok");
         return Results.Ok();
     }
+
+    private static bool MatchesStatus(DownloadStatus actual, string? filter) => filter switch
+    {
+        "queued" => actual is DownloadStatus.Queued or DownloadStatus.Waiting,
+        "active" => actual is DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or DownloadStatus.Merging or DownloadStatus.Finalizing,
+        "failed" => actual == DownloadStatus.Failed,
+        "completed" => actual == DownloadStatus.Completed,
+        _ => true
+    };
+
+    private static object QueueRow(DownloadQueueItem item, int position, LocalizationService locale) => new
+    {
+        id = item.Id, position, title = item.Title, status = item.Status.ToString(),
+        statusText = locale[$"Status.{item.Status}"],
+        progress = item.ProgressPercent, speed = item.SpeedBytesPerSecond,
+        etaSeconds = item.Eta?.TotalSeconds,
+        quality = locale[$"Quality.{QualityPreset.Find(item.QualityPresetId).Id}"],
+        container = locale[$"Container.{item.PreferredVideoContainer}"],
+        range = item.RequestedRange?.DisplayText,
+        retryAttempt = item.AttemptCount, maximumAttempts = item.MaximumAttempts,
+        error = item.FailureMessageKey is { } key ? locale[key] : null,
+        hasThumbnail = !string.IsNullOrWhiteSpace(item.ThumbnailUrl)
+    };
 
     private LocalizationService Locale(HttpContext context) => context.Request.Headers["X-MTD-Language"].ToString() switch
     {
