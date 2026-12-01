@@ -56,7 +56,7 @@ The optional automatic mode defaults to off. It accepts only fresh, finalized Hi
 
 34 Release tests passed with the local real-tool smoke enabled. FakeTool covered timeout, cancellation, missing and corrupt files, tool unavailability, oversized simultaneous output, invalid JSON, no streams, a container mismatch and protection of a changed History reference. The real-tool test generated a one-second PCM WAV in an isolated profile, verified it, then checked an invalid WAV. Both shells rendered the result through ModernFormsTestHost. Native window behavior, a real download or recording followed by verification, and test coverage for permission-denied and offline-drive cases remain open.
 
-[FFprobe verification PR #49](https://github.com/ProGraMajster/ModernTubeDownloader/pull/49) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726850064) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615)
+The first hosted FFprobe revision failed the existing compact History layout regression because it added a third button to the Classic card. The Classic action now uses the selected record in the History header. The old card height, two card buttons and regression assertion are retained. The headless Debug verification, compact, locale and History paging selection passed locally. [Initial hosted failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615) · [FFprobe verification PR #49](https://github.com/ProGraMajster/ModernTubeDownloader/pull/49)
 
 ### History file locations
 
@@ -65,6 +65,8 @@ The History action runs on demand in both shells. Scope options cover the select
 15 targeted Release tests passed, including paging, two isolated shell tests, read-only media and History evidence, a bounded search and cancellation. The 10,000-address test took 1.19 seconds for repeated reads of a small synthetic file in one local volume. It measures test execution with warm directory metadata. Removable media, permission-denied handling and a distinct-file large-volume test remain for isolated qualification.
 
 Continue #12 with corroborated candidate identity, stale-file revalidation and the existing Organizer ownership boundary. Persist intent before either store changes, replay by canonical IDs and revalidate the destination during recovery. Test a failure between the two store writes and contention with Organizer. Add duplicate guidance for VOD, playlist and Batch using current file availability without full-history or full-disk scans on enqueue.
+
+[History location audit PR #50](https://github.com/ProGraMajster/ModernTubeDownloader/pull/50)
 
 ## Stage 6B and Stage 7
 
