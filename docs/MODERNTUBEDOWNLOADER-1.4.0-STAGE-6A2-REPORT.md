@@ -15,7 +15,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #14 Scheduled VOD | INTEGRATED | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
 | #15 Command palette | IMPLEMENTED IN PR | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
-| #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
+| #17 Web Remote | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
 | #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
 | #6 Process API | PARTIAL | Existing tree containment retained, with the remaining evaluation scenarios tracked in the issue. |
 
@@ -81,6 +81,14 @@ The shared queue menu edits the selected queued VOD job. A schedule stores an un
 The shared palette opens from the window caption or the configured window shortcut. Ctrl+K is the default. Ctrl+Shift+K and disabled are supported. Filtering uses localized names and aliases. The Settings subpalette reuses the established control metadata and reveal path in both shells. History search focuses the current History view. Navigation, diagnostics and the update check call their existing actions. Commands recheck availability before execution.
 
 77 targeted Release tests passed. TestHost covered both shells, shortcut changes, search and keyboard selection, Escape focus restoration, safe command availability and exact Settings option reveal. The native IME and accessibility paths still require an isolated Windows session.
+
+## D — Web Remote workflows
+
+The browser uses the existing LAN server, middleware and mutation limits. A VOD priority change requires explicit Apply and the canonical queue's durable checkpoint. The server validates current eligibility and rejects changes after worker admission. Named preset selection sends only an ID and typed option overrides. The catalog exposes the ID and name. The effective destination stays on the desktop and requests cannot provide a folder, tool argument or credentials through the preset.
+
+The browser reads at most 30 VOD and 30 LIVE rows per page. VOD and LIVE maintain independent filters and page cursors. The LIVE projection contains the existing recording duration, bytes, rate, status, next check and actions. Polling preserves priority drafts and the open priority selector. Interrupted requests keep the draft until an acknowledgement or a new server eligibility state. The earlier unpaged URLs remain compatible with existing clients.
+
+17 focused Release tests passed. Loopback authentication and Origin validation, invalid priority, active-job rejection, atomic priority persistence, preset option snapshots and LIVE paging were exercised. All 97 JavaScript tests passed, including validation, form preservation and bounded LIVE and VOD requests. Mobile browser rendering and reconnect after a real link drop remain open. The optional tool and storage summary is deferred within the current milestone.
 
 ## Stage 6B and Stage 7
 

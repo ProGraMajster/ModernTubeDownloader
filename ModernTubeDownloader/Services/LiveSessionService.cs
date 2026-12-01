@@ -27,6 +27,22 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
     internal bool HasActiveSessions { get { lock (sync) return sessions.Any(session => session.IsActive); } }
 
     public IReadOnlyList<LiveSession> Snapshot() { lock (sync) return sessions.Select(item => item.Copy()).ToArray(); }
+    internal (IReadOnlyList<LiveSession> Items, int Total) ReadPage(int offset, int limit,
+        Func<LiveSession, bool> matches, CancellationToken token)
+    {
+        lock (sync)
+        {
+            var result = new List<LiveSession>(limit);
+            var total = 0;
+            foreach (var session in sessions)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!matches(session)) continue;
+                if (total++ >= offset && result.Count < limit) result.Add(session.Copy());
+            }
+            return (result, total);
+        }
+    }
     public LiveSession? Find(Guid id) { lock (sync) return sessions.Find(item => item.Id == id)?.Copy(); }
 
     public async Task LoadAsync(CancellationToken token = default)

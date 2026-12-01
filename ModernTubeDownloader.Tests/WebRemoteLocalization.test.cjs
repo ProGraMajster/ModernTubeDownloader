@@ -48,16 +48,16 @@ function remotePage(preference,desktop='pl'){
   const elements=new Map(),values=new Map(preference?[['mtdRemoteLanguage',preference]]:[]);
   const element=id=>{
     if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,options:Array.from({length:8},()=>({})),listeners:{},replacements:0,
-      append(){},replaceChildren(){this.replacements++},addEventListener(name,handler){this.listeners[name]=handler}});
+      append(){},replaceChildren(){this.replacements++},closest(){return null},addEventListener(name,handler){this.listeners[name]=handler}});
     return elements.get(id);
   };
   element('dashboard').hidden=true;element('rangeMode').value='full';
-  const state={desktop,authenticated:false,authRequired:true,requests:[],queueTotal:0};
+  const state={desktop,authenticated:false,authRequired:true,requests:[],queueTotal:0,liveTotal:0};
   const context=vm.createContext({navigator:{languages:['en-GB']},location:{protocol:'https:'},
     localStorage:{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)},
     sessionStorage:{removeItem(){}},URL:{revokeObjectURL(){}},URLSearchParams,setInterval(){return 1},clearInterval(){},
     MTDTimeInput:require(path.join(directory,'time-input.js')),
-    document:{hidden:false,documentElement:{},getElementById:element,createElement:()=>({append(){},addEventListener(){}})},
+    document:{hidden:false,documentElement:{},getElementById:element,querySelectorAll:()=>[],createElement:()=>({append(){},addEventListener(){}})},
     fetch:async(url,options)=>{
       state.requests.push({url,options});
       let status=200,payload;
@@ -70,6 +70,9 @@ function remotePage(preference,desktop='pl'){
       else if(url.startsWith('/api/queue/page?')){
         const query=new URLSearchParams(url.split('?')[1]);
         payload={items:[],page:Number(query.get('page')),pageSize:30,total:state.queueTotal};
+      }else if(url.startsWith('/api/live/page?')){
+        const query=new URLSearchParams(url.split('?')[1]);
+        payload={items:[],page:Number(query.get('page')),pageSize:30,total:state.liveTotal};
       }else payload=url==='/api/status'?{authenticationRequired:state.authRequired,paused:true}: [];
       return {ok:status===200,status,headers:{get:()=> 'application/json'},json:async()=>payload};
     }});
@@ -90,7 +93,7 @@ test('filter submit and pagination preserve typed edits and poll only the select
   page.element('queueNext').listeners.click();
   await new Promise(setImmediate);
   assert.equal(page.element('queueNext').disabled,true);
-  const lastQueue=()=>new URL(page.state.requests.filter(row=>row.url.startsWith('/api/queue/')).at(-1).url,'https://localhost').searchParams;
+  const lastQueue=()=>new URL(page.state.requests.filter(row=>row.url.startsWith('/api/queue/page?')).at(-1).url,'https://localhost').searchParams;
   assert.equal(lastQueue().get('page'),'1');
   assert.equal(lastQueue().get('q'),'test & value');
   assert.equal(lastQueue().get('status'),'failed');
@@ -102,6 +105,27 @@ test('filter submit and pagination preserve typed edits and poll only the select
   assert.equal(lastQueue().get('page'),'0');
   assert.equal(page.element('queuePrevious').disabled,true);
   assert.equal(page.state.requests.some(row=>row.url==='/api/queue'),false);
+});
+test('LIVE pagination uses bounded requests and keeps unrelated editors intact',async()=>{
+  const page=remotePage();
+  await new Promise(setImmediate);
+  page.state.liveTotal=45;
+  page.element('pairingCode').value='valid';
+  await page.element('loginForm').listeners.submit({preventDefault(){}});
+  page.element('url').value='https://www.youtube.com/watch?v=fixture';
+  page.element('liveSearch').value=' fixture ';
+  page.element('liveStatus').value='scheduled';
+  page.element('liveFilters').listeners.submit({preventDefault(){}});
+  await new Promise(setImmediate);
+  assert.equal(page.element('liveNext').disabled,false);
+  page.element('liveNext').listeners.click();
+  await new Promise(setImmediate);
+  const latest=page.state.requests.filter(row=>row.url.startsWith('/api/live/page?')).at(-1);
+  assert.equal(new URL(latest.url,'https://localhost').searchParams.get('page'),'1');
+  assert.equal(new URL(latest.url,'https://localhost').searchParams.get('status'),'scheduled');
+  assert.equal(page.element('liveNext').disabled,true);
+  assert.equal(page.element('url').value,'https://www.youtube.com/watch?v=fixture');
+  assert.equal(page.state.requests.some(row=>row.url==='/api/live'),false);
 });
 test('unpaired screen polls safe bootstrap, follows desktop live and retranslates errors and footer',async()=>{
   const page=remotePage();

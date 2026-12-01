@@ -69,3 +69,6 @@ The product decisions now define three persistent priority lanes, explicit prese
 #14 implements per-job scheduling through the existing queue and worker. The deterministic clock and both headless shells covered the persistence, DST and admission paths. Native keyboard and real-device clock-change checks remain open.
 #13 implements separate verification outcomes with manual and opt-in automatic execution. FakeTool, real FFprobe on generated WAV and two headless shell renders passed locally. Native and download-to-verification qualification remains open. #12 implements the read-only, scoped location check and bounded advisory search. Strong candidate identity, recoverable relinking and duplicate guidance remain open.
 #15 adds a shared command palette with canonical navigation and Settings search. TestHost covered both shells, edited shortcuts, keyboard selection and Escape focus restoration. Windows IME and screen-reader testing remain for isolated qualification.
+
+
+#17 implements canonical VOD priority edits, ID-based preset selection and independent LIVE filter pages. Loopback and browser-contract checks passed. Mobile browser layout, native reconnect and the optional summary remain open.
