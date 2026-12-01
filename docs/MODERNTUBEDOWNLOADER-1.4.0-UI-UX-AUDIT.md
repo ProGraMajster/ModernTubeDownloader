@@ -48,3 +48,5 @@ The command palette uses window-scoped key bindings. Stage 6B should review resu
 Review Web Remote priority controls, preset inheritance and LIVE filters on a narrow phone. Check that polling keeps the focused priority editor usable while preserving transfer progress and the add form.
 
 Review the failed VOD summary, operation scope visibility and export confirmation in both shells. Check long translated failure reasons, keyboard focus from the queue card and returning to the Operations tab from Logs and Export.
+
+Verify that all three startup update actions remain reachable in longer languages and at 200% text scale. Check keyboard focus, the current and offered version labels, closure during the offer, and the disabled install explanation when work blocks startup admission.

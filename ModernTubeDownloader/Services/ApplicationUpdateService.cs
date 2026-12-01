@@ -370,7 +370,7 @@ public sealed partial class ApplicationUpdateService : IDisposable
 
     public Task DownloadAsync(CancellationToken token = default) => DownloadCoreAsync(token);
 
-    private async Task DownloadCoreAsync(CancellationToken token, Guid? parentOperation = null)
+    private async Task DownloadCoreAsync(CancellationToken token, Guid? parentOperation = null, string? acceptedStartupVersion = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
         token = linked.Token;
@@ -386,6 +386,11 @@ public sealed partial class ApplicationUpdateService : IDisposable
         logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Download, DiagnosticOutcome.Started, OperationId: transferId, ParentOperationId: parentOperation));
         try
         {
+            if (acceptedStartupVersion is not null && !StartupVersionAllowed(acceptedStartupVersion))
+            {
+                transferOutcome = DiagnosticOutcome.Skipped;
+                return;
+            }
             var release = State.Available ?? throw new InvalidOperationException("No update is available.");
             ValidateRelease(release);
             if (Ready)
@@ -579,16 +584,25 @@ public sealed partial class ApplicationUpdateService : IDisposable
     }
     private void ClearStaging() { State.StagedArchive = null; State.StagedHash = null; State.InstallOnExit = false; }
 
-    public async Task DeferAsync(bool skip, CancellationToken token = default)
+    public Task DeferAsync(bool skip, CancellationToken token = default) => DeferVersionAsync(skip, null, token);
+
+    internal async Task<bool> DeferVersionAsync(bool skip, string? acceptedVersion, CancellationToken token)
     {
         await InitializeAsync(token); EnsureStateWritable();
         await gate.WaitAsync(token);
-        try {
-        State.RemindAfter = DateTimeOffset.UtcNow.AddDays(1);
-        if (skip) State.SkippedVersion = State.Available?.Version;
-        State.InstallOnExit = false;
-        await SaveAsync(token); Changed?.Invoke(this, EventArgs.Empty);
-        } finally { gate.Release(); }
+        try
+        {
+            if (acceptedVersion is not null && (State.Available?.Version != acceptedVersion || InstallationPending)) return false;
+            var next = State.Copy();
+            next.RemindAfter = DateTimeOffset.UtcNow.AddDays(1);
+            if (skip) next.SkippedVersion = next.Available?.Version;
+            next.InstallOnExit = false;
+            await SaveAsync(next, token);
+            State = next;
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        finally { gate.Release(); }
     }
     public async Task SetInstallOnExitAsync(bool enabled, CancellationToken token = default)
     {
@@ -634,22 +648,28 @@ public sealed partial class ApplicationUpdateService : IDisposable
     public Task LaunchInstallerAsync(bool restart, CancellationToken token = default, bool startup = false, bool showProgress = false)
         => LaunchInstallerCoreAsync(restart, token, startup, null, null, showProgress: showProgress);
 
-    internal Task LaunchStartupInstallerAsync(Func<bool> workStillAllowsInstallation, Action commitShutdown, CancellationToken token = default, Guid? operationId = null, bool showProgress = false)
-        => LaunchInstallerCoreAsync(true, token, true, workStillAllowsInstallation, commitShutdown, operationId, showProgress);
+    internal Task LaunchStartupInstallerAsync(Func<bool> workStillAllowsInstallation, Action commitShutdown, CancellationToken token = default,
+        Guid? operationId = null, bool showProgress = false, string? acceptedStartupVersion = null)
+        => LaunchInstallerCoreAsync(true, token, true, workStillAllowsInstallation, commitShutdown, operationId, showProgress, acceptedStartupVersion);
 
     private async Task LaunchInstallerCoreAsync(bool restart, CancellationToken token, bool startup,
-        Func<bool>? workStillAllowsInstallation, Action? commitShutdown, Guid? operationId = null, bool showProgress = false)
+        Func<bool>? workStillAllowsInstallation, Action? commitShutdown, Guid? operationId = null, bool showProgress = false,
+        string? acceptedStartupVersion = null)
     {
         await InitializeAsync(token); EnsureStateWritable();
         await gate.WaitAsync(token);
         if (InstallationPending) { gate.Release(); throw new InvalidOperationException("An updater process is already pending."); }
+        if (startup && !CanInstallStartupVersion(acceptedStartupVersion))
+        {
+            gate.Release();
+            throw new InvalidOperationException("Startup installation is no longer eligible.");
+        }
         Process? updater = null;
         var committed = false;
         string? startupCommitMarker = null;
         try
         {
         if (!Ready) throw new InvalidOperationException("No verified staged update.");
-        if (startup && !CanInstallAtStartup) throw new InvalidOperationException("Startup installation is no longer eligible.");
         CheckStartupAdmission();
         ValidateRelease(State.Available ?? throw new InvalidDataException("No release metadata."));
         ValidateStagedPath();
@@ -750,7 +770,7 @@ public sealed partial class ApplicationUpdateService : IDisposable
         {
             if (!startup) return;
             token.ThrowIfCancellationRequested();
-            if (!settings.Current.Updates.AutomaticChecks || !settings.Current.Updates.InstallAtStartup || IsDeferred ||
+            if (!StartupPolicyAllows(acceptedStartupVersion) || IsDeferred ||
                 State.AutomaticInstallSuppressedVersion == State.Available?.Version || workStillAllowsInstallation?.Invoke() == false)
                 throw new OperationCanceledException("Startup installation was interrupted before shutdown admission.", token);
         }

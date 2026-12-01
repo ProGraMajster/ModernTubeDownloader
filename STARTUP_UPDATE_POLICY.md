@@ -4,9 +4,9 @@ The development startup window runs above the existing worker-admission path.
 On eligible foreground launches, **At every normal launch** checks once per process.
 **At startup, at most once a day** keeps the existing default cadence. Daily and
 weekly checks stay with the monitor when startup installation is off. Turn off
-automatic checks for manual checks only. Download and installation consent stays
-in Settings. An updater-initiated restart bypasses foreground preparation and
-uses the monitor's retry interval.
+automatic checks for manual checks only. Settings owns persistent download and
+installation preferences. An updater-initiated restart bypasses foreground
+preparation and uses the monitor's retry interval.
 
 The application checks for a pending or unreadable transaction before loading the
 shared services. It preserves the journal and shows the full-package repair path.
@@ -48,6 +48,21 @@ or checks/downloads a stable release through the same service. Work and policy a
 checked again before the normal shutdown path can launch the updater. Network,
 validation and deadline failures continue ordinary startup; they do not install an
 unverified package. Normal configured monitoring can subsequently run independently.
+
+On an eligible foreground launch with startup installation off, a check that
+finds a newer release presents the installed and offered versions with Install
+now, Later and Skip version. It uses the remainder of the same eight-second
+foreground budget. A current, disabled, failed or offline check continues without
+a decision prompt. Closing the prompt or letting it expire resumes ordinary
+startup without recording a version choice.
+
+Install now is explicit consent for the offered version in this launch. It uses
+the same staging and installer admission checks and keeps the saved opt-in and
+exit policy. Unfinished work, a prior attempt, suppression and a pending installer
+can block the action. The service rechecks the exact version under its existing
+serialization gate before download and installer admission. Later and Skip use
+the existing durable preference. An opted-in automatic startup installation
+retains its automatic preparation and Continue action.
 
 ## Installation and restart
 
