@@ -243,7 +243,9 @@ public sealed partial class ExperiencePresentationTests
         var rows = Path.Combine(services.Paths.LogDirectory, $"MTD-events-v1-{DateTime.UtcNow:yyyyMMdd}-{session:N}-000001.log");
         var record = DiagnosticRecord.Create(new(DiagnosticModule.Organizer, DiagnosticStage.Plan, DiagnosticOutcome.Completed,
             OperationId: wanted, ParentOperationId: null), session, "1.4.0-dev.1");
-        await File.WriteAllLinesAsync(rows, new[] { record, record with { OperationId = other }, record with { SchemaVersion = 77 } }
+        var skipped = DiagnosticRecord.Create(new(DiagnosticModule.Logging, DiagnosticStage.Run, DiagnosticOutcome.Skipped,
+            DiagnosticLevel.Warn, Counts: new(Dropped: 11, Errors: 2)), session, "1.4.0-dev.1");
+        await File.WriteAllLinesAsync(rows, new[] { record, record with { OperationId = other }, record with { SchemaVersion = 77 }, skipped }
             .Select(value => JsonSerializer.Serialize(value with { CallSite = "fixture-private-sentinel" }, DiagnosticRecord.Json)));
         var destination = Path.Combine(services.Paths.RootDirectory, "scope.zip");
         await services.Diagnostics.ExportAsync(destination, new DiagnosticFilter(Operation: wanted, Search: "Organizer.Plan"), default);
@@ -260,6 +262,15 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(1, manifest.RootElement.GetProperty("includedEvents").GetInt32());
             Assert.True(manifest.RootElement.GetProperty("searchApplied").GetBoolean());
             Assert.Equal(1, manifest.RootElement.GetProperty("malformed").GetInt32());
+            Assert.DoesNotContain("Organizer.Plan", manifest.RootElement.GetRawText());
+            var loss = manifest.RootElement.GetProperty("loggerLoss");
+            Assert.True(loss.GetProperty("mayBeIncomplete").GetBoolean());
+            Assert.Equal(1, loss.GetProperty("observedReports").GetInt32());
+            Assert.Equal(11, loss.GetProperty("observedDroppedNormal").GetInt32());
+            Assert.Equal(2, loss.GetProperty("observedDroppedPriority").GetInt32());
+            using var app = await JsonDocument.ParseAsync(zip.GetEntry("application-info.json")!.Open());
+            Assert.Equal("1.12.1", app.RootElement.GetProperty("modernFormsNextNuGetVersion").GetString());
+            Assert.Equal("Shared", app.RootElement.GetProperty("runtimeSource").GetString());
         }
         var evidence = Environment.GetEnvironmentVariable("MTD_STAGE5_EVIDENCE");
         if (!string.IsNullOrWhiteSpace(evidence))

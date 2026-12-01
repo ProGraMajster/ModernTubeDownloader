@@ -17,6 +17,7 @@ internal sealed partial class DiagnosticsCenterForm
     private Guid? selectedOperation;
     private DiagnosticFilter filter = new();
     private DateTimeOffset pageAnchor;
+    private DiagnosticLogSnapshot? logSnapshot;
     private int offset;
     private readonly Dictionary<string, TextBox> fields = [];
     private bool rebuilding;
@@ -198,17 +199,30 @@ internal sealed partial class DiagnosticsCenterForm
         public override string ToString() => Caption;
     }
 
-    private Task LoadLogsAsync(bool renewAnchor = false, bool debounce = false)
+    private Task LoadLogsAsync(bool renewAnchor = false, bool debounce = false, bool polling = false)
     {
-        if (renewAnchor) pageAnchor = DateTimeOffset.UtcNow;
-        var boundary = filter.Until is { } until && until < pageAnchor ? until : pageAnchor;
-        var scoped = filter with { Until = boundary };
+        var active = filter;
+        var oldAnchor = pageAnchor;
         var start = offset;
+        var previousSnapshot = polling ? logSnapshot : null;
         return WorkAsync(async token =>
         {
             if (debounce) await Task.Delay(220, token);
-            var page = await Task.Run(() => diagnostics.Reader.PageAsync(scoped, start, PageSize, token), token);
+            var (snapshot, page, anchor) = await Task.Run(async () =>
+            {
+                var reader = diagnostics.Reader;
+                var snapshot = start == 0 ? reader.CaptureSnapshot() : null;
+                if (previousSnapshot is not null && snapshot is not null &&
+                    await DiagnosticLogReader.CanKeepPageAsync(previousSnapshot, snapshot, active, token))
+                    return (snapshot, (DiagnosticPage?)null, oldAnchor);
+                var anchor = renewAnchor ? DateTimeOffset.UtcNow : oldAnchor;
+                var boundary = active.Until is { } until && until < anchor ? until : anchor;
+                return (snapshot, await reader.PageAsync(active with { Until = boundary }, start, PageSize, token), anchor);
+            }, token);
             token.ThrowIfCancellationRequested();
+            logSnapshot = snapshot;
+            if (page is null) return;
+            pageAnchor = anchor;
             if (!page.Events.SequenceEqual(lastRows) || results!.Items.Count != page.Events.Count)
             {
                 lastRows = page.Events;
@@ -218,7 +232,7 @@ internal sealed partial class DiagnosticsCenterForm
             next!.Enabled = page.HasMore;
             status.Text = F("LogPage", start / PageSize + 1, page.Events.Count,
                 page.ReadStats.Malformed + page.ReadStats.Incomplete, page.ReadStats.UnavailableFiles);
-        });
+        }, showWorking: !polling);
     }
 
     private void SetRows(IEnumerable<EvidenceItem> entries)

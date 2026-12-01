@@ -102,13 +102,11 @@ internal sealed partial class DiagnosticsService : IDisposable
             informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
             commit = Metadata("SourceCommit"), configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
             modernFormsNext = framework[0], modernFormsNextCommit = framework.Length == 2 ? framework[1] : null,
+            modernFormsNextNuGetVersion = Metadata("ModernFormsNextNuGetVersion"),
             dotnet = RuntimeInformation.FrameworkDescription,
             targetFramework = assembly.GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>()?.FrameworkName,
             targetPlatform = assembly.GetCustomAttribute<System.Runtime.Versioning.TargetPlatformAttribute>()?.PlatformName,
-            runtimeSource = AppContext.GetData("FX_DEPS_FILE") is string fx && Path.IsPathFullyQualified(fx)
-                ? Directory.GetParent(fx)?.FullName?.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase) == true
-                    ? "Bundled" : "Shared"
-                : File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll")) ? "Bundled" : null,
+            runtimeSource = RuntimeSource(),
             elevated = IsElevated(), processArchitecture = RuntimeInformation.ProcessArchitecture.ToString(),
             ui = services.Appearance.InterfaceMode.ToString(), theme = services.Appearance.Profile.Global.Theme.ToString(),
             language = services.Localization.Language, startupMs,
@@ -125,6 +123,15 @@ internal sealed partial class DiagnosticsService : IDisposable
             DiagnosticHardware.ReadDrive("Downloads", services.Settings.Current.FinalOutputDirectory),
             DiagnosticHardware.ReadDrive("Temporary", services.Settings.Current.TemporaryDirectory)
         }, GetAssemblyVersions());
+    }
+
+    private static string? RuntimeSource()
+    {
+        var coreLibrary = typeof(object).Assembly.Location;
+        if (!Path.IsPathFullyQualified(coreLibrary) || Path.GetDirectoryName(coreLibrary) is not { } runtime ||
+            !File.Exists(Path.Combine(runtime, "coreclr.dll"))) return null;
+        return runtime.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)
+            ? "Bundled" : "Shared";
     }
 
     private static long? StoreSize(string path)
@@ -176,6 +183,7 @@ internal sealed partial class DiagnosticsService : IDisposable
         try
         {
             var stats = new DiagnosticReadStats();
+            var loss = new LoggerLoss(filter.From, filter.Until, filter.Session);
             var eligible = Reader.List(stats);
             var available = eligible.Length + DiagnosticLogFiles.List(services.Paths.LogDirectory).Count(file => !DiagnosticLogFiles.IsEventFile(file.Name));
             int included = 0;
@@ -196,16 +204,27 @@ internal sealed partial class DiagnosticsService : IDisposable
                 foreach (var source in eligible)
                 {
                     token.ThrowIfCancellationRequested();
-                    var count = await CopyEventsAsync(source, archive, included, filter, stats, token).ConfigureAwait(false);
+                    var count = await CopyEventsAsync(source, archive, included, filter, stats, loss, token).ConfigureAwait(false);
                     if (count == 0) continue;
                     ++included;
                     includedEvents += count;
                 }
                 // Search strings are user input and can contain private values.
+                var current = filter.Session is null || filter.Session == logger.SessionId ? logger.Status : null;
                 Write("manifest.json", new { schemaVersion = 1, eventSchemaVersion = 1, scope = filter with { Search = null, EventName = null },
                     searchApplied = !string.IsNullOrWhiteSpace(filter.Search), eventNameApplied = !string.IsNullOrWhiteSpace(filter.EventName),
                     includedEvents, includedFiles = included, excludedFiles = available - included,
-                    stats.UnavailableFiles, stats.Malformed, stats.Incomplete });
+                    stats.UnavailableFiles, stats.Malformed, stats.Incomplete,
+                    loggerLoss = new
+                    {
+                        observedReports = loss.Reports, observedDroppedNormal = loss.Normal, observedDroppedPriority = loss.Priority,
+                        currentSessionTotals = current is null ? null : new
+                        {
+                            current.DroppedNormal, current.DroppedPriority, pending = current.Pending,
+                            writeFailureObserved = current.LastFailure != 0
+                        },
+                        mayBeIncomplete = loss.Reports > 0 || current is { DroppedNormal: > 0 } or { DroppedPriority: > 0 } or { LastFailure: not 0 }
+                    } });
                 var lines = new[] { Summary(), $"Structured log files included: {included}. Files excluded by scope, format, access or safety: {available - included}." };
                 using var text = new StreamWriter(archive.CreateEntry("diagnostic-summary.txt").Open());
                 text.Write(string.Join("\n\n", lines));
@@ -239,8 +258,25 @@ internal sealed partial class DiagnosticsService : IDisposable
         }
     }
 
+    private sealed class LoggerLoss(DateTimeOffset? from, DateTimeOffset? until, Guid? session)
+    {
+        internal int Reports { get; private set; }
+        internal long Normal { get; private set; }
+        internal long Priority { get; private set; }
+
+        internal void Observe(DiagnosticRecord row)
+        {
+            if (row is not { Module: DiagnosticModule.Logging, Stage: DiagnosticStage.Run, Outcome: DiagnosticOutcome.Skipped, Counts: { } counts } ||
+                row.Timestamp < from || row.Timestamp >= until || session is { } id && row.ApplicationSessionId != id) return;
+            Reports++;
+            // Imported records are untrusted. Keep aggregate counts within the numeric range.
+            Normal += Math.Clamp(counts.Dropped ?? 0, 0, long.MaxValue - Normal);
+            Priority += Math.Clamp(counts.Errors ?? 0, 0, long.MaxValue - Priority);
+        }
+    }
+
     private static async Task<long> CopyEventsAsync(DiagnosticLogSource source, ZipArchive zip, int index,
-        DiagnosticFilter filter, DiagnosticReadStats stats, CancellationToken token)
+        DiagnosticFilter filter, DiagnosticReadStats stats, LoggerLoss loss, CancellationToken token)
     {
         StreamWriter? output = null;
         long count = 0;
@@ -248,6 +284,7 @@ internal sealed partial class DiagnosticsService : IDisposable
         {
             await foreach (var row in DiagnosticLogReader.ReadAsync(source.File, stats, token).ConfigureAwait(false))
             {
+                if (!source.Installer) loss.Observe(row);
                 if (!filter.Matches(row)) continue;
                 var folder = source.Installer ? "updater" : "logs";
                 output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open());

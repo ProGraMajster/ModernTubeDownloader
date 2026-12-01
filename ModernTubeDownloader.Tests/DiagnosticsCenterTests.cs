@@ -66,6 +66,35 @@ public sealed class DiagnosticsCenterTests
     }
 
     [Fact]
+    public async Task FollowKeepsThePageAcrossUnchangedFilesAndUnmatchedAppends()
+    {
+        using var fixture = new LogFixture();
+        var session = Guid.NewGuid();
+        var path = fixture.Log(session, 1);
+        var record = DiagnosticRecord.Create(new(DiagnosticModule.Batch, DiagnosticStage.Recover, DiagnosticOutcome.Progress),
+            session, "1.4.0-dev.1");
+        var filter = new DiagnosticFilter(Module: DiagnosticModule.Organizer);
+        var line = Wire(record) + "\n";
+        await File.WriteAllTextAsync(path, line);
+        var before = fixture.Reader.CaptureSnapshot();
+        Assert.True(await DiagnosticLogReader.CanKeepPageAsync(before, fixture.Reader.CaptureSnapshot(), filter, default));
+        await File.AppendAllTextAsync(path, line);
+        var after = fixture.Reader.CaptureSnapshot();
+        Assert.True(await DiagnosticLogReader.CanKeepPageAsync(before, after, filter, default));
+        var match = Wire(record with { Module = DiagnosticModule.Organizer }) + "\n";
+        await File.AppendAllTextAsync(path, match);
+        Assert.False(await DiagnosticLogReader.CanKeepPageAsync(after, fixture.Reader.CaptureSnapshot(), filter, default));
+        await File.AppendAllTextAsync(path, "{");
+        var partial = fixture.Reader.CaptureSnapshot();
+        await File.AppendAllTextAsync(path, "}\n");
+        Assert.False(await DiagnosticLogReader.CanKeepPageAsync(partial, fixture.Reader.CaptureSnapshot(), filter, default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            DiagnosticLogReader.CanKeepPageAsync(before, after, filter, new(true)));
+        File.Delete(path);
+        Assert.False(await DiagnosticLogReader.CanKeepPageAsync(before, fixture.Reader.CaptureSnapshot(), filter, default));
+    }
+
+    [Fact]
     public async Task OperationAnalysisUsesTheRootEndAndKeepsChildrenAndMissingTerminals()
     {
         using var fixture = new LogFixture();
