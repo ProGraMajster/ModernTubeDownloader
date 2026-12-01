@@ -8,15 +8,15 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 
 | Issue | Status | Evidence or next acceptance boundary |
 | --- | --- | --- |
-| #10 Smart Queue | PARTIAL | Persistent priority, fair admission and local bulk commands with named presets. Web Remote priority controls and native accessibility remain open. |
+| #10 Smart Queue | DESKTOP INTEGRATED | Persistent priority, fair admission and local bulk commands with named presets. #54 adds the remote priority path. Native accessibility remains open. |
 | #11 Named presets | INTEGRATED | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
 | #12 History location audit and relinking | PARTIAL | The read-only audit and bounded candidate search are implemented. Identity corroboration, the recoverable two-store update, and duplicate guidance remain open. |
 | #13 FFprobe verification | IMPLEMENTED IN PR | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
 | #14 Scheduled VOD | INTEGRATED | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
 | #15 Command palette | IMPLEMENTED IN PR | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
-| #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
+| #16 Troubleshooting | PARTIAL | Failed VOD details open the correlated operation with a typed summary, related logs and a scoped export. LIVE, Batch, tool and updater entry points remain open. |
 | #17 Web Remote | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
-| #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
+| #22 Startup decisions | PENDING IN THIS STAGE | The existing startup and installer stages remain available. The foreground Update now, Later and Skip choices need a version-bound admission decision. |
 | #6 Process API | DECISION DOCUMENTED / PARTIAL QUALIFICATION | Keep the current runner, with explicitly disposed readers. Synthetic scenarios covered bounded probes, cancellation, timeouts, descendants, both streams and handle ownership. Long-transfer retained output still needs qualification. |
 
 ## A — Queue priority and bulk actions
@@ -46,7 +46,7 @@ Release qualification covered 143 queue, Batch, localization, presentation and d
 | Named presets | [Classic](stage-6a2/named-presets-classic.png) | [Modern Dashboard](stage-6a2/named-presets-modern.png) |
 | Queue actions | [Classic](stage-6a2/queue-batch-classic.png) | [Modern Dashboard](stage-6a2/queue-batch-modern.png) |
 
-The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session.
+The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session. PR #47 integrated the same four reviewed hashes as #48. The post-merge audit passed and #48 was closed as superseded.
 
 ## B — History and media reliability
 
@@ -76,11 +76,23 @@ The shared queue menu edits the selected queued VOD job. A schedule stores an un
 
 98 targeted Release tests passed. Coverage includes ambiguous and skipped local times, changed display zone, missed deadlines on reopen, a stale schedule preview, preserved pause, multiple due times, existing concurrency/recovery/pacing, and saving and removing a date in both shells through TestHost.
 
+PR #51 merged as `6eb52b308dea33fe5483f66af2095179283e4365` after both checks passed on its exact head. The later development push run passed. The separate development PR run failed an existing Batch preference test during temporary profile cleanup while an appearance write was open. The local combined qualification passed the original test. [Scheduling PR #51](https://github.com/ProGraMajster/ModernTubeDownloader/pull/51) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46733525446) · [Batch test failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46733542372)
+
 ## C — Command palette
 
 The shared palette opens from the window caption or the configured window shortcut. Ctrl+K is the default. Ctrl+Shift+K and disabled are supported. Filtering uses localized names and aliases. The Settings subpalette reuses the established control metadata and reveal path in both shells. History search focuses the current History view. Navigation, diagnostics and the update check call their existing actions. Commands recheck availability before execution.
 
 77 targeted Release tests passed. TestHost covered both shells, shortcut changes, search and keyboard selection, Escape focus restoration, safe command availability and exact Settings option reveal. The native IME and accessibility paths still require an isolated Windows session.
+
+[Command palette PR #52](https://github.com/ProGraMajster/ModernTubeDownloader/pull/52)
+
+## C — Troubleshooting
+
+The failed VOD action opens the existing Operations page by queue identity. The header uses the stored classifier category, bounded numeric values and timestamp. Legacy free-form fields are excluded from the copyable summary. The related log query includes the operation and its directly related child events. The contextual export shows the operation ID and requires the existing save dialog. The queue retains its existing retry and persistence controls.
+
+66 targeted Release tests passed. The two TestHost shells checked operation correlation, exclusion of an unrelated row and the fixed export scope. A hostile legacy record verified that the summary retains no source URL, credential text, path or free-form tool output. Existing transfer resilience and diagnostic-reader checks also passed.
+
+Continue #16 with the stable operation identities and entry points for failed LIVE parts, Batch items, tool preparation and updater checks. Add only actions supported by the observed failure and current service state. Qualify screen-reader navigation and cancellation while loading a real retained diagnostic file.
 
 ## D — Web Remote workflows
 
@@ -90,9 +102,21 @@ The browser reads at most 30 VOD and 30 LIVE rows per page. VOD and LIVE maintai
 
 17 focused Release tests passed. Loopback authentication and Origin validation, invalid priority, active-job rejection, atomic priority persistence, preset option snapshots and LIVE paging were exercised. All 97 JavaScript tests passed, including validation, form preservation and bounded LIVE and VOD requests. Mobile browser rendering and reconnect after a real link drop remain open. The optional tool and storage summary is deferred within the current milestone.
 
+[Web Remote PR #54](https://github.com/ProGraMajster/ModernTubeDownloader/pull/54)
+
 ## D — Process API decision
 
 The isolated comparison preserved the existing process owner and revealed per-launch growth when the runner left the acquired output readers for finalization. Explicit disposal reduced the observed increase from 74 to 2 handles across 36 measured launches. New one-shot capture remained slower to close a process tree when a grandchild retained the output pipe. The 65-test focused regression passed with the disposal change. [Decision and qualification data](development/process-api-evaluation.md)
+
+[Process evaluation PR #53](https://github.com/ProGraMajster/ModernTubeDownloader/pull/53)
+
+## Integrated qualification and remaining work
+
+The combined product tree through the Process change passed 102 focused Release cases and all 97 JavaScript cases. The regression selection included queue and Batch behavior, verification and file audit, paging, schedules, the command palette and loopback Web Remote. Headless checks used isolated profiles, synthetic files and the existing TestHost. They exercised legacy queue deserialization with Normal priority, preserved Batch options, and covered reopening with accepted option snapshots or schedules. Clean Windows/AppData migration and the complete deployment matrix remain Stage 7 work.
+
+The individual PR heads for #49, #50, #52 and #53 passed hosted push and PR checks before integration overlap was resolved. The refreshed development stack preserves their commit history. #50 integrates B. #52, #54 and #53 use separate stacked PRs so the effective review of each slice stays focused. Each exact integration head has separate hosted qualification.
+
+For #22, keep background and automatic update preferences and the eight-second check budget. Bind any explicit startup choice to the release actually displayed. Reuse the serialized updater state, Skip/Later state and existing guarded handoff. Recheck nonterminal VOD and LIVE, full Batch recovery and Organizer work before staging and commitment. Test external activation, a changed release, Skip/Later persistence and a blocked handoff using an isolated installation.
 
 ## Stage 6B and Stage 7
 

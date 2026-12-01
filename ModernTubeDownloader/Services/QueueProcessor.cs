@@ -345,7 +345,8 @@ public sealed class QueueProcessor : IDisposable
         catch (Exception ex)
         {
             queue.ReportStorageFailure(ex);
-            var failure = DownloadFailureClassifier.Classify(ex, item.Status);
+            var stage = item.Status;
+            var failure = DownloadFailureClassifier.Classify(ex, stage);
             queue.Update(item.Id, current =>
             {
                 current.Status = DownloadStatus.Failed;
@@ -357,7 +358,9 @@ public sealed class QueueProcessor : IDisposable
                 current.FailureHttpStatus = failure.HttpStatus;
                 current.CompletedAt = DateTimeOffset.Now;
             }, true);
-            logger.Error($"Unexpected queue processing failure QueueItemId={item.Id} Stage={item.Status} FailureCategory={failure.Category}", ex);
+            logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Run, DiagnosticOutcome.Failed, DiagnosticLevel.Error,
+                item.Id, Exception: ex, Counts: new(Items: item.AttemptCount, Total: item.MaximumAttempts,
+                    Code: (int)failure.Category, HttpStatus: failure.HttpStatus, ExitCode: failure.ExitCode, Context: (int)stage)));
         }
         finally
         {

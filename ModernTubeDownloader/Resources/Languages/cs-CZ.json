@@ -1076,6 +1076,7 @@
   "Diagnostics.Center.Monitor": "Sledovat odezvu rozhraní",
   "Diagnostics.Center.Next": "Další strana",
   "Diagnostics.Center.NoData": "Neznámé",
+  "Diagnostics.Center.FailureUnknown": "Příčina nebyla potvrzena. Zkontrolujte související diagnostické události.",
   "Diagnostics.Center.Occurrences": "Výskyty: {0}",
   "Diagnostics.Center.Op.Cancelled": "Zrušeno",
   "Diagnostics.Center.Op.Completed": "Dokončeno",

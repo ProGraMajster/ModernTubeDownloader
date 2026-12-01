@@ -269,6 +269,8 @@ internal sealed partial class DiagnosticsCenterForm
     private void BuildAnalysis(Section next)
     {
         var selected = next == Section.Updates ? new DiagnosticFilter(Module: DiagnosticModule.Updater) : filter;
+        if (next == Section.Operations && queueFailure is { } failure && selected.Operation == failure.Id)
+            AddQueueFailure(failure);
         if (next == Section.Updates) Add(AppUi.Heading(CurrentUpdate(), 11), 34);
         Add(Button("AnalysisRefresh", T("Refresh"), () => _ = LoadAnalysisAsync(next, selected)), 34, true);
         Add(Button("AnalysisAll", T("All"), () => { filter = new(); SwitchTo(next); }), 34, true);
@@ -384,18 +386,23 @@ internal sealed partial class DiagnosticsCenterForm
         Add(explanation, 62);
         var scope = new ComboBox { AccessibleName = T("Scope"), AccessibleAutomationId = "DiagnosticsCenterExportScope" };
         AppUi.Input(scope);
-        foreach (var name in new[] { "LastSession", "LastDay", "SelectedFilters", "All" }) scope.Items.Add(T(name));
+        var related = queueFailure is { } failure && filter.Operation == failure.Id ? filter : null;
+        var scopes = related is null ? new[] { "LastSession", "LastDay", "SelectedFilters", "All" } : ["SelectedFilters"];
+        foreach (var name in scopes) scope.Items.Add(T(name));
         scope.SelectedIndex = 0;
+        scope.Enabled = related is null;
         Add(scope, 36);
+        if (related?.Operation is { } operation)
+            Add(AppUi.Muted($"{T("OperationId")} {operation:D}"), 32);
         Add(Button("ExportStart", services.Localization["Diagnostics.Export"], () => _ = WorkAsync(async token =>
         {
-            var filterToExport = scope.SelectedIndex switch
+            var filterToExport = related ?? (scope.SelectedIndex switch
             {
                 0 => new DiagnosticFilter(Session: diagnostics.SessionId),
                 1 => new DiagnosticFilter(From: DateTimeOffset.UtcNow.AddDays(-1)),
                 2 => filter,
                 _ => new DiagnosticFilter()
-            };
+            });
             var dialog = new SaveFileDialog { DefaultExtension = "zip", FileName = $"MTD-Diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip" };
             dialog.AddFilter("ZIP", "*.zip");
             if (await dialog.ShowDialog(this) != DialogResult.OK) { status.Text = ""; return; }

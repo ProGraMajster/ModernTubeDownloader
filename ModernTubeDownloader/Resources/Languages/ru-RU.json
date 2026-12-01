@@ -1076,6 +1076,7 @@
   "Diagnostics.Center.Monitor": "Следить за откликом интерфейса",
   "Diagnostics.Center.Next": "Следующая страница",
   "Diagnostics.Center.NoData": "Неизвестно",
+  "Diagnostics.Center.FailureUnknown": "Не удалось подтвердить причину. Просмотрите связанные диагностические события.",
   "Diagnostics.Center.Occurrences": "Число случаев: {0}",
   "Diagnostics.Center.Op.Cancelled": "Отменено",
   "Diagnostics.Center.Op.Completed": "Завершено",

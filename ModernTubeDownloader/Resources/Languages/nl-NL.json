@@ -1076,6 +1076,7 @@
   "Diagnostics.Center.Monitor": "Reactietijd van de interface bewaken",
   "Diagnostics.Center.Next": " Volgende pagina",
   "Diagnostics.Center.NoData": " Onbekend",
+  "Diagnostics.Center.FailureUnknown": "De oorzaak kon niet worden bevestigd. Bekijk de bijbehorende diagnosegebeurtenissen.",
   "Diagnostics.Center.Occurrences": "Aantal keer: {0}",
   "Diagnostics.Center.Op.Cancelled": "Geannuleerd",
   "Diagnostics.Center.Op.Completed": "Voltooid",
