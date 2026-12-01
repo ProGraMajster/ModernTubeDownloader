@@ -33,3 +33,5 @@ Zadania wynikają z makiety tabeli dostarczonej przez właściciela projektu ora
 ## Queue actions and named presets
 
 TestHost captured the shared Queue actions and Named presets dialogs in both shells. Keep the preset save, apply and close controls visible while the settings scroll. For Stage 6B, check the review layout for long paths and multiple destinations, clear selection focus, and button sizing in longer locales. Stage 7 retains screen-reader, keyboard and physical DPI checks. [Stage 6A.2 screenshots](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#named-download-presets)
+
+The command palette uses window-scoped key bindings. Stage 6B should review result hierarchy, aliases in longer languages and the shortcut picker. Stage 7 should confirm that native IME composition, keyboard navigation and focus restoration cooperate with both shells.

@@ -325,6 +325,7 @@ internal sealed partial class HistoryView : UserControl
     }
 
     private void ViewSizeChanged(object? sender, EventArgs e) => UpdateLayout();
+    internal void FocusSearch() => search.Select();
     private void ListSizeChanged(object? sender, EventArgs e) => ResizeCards();
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyLocalization);
 

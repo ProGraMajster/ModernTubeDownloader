@@ -13,7 +13,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #12 History location audit and relinking | PENDING | Establish file identity and a recoverable checkpoint across both stores. |
 | #13 FFprobe verification | PENDING | Implement bounded read-only verification and persist its result separately. |
 | #14 Scheduled VOD | PENDING | Extend queue admission and the existing clock contract with durable UTC due times. |
-| #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
+| #15 Command palette | IMPLEMENTED IN PR | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
 | #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
 | #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
@@ -45,6 +45,12 @@ Release qualification covered 143 queue, Batch, localization, presentation and d
 | Queue actions | [Classic](stage-6a2/queue-batch-classic.png) | [Modern Dashboard](stage-6a2/queue-batch-modern.png) |
 
 The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session.
+
+## C — Command palette
+
+The shared palette opens from the window caption or the configured window shortcut. Ctrl+K is the default. Ctrl+Shift+K and disabled are supported. Filtering uses localized names and aliases. The Settings subpalette reuses the established control metadata and reveal path in both shells. History search focuses the current History view. Navigation, diagnostics and the update check call their existing actions. Commands recheck availability before execution.
+
+77 targeted Release tests passed. TestHost covered both shells, shortcut changes, search and keyboard selection, Escape focus restoration, safe command availability and exact Settings option reveal. The native IME and accessibility paths still require an isolated Windows session.
 
 ## Stage 6B and Stage 7
 

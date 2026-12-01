@@ -20,6 +20,7 @@ public enum AppThemeMode
 
 public sealed class AppSettings
 {
+    public CommandPaletteShortcut PaletteShortcut { get; set; }
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalSettings { get; set; }
     public StartupSettings Startup { get; set; } = new();

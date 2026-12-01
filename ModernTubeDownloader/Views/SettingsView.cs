@@ -510,6 +510,12 @@ internal sealed partial class SettingsView : UserControl
         UpdateLayout();
     }
 
+    internal Task CheckApplicationUpdatesAsync() => updatesCard.CheckAsync();
+    internal bool CanCheckApplicationUpdates => updatesCard.CanCheck;
+    internal Task OpenDiagnosticsCenterAsync() => diagnosticsCard.ShowCenterAsync();
+    internal Task OpenDiagnosticLogsAsync() => diagnosticsCard.OpenLogsAsync();
+    internal bool CanOpenDiagnosticLogs => diagnosticsCard.CanOpenLogs;
+
     private Panel CreateSection(int height, string titleKey, string descriptionKey)
     {
         var card = new Panel { Height = height };
