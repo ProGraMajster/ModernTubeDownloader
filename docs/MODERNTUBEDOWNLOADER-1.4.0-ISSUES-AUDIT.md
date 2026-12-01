@@ -61,3 +61,7 @@ Stan bazowy to `6c3b81f`, czyli gałąź rozwojowa po integracji [PR #41](https:
 [Dokumentacja .NET 11](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries) · [Kontrakt anulowania](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.runandcapturetextasync?view=net-11.0) · [Procesy w aplikacji](../ARCHITECTURE.md).
 
 Lokalna sonda .NET 11.0.0 użyła tego samego FakeTool i przeplatała po 12 prób `--version` po rozgrzaniu. Oba warianty odczytały ten sam wynik. Mediany wyniosły 57,1 ms dla istniejącego runnera i 49,1 ms dla `RunAndCaptureTextAsync`. Gdy FakeTool zakończył proces rodzica i pozostawił potomka z odziedziczonym wyjściem, kanoniczny runner zamknął potok po 268 ms. Capture z `KillOnParentExit` czekał 5326 ms w tej próbie. Wniosek z porównania dotyczy konkretnego uruchomienia. Krótsza sonda wersji wymaga zachowania limitów, anulowania i własności drzewa przed zmianą w aplikacji. `CoreTests.ProcessRunner` potwierdza istniejące anulowanie i zakończenie procesu potomnego.
+
+## Stage 6A.2 implementation evidence
+
+The product decisions now define three persistent priority lanes, explicit preset inheritance, recoverable History relinking, bounded media verification, and UTC VOD scheduling. #10 has a first implementation slice for durable priorities, stale-preview rejection, global pause and paged multi-selection in both shells. Preset application and remote validation remain open under #11 and #17. [Stage 6A.2 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)

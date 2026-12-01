@@ -151,7 +151,8 @@ internal sealed partial class QueueItemCard : UserControl
         var appearance = AppearancePresentation.Current.Downloads;
         subtitle.Text = (appearance.ShowAuthor ? item.Channel + "  •  " : "") + (appearance.ShowSource ? SourcePresentation.Host(item.SourceUrl) + "  •  " : "") + $"{text[$"Quality.{QualityPreset.Find(item.QualityPresetId).Id}"]}" +
             (string.IsNullOrWhiteSpace(item.PlaylistTitle) ? string.Empty : $"  •  {text.Get("Queue.PlaylistPart", item.PlaylistTitle)}") +
-            (item.RequestedRange is { Mode: MediaRangeMode.Custom } ? $"  •  {item.RequestedRange.DisplayText}" : string.Empty);
+            (item.RequestedRange is { Mode: MediaRangeMode.Custom } ? $"  •  {item.RequestedRange.DisplayText}" : string.Empty) +
+            (item.Priority == DownloadPriority.Normal ? string.Empty : $"  •  {text[$"Queue.Batch.{item.Priority}"]}");
         var localizedStatus = item.Status == DownloadStatus.Waiting && item.RetryDelaySeconds > 0
             ? text.Get("Queue.Detail.RetryWaiting", item.AttemptCount + 1, item.MaximumAttempts, item.RetryDelaySeconds)
             : text[$"Status.{item.Status}"];

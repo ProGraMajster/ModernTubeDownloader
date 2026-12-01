@@ -1219,6 +1219,7 @@ internal sealed partial class DownloadsView : UserControl
         var retryable = selected?.Status is DownloadStatus.Failed or DownloadStatus.Cancelled or
             DownloadStatus.Partial or DownloadStatus.Interrupted;
         queueMenu.Items.Clear();
+        AddQueueMenu(text["Queue.Batch.Title"], () => _ = ShowQueueBatchAsync(), items.Count > 0);
         if (dashboard)
             AddQueueMenu((AppearancePresentation.Current.ModernDashboardShell.GroupPlaylists ? "✓ " : "") + text["PlaylistGroup.Preference"], () => _ = TogglePlaylistGroupingAsync());
         AddQueueMenu(text["Queue.ClearPending"], () => services.Queue.RemoveAllPending(),
@@ -1238,6 +1239,13 @@ internal sealed partial class DownloadsView : UserControl
     {
         var item = queueMenu.Items.Add(label, null, (_, _) => action());
         item.Enabled = enabled;
+    }
+
+    private async Task ShowQueueBatchAsync()
+    {
+        if (FindForm() is not { } owner) return;
+        using var form = new QueueBatchForm(services);
+        await form.ShowDialog(owner);
     }
 
     private async void CardActionRequested(object? sender, QueueItemActionEventArgs e)

@@ -55,3 +55,7 @@ Etap 6B ma osobne kryteria odbioru dla tabeli i szczegółów logów, wykresów,
 3. Domknąć Batch i Diagnostics Center na tym samym kontrakcie diagnostycznym. Wykonać regresje UI obu interfejsów i przegląd lokalizacji.
 4. Uporządkować decyzje produktowe dla [#10](https://github.com/ProGraMajster/ModernTubeDownloader/issues/10), [#11](https://github.com/ProGraMajster/ModernTubeDownloader/issues/11), [#12](https://github.com/ProGraMajster/ModernTubeDownloader/issues/12), [#13](https://github.com/ProGraMajster/ModernTubeDownloader/issues/13), [#14](https://github.com/ProGraMajster/ModernTubeDownloader/issues/14), [#15](https://github.com/ProGraMajster/ModernTubeDownloader/issues/15) i [#17](https://github.com/ProGraMajster/ModernTubeDownloader/issues/17). Ewaluacja nowych API Process jest osobną pracą [#6](https://github.com/ProGraMajster/ModernTubeDownloader/issues/6). Monitor playlist pozostaje przyszłym zakresem [#19](https://github.com/ProGraMajster/ModernTubeDownloader/issues/19).
 5. Wykonać przekrojową kwalifikację [#20](https://github.com/ProGraMajster/ModernTubeDownloader/issues/20) z archiwami, testami na minimalnym Windows, przeglądem migracji i decyzją wydawniczą.
+
+## Stage 6A.2
+
+The implementation proceeds through queue and presets, History and media verification, scheduling and application actions, then Web Remote and the Process API decision. The existing stable tag and the Stage 6B and Stage 7 gates remain in place. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
