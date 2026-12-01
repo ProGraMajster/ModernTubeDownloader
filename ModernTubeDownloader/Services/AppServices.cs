@@ -52,6 +52,7 @@ public sealed class AppServices : IDisposable
     public DownloadQueueService Queue { get; }
     public QueueProcessor Processor { get; }
     public HistoryService History { get; }
+    internal MediaVerificationService MediaVerification { get; private set; } = null!;
     public ThumbnailCacheService Thumbnails { get; }
     public ThumbnailToolService ThumbnailTool { get; private set; } = null!;
     public SystemNotificationCoordinator? Notifications { get; private set; }
@@ -152,6 +153,8 @@ public sealed class AppServices : IDisposable
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
         var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail);
         var services = new AppServices(paths, logger, settings, localization, appearance, tools, metadata, queue, processor, history, thumbnails, httpClient);
+        services.MediaVerification = new(history, settings, logger, (row, timeout, token) =>
+            ffmpeg.VerifyFinalizedFileAsync(row.FinalPath, row.FileSizeBytes, row.DurationSeconds, timeout, token));
         services.DownloadPresets = new(paths);
         services.Experience = experience;
         services.ReleaseNotes = new(paths, httpClient, logger);
@@ -234,6 +237,7 @@ public sealed class AppServices : IDisposable
         if (Notifications is not null) await Drain("notifications", () => Notifications.DisposeAsync().AsTask()).ConfigureAwait(false);
         await Drain("remote", WebRemote.StopAsync).ConfigureAwait(false);
         await Drain("workers", () => Task.WhenAll(Processor.StopAsync(), LiveScheduler.StopAsync())).ConfigureAwait(false);
+        await Drain("media verification", MediaVerification.StopAsync).ConfigureAwait(false);
         await Drain("tools", Tools.StopAsync).ConfigureAwait(false);
         if (!Queue.IsReadOnly) await Drain("queue checkpoint", () => Queue.SaveAsync()).ConfigureAwait(false);
         if (!Settings.LoadFailed) await Drain("settings checkpoint", () => Settings.SaveAsync()).ConfigureAwait(false);
@@ -256,6 +260,7 @@ public sealed class AppServices : IDisposable
         Updates.Dispose();
         Batch.Dispose();
         Organizer.Dispose();
+        MediaVerification.Dispose();
         Thumbnails.Dispose();
         Processor.Dispose();
         LiveScheduler.Dispose();

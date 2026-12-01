@@ -514,7 +514,7 @@ public sealed partial class ExperiencePresentationTests
     private sealed class Fixture : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "mtd-experience-ui-" + Guid.NewGuid().ToString("N"));
-        public async Task<AppServices> Services(AppThemeMode theme, HttpClient? httpClient = null)
+        public async Task<AppServices> Services(AppThemeMode theme, HttpClient? httpClient = null, string? ffmpegExecutable = null)
         {
             var paths = AppPaths.Create(Root); paths.EnsureCreated(); var settings = new SettingsService(paths, new NullAppLogger()); await settings.LoadAsync();
             settings.Current.Language = "pl"; settings.Current.ThemeMode = theme;
@@ -522,6 +522,11 @@ public sealed partial class ExperiencePresentationTests
             settings.Current.Updates.AutomaticChecks = false; settings.Current.FinalOutputDirectory = Path.Combine(Root, "output"); settings.Current.TemporaryDirectory = Path.Combine(Root, "temp");
             settings.Current.UseCustomYtDlp = settings.Current.UseCustomFfmpeg = settings.Current.UseCustomDeno = true;
             settings.Current.CustomYtDlpPath = settings.Current.CustomFfmpegPath = settings.Current.CustomFfprobePath = CoreTests.FakeToolPath();
+            if (ffmpegExecutable is not null)
+            {
+                settings.Current.CustomFfmpegPath = ffmpegExecutable;
+                settings.Current.CustomFfprobePath = Path.Combine(Path.GetDirectoryName(ffmpegExecutable)!, "ffprobe.exe");
+            }
             var tools = Path.Combine(Root, "fake"); Directory.CreateDirectory(tools);
             foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "ModernTubeDownloader.FakeTool.*")) File.Copy(file, Path.Combine(tools, Path.GetFileName(file)));
             settings.Current.CustomDenoPath = Path.Combine(tools, "deno.exe"); File.Copy(CoreTests.FakeToolPath(), settings.Current.CustomDenoPath);

@@ -8,7 +8,7 @@ namespace ModernTubeDownloader.Services;
 public sealed record MediaProbeResult(double? DurationSeconds, bool HasVideo, bool HasAudio, string FormatName,
     double? StartTimeSeconds = null);
 
-public sealed class FfmpegService(
+public sealed partial class FfmpegService(
     AsyncProcessRunner processRunner,
     ToolManager toolManager,
     IAppLogger logger)

@@ -70,6 +70,7 @@ public sealed class AppSettings
     public bool UseCustomFfmpeg { get; set; }
     public string? CustomFfmpegPath { get; set; }
     public string? CustomFfprobePath { get; set; }
+    public bool AutoVerifyCompletedMedia { get; set; }
     public bool UseCustomDeno { get; set; }
     public string? CustomDenoPath { get; set; }
 

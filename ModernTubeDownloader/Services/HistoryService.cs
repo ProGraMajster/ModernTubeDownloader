@@ -16,6 +16,7 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
     private bool hasObservedFile;
 
     public event EventHandler? Changed;
+    internal event Action<DownloadHistoryEntry>? Recorded;
     public bool LoadFailed { get; private set; }
     internal int Count { get { lock (sync) return entries.Count; } }
 
@@ -138,6 +139,35 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
         }
         finally { saveGate.Release(); }
         Changed?.Invoke(this, EventArgs.Empty);
+        Recorded?.Invoke(entry.PersistenceCopy());
+    }
+
+    internal DownloadHistoryEntry? Find(Guid queueItemId, int? livePartIndex = null)
+    {
+        lock (sync) return entries.Find(entry => entry.QueueItemId == queueItemId && entry.LivePartIndex == livePartIndex)?.PersistenceCopy();
+    }
+
+    internal async Task<bool> UpdateVerificationAsync(DownloadHistoryEntry expected, MediaVerification result, CancellationToken token)
+    {
+        await saveGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            EnsureWritable();
+            List<DownloadHistoryEntry> next;
+            lock (sync)
+            {
+                var index = entries.FindIndex(row => row.QueueItemId == expected.QueueItemId && row.LivePartIndex == expected.LivePartIndex);
+                if (index < 0 || !MediaVerificationService.IsSameFile(entries[index], expected)) return false;
+                next = [.. entries];
+                next[index] = next[index] with { Verification = result };
+            }
+            await WriteHistoryAsync(next, token).ConfigureAwait(false);
+            hasObservedFile = true;
+            Publish(next);
+        }
+        finally { saveGate.Release(); }
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     /// <summary>Durably replaces only file references. Replaying an organizer journal is idempotent.</summary>

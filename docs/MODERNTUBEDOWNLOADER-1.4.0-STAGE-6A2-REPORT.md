@@ -9,10 +9,10 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | Issue | Status | Evidence or next acceptance boundary |
 | --- | --- | --- |
 | #10 Smart Queue | PARTIAL | Persistent priority, fair admission and local bulk commands with named presets. Web Remote priority controls and native accessibility remain open. |
-| #11 Named presets | IMPLEMENTED IN PR | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
-| #12 History location audit and relinking | PENDING | Establish file identity and a recoverable checkpoint across both stores. |
-| #13 FFprobe verification | PENDING | Implement bounded read-only verification and persist its result separately. |
-| #14 Scheduled VOD | IMPLEMENTED IN PR | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
+| #11 Named presets | INTEGRATED | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
+| #12 History location audit and relinking | PARTIAL | The read-only audit and bounded candidate search are implemented. Identity corroboration, the recoverable two-store update, and duplicate guidance remain open. |
+| #13 FFprobe verification | IMPLEMENTED IN PR | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
+| #14 Scheduled VOD | INTEGRATED | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
 | #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
 | #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
@@ -29,11 +29,13 @@ Targeted Release validation covered scheduler order, all existing queue processo
 
 [Queue priority and bulk actions PR #46](https://github.com/ProGraMajster/ModernTubeDownloader/pull/46) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721098279) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721111671)
 
-PR #46 was integrated as `9f22c5f0b295a96db4ab808a0b44f537e0f2bed0` after both runs succeeded on the PR head. [Development merge CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46724758257)
+PR #46 was integrated as `9f22c5f0b295a96db4ab808a0b44f537e0f2bed0` after both runs succeeded on the PR head. The post-merge audit discovered the four reviewed #47 screenshots while the validator on the development branch still lacked their exact hashes. All four hashes were verified locally and registered in the independent audit fix. The historical scan and all other policies remain active. [Failed development CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46724758257) · [Audit fix PR #48](https://github.com/ProGraMajster/ModernTubeDownloader/pull/48)
 
 ### Named download presets
 
 [Named download presets PR #47](https://github.com/ProGraMajster/ModernTubeDownloader/pull/47)
+
+PR #47 merged as `5314397478987028f5076b71c3ec26bf5b323a45` after both hosted checks succeeded on `ea8b3e4`. Its merge includes the exact hashes needed by the repository audit. [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46725130281) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46725148313) · [Development merge CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46727897709)
 
 The shared catalog saves up to 100 presets with stable IDs and schema version 1. The resolver applies global settings, then a named preset, then explicit job options. Video and playlist show effective values before application. Batch stores a separate snapshot with the selected list, preserves an explicitly saved destination, and retains per-row format overrides. Existing Batch metadata uses its recorded destination until the user explicitly edits it. Queue bulk application excludes claimed, active and retry/recovery jobs. Prepared downloads keep their output flags and chosen directory across retries, even after catalog changes. Existing file conflicts use the non-overwriting path for presets.
 
@@ -46,7 +48,27 @@ Release qualification covered 143 queue, Batch, localization, presentation and d
 
 The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session.
 
-## C — Scheduled VOD
+## B — History and media reliability
+
+Media verification reads finalized containers up to a 15-second deadline. It opens the file with a read-only sharing lease, uses the verified FFprobe tool and limits output to 16,384 characters per stream. It accepts known local media files and restricts recognized demuxers and FFprobe protocol access. The summary contains a timestamp, independent outcome, typed result code, recognized streams, duration and tool version when available. It retains neither FFprobe stderr nor arbitrary media metadata. File availability and the canonical History row are checked again before saving. Verification reports header and stream facts. Complete playback requires a separate check. [FFprobe documentation](https://ffmpeg.org/ffprobe.html) · [FFmpeg input format options](https://ffmpeg.org/ffmpeg-formats.html)
+
+The optional automatic mode defaults to off. It accepts only fresh, finalized History entries, with up to 16 waiting items and one bounded process shared with manual verification. A full automatic buffer skips additional entries and records a diagnostic event. Users can run the manual action from either shell. Download and LIVE completion states remain independent of media verification.
+
+34 Release tests passed with the local real-tool smoke enabled. FakeTool covered timeout, cancellation, missing and corrupt files, tool unavailability, oversized simultaneous output, invalid JSON, no streams, a container mismatch and protection of a changed History reference. The real-tool test generated a one-second PCM WAV in an isolated profile, verified it, then checked an invalid WAV. Both shells rendered the result through ModernFormsTestHost. Native window behavior, a real download or recording followed by verification, and test coverage for permission-denied and offline-drive cases remain open.
+
+The first hosted FFprobe revision failed the existing compact History layout regression because it added a third button to the Classic card. The Classic action now uses the selected record in the History header. The old card height, two card buttons and regression assertion are retained. The headless Debug verification, compact, locale and History paging selection passed locally. [Initial hosted failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615) · [FFprobe verification PR #49](https://github.com/ProGraMajster/ModernTubeDownloader/pull/49)
+
+### History file locations
+
+The History action runs on demand in both shells. Scope options cover the selected item, its current page, or the first 10,000 filtered rows. It keeps the original location status visible and displays provisional matches separately. Search covers only folders selected by the user. It considers at most five roots, 20,000 visited filesystem entries, eight subfolder levels and five displayed candidates per name. Link and system paths are excluded and incomplete searches are flagged. The current slice compares candidate names and recorded file size. The candidate results are advisory, so matching names and sizes cannot change any reference.
+
+15 targeted Release tests passed, including paging, two isolated shell tests, read-only media and History evidence, a bounded search and cancellation. The 10,000-address test took 1.19 seconds for repeated reads of a small synthetic file in one local volume. It measures test execution with warm directory metadata. Removable media, permission-denied handling and a distinct-file large-volume test remain for isolated qualification.
+
+Continue #12 with corroborated candidate identity, stale-file revalidation and the existing Organizer ownership boundary. Persist intent before either store changes, replay by canonical IDs and revalidate the destination during recovery. Test a failure between the two store writes and contention with Organizer. Add duplicate guidance for VOD, playlist and Batch using current file availability without full-history or full-disk scans on enqueue.
+
+[History location audit PR #50](https://github.com/ProGraMajster/ModernTubeDownloader/pull/50)
+
+A subsequent hosted build passed all executed tests and hit the no-skips gate for the machine-specific WAV probe. The generated WAV test now exercises the verified FakeTool in normal CI and can use a real tool pair through the explicit local test setting. Both routes run the same outcome, duration, stream and invalid-file assertions. [No-skips gate evidence](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46729461637)\n\n## C — Scheduled VOD
 
 The shared queue menu edits the selected queued VOD job. A schedule stores an unambiguous UTC instant, the original time-zone ID and the selected local offset. The editor rejects invalid local times during the spring transition and requires an offset during the autumn overlap. Removing a schedule makes the job eligible under the existing queue rules. The scheduler skips future jobs, applies the existing priority and pacing to eligible ones, and uses the existing clock contract for the next due instant. Reopening after a deadline makes the job eligible when the app is running and the queue allows admission. The LIVE subsystem and Windows startup settings are outside this operation.
 
