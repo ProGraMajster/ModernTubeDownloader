@@ -131,6 +131,10 @@ public sealed class QueueProcessorTests : IAsyncLifetime
         await processor.StopAsync();
         Assert.Equal(0, harness.Executor.ActiveCount);
         Assert.Equal(2, harness.Queue.Snapshot().Count(item => item.Status == DownloadStatus.Interrupted));
+
+        // Pause and resume save Settings independently of the scheduler. Use the
+        // same final settings checkpoint as application shutdown before teardown.
+        await harness.Settings.SaveAsync();
     }
 
     [Fact]

@@ -66,6 +66,10 @@ Przy milionie zdarzeń (221 MB) pełny pierwszy odczyt w Release zajął 2330 ms
 
 `SwitchTo` i `Dispose` zwalniają `observation`, zatrzymują timer i anulują tokeny. Bieżący request jest połączony z tokenem życia formularza i zwalnia swój CTS w `WorkAsync`. Po zmianie widoku istniejące kontrolki są usuwane i utylizowane. TestHost uruchamia i zamyka okno z aktywnym śledzeniem, monitorem i zmianami sekcji. Pomiar liczby kontrolek i zasobów przy fizycznym DPI pozostaje kwalifikacją natywną. [Testy UI](../ModernTubeDownloader.Tests/DiagnosticsCenterUiTests.cs) · [Cykl formularza](../ModernTubeDownloader/Views/DiagnosticsCenterForm.cs)
 
+Dodatkowa próba TestHost objęła 20 przełączeń z aktywnym filtrem i zamknięć Centrum. Każde przełączenie anulowało bieżący odczyt i zwalniało kontrolki. Po każdym zamknięciu liczba aktywnych obserwatorów wynosiła zero.
+
+Regresja powrotu z dalszej strony ujawniła, że poprzedni znacznik czasu strony mógł utrzymać widok bez wpisów dopisanych podczas przeglądania. Poprawka ponawia aktualny odczyt przy powrocie do śledzenia. TestHost potwierdza pojawienie się nowego pasującego zdarzenia bez czekania na kolejny dopisek.
+
 ## Kwalifikacja, 16 języków i publikacja
 
 | Próba | Wynik lokalny |
@@ -80,6 +84,10 @@ Przy milionie zdarzeń (221 MB) pełny pierwszy odczyt w Release zajął 2330 ms
 | Pełne bramki | PR #42 i #43 mają własne przebiegi. Wstępny PR #42 `2b20c86` zachowuje FAIL 1746/1747 w Release na `RestartedLive_RecoversOldPartBeforeRecordingNewPart`. Niezależny push dla tego samego SHA przeszedł. Bramka merge czyta wynik dla bieżącego dokładnego SHA. |
 
 Wstępny push #43 `6bc8ba3` zachowuje FAIL 1745/1746 w Release na teście powiadomień po nieudanym zapisie journalu Batch. Przebieg PR dla tej rewizji przeszedł. Testową granicę obserwacji poprawiono w osobnym commicie. [Starszy FAIL #42](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46702204532) · [Starszy FAIL #43](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46703699406) · [PR #42](https://github.com/ProGraMajster/ModernTubeDownloader/pull/42) · [PR #43](https://github.com/ProGraMajster/ModernTubeDownloader/pull/43)
+
+Po integracji #42 osobne CI ponownie wykazało wyścig testu Batch i uchwyt `settings.json.tmp` otwarty podczas czyszczenia profilu w teście pauzy kolejki. #43 wnosi rozstrzygnięcie wyścigu Batch. Test kolejki otrzymał zapis ustawień z tej samej bramki, której używa normalne zamykanie aplikacji. Jego asercje pauzy, przyjęcia po wznowieniu i przerwania dwóch aktywnych prac pozostały. [FAIL Batch](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46708399696) · [FAIL kolejki](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46708382984)
+
+Sonda Web Remote w Release na loopback z 10 000 zadań potwierdziła 2000 dopasowań, kanoniczne ID i pozycje oraz maksymalnie 9918 bajtów na stronę. Pełny wcześniejszy endpoint przesłał 3 256 895 bajtów. W tej próbie mediana odpowiedzi strony wyniosła 0,446 ms. [#43](https://github.com/ProGraMajster/ModernTubeDownloader/pull/43)
 
 W porównaniu Process API bazowy runner zamknął potok pozostawiony przez potomka w 268 ms. Wariant Capture z `KillOnParentExit` potrzebował 5326 ms. Zachowano obecną ścieżkę wykonywania yt-dlp i FFmpeg. [Macierz #6](MODERNTUBEDOWNLOADER-1.4.0-ISSUES-AUDIT.md#macierz-process-api-dla-6)
 

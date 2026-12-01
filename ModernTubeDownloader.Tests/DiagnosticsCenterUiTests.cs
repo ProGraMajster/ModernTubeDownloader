@@ -233,6 +233,60 @@ public sealed partial class ExperiencePresentationTests
     }
 
     [Fact]
+    public async Task DiagnosticsCenterFollowRefreshesAfterReturningFromAnOlderPage()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var session = Guid.NewGuid();
+        var path = Path.Combine(services.Paths.LogDirectory, $"MTD-events-v1-{DateTime.UtcNow:yyyyMMdd}-{session:N}-000001.log");
+        var original = DiagnosticRecord.Create(new(DiagnosticModule.Organizer, DiagnosticStage.Scan, DiagnosticOutcome.Progress),
+            session, "1.4.0-dev.1");
+        await File.WriteAllLinesAsync(path, Enumerable.Repeat(JsonSerializer.Serialize(original, DiagnosticRecord.Json), 50));
+
+        using (var host = ModernFormsTestHost.Create())
+        {
+            services.Appearance.Initialize();
+            using var owner = new Form();
+            var parent = host.Show(owner, 1120, 900);
+            using var form = new DiagnosticsCenterForm(services);
+            var window = host.ShowDialog(form, parent, new TestViewport(1120, 900));
+            var surface = form.Controls.OfType<Panel>().Single();
+            Click(host, surface, "DiagnosticsCenterTabLogs");
+            var results = Find<ListBox>(surface, "DiagnosticsCenterResults");
+            var search = Find<TextBox>(surface, "DiagnosticsCenterFilterSearch");
+            Ui(host, () => search.Text = "Organizer");
+            var next = Find<Button>(surface, "DiagnosticsCenterNext");
+            var previous = Find<Button>(surface, "DiagnosticsCenterPrevious");
+            var status = Find<Label>(surface, "DiagnosticsCenterStatus");
+            var working = services.Localization["Diagnostics.Working"];
+            Pump(host, () => results.Items.Count == 40 && next.Enabled && status.Text != working);
+            Ui(host, () => Find<CheckBox>(surface, "DiagnosticsCenterFollow").Checked = true);
+            Pump(host, () => status.Text != working);
+            Click(host, surface, "DiagnosticsCenterNext");
+            Pump(host, () => previous.Enabled && results.Items.Count == 10);
+
+            var added = DiagnosticRecord.Create(new(DiagnosticModule.Organizer, DiagnosticStage.Scan, DiagnosticOutcome.Completed),
+                session, "1.4.0-dev.1");
+            File.AppendAllLines(path, [JsonSerializer.Serialize(added, DiagnosticRecord.Json)]);
+            Click(host, surface, "DiagnosticsCenterPrevious");
+            Pump(host, () => !previous.Enabled && results.Items.Count == 40);
+            Assert.False(HasNewEvent());
+            for (var tick = 0; tick < 4; tick++)
+            {
+                host.Clock.Advance(TimeSpan.FromSeconds(1));
+                host.ProcessPendingWork();
+            }
+            Pump(host, HasNewEvent);
+            Ui(host, form.Close);
+            Pump(host, () => window.IsClosed);
+
+            bool HasNewEvent() => results.Items.Cast<object>().Any(item =>
+                item.ToString()!.Contains("Organizer.Scan.Completed", StringComparison.Ordinal));
+        }
+        await services.ShutdownAsync();
+    }
+
+    [Fact]
     public async Task DiagnosticsCenterExportsTheSelectedOperationWithSafeScopeManifest()
     {
         using var fixture = new Fixture();
