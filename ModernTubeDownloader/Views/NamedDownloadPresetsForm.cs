@@ -152,6 +152,7 @@ internal sealed class NamedDownloadPresetsForm : Form
         var text = services.Localization;
         using var confirm = AppMessageBox.Confirmation(text["Preset.Title"], Describe(services, preset),
             text["Preset.Use"], text["Common.Cancel"], "NamedPresetConfirm");
+        confirm.Size = new(Math.Max(620, confirm.Size.Width), AppTypography.TextHeight(430));
         return await confirm.ShowDialog(owner) == DialogResult.Yes;
     }
 

@@ -183,6 +183,7 @@ internal sealed class QueueBatchForm : Form
             }
             using var confirm = AppMessageBox.Confirmation(ActionLabel(operation), description, Label("Review"),
                 services.Localization["Common.Cancel"], "QueueBatchConfirm");
+            if (preset is not null) confirm.Size = new(Math.Max(680, confirm.Size.Width), AppTypography.TextHeight(510));
             if (await confirm.ShowDialog(this) != DialogResult.Yes || disposed) return;
             var result = await services.Queue.CommitBatchAsync(preview, lifetime.Token);
             if (disposed) return;
