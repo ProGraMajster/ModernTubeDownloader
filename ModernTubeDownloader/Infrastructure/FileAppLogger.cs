@@ -21,7 +21,41 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
     private readonly Guid session = Guid.NewGuid();
     private int minimum = (int)DiagnosticLevel.Info;
     private int stopped, lastError, segment;
-    private long droppedNormal, droppedPriority;
+    private long droppedNormal, droppedPriority, totalNormalLoss, totalPriorityLoss, written;
+    private int logOpens, lastFailure;
+    private long lastWriteTicks;
+    private readonly Dictionary<Guid, (DiagnosticModule Module, DiagnosticStage Stage)> operationContext = [];
+    private volatile bool captureContext;
+    internal Guid SessionId => session;
+    internal void CaptureOperationContext(bool enabled)
+    {
+        captureContext = enabled;
+        if (!enabled) lock (operationContext) operationContext.Clear();
+    }
+
+    internal Guid[] ActiveOperationContext()
+    {
+        lock (operationContext) return operationContext.Keys.TakeLast(8).ToArray();
+    }
+
+    private void ObserveOperation(DiagnosticEvent value)
+    {
+        if (!captureContext || value.OperationId is not { } id || value.Stage == DiagnosticStage.Responsiveness) return;
+        lock (operationContext)
+        {
+            if (value.Outcome is DiagnosticOutcome.Requested or DiagnosticOutcome.Started)
+            {
+                if (operationContext.Count < 128) operationContext.TryAdd(id, (value.Module, value.Stage));
+            }
+            else if (value.Outcome is DiagnosticOutcome.Completed or DiagnosticOutcome.Failed or DiagnosticOutcome.Cancelled or DiagnosticOutcome.Interrupted or DiagnosticOutcome.Denied &&
+                operationContext.TryGetValue(id, out var root) && root == (value.Module, value.Stage))
+                operationContext.Remove(id);
+        }
+    }
+    internal DiagnosticLoggerStatus Status => new((DiagnosticLevel)Volatile.Read(ref minimum), lastError,
+        Volatile.Read(ref lastFailure), Interlocked.Read(ref written), Interlocked.Read(ref totalNormalLoss),
+        Interlocked.Read(ref totalPriorityLoss), Volatile.Read(ref logOpens), normal.Reader.Count + priority.Reader.Count,
+        Interlocked.Read(ref lastWriteTicks) is var ticks && ticks != 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null);
 
     public FileAppLogger(string logDirectory) : this(logDirectory, new(), TimeProvider.System) { }
 
@@ -42,6 +76,7 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
     public bool IsEnabled(DiagnosticLevel level) => (int)level >= Volatile.Read(ref minimum);
     public void Event(DiagnosticEvent entry)
     {
+        ObserveOperation(entry);
         if (IsEnabled(entry.Level)) Publish(entry, null);
     }
 
@@ -69,8 +104,16 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
         var important = entry.Level >= DiagnosticLevel.Warn;
         if (!(important ? priority : normal).Writer.TryWrite(value))
         {
-            if (important) Interlocked.Increment(ref droppedPriority);
-            else Interlocked.Increment(ref droppedNormal);
+            if (important)
+            {
+                Interlocked.Increment(ref droppedPriority);
+                Interlocked.Increment(ref totalPriorityLoss);
+            }
+            else
+            {
+                Interlocked.Increment(ref droppedNormal);
+                Interlocked.Increment(ref totalNormalLoss);
+            }
         }
         wake.Writer.TryWrite(true);
     }
@@ -118,6 +161,7 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                 {
                     Volatile.Write(ref lastError, error.HResult);
+                    Volatile.Write(ref lastFailure, error.HResult);
                     Close(stream);
                     stream = null;
                     if (Volatile.Read(ref stopped) != 0) break;
@@ -144,10 +188,13 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
                 DiagnosticLogFiles.Prune(directory, limits, now, reserve: limits.FileBytes);
                 var file = Path.Combine(directory, $"MTD-events-v1-{today:yyyyMMdd}-{session:N}-{++segment:D6}.log");
                 stream = open(file);
+                Interlocked.Increment(ref logOpens);
                 opened = today;
                 bytes = 0;
             }
             stream.Write(data);
+            Interlocked.Increment(ref written);
+            Interlocked.Exchange(ref lastWriteTicks, now.UtcTicks);
             bytes += data.Length;
         }
     }

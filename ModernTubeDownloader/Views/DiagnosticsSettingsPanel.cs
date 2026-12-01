@@ -11,9 +11,10 @@ internal sealed class DiagnosticsSettingsPanel : Panel
     private readonly AppServices services;
     private readonly Label heading = AppUi.Heading("", 15), privacy = AppUi.Muted(), state = AppUi.Muted(), size = AppUi.Muted(), detailLabel = AppUi.Muted(), feedback = AppUi.Muted();
     private readonly CheckBox advanced = new() { AccessibleAutomationId = "DiagnosticsAdvanced" },
+        monitor = new() { AccessibleAutomationId = "DiagnosticsMonitorResponsiveness" },
         exportAll = new() { AccessibleAutomationId = "DiagnosticsExportAll" };
     private readonly ComboBox detail = new() { AccessibleAutomationId = "DiagnosticsLevel" };
-    private readonly Button open = Button("Open"), export = Button("Export"), copy = Button("Copy"), clean = Button("Clean"), cancel = Button("Cancel");
+    private readonly Button center = Button("Center"), open = Button("Open"), export = Button("Export"), copy = Button("Copy"), clean = Button("Clean"), cancel = Button("Cancel");
     private CancellationTokenSource? action;
     private bool binding, disposed;
 
@@ -30,8 +31,10 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         state.AccessibleAutomationId = "DiagnosticsState";
         size.AccessibleAutomationId = "DiagnosticsSize";
         feedback.AccessibleAutomationId = "DiagnosticsFeedback";
-        foreach (var button in new[] { open, export, copy, clean, cancel }) AppUi.Secondary(button);
-        Controls.AddRange([heading, advanced, detailLabel, detail, state, size, privacy, exportAll, open, export, copy, clean, cancel, feedback]);
+        foreach (var button in new[] { center, open, export, copy, clean, cancel }) AppUi.Secondary(button);
+        Controls.AddRange([heading, advanced, monitor, detailLabel, detail, state, size, privacy, exportAll, center, open, export, copy, clean, cancel, feedback]);
+        center.Click += async (_, _) => { using var form = new DiagnosticsCenterForm(services); await form.ShowDialog(FindForm()!); };
+        monitor.CheckedChanged += async (_, _) => { if (!binding) await SaveOptionsAsync(); };
         advanced.CheckedChanged += async (_, _) => { if (!binding) await SaveOptionsAsync(); };
         detail.SelectedIndexChanged += async (_, _) => { if (!binding) await SaveOptionsAsync(); };
         open.Click += async (_, _) => await RunAsync(_ =>
@@ -58,6 +61,8 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         heading.Text = t["Settings.Category.Diagnostics"];
         privacy.Text = t["Diagnostics.Privacy"];
         advanced.Text = t["Diagnostics.Advanced"];
+        monitor.Text = t["Diagnostics.Center.Monitor"];
+        center.Text = t["Diagnostics.Center.Title"];
         detailLabel.Text = t["Diagnostics.Detail"];
         detail.AccessibleName = detailLabel.Text;
         exportAll.Text = t["Diagnostics.All"];
@@ -70,6 +75,7 @@ internal sealed class DiagnosticsSettingsPanel : Panel
             detail.Items.Clear(); detail.Items.Add(t["Diagnostics.Debug"]); detail.Items.Add(t["Diagnostics.Trace"]);
             detail.SelectedIndex = settings.IncludeTrace ? 1 : 0;
             advanced.Checked = settings.Advanced;
+            monitor.Checked = settings.MonitorResponsiveness;
         }
         finally { binding = false; }
         RefreshState();
@@ -84,7 +90,8 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         var idle = action is null;
         advanced.Enabled = idle && !services.Settings.LoadFailed;
         detail.Enabled = advanced.Enabled && advanced.Checked;
-        open.Enabled = export.Enabled = copy.Enabled = clean.Enabled = exportAll.Enabled = idle;
+        monitor.Enabled = advanced.Enabled;
+        center.Enabled = open.Enabled = export.Enabled = copy.Enabled = clean.Enabled = exportAll.Enabled = idle;
         cancel.Enabled = !idle;
     }
 
@@ -94,7 +101,7 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (disposed) return;
-            size.Text = services.Localization.Get("Diagnostics.Size", (bytes / 1048576d).ToString("N1", services.Localization.Culture));
+            size.Text = services.Localization.Get("Diagnostics.Size", bytes is { } count ? (count / 1048576d).ToString("N1", services.Localization.Culture) : "—");
             RefreshState();
         });
     }
@@ -104,12 +111,15 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         var options = services.Settings.Current.Diagnostics;
         var wasAdvanced = options.Advanced;
         var wasTrace = options.IncludeTrace;
+        var wasMonitor = options.MonitorResponsiveness;
+        options.MonitorResponsiveness = monitor.Checked;
         options.Advanced = advanced.Checked;
         options.IncludeTrace = detail.SelectedIndex == 1;
         try { await services.Settings.SaveAsync(token); }
         catch
         {
             options.Advanced = wasAdvanced; options.IncludeTrace = wasTrace;
+            options.MonitorResponsiveness = wasMonitor;
             await Dispatcher.UIThread.InvokeAsync(() => { if (!disposed) Localize(); });
             throw;
         }
@@ -171,6 +181,7 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         void Row(Control control, int height) { control.SetBounds(16, top, inner, height); top = control.Bottom + 6; }
         Row(heading, line);
         Row(advanced, line);
+        Row(monitor, line);
         Row(detailLabel, AppTypography.TextHeight(23));
         Row(detail, line);
         Row(state, DashboardVisual.LabelHeight(state, inner, 3));
@@ -178,7 +189,7 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         Row(privacy, DashboardVisual.LabelHeight(privacy, inner, 6));
         Row(exportAll, line);
         var left = 16;
-        foreach (var button in new[] { open, export, copy, clean, cancel })
+        foreach (var button in new[] { center, open, export, copy, clean, cancel })
         {
             var buttonWidth = Math.Min(inner, DashboardVisual.ActionWidth(button));
             if (left > 16 && left + buttonWidth > width - 16) { left = 16; top += line + 6; }

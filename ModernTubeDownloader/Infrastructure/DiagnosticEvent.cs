@@ -9,14 +9,16 @@ internal sealed record DiagnosticEnvironment(object Application, object System, 
 
 public enum DiagnosticLevel { Trace, Debug, Info, Warn, Error, Fatal }
 public enum DiagnosticModule { Application, Organizer, Updater, Batch, Downloads, History, Queue, Live, Settings, Appearance, Localization, Notifications, WebRemote, Tools, Storage, Migration, Network, Framework, NativeHost, Performance, Logging }
-public enum DiagnosticOutcome { Requested, Started, Progress, Completed, Failed, Cancelled, Denied, Unavailable, Skipped }
-public enum DiagnosticStage { None, Startup, Shutdown, Snapshot, Import, Validate, Scan, Match, Plan, Dispatcher, Preview, Controls, Move, Undo, Recover, Initialize, Check, Download, Checksum, Extract, WaitForParent, Journal, Replace, Rollback, Commit, Restart, Result, Load, Save, Run, Export, Retention, Sample, Presentation, Backup, VerifyBackup, VerifyInstallation }
+public enum DiagnosticOutcome { Requested, Started, Progress, Completed, Failed, Cancelled, Denied, Unavailable, Skipped, Interrupted }
+public enum DiagnosticStage { None, Startup, Shutdown, Snapshot, Import, Validate, Scan, Match, Plan, Dispatcher, Preview, Controls, Move, Undo, Recover, Initialize, Check, Download, Checksum, Extract, WaitForParent, Journal, Replace, Rollback, Commit, Restart, Result, Load, Save, Run, Export, Retention, Sample, Presentation, Backup, VerifyBackup, VerifyInstallation, Responsiveness, Installation }
 
 public sealed record DiagnosticEvent(DiagnosticModule Module, DiagnosticStage Stage, DiagnosticOutcome Outcome,
     DiagnosticLevel Level = DiagnosticLevel.Info, Guid? OperationId = null, Guid? ParentOperationId = null,
     long? DurationMs = null, Exception? Exception = null, DiagnosticCounters? Counts = null)
 {
     internal DiagnosticEnvironment? Snapshot { get; init; }
+    internal string? TargetVersion { get; init; }
+    internal IReadOnlyList<Guid>? RelatedOperations { get; init; }
 }
 
 public sealed record DiagnosticCounters(long? Items = null, long? Total = null, long? Files = null, long? Directories = null,
@@ -25,7 +27,9 @@ public sealed record DiagnosticCounters(long? Items = null, long? Total = null, 
     long? Code = null, long? Context = null, long? HttpStatus = null, long? ExitCode = null, long? Quality = null, long? Container = null,
     bool? CookieFile = null, bool? SponsorMark = null, double? MediaSeconds = null, long? Dropped = null, long? WorkingSet = null, long? PrivateMemory = null,
     long? ManagedHeap = null, long? Threads = null, double? CpuPercent = null, long? Gc0 = null,
-    long? Gc1 = null, long? Gc2 = null, long? WaitMs = null, long? MediaFiles = null, long? MetadataFiles = null);
+    long? Gc1 = null, long? Gc2 = null, long? WaitMs = null, long? MediaFiles = null, long? MetadataFiles = null, long? PeakWorkingSet = null, long? Loh = null,
+    long? Allocated = null, long? AllocationRate = null, double? GcPauseMs = null, int? Handles = null,
+    double? UiDelayMs = null, long? ThumbnailBytes = null, long? ThumbnailBudget = null);
 
 internal enum DiagnosticError { Other, IO, InvalidData, InvalidOperation, FileMissing, DirectoryMissing, DriveMissing, AccessDenied, Json, Timeout, Cancelled, Http, Win32, COM, BadImage, Aggregate, StorageFull, SharingViolation }
 
@@ -35,6 +39,10 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
     long? DurationMs, DiagnosticError? ExceptionType, int? HResult, string? CancellationReason,
     DiagnosticCounters? Counts, string? CallSite = null, DiagnosticEnvironment? Snapshot = null)
 {
+    public int SchemaVersion { get; init; } = 1;
+    public string? TargetVersion { get; init; }
+    public IReadOnlyList<Guid>? RelatedOperations { get; init; }
+
     internal static readonly string ExecutingVersion =
         typeof(DiagnosticRecord).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(DiagnosticRecord).Assembly.GetName().Version!.ToString();
@@ -68,8 +76,10 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
         return new(DateTimeOffset.UtcNow, entry.Level, Id(entry.Module, entry.Stage, entry.Outcome),
             Name(entry.Module, entry.Stage, entry.Outcome), version, session, Environment.ProcessId, Environment.CurrentManagedThreadId,
             entry.Module, entry.OperationId, entry.ParentOperationId, entry.Stage, entry.Outcome, entry.DurationMs, type, code,
-            entry.Outcome == DiagnosticOutcome.Cancelled ? "CancellationRequested" : null, entry.Counts, caller, entry.Snapshot);
+            entry.Outcome == DiagnosticOutcome.Cancelled ? "CancellationRequested" : null, entry.Counts, caller, entry.Snapshot) { TargetVersion = ValidVersion(entry.TargetVersion), RelatedOperations = entry.RelatedOperations };
     }
+
+    private static string? ValidVersion(string? version) => version is { Length: > 0 and <= 32 } && VersionPattern.IsMatch(version) ? version : null;
 
     private static ushort Id(DiagnosticModule module, DiagnosticStage stage, DiagnosticOutcome outcome) =>
         checked((ushort)(1 + ((int)module * 64 + (int)stage) * 16 + (int)outcome));
@@ -78,10 +88,15 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
 
     internal static DiagnosticRecord? ReadForExport(string line)
     {
+        return ReadForExport(System.Text.Encoding.UTF8.GetBytes(line));
+    }
+
+    internal static DiagnosticRecord? ReadForExport(ReadOnlySpan<byte> line)
+    {
         try
         {
             var value = JsonSerializer.Deserialize<DiagnosticRecord>(line, Json);
-            if (value is null || !Enum.IsDefined(value.LogLevel) || !Enum.IsDefined(value.Module) ||
+            if (value is not { SchemaVersion: 1 } || value.Timestamp.Year < 2000 || !Enum.IsDefined(value.LogLevel) || !Enum.IsDefined(value.Module) ||
                 !Enum.IsDefined(value.Stage) || !Enum.IsDefined(value.Outcome) ||
                 value.ExceptionType is { } exception && !Enum.IsDefined(exception) ||
                 value.ApplicationSessionId == Guid.Empty || value.ApplicationVersion is not { Length: > 0 and <= 32 } version ||
@@ -91,6 +106,9 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
                 EventId = Id(value.Module, value.Stage, value.Outcome),
                 EventName = Name(value.Module, value.Stage, value.Outcome),
                 CancellationReason = value.Outcome == DiagnosticOutcome.Cancelled ? "CancellationRequested" : null,
+                DurationMs = value.DurationMs >= 0 ? value.DurationMs : null,
+                TargetVersion = ValidVersion(value.TargetVersion),
+                RelatedOperations = value.RelatedOperations is { Count: > 0 and <= 8 } ? value.RelatedOperations : null,
                 CallSite = null,
                 Snapshot = null
             };

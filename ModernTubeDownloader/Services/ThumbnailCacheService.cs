@@ -29,6 +29,7 @@ public sealed class ThumbnailCacheService : IDisposable
     internal const long MaximumImagePixels = 16 * 1024 * 1024;
     private const int EncodedLimit = 12 * 1024 * 1024;
     private const long PixelLimit = 16 * 1024 * 1024;
+    internal long MemoryBudget => memoryBudget;
     public long DecodedBytes { get { lock (lifetimeSync) return residentBytes; } }
     public long CachedBytes { get { lock (lifetimeSync) return cachedBytes; } }
     public int CachedCount { get { lock (lifetimeSync) return memory.Count; } }

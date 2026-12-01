@@ -201,7 +201,8 @@ public sealed class DashboardShellTests
     {
         var samples = new SpeedSamples(120); for (var i = 0; i < 10000; i++) samples.Add(i);
         Assert.Equal(120, samples.Count); Assert.Equal(9880, samples.Snapshot()[0]); Assert.Equal(9999, samples.Snapshot()[^1]);
-        using (ProcessActivity.Track(-10, "C:/private/secret-token.exe")) { Assert.Contains(ProcessActivity.Snapshot(), p => p.Name == "Tool"); Assert.DoesNotContain(JsonSerializer.Serialize(ProcessActivity.Snapshot()), "secret"); }
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        using (ProcessActivity.Track(process, "C:/private/secret-token.exe")) { Assert.Contains(ProcessActivity.Snapshot(), p => p.Name == "Tool"); Assert.DoesNotContain(JsonSerializer.Serialize(ProcessActivity.Snapshot()), "secret"); }
         Assert.DoesNotContain(ProcessActivity.Snapshot(), p => p.Name.Contains("secret"));
     }
     [Theory]

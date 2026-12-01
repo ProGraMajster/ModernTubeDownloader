@@ -23,6 +23,15 @@ const allowedBinary = new Set([
 ]);
 // Bind reviewed native captures from isolated synthetic profiles to their exact bytes.
 const reviewedPreviewHashes = new Map([
+  ['docs/diagnostics-center/classic-light.png', '0e629966d4110eeaa5e0fab8853a246ded5527a2b0c6085bb95cf4e65f615755'],
+  ['docs/diagnostics-center/environment.png', 'e264379c892bc590d5213aee638b2f3a799b5a4264a20d00cf2259a802307151'],
+  ['docs/diagnostics-center/errors.png', '21f0096df4648a4258474e23162f6692737048c8f67922ae4dc89f5c2bb9596f'],
+  ['docs/diagnostics-center/export.png', 'b75b913be2f97ed1de3f7f8b91f07847b84535017d8c132694f386cd1577438d'],
+  ['docs/diagnostics-center/logs.png', 'd8900e8d95268d3a75b5f60ed9d0782ca56c2e2b3cb74010846614fc288e7cee'],
+  ['docs/diagnostics-center/operations.png', '3d90aa35bddfb43c4b2fabe9b027ce6417c421342f2b6eaac903292475c05763'],
+  ['docs/diagnostics-center/overview.png', '3d0a7ff9ab7f9f1547889ea5d1fed0ac243d73db0dc48ddd86d80ee46ab50a34'],
+  ['docs/diagnostics-center/performance.png', 'cb8df23801f142c06f8f48d8db8e77c4a0acb1e3375f18b3429381207de3c9d0'],
+  ['docs/diagnostics-center/updates.png', '25f897ff1542f4b8cb987109311572b1830da0bac73122c98779d087348556e9'],
   ['docs/batch-recovery/classic-light.png', 'e4de8c48070cdef64718e9eb73a4101bfa4da9963567287869768564aa534e35'],
   ['docs/batch-recovery/modern-dark.png', 'ce603f9090454fd61e696c7bc88ff251ded7780549ab2a5913337a1bd5e381a6'],
   ['ModernTubeDownloader/Assets/PreviewClassic.png', '32cd4eed3719c33e89734e6486e6388d893409ffd429afcb97b467bae5f0896c'],

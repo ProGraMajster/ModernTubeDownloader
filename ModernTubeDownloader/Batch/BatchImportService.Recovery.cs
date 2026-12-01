@@ -15,6 +15,7 @@ public sealed partial class BatchImportService
                 logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Validate, DiagnosticOutcome.Completed, OperationId: operation,
                     Counts: new(Directories: group.Count(), Items: group.Sum(value => (long)value.VerifiedRows),
                         Code: (int)group.Key.Reason, Context: (int)group.Key.State, Total: group.Key.SchemaVersion)));
+            Volatile.Write(ref attentionCount, results.Count(value => value.State != BatchRecoveryState.Healthy));
             return results;
         }, token);
 

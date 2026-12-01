@@ -300,7 +300,13 @@ public sealed partial class MainForm : Form
         if (view is not null) ShowView(view);
     }
 
-    private void AppearanceChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyInterface);
+    private void AppearanceChanged(object? sender, EventArgs e)
+    {
+        services.Diagnostics.PresentationChanged();
+        Application.RunOnUIThread(ApplyInterface);
+    }
+    private void DiagnosticsWindowStateChanged(object? sender, WindowStateChangedEventArgs e) =>
+        services.Diagnostics.WindowVisibility(WindowState == FormWindowState.Minimized);
     private void ApplyInterface()
     {
         try { ApplyInterfaceCore(); if (uiLoopReady) ShowFallbackNotice(); }
@@ -506,7 +512,11 @@ public sealed partial class MainForm : Form
 
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyLocalization);
 
-    private void ThemeChanged(object? sender, ThemeChangedEventArgs e) => Application.RunOnUIThread(UpdateNavigationState);
+    private void ThemeChanged(object? sender, ThemeChangedEventArgs e)
+    {
+        services.Diagnostics.PresentationChanged();
+        Application.RunOnUIThread(UpdateNavigationState);
+    }
 
     private void FormShown(object? sender, EventArgs e)
     {
@@ -561,6 +571,8 @@ public sealed partial class MainForm : Form
         // Do not start the asynchronous ready transition until its continuations can return to it.
         uiLoopReady = true;
         PerformanceDiagnostics.UiReady();
+        services.Diagnostics.AttachDispatcher();
+        WindowStateChanged += DiagnosticsWindowStateChanged;
         UiCrashDiagnostics.RegisterStateProvider(onUiThread =>
         {
             var items = services.Queue.Snapshot();
@@ -778,6 +790,8 @@ public sealed partial class MainForm : Form
             text.LanguageChanged -= LanguageChanged;
             ThemeManager.Current.ThemeChanged -= ThemeChanged;
             Closing -= FormClosing;
+            WindowStateChanged -= DiagnosticsWindowStateChanged;
+            services.Diagnostics.DetachDispatcher();
             Shown -= FormShown;
             content.SizeChanged -= LayoutChanged;
             services.Appearance.ModeChanged -= AppearanceChanged;
