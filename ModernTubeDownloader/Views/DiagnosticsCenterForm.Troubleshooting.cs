@@ -7,14 +7,21 @@ using ModernTubeDownloader.Theming;
 namespace ModernTubeDownloader.Views;
 
 internal sealed record QueueFailureContext(Guid Id, DownloadFailureCategory Category, int? HttpStatus,
-    int Attempt, int MaximumAttempts, DateTimeOffset? CompletedAt)
+    int Attempt, int MaximumAttempts, DateTimeOffset? CompletedAt, string? MessageKey)
 {
     internal static QueueFailureContext From(DownloadQueueItem item)
     {
-        var category = Enum.TryParse<DownloadFailureCategory>(item.FailureCategory, out var value) && Enum.IsDefined(value)
+        var category = Enum.TryParse<DownloadFailureCategory>(item.FailureCategory, out var value) && Enum.IsDefined(value) &&
+            string.Equals(item.FailureCategory, value.ToString(), StringComparison.Ordinal)
             ? value : DownloadFailureCategory.Unknown;
+        var key = item.FailureMessageKey;
+        if (key is not { Length: > 0 and <= 64 } ||
+            !(category == DownloadFailureCategory.Authentication && key.StartsWith("Error.AuthRefresh.", StringComparison.Ordinal) ||
+              category == DownloadFailureCategory.Unsupported && Enum.GetValues<DownloadOptionIssue>()
+                  .Any(issue => DownloadOptionCompatibilityValidator.MessageKey(issue) == key)))
+            key = null;
         return new(item.Id, category, item.FailureHttpStatus is >= 100 and <= 599 ? item.FailureHttpStatus : null,
-            item.AttemptCount, item.MaximumAttempts, item.CompletedAt);
+            item.AttemptCount, item.MaximumAttempts, item.CompletedAt, key);
     }
 
     internal string Evidence()
@@ -32,8 +39,10 @@ internal sealed partial class DiagnosticsCenterForm
     private void AddQueueFailure(QueueFailureContext failure)
     {
         var text = services.Localization;
-        var reason = failure.Category == DownloadFailureCategory.Unknown
-            ? T("FailureUnknown") : text["Error.Download." + failure.Category];
+        var reason = failure.MessageKey is { } key && text.GetResources("en").ContainsKey(key)
+            ? text[key]
+            : failure.Category == DownloadFailureCategory.Unknown
+                ? T("FailureUnknown") : text["Error.Download." + failure.Category];
         var message = AppUi.Muted(reason);
         message.AccessibleAutomationId = "DiagnosticsCenterFailureReason";
         message.Multiline = true;

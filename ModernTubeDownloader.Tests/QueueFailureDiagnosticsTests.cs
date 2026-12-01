@@ -75,6 +75,14 @@ public sealed partial class ExperiencePresentationTests
         var context = QueueFailureContext.From(item);
         Assert.Equal(DownloadFailureCategory.Unknown, context.Category);
         Assert.Null(context.HttpStatus);
+        Assert.Null(context.MessageKey);
         Assert.Equal($"VOD · Unknown{Environment.NewLine}OperationId {item.Id:D}{Environment.NewLine}Attempt 2/3", context.Evidence());
+
+        item.FailureCategory = nameof(DownloadFailureCategory.Unsupported);
+        item.FailureMessageKey = DownloadOptionCompatibilityValidator.MessageKey(DownloadOptionIssue.MarkRequiresMkv);
+        context = QueueFailureContext.From(item);
+        Assert.Equal(DownloadFailureCategory.Unsupported, context.Category);
+        Assert.Equal(item.FailureMessageKey, context.MessageKey);
+        Assert.DoesNotContain(item.FailureMessageKey, context.Evidence());
     }
 }
