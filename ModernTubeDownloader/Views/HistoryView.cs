@@ -352,6 +352,7 @@ internal sealed partial class HistoryView : UserControl
     }
 
     private void ViewSizeChanged(object? sender, EventArgs e) => UpdateLayout();
+    internal void FocusSearch() => search.Select();
 
     private async Task ShowMediaVerificationAsync(DownloadHistoryEntry row)
     {
@@ -359,6 +360,7 @@ internal sealed partial class HistoryView : UserControl
         using var form = new MediaVerificationForm(services, row);
         await form.ShowDialog(owner);
     }
+
     private void ListSizeChanged(object? sender, EventArgs e) => ResizeCards();
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyLocalization);
 

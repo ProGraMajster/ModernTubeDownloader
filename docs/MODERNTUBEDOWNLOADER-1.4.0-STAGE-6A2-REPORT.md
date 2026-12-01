@@ -13,7 +13,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #12 History location audit and relinking | PARTIAL | The read-only audit and bounded candidate search are implemented. Identity corroboration, the recoverable two-store update, and duplicate guidance remain open. |
 | #13 FFprobe verification | IMPLEMENTED IN PR | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
 | #14 Scheduled VOD | INTEGRATED | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
-| #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
+| #15 Command palette | IMPLEMENTED IN PR | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
 | #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
 | #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
@@ -68,11 +68,19 @@ Continue #12 with corroborated candidate identity, stale-file revalidation and t
 
 [History location audit PR #50](https://github.com/ProGraMajster/ModernTubeDownloader/pull/50)
 
-A subsequent hosted build passed all executed tests and hit the no-skips gate for the machine-specific WAV probe. The generated WAV test now exercises the verified FakeTool in normal CI and can use a real tool pair through the explicit local test setting. Both routes run the same outcome, duration, stream and invalid-file assertions. [No-skips gate evidence](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46729461637)\n\n## C — Scheduled VOD
+A subsequent hosted build passed all executed tests and hit the no-skips gate for the machine-specific WAV probe. The generated WAV test now exercises the verified FakeTool in normal CI and can use a real tool pair through the explicit local test setting. Both routes run the same outcome, duration, stream and invalid-file assertions. [No-skips gate evidence](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46729461637)
+
+## C — Scheduled VOD
 
 The shared queue menu edits the selected queued VOD job. A schedule stores an unambiguous UTC instant, the original time-zone ID and the selected local offset. The editor rejects invalid local times during the spring transition and requires an offset during the autumn overlap. Removing a schedule makes the job eligible under the existing queue rules. The scheduler skips future jobs, applies the existing priority and pacing to eligible ones, and uses the existing clock contract for the next due instant. Reopening after a deadline makes the job eligible when the app is running and the queue allows admission. The LIVE subsystem and Windows startup settings are outside this operation.
 
 98 targeted Release tests passed. Coverage includes ambiguous and skipped local times, changed display zone, missed deadlines on reopen, a stale schedule preview, preserved pause, multiple due times, existing concurrency/recovery/pacing, and saving and removing a date in both shells through TestHost.
+
+## C — Command palette
+
+The shared palette opens from the window caption or the configured window shortcut. Ctrl+K is the default. Ctrl+Shift+K and disabled are supported. Filtering uses localized names and aliases. The Settings subpalette reuses the established control metadata and reveal path in both shells. History search focuses the current History view. Navigation, diagnostics and the update check call their existing actions. Commands recheck availability before execution.
+
+77 targeted Release tests passed. TestHost covered both shells, shortcut changes, search and keyboard selection, Escape focus restoration, safe command availability and exact Settings option reveal. The native IME and accessibility paths still require an isolated Windows session.
 
 ## Stage 6B and Stage 7
 

@@ -173,6 +173,7 @@ public sealed partial class MainForm : Form
             fallbackNotice = true;
         };
         Controls.Add(shellHost);
+        InitializeCommandPalette();
         shellHost.Apply(services.Appearance.InterfaceMode);
         ApplyInterface();
         services.Appearance.ModeChanged += AppearanceChanged;
@@ -355,6 +356,13 @@ public sealed partial class MainForm : Form
         if (shellHost is null) return;
         var modern = shellHost.Mode == AppInterfaceMode.ModernDashboard;
         caption.Visible = captionVersion.Visible = captionTheme.Visible = modern;
+        captionPalette.Text = "";
+        captionPalette.AccessibleName = text["CommandPalette.Title"];
+        captionTips.SetToolTip(captionPalette, captionPalette.AccessibleName);
+        var paletteLeft = Math.Max(10, TitleBar.Width - (modern ? 244 : 202));
+        captionPalette.SetBounds(paletteLeft, (TitleBar.Height - 34) / 2, 36, 34);
+        DashboardVisual.Button(captionPalette);
+        DashboardVisual.Icon(captionPalette, AppIconKind.Search, iconOnly: true);
         TitleBar.Image = AppBranding.CaptionIcon(modern);
         if (modern)
         {
@@ -365,7 +373,7 @@ public sealed partial class MainForm : Form
             DashboardVisual.Button(captionTheme); DashboardVisual.Icon(captionTheme, AppIconKind.Sun, iconOnly: true);
             var captionLeft = TitleBar.Height + 8;
             caption.SetBounds(captionLeft, 0, Math.Min(DashboardVisual.TextWidth(caption, caption.Text) + 4, Math.Max(0, captionTheme.Left - captionLeft - 14)), TitleBar.Height);
-            captionVersion.SetBounds(caption.Right + 14, 0, Math.Max(0, captionTheme.Left - caption.Right - 28), TitleBar.Height);
+            captionVersion.SetBounds(caption.Right + 14, 0, Math.Max(0, captionPalette.Left - caption.Right - 20), TitleBar.Height);
         }
         else TitleBar.Text = Text;
     }
