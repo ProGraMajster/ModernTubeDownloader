@@ -37,6 +37,8 @@ internal sealed class DiagnosticReadStats
 
 internal sealed record DiagnosticLogSource(FileInfo File, bool Installer);
 internal sealed record DiagnosticPage(IReadOnlyList<DiagnosticRecord> Events, bool HasMore, DiagnosticReadStats ReadStats);
+internal sealed record DiagnosticLogStamp(FileInfo File, long Length, DateTime Created, DateTime Modified);
+internal sealed record DiagnosticLogSnapshot(DiagnosticLogStamp[] Files, int Unavailable);
 
 internal sealed class DiagnosticLogReader(AppPaths paths)
 {
@@ -84,6 +86,56 @@ internal sealed class DiagnosticLogReader(AppPaths paths)
         return new(rows, hasMore, stats);
     }
 
+    internal DiagnosticLogSnapshot CaptureSnapshot()
+    {
+        var stats = new DiagnosticReadStats();
+        var files = new List<DiagnosticLogStamp>();
+        foreach (var source in List(stats))
+        {
+            try
+            {
+                var file = source.File;
+                var length = file.Length;
+                if (length <= new DiagnosticLogLimits().FileBytes)
+                    files.Add(new(file, length, file.CreationTimeUtc, file.LastWriteTimeUtc));
+                else stats.UnavailableFiles++;
+            }
+            catch (Exception error) when (IsStorageError(error)) { stats.UnavailableFiles++; }
+        }
+        return new(files.ToArray(), stats.UnavailableFiles);
+    }
+
+    internal static async Task<bool> CanKeepPageAsync(DiagnosticLogSnapshot previous, DiagnosticLogSnapshot current,
+        DiagnosticFilter filter, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (previous.Unavailable != current.Unavailable) return false;
+        var formerFiles = previous.Files.ToDictionary(file => file.File.FullName, StringComparer.OrdinalIgnoreCase);
+        var retained = 0;
+        var stats = new DiagnosticReadStats();
+        foreach (var file in current.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            long start = 0;
+            if (formerFiles.TryGetValue(file.File.FullName, out var former))
+            {
+                // A reordered source, replacement or truncation can change the existing page.
+                if (former != previous.Files[retained++] || file.Created != former.Created || file.Length < former.Length)
+                    return false;
+                if (file.Length == former.Length)
+                {
+                    if (file.Modified != former.Modified) return false;
+                    continue;
+                }
+                start = former.Length;
+            }
+            await foreach (var row in ReadAsync(file.File, stats, token, start, file.Length).ConfigureAwait(false))
+                if (filter.Matches(row)) return false;
+            if (stats.UnavailableFiles != 0 || stats.Malformed != 0 || stats.Incomplete != 0) return false;
+        }
+        return retained == previous.Files.Length;
+    }
+
     internal async IAsyncEnumerable<DiagnosticRecord> QueryAsync(DiagnosticFilter filter, DiagnosticReadStats stats,
         [EnumeratorCancellation] CancellationToken token)
     {
@@ -95,22 +147,32 @@ internal sealed class DiagnosticLogReader(AppPaths paths)
     // Read the captured file prefix from the end, keeping a single bounded record
     // and a fixed-size I/O buffer. Rotation may unlink an open handle without shifting it.
     internal static async IAsyncEnumerable<DiagnosticRecord> ReadAsync(FileInfo file, DiagnosticReadStats stats,
-        [EnumeratorCancellation] CancellationToken token)
+        [EnumeratorCancellation] CancellationToken token, long start = 0, long? capturedLength = null)
     {
         using var input = TryOpen(file, stats);
         if (input is null) yield break;
         long remaining;
-        try { remaining = input.Length; }
+        try
+        {
+            remaining = capturedLength ?? input.Length;
+            if (remaining > input.Length) { stats.UnavailableFiles++; yield break; }
+            if (start > 0)
+            {
+                input.Position = start - 1;
+                // The old tail ended in an unfinished record. Refresh it with its original prefix.
+                if (input.ReadByte() != '\n') { stats.Incomplete++; yield break; }
+            }
+        }
         catch (Exception error) when (IsStorageError(error)) { stats.UnavailableFiles++; yield break; }
         if (remaining > new DiagnosticLogLimits().FileBytes) { stats.UnavailableFiles++; yield break; }
         var buffer = new byte[32768];
         var record = new byte[FileAppLogger.MaximumLine];
         int used = 0;
         bool findEnd = true;
-        while (remaining > 0)
+        while (remaining > start)
         {
             token.ThrowIfCancellationRequested();
-            var count = (int)Math.Min(remaining, buffer.Length);
+            var count = (int)Math.Min(remaining - start, buffer.Length);
             remaining -= count;
             try
             {

@@ -32,6 +32,7 @@
     <ProjectReference Include="..\ModernTubeDownloader.NativeHost\ModernTubeDownloader.NativeHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="ModernFormsNextNuGetVersion" Value="$(ModernFormsNextVersion)" />
     <PackageReference Include="ModernFormsNext" Version="[$(ModernFormsNextVersion)]" />
     <PackageReference Include="ModernFormsNext.SystemNotifications.AppSdk" Version="[$(ModernFormsNextVersion)]" />
     <PackageReference Include="ModernFormsNext.SystemNotifications.WinRT" Version="[$(ModernFormsNextVersion)]" />

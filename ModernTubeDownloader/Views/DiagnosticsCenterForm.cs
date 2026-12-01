@@ -98,6 +98,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
         detail = null;
         openRelated = null;
         lastRows = [];
+        logSnapshot = null;
         follow = null;
         fields.Clear();
         previous = this.next = null;
@@ -127,8 +128,9 @@ internal sealed partial class DiagnosticsCenterForm : Form
         if (disposed) return;
         if (section is Section.Overview or Section.Performance) RenderPerformance();
         else if (++elapsedTicks % 3 == 0 && section == Section.Logs && follow?.Checked == true &&
-            offset == 0 && results?.SelectedIndex is -1 && results.FirstVisibleIndex <= 0 && !busy)
-            _ = LoadLogsAsync(renewAnchor: true);
+            offset == 0 && results?.SelectedIndex is -1 && results.FirstVisibleIndex <= 0 && !busy &&
+            FilterFromFields() == filter)
+            _ = LoadLogsAsync(renewAnchor: true, polling: true);
     }
 
     private void Add(Control control, int height, bool half = false)
@@ -184,14 +186,14 @@ internal sealed partial class DiagnosticsCenterForm : Form
         finally { layingOut = false; }
     }
 
-    private async Task WorkAsync(Func<CancellationToken, Task> work)
+    private async Task WorkAsync(Func<CancellationToken, Task> work, bool showWorking = true)
     {
         if (disposed) return;
         query?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         query = request;
         busy = true;
-        status.Text = services.Localization["Diagnostics.Working"];
+        if (showWorking) status.Text = services.Localization["Diagnostics.Working"];
         try
         {
             await work(request.Token);
