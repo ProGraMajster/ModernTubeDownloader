@@ -35,3 +35,8 @@ Zadania wynikają z makiety tabeli dostarczonej przez właściciela projektu ora
 TestHost captured the shared Queue actions and Named presets dialogs in both shells. Keep the preset save, apply and close controls visible while the settings scroll. For Stage 6B, check the review layout for long paths and multiple destinations, clear selection focus, and button sizing in longer locales. Stage 7 retains screen-reader, keyboard and physical DPI checks. [Stage 6A.2 screenshots](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#named-download-presets)
 
 The VOD schedule editor uses a fixed date/time input format and shows the local zone. Check the original offset on the queue card after changing zones, plus keyboard focus, date entry and offset choice with larger fonts and longer localized strings.
+## Media verification
+
+The verification dialog presents the probe status separately from the transfer status. Check localized wrapping of result reasons, focus restoration to the History row or queue card, and the optional automatic-verification setting at increased text scale. [Stage 6A.2 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#b--history-and-media-reliability)
+
+The History location audit keeps the recorded-path status visible alongside possible matches. Review keyboard navigation of scope and result pages, the folder picker, and long filenames in the candidate details. Show the identity evidence and confirmation in the same workflow when relinking is available.

@@ -5,7 +5,10 @@ public sealed record ProcessRunRequest(
     IReadOnlyList<string> Arguments,
     string? WorkingDirectory = null,
     Action<string>? StandardOutputLine = null,
-    Action<string>? StandardErrorLine = null);
+    Action<string>? StandardErrorLine = null)
+{
+    internal int? CaptureCharactersPerStream { get; init; }
+}
 
 public sealed record ProcessRunResult(
     int ExitCode,
@@ -14,6 +17,7 @@ public sealed record ProcessRunResult(
     TimeSpan Duration)
 {
     public bool IsSuccess => ExitCode == 0;
+    internal bool OutputTruncated { get; init; }
     public string StandardOutputText => string.Join(Environment.NewLine, StandardOutput);
     public string StandardErrorText => string.Join(Environment.NewLine, StandardError);
 }

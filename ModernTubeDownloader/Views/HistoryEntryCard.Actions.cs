@@ -11,6 +11,7 @@ internal sealed partial class HistoryEntryCard
     private Button? more;
     public event EventHandler<string>? RetryRequested;
     public event EventHandler<string>? CopySourceRequested;
+    public event EventHandler<DownloadHistoryEntry>? VerifyRequested;
 
     private void PrepareMoreAction()
     {
@@ -36,6 +37,7 @@ internal sealed partial class HistoryEntryCard
         }
         Add("Common.OpenFile", value => ShellService.OpenFile(value.FinalPath), File.Exists(target.FinalPath));
         Add("Common.OpenFolder", value => ShellService.OpenFolderForFile(System.IO.Path.GetDirectoryName(value.FinalPath)), Directory.Exists(System.IO.Path.GetDirectoryName(target.FinalPath)));
+        Add("MediaVerification.Verify", value => VerifyRequested?.Invoke(this, value), Services.MediaVerificationService.Eligible(target));
         historyMenu.Items.Add(new MenuSeparatorItem());
         Add("Dashboard.CopyUrl", value => CopySourceRequested?.Invoke(this, value.SourceUrl), !string.IsNullOrWhiteSpace(target.SourceUrl));
         Add("Common.Retry", value => RetryRequested?.Invoke(this, value.SourceUrl), !string.IsNullOrWhiteSpace(target.SourceUrl));
@@ -44,10 +46,10 @@ internal sealed partial class HistoryEntryCard
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (!dashboard || e.Handled) return;
+        if (e.Handled) return;
         if (e.KeyCode is Keys.Enter or Keys.Space)
         { e.Handled = e.SuppressKeyPress = true; SelectionRequested?.Invoke(this, entry); }
-        else if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift)
+        else if (dashboard && (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift))
         { e.Handled = e.SuppressKeyPress = true; ShowHistoryMenu(); }
     }
     protected override void OnMouseUp(MouseEventArgs e)
