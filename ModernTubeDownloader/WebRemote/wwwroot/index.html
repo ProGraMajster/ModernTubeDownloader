@@ -22,7 +22,26 @@
     </section>
     <div id="dashboard" hidden>
       <section class="panel"><h1 id="liveHeading">LIVE</h1><h2 id="liveActiveHeading">Aktualnie nagrywane</h2><div id="liveActive"></div><h2 id="liveScheduledHeading">Zaplanowane</h2><div id="liveScheduled"></div><h2 id="livePartialHeading">Częściowe i ostatnie</h2><div id="livePartial"></div></section>
-      <section class="panel"><div class="sectionHead"><h1 id="queueHeading">Kolejka</h1><button type="button" id="pauseButton" class="secondary">Pauza</button></div><p id="admissionCountdown" class="countdown" role="status" hidden></p><div id="queue"></div><details id="completedSection" class="completedSection" hidden><summary id="completedSummary"></summary><div id="completedQueue"></div></details></section>
+      <section class="panel">
+        <div class="sectionHead"><h1 id="queueHeading">Kolejka</h1><button type="button" id="pauseButton" class="secondary">Pauza</button></div>
+        <p id="admissionCountdown" class="countdown" role="status" hidden></p>
+        <form id="queueFilters" class="columns">
+          <div><label id="queueSearchLabel" for="queueSearch">Tytuł</label><input id="queueSearch" type="search" maxlength="120"></div>
+          <div><label id="queueStatusLabel" for="queueStatus">Stan</label><select id="queueStatus">
+            <option id="queueAny" value="">Wszystkie</option><option id="queueQueued" value="queued">W kolejce</option>
+            <option id="queueActive" value="active">Pobieranie</option><option id="queueFailed" value="failed">Błąd</option>
+            <option id="queueCompleted" value="completed">Ukończone</option>
+          </select></div>
+          <button type="submit" class="secondary" id="queueFilterApply">Zastosuj</button>
+        </form>
+        <div id="queue"></div>
+        <details id="completedSection" class="completedSection" hidden><summary id="completedSummary"></summary><div id="completedQueue"></div></details>
+        <div class="queuePagination">
+          <button type="button" class="secondary" id="queuePrevious" disabled>Poprzednia strona</button>
+          <output id="queuePage" aria-live="polite"></output>
+          <button type="button" class="secondary" id="queueNext" disabled>Następna strona</button>
+        </div>
+      </section>
       <section class="panel"><h2 id="addHeading">Dodaj materiał</h2><form id="addForm">
         <p id="remoteSourceScope">Zdalne dodawanie jest obecnie ograniczone do obsługiwanych adresów YouTube.</p>
         <label id="urlLabel" for="url">Adres filmu lub playlisty</label><input id="url" type="url" maxlength="2048" required placeholder="https://www.youtube.com/watch?v=…">

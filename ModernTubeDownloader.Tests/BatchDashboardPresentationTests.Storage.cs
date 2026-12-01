@@ -47,15 +47,17 @@ public sealed partial class BatchDashboardPresentationTests
                     PumpBatchOperation(host, handoff);
                     await Assert.ThrowsAsync<IOException>(() => handoff);
                     Assert.NotNull(locked);
+                    host.ProcessPendingWork(); host.Clock.Advance(TimeSpan.FromSeconds(1));
+                    Assert.True(session.PresentationRevision > revision);
+                    // The queued reconciliation can publish Rows after storage
+                    // reopens. Inspect the failed handoff while the journal is locked.
+                    Assert.All(notifications, change => Assert.Equal(BatchPresentationChange.State, change.Change));
                 }
                 finally
                 {
                     services.Queue.Changed -= BlockAfterAdmission;
                     locked?.Dispose();
                 }
-                host.ProcessPendingWork(); host.Clock.Advance(TimeSpan.FromSeconds(1));
-                Assert.True(session.PresentationRevision > revision);
-                Assert.All(notifications, change => Assert.Equal(BatchPresentationChange.State, change.Change));
                 var admitted = Assert.Single(session.Snapshot());
                 Assert.Equal(original.Id, admitted.Id); Assert.Equal(original.Id, admitted.QueueItemId);
                 Assert.Equal(original.Id, Assert.Single(services.Queue.Snapshot()).Id);

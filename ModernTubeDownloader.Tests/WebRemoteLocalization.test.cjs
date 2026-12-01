@@ -52,10 +52,10 @@ function remotePage(preference,desktop='pl'){
     return elements.get(id);
   };
   element('dashboard').hidden=true;element('rangeMode').value='full';
-  const state={desktop,authenticated:false,authRequired:true,requests:[]};
+  const state={desktop,authenticated:false,authRequired:true,requests:[],queueTotal:0};
   const context=vm.createContext({navigator:{languages:['en-GB']},location:{protocol:'https:'},
     localStorage:{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)},
-    sessionStorage:{removeItem(){}},URL:{revokeObjectURL(){}},setInterval(){return 1},clearInterval(){},
+    sessionStorage:{removeItem(){}},URL:{revokeObjectURL(){}},URLSearchParams,setInterval(){return 1},clearInterval(){},
     MTDTimeInput:require(path.join(directory,'time-input.js')),
     document:{hidden:false,documentElement:{},getElementById:element,createElement:()=>({append(){},addEventListener(){}})},
     fetch:async(url,options)=>{
@@ -67,12 +67,42 @@ function remotePage(preference,desktop='pl'){
         else {status=400;payload={error:'pairing-invalid'}}
       }else if(url==='/api/logout'){state.authenticated=false;payload={}}
       else if(!state.authenticated&&state.authRequired){status=401;payload={}}
-      else payload=url==='/api/status'?{authenticationRequired:state.authRequired,paused:true}: [];
+      else if(url.startsWith('/api/queue/page?')){
+        const query=new URLSearchParams(url.split('?')[1]);
+        payload={items:[],page:Number(query.get('page')),pageSize:30,total:state.queueTotal};
+      }else payload=url==='/api/status'?{authenticationRequired:state.authRequired,paused:true}: [];
       return {ok:status===200,status,headers:{get:()=> 'application/json'},json:async()=>payload};
     }});
   vm.runInContext(source,context);vm.runInContext(fs.readFileSync(path.join(directory,'app.js'),'utf8'),context);
   return {state,element,context,values,poll:()=>vm.runInContext('poll()',context)};
 }
+test('filter submit and pagination preserve typed edits and poll only the selected queue page',async()=>{
+  const page=remotePage();
+  await new Promise(setImmediate);
+  page.state.queueTotal=45;
+  page.element('pairingCode').value='valid';
+  await page.element('loginForm').listeners.submit({preventDefault(){}});
+  page.element('queueSearch').value='  test & value  ';
+  page.element('queueStatus').value='failed';
+  page.element('queueFilters').listeners.submit({preventDefault(){}});
+  await new Promise(setImmediate);
+  assert.equal(page.element('queueNext').disabled,false);
+  page.element('queueNext').listeners.click();
+  await new Promise(setImmediate);
+  assert.equal(page.element('queueNext').disabled,true);
+  const lastQueue=()=>new URL(page.state.requests.filter(row=>row.url.startsWith('/api/queue/')).at(-1).url,'https://localhost').searchParams;
+  assert.equal(lastQueue().get('page'),'1');
+  assert.equal(lastQueue().get('q'),'test & value');
+  assert.equal(lastQueue().get('status'),'failed');
+  await page.poll();
+  assert.equal(page.element('queueSearch').value,'  test & value  ');
+  page.state.queueTotal=15;
+  await page.poll();
+  await new Promise(setImmediate);
+  assert.equal(lastQueue().get('page'),'0');
+  assert.equal(page.element('queuePrevious').disabled,true);
+  assert.equal(page.state.requests.some(row=>row.url==='/api/queue'),false);
+});
 test('unpaired screen polls safe bootstrap, follows desktop live and retranslates errors and footer',async()=>{
   const page=remotePage();
   await new Promise(setImmediate);
