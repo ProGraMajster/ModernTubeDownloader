@@ -8,8 +8,8 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 
 | Issue | Status | Evidence or next acceptance boundary |
 | --- | --- | --- |
-| #10 Smart Queue | PARTIAL | Persistent priority, scheduler fairness, and paged bulk selection and commit. Applying a named preset and remote priority controls depend on #11 and #17. Native accessibility remains part of Stage 7. |
-| #11 Named presets | PENDING | Build durable presets, verified effective options and all application routes. |
+| #10 Smart Queue | PARTIAL | Persistent priority, fair admission and local bulk commands with named presets. Web Remote priority controls and native accessibility remain open. |
+| #11 Named presets | IMPLEMENTED IN PR | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
 | #12 History location audit and relinking | PENDING | Establish file identity and a recoverable checkpoint across both stores. |
 | #13 FFprobe verification | PENDING | Implement bounded read-only verification and persist its result separately. |
 | #14 Scheduled VOD | PENDING | Extend queue admission and the existing clock contract with durable UTC due times. |
@@ -26,6 +26,25 @@ One in-memory scheduler turn implements the repeating admission sequence High, H
 Both downloads layouts open the same Queue actions dialog from the queue menu. Its own status filter selects at most 30 visible rows per page. Page selection and selection of all filtered results are explicit. The preview records exact identities, positions, eligibility and skipped reasons. Confirmation rechecks the approved set within the queue. An admitted job retains its worker ownership through checkpoint completion. Bulk actions write one candidate checkpoint before publishing changes to the runtime queue, preserving active worker references. Global pause affects the whole queue. Record removal leaves media on disk.
 
 Targeted Release validation covered scheduler order, all existing queue processor and recovery tests, 2,700 mixed legacy jobs, stale selection, an in-flight write, a failed write, playlist projection and all locale catalog formats. The test selection passed 65/65. Hosted checks and any remaining functional criteria are linked from each implementation PR.
+
+[Queue priority and bulk actions PR #46](https://github.com/ProGraMajster/ModernTubeDownloader/pull/46) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721098279) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721111671)
+
+PR #46 was integrated as `9f22c5f0b295a96db4ab808a0b44f537e0f2bed0` after both runs succeeded on the PR head. [Development merge CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46724758257)
+
+### Named download presets
+
+[Named download presets PR #47](https://github.com/ProGraMajster/ModernTubeDownloader/pull/47)
+
+The shared catalog saves up to 100 presets with stable IDs and schema version 1. The resolver applies global settings, then a named preset, then explicit job options. Video and playlist show effective values before application. Batch stores a separate snapshot with the selected list, preserves an explicitly saved destination, and retains per-row format overrides. Existing Batch metadata uses its recorded destination until the user explicitly edits it. Queue bulk application excludes claimed, active and retry/recovery jobs. Prepared downloads keep their output flags and chosen directory across retries, even after catalog changes. Existing file conflicts use the non-overwriting path for presets.
+
+Release qualification covered 143 queue, Batch, localization, presentation and dependency tests. The 16-case focused qualification passed again after pinning the preset actions to the dialog footer. Tests retained explicit Batch destination and row options on reopen, rejected invalid catalog writes and checked existing job options after preset deletion. The 2,700-record queue round trip took 173 ms in this run and the 1,300-record Batch test took 29.5 s, including analysis, checkpoints and reconciliation. These are isolated test durations. The Stage 3 benchmark remains qualified separately.
+
+| TestHost render | Classic | Modern Dashboard |
+| --- | --- | --- |
+| Named presets | [Classic](stage-6a2/named-presets-classic.png) | [Modern Dashboard](stage-6a2/named-presets-modern.png) |
+| Queue actions | [Classic](stage-6a2/queue-batch-classic.png) | [Modern Dashboard](stage-6a2/queue-batch-modern.png) |
+
+The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session.
 
 ## Stage 6B and Stage 7
 

@@ -1,5 +1,6 @@
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Services;
 
 namespace ModernTubeDownloader.Batch;
 
@@ -16,24 +17,85 @@ public sealed partial class BatchImportService
         var collisions = await store.FindImportsAsync(null, destination, token).ConfigureAwait(false);
         if (!confirmSharedDestination && collisions.Any(value => value.Id != session.Id))
             throw new InvalidDataException("Batch.Error.DestinationConflict");
-        (string? Root, string? Name, bool Subfolder, string? Directory, bool Confirmed) previous;
+        (string? Root, string? Name, bool Subfolder, string? Directory, bool Confirmed, bool? Explicit) previous;
         lock (sync)
         lock (session.Sync)
         {
             if (session.Entries.Any(entry => entry.QueueItemId is not null) || session.WorkflowPhase is BatchWorkflowPhase.Analyzing or BatchWorkflowPhase.Queueing ||
                 !automatic.IsCompleted || !analysis.IsCompleted || handoffs.Count > 0)
                 throw new InvalidDataException("Batch.Error.DestinationFrozen");
-            previous = (session.OutputRoot, session.ListName, session.CreateListSubfolder, session.OutputDirectory, session.DestinationConfirmed);
+            previous = (session.OutputRoot, session.ListName, session.CreateListSubfolder, session.OutputDirectory, session.DestinationConfirmed, session.DestinationExplicitlySelected);
             session.OutputRoot = root; session.ListName = listName; session.CreateListSubfolder = createSubfolder;
             session.OutputDirectory = destination; session.DestinationConfirmed = true;
+            session.DestinationExplicitlySelected = true;
         }
         try { await store.SaveSessionAsync(session, token).ConfigureAwait(false); }
         catch
         {
             lock (session.Sync)
-                (session.OutputRoot, session.ListName, session.CreateListSubfolder, session.OutputDirectory, session.DestinationConfirmed) = previous;
+                (session.OutputRoot, session.ListName, session.CreateListSubfolder, session.OutputDirectory, session.DestinationConfirmed, session.DestinationExplicitlySelected) = previous;
             throw;
         }
+        }
+        finally { destinationGate.Release(); }
+        NotifySession(session, BatchPresentationChange.State);
+    }
+
+    internal EffectiveDownloadPreset PreviewNamedPreset(BatchImportSession session, DownloadPreset preset)
+    {
+        string? explicitDirectory;
+        bool subfolder;
+        string? listName;
+        lock (session.Sync)
+        {
+            explicitDirectory = session.DestinationExplicitlySelected != false || preset.Options.Directory is null
+                ? session.OutputDirectory : null;
+            subfolder = session.CreateListSubfolder;
+            listName = session.ListName;
+        }
+        var prepared = DownloadPresetLibrary.Resolve(settings.Current, preset, MediaTimeRange.Full, explicitDirectory: explicitDirectory);
+        return explicitDirectory is null && subfolder
+            ? prepared with { Directory = DownloadOutputPolicy.ForList(prepared.Directory, listName ?? "") }
+            : prepared;
+    }
+
+    internal async Task SetNamedPresetAsync(BatchImportSession session, DownloadPreset preset, EffectiveDownloadPreset reviewed,
+        CancellationToken token)
+    {
+        await destinationGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var current = PreviewNamedPreset(session, preset);
+            if (!string.Equals(current.Directory, reviewed.Directory, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Preset.Changed");
+            var destinationChanged = !string.Equals(session.OutputDirectory, reviewed.Directory, StringComparison.OrdinalIgnoreCase);
+            if (!session.DestinationConfirmed && !destinationChanged || destinationChanged &&
+                (await store.FindImportsAsync(null, reviewed.Directory, token).ConfigureAwait(false)).Any(value => value.Id != session.Id))
+                throw new InvalidDataException("Batch.Error.DestinationConflict");
+            (EffectiveDownloadPreset? Preset, string? Root, string? Directory, bool Confirmed) previous;
+            lock (sync)
+            lock (session.Sync)
+            {
+                if (session.Entries.Any(entry => entry.QueueItemId is not null || entry.AdmissionPending) ||
+                    session.WorkflowPhase is BatchWorkflowPhase.Analyzing or BatchWorkflowPhase.Queueing ||
+                    !automatic.IsCompleted || !analysis.IsCompleted || handoffs.Count > 0)
+                    throw new InvalidDataException("Batch.Error.DestinationFrozen");
+                previous = (session.PreparedPreset, session.OutputRoot, session.OutputDirectory, session.DestinationConfirmed);
+                session.PreparedPreset = reviewed;
+                if (destinationChanged)
+                {
+                    session.OutputDirectory = reviewed.Directory;
+                    session.OutputRoot = session.CreateListSubfolder ? Path.GetDirectoryName(reviewed.Directory) : reviewed.Directory;
+                    session.DestinationConfirmed = true;
+                }
+            }
+            try { await store.SaveSessionAsync(session, token).ConfigureAwait(false); }
+            catch
+            {
+                lock (session.Sync)
+                    (session.PreparedPreset, session.OutputRoot, session.OutputDirectory, session.DestinationConfirmed) = previous;
+                throw;
+            }
         }
         finally { destinationGate.Release(); }
         NotifySession(session, BatchPresentationChange.State);

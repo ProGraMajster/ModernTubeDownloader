@@ -2,12 +2,13 @@ using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Services;
 
-internal enum QueueBatchAction { Priority, Retry, Pause, MoveUp, MoveDown, Remove }
+internal enum QueueBatchAction { Priority, Retry, Pause, MoveUp, MoveDown, Remove, ApplyPreset }
 internal enum QueueBatchSkip { None, Missing, Active, State, NoChange, NoNeighbor }
 internal enum QueueBatchResult { Committed, Changed, Blocked, Empty }
 
-internal sealed record QueueBatchEntry(Guid Id, int Position, DownloadStatus Status, DownloadPriority Priority, QueueBatchSkip Skip);
-internal sealed record QueueBatchPreview(QueueBatchAction Action, DownloadPriority Priority, IReadOnlyList<QueueBatchEntry> Entries)
+internal sealed record QueueBatchEntry(Guid Id, int Position, DownloadStatus Status, DownloadPriority Priority, QueueBatchSkip Skip, string? OutputDirectory = null);
+internal sealed record QueueBatchPreview(QueueBatchAction Action, DownloadPriority Priority, IReadOnlyList<QueueBatchEntry> Entries,
+    EffectiveDownloadPreset? Preset = null)
 {
     internal int Eligible => Entries.Count(entry => entry.Skip == QueueBatchSkip.None);
 }
@@ -84,14 +85,17 @@ public sealed partial class DownloadQueueService
         lock (sync) return items.Where(matches).Select(item => item.Id).ToArray();
     }
 
-    internal QueueBatchPreview PreviewBatch(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected)
+    internal QueueBatchPreview PreviewBatch(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected,
+        EffectiveDownloadPreset? preset = null)
     {
         ValidatePriority(priority);
         if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));
-        lock (sync) return BuildPreview(action, priority, selected);
+        if (action == QueueBatchAction.ApplyPreset && preset is null) throw new ArgumentNullException(nameof(preset));
+        lock (sync) return BuildPreview(action, priority, selected, preset);
     }
 
-    private QueueBatchPreview BuildPreview(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected)
+    private QueueBatchPreview BuildPreview(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected,
+        EffectiveDownloadPreset? preset)
     {
         var found = new Dictionary<Guid, QueueBatchEntry>(selected.Count);
         var move = action is QueueBatchAction.MoveUp or QueueBatchAction.MoveDown;
@@ -101,20 +105,21 @@ public sealed partial class DownloadQueueService
         {
             var item = items[index];
             var included = selected.Contains(item.Id);
-            var skip = included ? GetSkip(item, action, priority) : QueueBatchSkip.State;
+            var skip = included ? GetSkip(item, action, priority, preset) : QueueBatchSkip.State;
             var lane = (int)item.Priority;
             if (move)
             {
                 if (skip != QueueBatchSkip.None) blocker[lane] = true;
                 else if (!blocker[lane]) skip = QueueBatchSkip.NoNeighbor;
             }
-            if (included) found[item.Id] = new(item.Id, index, item.Status, item.Priority, skip);
+            if (included) found[item.Id] = new(item.Id, index, item.Status, item.Priority, skip,
+                preset is not null ? item.OutputDirectory ?? preset.Directory : null);
         }
         return new(action, priority, selected.Order().Select(id => found.GetValueOrDefault(id) ??
-            new(id, -1, default, default, QueueBatchSkip.Missing)).ToArray());
+            new(id, -1, default, default, QueueBatchSkip.Missing)).ToArray(), preset);
     }
 
-    private QueueBatchSkip GetSkip(DownloadQueueItem item, QueueBatchAction action, DownloadPriority priority)
+    private QueueBatchSkip GetSkip(DownloadQueueItem item, QueueBatchAction action, DownloadPriority priority, EffectiveDownloadPreset? preset)
     {
         if (IsActive(item.Status) || admissionOwners.Contains(item.Id)) return QueueBatchSkip.Active;
         return action switch
@@ -124,6 +129,10 @@ public sealed partial class DownloadQueueService
             _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
             QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
             QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,
+            QueueBatchAction.ApplyPreset when preset is null || item.LiveSession is not null ||
+                item.AttemptCount > 0 || item.StartedAt is not null || item.TemporaryFiles.Count > 0 ||
+                DownloadOptionCompatibilityValidator.Check(item.RequestedRange, preset.Subtitles, preset.SponsorBlock, preset.Container) != DownloadOptionIssue.None
+                => QueueBatchSkip.State,
             _ => QueueBatchSkip.None
         };
     }
@@ -144,7 +153,7 @@ public sealed partial class DownloadQueueService
                 token.ThrowIfCancellationRequested();
                 if (IsReadOnly || Storage.State.IsBlocked || pause && (settings is null || settings.LoadFailed))
                     return QueueBatchResult.Blocked;
-                var latest = BuildPreview(preview.Action, preview.Priority, preview.Entries.Select(entry => entry.Id).ToHashSet());
+                var latest = BuildPreview(preview.Action, preview.Priority, preview.Entries.Select(entry => entry.Id).ToHashSet(), preview.Preset);
                 if (!latest.Entries.SequenceEqual(preview.Entries)) return QueueBatchResult.Changed;
                 if (latest.Eligible == 0) return QueueBatchResult.Empty;
 
@@ -228,6 +237,16 @@ public sealed partial class DownloadQueueService
                 if (!selected.Contains(proposal[index].Id)) continue;
                 var item = proposal[index].PersistenceCopy();
                 if (preview.Action == QueueBatchAction.Priority) item.Priority = preview.Priority;
+                else if (preview.Preset is { } preset)
+                {
+                    item.QualityPresetId = preset.Quality.Id;
+                    item.PreferredVideoContainer = preset.Container;
+                    item.SubtitleOptions = preset.Subtitles.Copy();
+                    item.SponsorBlockOptions = preset.SponsorBlock.Copy();
+                    item.SelectedFormats = null;
+                    item.EstimatedSizeBytes = null;
+                    (preset with { Directory = item.OutputDirectory ?? preset.Directory }).ApplyOutput(item);
+                }
                 else ResetForRetry(item);
                 proposal[index] = item;
             }

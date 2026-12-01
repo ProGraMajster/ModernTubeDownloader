@@ -29,3 +29,7 @@ Zadania wynikają z makiety tabeli dostarczonej przez właściciela projektu ora
 - Sprawdzić stan CheckBox, przyciski niedostępne i akcenty w Ustawieniach. Tab i Shift+Tab przechodzą w logicznej kolejności także po zmianie kategorii i języka. Zmiana wyglądu ma respektować istniejące ustawienia użytkownika.
 - Sprawdzić scroll wewnętrzny i nadrzędny, długie tłumaczenia, CJK, elipsy i możliwość odczytu pełnej treści. Przeprowadzić porównanie jasnego i ciemnego motywu oraz skali 80, 100, 150 i 200%.
 - Każde zadanie najpierw sprawdzić w ModernFormsTestHost. Wydzielona kwalifikacja natywna ma potwierdzić Screen Reader/UIA, fokus, 100% i 225% DPI, przeniesienie na drugi ekran, wąskie okno i oba tryby. Mobilny Web Remote wymaga osobnego sprawdzenia małych szerokości i przerw łączności. [Zasady testów](../AUTOMATION_TESTING.md)
+
+## Queue actions and named presets
+
+TestHost captured the shared Queue actions and Named presets dialogs in both shells. Keep the preset save, apply and close controls visible while the settings scroll. For Stage 6B, check the review layout for long paths and multiple destinations, clear selection focus, and button sizing in longer locales. Stage 7 retains screen-reader, keyboard and physical DPI checks. [Stage 6A.2 screenshots](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#named-download-presets)

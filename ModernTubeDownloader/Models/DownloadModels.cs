@@ -73,6 +73,8 @@ public sealed class DownloadQueueItem
     public string? FinalFile { get; set; }
     /// <summary>Frozen destination for an explicitly prepared list. Null preserves legacy/global output behavior.</summary>
     public string? OutputDirectory { get; set; }
+    /// <summary>Finalized options for jobs explicitly prepared with a named preset. Legacy jobs inherit current defaults.</summary>
+    public DownloadOutputOptions? OutputOptions { get; set; }
     public string? ErrorMessage { get; set; }
     public string? FailureMessageKey { get; set; }
     public string? FailureTechnicalSummary { get; set; }

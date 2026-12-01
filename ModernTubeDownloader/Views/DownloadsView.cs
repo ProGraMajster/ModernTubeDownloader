@@ -100,6 +100,10 @@ internal sealed partial class DownloadsView : UserControl
     private readonly Dictionary<Guid, QueueItemCard> cards = [];
     private VideoMetadata? analyzedMetadata;
     private SubtitleOptions currentSubtitles = new();
+    private EffectiveDownloadPreset? preparedPreset;
+    private string? presetBaselineQuality;
+    private PreferredVideoContainer presetBaselineContainer;
+    private bool explicitEnhancements;
     private SponsorBlockOptions currentSponsorBlock = new();
     private CancellationTokenSource? analyzeCancellation;
     private Guid? selectedItemId;
@@ -623,6 +627,8 @@ internal sealed partial class DownloadsView : UserControl
         analyzeButton.Enabled = false;
         analyzedMetadata = null;
         previewImage.Image = null;
+        preparedPreset = null;
+        explicitEnhancements = false;
         currentSubtitles = services.Settings.Current.SubtitleDefaults.Copy();
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
         SetPreviewState(PreviewState.Analyzing);
@@ -642,6 +648,7 @@ internal sealed partial class DownloadsView : UserControl
                     services.Settings.Current.DefaultQualityPresetId,
                     services.Settings.Current.PreferredVideoContainer);
                 SetPreviewState(PreviewState.PlaylistAnalyzed);
+                CapturePresetBaseline();
             }
             else
             {
@@ -658,6 +665,7 @@ internal sealed partial class DownloadsView : UserControl
                 {
                     SetPreviewState(PreviewState.Analyzed);
                     PopulateMetadata(analyzedMetadata);
+                    CapturePresetBaseline();
                     feedback.Text = availability == MediaAvailabilityKind.Ready
                         ? text.Get("Downloads.FormatsFound", analyzedMetadata.Formats.Count)
                         : text[DownloadFailureClassifier.Classify(new MediaAvailabilityException(availability)).UserMessageKey];
@@ -759,6 +767,8 @@ internal sealed partial class DownloadsView : UserControl
     {
         UiCrashDiagnostics.VerifyUiThread("downloads.clear-preview");
         analyzedMetadata = null;
+        preparedPreset = null;
+        explicitEnhancements = false;
         previewImage.Image = null;
         currentSubtitles = services.Settings.Current.SubtitleDefaults.Copy();
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
@@ -890,6 +900,7 @@ internal sealed partial class DownloadsView : UserControl
             }
             var item = DownloadQueueItem.FromMetadata(analyzedMetadata, selected.Value, selection, selectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock);
+            preparedPreset?.ApplyOutput(item);
             services.Queue.Add(item);
             selectedItemId = item.Id;
             feedback.Text = text.Get("Downloads.Added", item.Title);
@@ -918,6 +929,8 @@ internal sealed partial class DownloadsView : UserControl
             }
             var candidates = selection.CreateQueueItems(playlistPreview.SelectedPreset, playlistPreview.SelectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock);
+            if (preparedPreset is { } preset)
+                foreach (var candidate in candidates) preset.ApplyOutput(candidate);
             var result = services.Queue.AddRangeSkippingDuplicates(candidates);
             var unavailable = selection.Playlist.Entries.Count(entry => !entry.IsAvailable);
             playlistPreview.SetFeedback(text.Get("Playlist.AddSummary", result.Added, result.DuplicatesSkipped, unavailable));
@@ -970,6 +983,7 @@ internal sealed partial class DownloadsView : UserControl
             if (await form.ShowDialog(owner) != DialogResult.OK) return;
             currentSubtitles = form.Subtitles;
             currentSponsorBlock = form.SponsorBlock;
+            explicitEnhancements = true;
             if (currentSponsorBlock.Mode == SponsorBlockMode.Remove)
                 feedback.Text = text["SponsorBlock.RemoveExperimentalWarning"];
         }
@@ -1220,6 +1234,7 @@ internal sealed partial class DownloadsView : UserControl
             DownloadStatus.Partial or DownloadStatus.Interrupted;
         queueMenu.Items.Clear();
         AddQueueMenu(text["Queue.Batch.Title"], () => _ = ShowQueueBatchAsync(), items.Count > 0);
+        AddQueueMenu(text["Preset.Title"], () => _ = ShowNamedPresetsAsync());
         if (dashboard)
             AddQueueMenu((AppearancePresentation.Current.ModernDashboardShell.GroupPlaylists ? "✓ " : "") + text["PlaylistGroup.Preference"], () => _ = TogglePlaylistGroupingAsync());
         AddQueueMenu(text["Queue.ClearPending"], () => services.Queue.RemoveAllPending(),
@@ -1246,6 +1261,83 @@ internal sealed partial class DownloadsView : UserControl
         if (FindForm() is not { } owner) return;
         using var form = new QueueBatchForm(services);
         await form.ShowDialog(owner);
+    }
+
+    private void CapturePresetBaseline()
+    {
+        var playlist = previewState == PreviewState.PlaylistAnalyzed;
+        presetBaselineQuality = playlist ? playlistPreview.SelectedPreset.Id :
+            (quality.SelectedItem as LocalizedOption<QualityPreset>)?.Value.Id;
+        presetBaselineContainer = playlist ? playlistPreview.SelectedContainer : SelectedContainer();
+    }
+
+    private async Task ShowNamedPresetsAsync()
+    {
+        if (FindForm() is not { } owner) return;
+        var playlist = previewState == PreviewState.PlaylistAnalyzed;
+        var expectedAnalysis = analyzeCancellation;
+        var metadata = analyzedMetadata;
+        var playlistSelection = playlistPreview.Selection;
+        using var form = new NamedDownloadPresetsForm(services, playlist || previewState == PreviewState.Analyzed);
+        await form.ShowDialog(owner);
+        if (disposed || form.SelectedPreset is not { } selected || !PreviewIsCurrent()) return;
+
+        void SetFeedback(string message)
+        {
+            if (playlist) playlistPreview.SetFeedback(message);
+            else feedback.Text = message;
+        }
+        bool PreviewIsCurrent() => ReferenceEquals(expectedAnalysis, analyzeCancellation) &&
+            (playlist ? previewState == PreviewState.PlaylistAnalyzed && ReferenceEquals(playlistSelection, playlistPreview.Selection)
+                : previewState == PreviewState.Analyzed && ReferenceEquals(metadata, analyzedMetadata));
+
+        try
+        {
+            MediaTimeRange range;
+            string? rangeError;
+            var usableRange = playlist
+                ? playlistPreview.TryGetRange(out range, out rangeError)
+                : rangeEditor.TryGetRange(metadata?.DurationSeconds, false, out range, out rangeError);
+            if (!usableRange) { SetFeedback(text[rangeError!]); return; }
+            var currentQuality = playlist ? playlistPreview.SelectedPreset.Id :
+                (quality.SelectedItem as LocalizedOption<QualityPreset>)?.Value.Id;
+            var currentContainer = playlist ? playlistPreview.SelectedContainer : SelectedContainer();
+            var explicitQuality = currentQuality != presetBaselineQuality ? currentQuality : null;
+            var explicitContainer = currentContainer != presetBaselineContainer ? currentContainer : (PreferredVideoContainer?)null;
+            var preset = DownloadPresetLibrary.Resolve(services.Settings.Current, selected, range,
+                explicitQuality, explicitContainer, explicitEnhancements ? currentSubtitles : null,
+                explicitEnhancements ? currentSponsorBlock : null);
+            if (metadata is not null)
+            {
+                var available = FormatSelector.GetAvailablePresets(metadata, preset.Container);
+                var effectiveQuality = available.FirstOrDefault(value => value.Id == preset.Quality.Id) ?? available.FirstOrDefault();
+                if (effectiveQuality is null) { SetFeedback(text["Preset.Invalid"]); return; }
+                preset = preset with { Quality = effectiveQuality };
+            }
+            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, preset) || disposed || !PreviewIsCurrent()) return;
+            preparedPreset = preset;
+            currentSubtitles = preset.Subtitles;
+            currentSponsorBlock = preset.SponsorBlock;
+            if (playlist)
+                playlistPreview.SetOptions(preset.Quality.Id, preset.Container);
+            else if (metadata is not null)
+            {
+                SelectContainer(preset.Container);
+                PopulateAvailableQualities(metadata, preset.Quality.Id);
+            }
+            if (explicitQuality is null) presetBaselineQuality = preset.Quality.Id;
+            if (explicitContainer is null) presetBaselineContainer = preset.Container;
+            SetFeedback(text.Get("Preset.Applied", preset.Name, preset.Directory));
+        }
+        catch (DownloadOptionException error)
+        {
+            SetFeedback(text[DownloadOptionCompatibilityValidator.MessageKey(error.Issue)]);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+        {
+            SetFeedback(text["Preset.Invalid"]);
+            services.Logger.Error("Could not prepare a named download preset.", error);
+        }
     }
 
     private async void CardActionRequested(object? sender, QueueItemActionEventArgs e)

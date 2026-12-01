@@ -98,6 +98,33 @@ internal sealed partial class BatchImportView
         }
     }
 
+    private async Task ShowBatchPresetAsync()
+    {
+        if (FindForm() is not { } owner) return;
+        var current = session;
+        using var form = new NamedDownloadPresetsForm(services, current is not null);
+        using var registration = RegisterDialog?.Invoke(form);
+        await form.ShowDialog(owner);
+        if (disposed || current is null || !ReferenceEquals(current, session) || form.SelectedPreset is not { } choice)
+            return;
+        try
+        {
+            var prepared = services.Batch.PreviewNamedPreset(current, choice);
+            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, prepared) || disposed ||
+                !ReferenceEquals(current, session)) return;
+            await services.Batch.SetNamedPresetAsync(current, choice, prepared, OperationToken);
+            if (!disposed) RememberSession(current);
+        }
+        catch (Services.DownloadOptionException error)
+        {
+            throw new InvalidDataException(Services.DownloadOptionCompatibilityValidator.MessageKey(error.Issue), error);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            throw new InvalidDataException("Preset.Invalid", error);
+        }
+    }
+
     private async Task ImportFilesAsync(IReadOnlyList<string> files)
     {
         var imported = await services.Batch.ImportFilesAsync(files, QualityPreset.All[quality.SelectedIndex].Id,

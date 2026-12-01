@@ -69,7 +69,7 @@ public sealed class DownloadJobExecutor(
                 queueItem.Title = metadata.Title;
                 queueItem.Channel = metadata.DisplayChannel;
                 queueItem.DurationSeconds = metadata.DurationSeconds;
-                queueItem.ThumbnailUrl = metadata.ThumbnailUrl;
+                queueItem.ThumbnailUrl = queueItem.OutputOptions?.IncludeThumbnail == false ? null : metadata.ThumbnailUrl;
                 queueItem.RawMetadataJson = metadata.RawJson;
             }, true);
         }
@@ -269,19 +269,24 @@ public sealed class DownloadJobExecutor(
             var sidecarSuffixes = keepSubtitleSidecars
                 ? subtitleFiles.Select(file => Path.GetFileName(file)["subtitle.".Length..]).ToArray()
                 : [];
-            if (item.OutputDirectory is not null && settings.Current.SaveMetadataJsonSidecar && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+            if (item.OutputDirectory is not null && (item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar) &&
+                !string.IsNullOrWhiteSpace(item.RawMetadataJson))
                 sidecarSuffixes = [.. sidecarSuffixes, "json"];
             if (item.OutputDirectory is not null) DownloadOutputPolicy.NormalizeDirectory(outputDirectory);
+            var conflict = item.OutputOptions is not null && (settings.Current.OverwriteExistingFiles ||
+                settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite)
+                ? Settings.FileConflictBehavior.Rename : settings.Current.ConflictBehavior;
+            var overwrite = item.OutputOptions is null && settings.Current.OverwriteExistingFiles;
             var finalPath = FileSystemUtilities.ResolveFinalPath(
                 outputDirectory,
                 baseName,
                 container,
-                settings.Current.ConflictBehavior,
-                settings.Current.OverwriteExistingFiles,
+                conflict,
+                overwrite,
                 sidecarSuffixes);
             storage?.ThrowIfBlocked();
             storage?.Preflight(outputDirectory, new FileInfo(preparedFile).Length);
-            File.Move(preparedFile, finalPath, settings.Current.OverwriteExistingFiles || settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite);
+            File.Move(preparedFile, finalPath, overwrite || conflict == Settings.FileConflictBehavior.Overwrite);
             if (!File.Exists(finalPath) || new FileInfo(finalPath).Length == 0)
                 throw new IOException("The final output file is missing or empty.");
             if (keepSubtitleSidecars)
@@ -311,7 +316,7 @@ public sealed class DownloadJobExecutor(
                     Counts: new(MediaSeconds: finalDuration is { } seconds && double.IsFinite(seconds) ? seconds : null)));
             }
 
-            if (settings.Current.StoreMetadataJson && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+            if ((item.OutputOptions?.StoreMetadata ?? settings.Current.StoreMetadataJson) && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
             {
                 try
                 {

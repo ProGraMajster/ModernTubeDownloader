@@ -59,3 +59,5 @@ Etap 6B ma osobne kryteria odbioru dla tabeli i szczegółów logów, wykresów,
 ## Stage 6A.2
 
 The implementation proceeds through queue and presets, History and media verification, scheduling and application actions, then Web Remote and the Process API decision. The existing stable tag and the Stage 6B and Stage 7 gates remain in place. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
+
+Desktop Stage 6A.2-A implements named presets over the priority and bulk-action contracts. Web Remote will consume those contracts in Stage 6A.2-D. Native keyboard navigation and real-media verification are retained in Stage 7.
