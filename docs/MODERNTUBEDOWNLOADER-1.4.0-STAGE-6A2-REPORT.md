@@ -56,6 +56,8 @@ The optional automatic mode defaults to off. It accepts only fresh, finalized Hi
 
 The first hosted FFprobe revision failed the existing compact History layout regression because it added a third button to the Classic card. The Classic action now uses the selected record in the History header. The old card height, two card buttons and regression assertion are retained. The headless Debug verification, compact, locale and History paging selection passed locally. [Initial hosted failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615)
 
+A subsequent hosted build passed all executed tests and hit the no-skips gate for the machine-specific WAV probe. The generated WAV test now exercises the verified FakeTool in normal CI and can use a real tool pair through the explicit local test setting. Both routes run the same outcome, duration, stream and invalid-file assertions. [No-skips gate evidence](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46729461637)
+
 ## Stage 6B and Stage 7
 
 The [UI/UX audit](MODERNTUBEDOWNLOADER-1.4.0-UI-UX-AUDIT.md) and [release qualification checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md) remain the records of remaining presentation and native work. The original Stage 3 soak remains incomplete. Stage 7 retains the isolated Windows sessions, real downloads and installer acceptance.

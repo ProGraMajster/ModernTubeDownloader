@@ -111,11 +111,12 @@ public sealed partial class ExperiencePresentationTests
         await services.ShutdownAsync();
     }
 
-    [LocalFfprobeFact]
-    public async Task MediaVerificationRecognizesRealWavAndRejectsAnInvalidWav()
+    [Fact]
+    public async Task MediaVerificationRecognizesGeneratedWavAndRejectsAnInvalidWav()
     {
         using var fixture = new Fixture();
-        using var services = await fixture.Services(AppThemeMode.Dark, ffmpegExecutable: Environment.GetEnvironmentVariable(LocalFfprobeFact.PathVariable));
+        var tool = Environment.GetEnvironmentVariable("MTD_STAGE6A2_FFMPEG_EXE");
+        using var services = await fixture.Services(AppThemeMode.Dark, ffmpegExecutable: string.IsNullOrEmpty(tool) ? null : tool);
         var good = Path.Combine(services.Paths.RootDirectory, "sample.wav");
         const int payloadBytes = 16_000;
         using (var stream = File.Create(good))
@@ -144,6 +145,7 @@ public sealed partial class ExperiencePresentationTests
         Assert.False(valid.HasVideo);
         Assert.True(valid.HasAudio);
         Assert.NotNull(valid.ToolVersion);
+        Assert.Equal(string.IsNullOrEmpty(tool), valid.ToolVersion == "8.0-test");
         Assert.Equal(payloadBytes + 44, new FileInfo(good).Length);
 
         var invalid = Path.Combine(services.Paths.RootDirectory, "invalid.wav");
@@ -154,15 +156,6 @@ public sealed partial class ExperiencePresentationTests
         await services.ShutdownAsync();
     }
 
-    private sealed class LocalFfprobeFact : FactAttribute
-    {
-        internal const string PathVariable = "MTD_STAGE6A2_FFMPEG_EXE";
-        public LocalFfprobeFact()
-        {
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(PathVariable)))
-                Skip = "This isolated smoke requires a paired local FFmpeg and FFprobe installation.";
-        }
-    }
 
     [Theory]
     [InlineData(false)]
