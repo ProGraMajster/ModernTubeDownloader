@@ -68,6 +68,8 @@ Continue #12 with corroborated candidate identity, stale-file revalidation and t
 
 [History location audit PR #50](https://github.com/ProGraMajster/ModernTubeDownloader/pull/50)
 
+A subsequent hosted build passed all executed tests and hit the no-skips gate for the machine-specific WAV probe. The generated WAV test now exercises the verified FakeTool in normal CI and can use a real tool pair through the explicit local test setting. Both routes run the same outcome, duration, stream and invalid-file assertions. [No-skips gate evidence](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46729461637)
+
 ## Stage 6B and Stage 7
 
 The [UI/UX audit](MODERNTUBEDOWNLOADER-1.4.0-UI-UX-AUDIT.md) and [release qualification checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md) remain the records of remaining presentation and native work. The original Stage 3 soak remains incomplete. Stage 7 retains the isolated Windows sessions, real downloads and installer acceptance.

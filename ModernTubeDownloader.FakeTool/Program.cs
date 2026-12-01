@@ -105,6 +105,14 @@ if (arguments.Contains("-show_program_version") && arguments.IndexOf("-i") is va
         case "fake-empty":
             Console.WriteLine("""{"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[]}""");
             return 0;
+        case "sample" when arguments[probeInput + 1].EndsWith(".wav", StringComparison.OrdinalIgnoreCase):
+        case "invalid" when arguments[probeInput + 1].EndsWith(".wav", StringComparison.OrdinalIgnoreCase):
+            var header = new byte[44];
+            await using (var wav = File.OpenRead(arguments[probeInput + 1]))
+                if (await wav.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false) != header.Length ||
+                    !header.AsSpan(0, 4).SequenceEqual("RIFF"u8)) return 3;
+            Console.WriteLine("""{"program_version":{"version":"8.0-test"},"format":{"format_name":"wav","duration":"1.0"},"streams":[{"codec_type":"audio"}]}""");
+            return 0;
         default:
             Console.WriteLine("""{"program_version":{"version":"8.0-test"},"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}""");
             return 0;
