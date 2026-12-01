@@ -15,7 +15,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #14 Scheduled VOD | IMPLEMENTED IN PR | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
 | #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
-| #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
+| #17 Web Remote | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
 | #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
 | #6 Process API | PARTIAL | Existing tree containment retained, with the remaining evaluation scenarios tracked in the issue. |
 
@@ -51,6 +51,14 @@ The screenshots show synthetic data with Polish labels. Native window focus, scr
 The shared queue menu edits the selected queued VOD job. A schedule stores an unambiguous UTC instant, the original time-zone ID and the selected local offset. The editor rejects invalid local times during the spring transition and requires an offset during the autumn overlap. Removing a schedule makes the job eligible under the existing queue rules. The scheduler skips future jobs, applies the existing priority and pacing to eligible ones, and uses the existing clock contract for the next due instant. Reopening after a deadline makes the job eligible when the app is running and the queue allows admission. The LIVE subsystem and Windows startup settings are outside this operation.
 
 98 targeted Release tests passed. Coverage includes ambiguous and skipped local times, changed display zone, missed deadlines on reopen, a stale schedule preview, preserved pause, multiple due times, existing concurrency/recovery/pacing, and saving and removing a date in both shells through TestHost.
+
+## D — Web Remote workflows
+
+The browser uses the existing LAN server, middleware and mutation limits. A VOD priority change requires explicit Apply and the canonical queue's durable checkpoint. The server validates current eligibility and rejects changes after worker admission. Named preset selection sends only an ID and typed option overrides. The catalog exposes the ID and name. The effective destination stays on the desktop and requests cannot provide a folder, tool argument or credentials through the preset.
+
+The browser reads at most 30 VOD and 30 LIVE rows per page. VOD and LIVE maintain independent filters and page cursors. The LIVE projection contains the existing recording duration, bytes, rate, status, next check and actions. Polling preserves priority drafts and the open priority selector. Interrupted requests keep the draft until an acknowledgement or a new server eligibility state. The earlier unpaged URLs remain compatible with existing clients.
+
+17 focused Release tests passed. Loopback authentication and Origin validation, invalid priority, active-job rejection, atomic priority persistence, preset option snapshots and LIVE paging were exercised. All 97 JavaScript tests passed, including validation, form preservation and bounded LIVE and VOD requests. Mobile browser rendering and reconnect after a real link drop remain open. The optional tool and storage summary is deferred within the current milestone.
 
 ## Stage 6B and Stage 7
 

@@ -21,7 +21,25 @@
       <form id="loginForm"><label for="pairingCode" id="codeLabel">Pairing code</label><input id="pairingCode" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="ABCD-EFGH" required><button type="submit" id="connectButton">Connect</button></form>
     </section>
     <div id="dashboard" hidden>
-      <section class="panel"><h1 id="liveHeading">LIVE</h1><h2 id="liveActiveHeading">Aktualnie nagrywane</h2><div id="liveActive"></div><h2 id="liveScheduledHeading">Zaplanowane</h2><div id="liveScheduled"></div><h2 id="livePartialHeading">Częściowe i ostatnie</h2><div id="livePartial"></div></section>
+      <section class="panel"><h1 id="liveHeading">LIVE</h1>
+        <form id="liveFilters" class="columns">
+          <div><label for="liveSearch" data-label="queueSearchLabel">Tytuł</label><input id="liveSearch" type="search" maxlength="120"></div>
+          <div><label for="liveStatus" data-label="queueStatusLabel">Stan</label><select id="liveStatus">
+            <option value="" data-label="queueAny">Wszystkie</option><option value="active" data-label="liveActiveHeading">Nagrywane</option>
+            <option value="scheduled" data-label="liveScheduledHeading">Zaplanowane</option>
+            <option value="recent" data-label="livePartialHeading">Częściowe i ostatnie</option>
+          </select></div>
+          <button type="submit" class="secondary" data-label="queueFilterApply">Zastosuj</button>
+        </form>
+        <h2 id="liveActiveHeading">Aktualnie nagrywane</h2><div id="liveActive"></div>
+        <h2 id="liveScheduledHeading">Zaplanowane</h2><div id="liveScheduled"></div>
+        <h2 id="livePartialHeading">Częściowe i ostatnie</h2><div id="livePartial"></div>
+        <div class="queuePagination">
+          <button type="button" class="secondary" id="livePrevious" data-label="queuePrevious" disabled>Poprzednia strona</button>
+          <output id="livePage" aria-live="polite"></output>
+          <button type="button" class="secondary" id="liveNext" data-label="queueNext" disabled>Następna strona</button>
+        </div>
+      </section>
       <section class="panel">
         <div class="sectionHead"><h1 id="queueHeading">Kolejka</h1><button type="button" id="pauseButton" class="secondary">Pauza</button></div>
         <p id="admissionCountdown" class="countdown" role="status" hidden></p>
@@ -45,7 +63,8 @@
       <section class="panel"><h2 id="addHeading">Dodaj materiał</h2><form id="addForm">
         <p id="remoteSourceScope">Zdalne dodawanie jest obecnie ograniczone do obsługiwanych adresów YouTube.</p>
         <label id="urlLabel" for="url">Adres filmu lub playlisty</label><input id="url" type="url" maxlength="2048" required placeholder="https://www.youtube.com/watch?v=…">
-        <div class="columns"><div><label id="qualityLabel" for="quality">Jakość</label><select id="quality"><option value="best">Najlepsza dostępna</option><option value="2160">2160p / 4K</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option><option value="audio">Tylko dźwięk</option></select></div><div><label id="containerLabel" for="container">Kontener</label><select id="container"><option value="Auto">Auto</option><option value="Mp4">MP4</option><option value="Mkv">MKV</option><option value="WebM">WebM</option></select></div></div>
+        <label id="presetLabel" for="namedPreset">Preset</label><select id="namedPreset"><option value="" id="presetNone">Bez presetu</option></select>
+        <div class="columns"><div><label id="qualityLabel" for="quality">Jakość</label><select id="quality"><option value="" data-label="presetInherit">Wartość domyślna</option><option value="best" data-label="best">Najlepsza dostępna</option><option value="2160">2160p / 4K</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option><option value="audio" data-label="audio">Tylko dźwięk</option></select></div><div><label id="containerLabel" for="container">Kontener</label><select id="container"><option value="" data-label="presetInherit">Wartość domyślna</option><option value="Auto" data-label="auto">Auto</option><option value="Mp4">MP4</option><option value="Mkv">MKV</option><option value="WebM">WebM</option></select></div></div>
         <label id="rangeLabel" for="rangeMode">Zakres materiału</label><select id="rangeMode"><option value="full">Całość</option><option value="custom">Niestandardowy</option></select>
         <div id="rangeFields" hidden>
           <div class="columns">

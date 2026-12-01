@@ -21,6 +21,8 @@
   resources.pl.followApp="Z aplikacji";resources.pl.browserLanguage="Język przeglądarki";
   Object.assign(resources.en,{queueSearchLabel:"Title",queueStatusLabel:"Status",queueAny:"All",queueQueued:"Queued",queueActive:"Downloading",queueFailed:"Failed",queueCompleted:"Completed",queueFilterApply:"Apply",queuePrevious:"Previous page",queueNext:"Next page",queueNoResults:"No matching downloads"});
   Object.assign(resources.pl,{queueSearchLabel:"Tytuł",queueStatusLabel:"Status",queueAny:"Wszystkie",queueQueued:"W kolejce",queueActive:"Pobieranie",queueFailed:"Niepowodzenie",queueCompleted:"Ukończono",queueFilterApply:"Zastosuj",queuePrevious:"Poprzednia strona",queueNext:"Następna strona",queueNoResults:"Brak pasujących pobrań"});
+  Object.assign(resources.en,{priorityLabel:"Priority",priorityHigh:"High",priorityNormal:"Normal",priorityLow:"Low",presetLabel:"Named preset",presetInherit:"Default value",presetNone:"No preset",presetUnavailable:"This preset is unavailable. Select another one."});
+  Object.assign(resources.pl,{priorityLabel:"Priorytet",priorityHigh:"Wysoki",priorityNormal:"Normalny",priorityLow:"Niski",presetLabel:"Nazwany preset",presetInherit:"Wartość domyślna",presetNone:"Bez presetu",presetUnavailable:"Ten preset jest niedostępny. Wybierz inny."});
   function match(code){const lower=String(code||"").toLowerCase();return Object.keys(resources).find(key=>key.toLowerCase()===lower)||Object.keys(resources).find(key=>key.split('-')[0]===lower.split('-')[0])}
   function resolve(preference, languages, desktopLanguage="en"){
     if(preference!=="app"&&preference!=="browser"&&preference!=="auto")return match(preference)||"en";
