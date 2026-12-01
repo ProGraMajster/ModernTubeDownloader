@@ -348,6 +348,7 @@ public sealed class QueueProcessor : IDisposable
             {
                 // StopAsync must own the task until its final durable save has finished.
                 lock (activeSync) activeDownloads.Remove(item.Id);
+                queue.ReleaseAdmission(item.Id);
                 active.Cancellation.Dispose();
                 Wake();
             }

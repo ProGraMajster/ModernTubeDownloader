@@ -1,0 +1,237 @@
+using ModernTubeDownloader.Models;
+
+namespace ModernTubeDownloader.Services;
+
+internal enum QueueBatchAction { Priority, Retry, Pause, MoveUp, MoveDown, Remove }
+internal enum QueueBatchSkip { None, Missing, Active, State, NoChange, NoNeighbor }
+internal enum QueueBatchResult { Committed, Changed, Blocked, Empty }
+
+internal sealed record QueueBatchEntry(Guid Id, int Position, DownloadStatus Status, DownloadPriority Priority, QueueBatchSkip Skip);
+internal sealed record QueueBatchPreview(QueueBatchAction Action, DownloadPriority Priority, IReadOnlyList<QueueBatchEntry> Entries)
+{
+    internal int Eligible => Entries.Count(entry => entry.Skip == QueueBatchSkip.None);
+}
+
+public sealed partial class DownloadQueueService
+{
+    // At full demand every seven admissions contain four High, two Normal and one Low.
+    // An empty slot is skipped. A newly eligible lane has to wait at most one round.
+    private static readonly DownloadPriority[] AdmissionOrder =
+    [
+        DownloadPriority.High, DownloadPriority.High, DownloadPriority.High, DownloadPriority.High,
+        DownloadPriority.Normal, DownloadPriority.Normal, DownloadPriority.Low
+    ];
+
+    private readonly HashSet<Guid> admissionOwners = [];
+    private int priorityTurn;
+    private bool publishingBatch, hasCustomPriority;
+
+    private static void ValidatePriority(DownloadPriority priority)
+    {
+        if (!Enum.IsDefined(priority)) throw new ArgumentOutOfRangeException(nameof(priority));
+    }
+
+    private DownloadQueueItem? ChooseNextItem()
+    {
+        // Legacy and default-only queues keep the original first-eligible fast path.
+        if (!hasCustomPriority)
+        {
+            var next = items.FirstOrDefault(item => item.Status == DownloadStatus.Queued && !admissionOwners.Contains(item.Id));
+            if (next is not null) priorityTurn = priorityTurn == 5 ? 6 : 5;
+            return next;
+        }
+        DownloadQueueItem? normal = null, high = null, low = null;
+        var preferred = AdmissionOrder[priorityTurn];
+        foreach (var item in items)
+        {
+            if (item.Status != DownloadStatus.Queued || admissionOwners.Contains(item.Id)) continue;
+            if (item.Priority == preferred)
+            {
+                priorityTurn = (priorityTurn + 1) % AdmissionOrder.Length;
+                return item;
+            }
+            switch (item.Priority)
+            {
+                case DownloadPriority.Normal: normal ??= item; break;
+                case DownloadPriority.High: high ??= item; break;
+                case DownloadPriority.Low: low ??= item; break;
+            }
+        }
+
+        for (var offset = 1; offset < AdmissionOrder.Length; offset++)
+        {
+            var turn = (priorityTurn + offset) % AdmissionOrder.Length;
+            var next = AdmissionOrder[turn] switch
+            {
+                DownloadPriority.High => high,
+                DownloadPriority.Low => low,
+                _ => normal
+            };
+            if (next is null) continue;
+            priorityTurn = (turn + 1) % AdmissionOrder.Length;
+            return next;
+        }
+        return null;
+    }
+
+    internal void ReleaseAdmission(Guid id)
+    {
+        lock (sync) admissionOwners.Remove(id);
+    }
+
+    internal Guid[] SelectIds(Func<DownloadQueueItem, bool> matches)
+    {
+        lock (sync) return items.Where(matches).Select(item => item.Id).ToArray();
+    }
+
+    internal QueueBatchPreview PreviewBatch(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected)
+    {
+        ValidatePriority(priority);
+        if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));
+        lock (sync) return BuildPreview(action, priority, selected);
+    }
+
+    private QueueBatchPreview BuildPreview(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected)
+    {
+        var found = new Dictionary<Guid, QueueBatchEntry>(selected.Count);
+        var move = action is QueueBatchAction.MoveUp or QueueBatchAction.MoveDown;
+        var step = action == QueueBatchAction.MoveDown ? -1 : 1;
+        var blocker = new bool[3];
+        for (var index = step > 0 ? 0 : items.Count - 1; index >= 0 && index < items.Count; index += step)
+        {
+            var item = items[index];
+            var included = selected.Contains(item.Id);
+            var skip = included ? GetSkip(item, action, priority) : QueueBatchSkip.State;
+            var lane = (int)item.Priority;
+            if (move)
+            {
+                if (skip != QueueBatchSkip.None) blocker[lane] = true;
+                else if (!blocker[lane]) skip = QueueBatchSkip.NoNeighbor;
+            }
+            if (included) found[item.Id] = new(item.Id, index, item.Status, item.Priority, skip);
+        }
+        return new(action, priority, selected.Order().Select(id => found.GetValueOrDefault(id) ??
+            new(id, -1, default, default, QueueBatchSkip.Missing)).ToArray());
+    }
+
+    private QueueBatchSkip GetSkip(DownloadQueueItem item, QueueBatchAction action, DownloadPriority priority)
+    {
+        if (IsActive(item.Status) || admissionOwners.Contains(item.Id)) return QueueBatchSkip.Active;
+        return action switch
+        {
+            QueueBatchAction.Remove => QueueBatchSkip.None,
+            QueueBatchAction.Retry => CanRetry(item.Status) ? QueueBatchSkip.None : QueueBatchSkip.State,
+            _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
+            QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
+            QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,
+            _ => QueueBatchSkip.None
+        };
+    }
+
+    internal async Task<QueueBatchResult> CommitBatchAsync(QueueBatchPreview preview, CancellationToken token = default)
+    {
+        await checkpointGate.WaitAsync(token).ConfigureAwait(false);
+        var ownsPublication = false;
+        var resave = false;
+        try
+        {
+            DownloadQueueItem[] proposal;
+            DownloadQueueItem[] snapshot;
+            long writingRevision;
+            var pause = preview.Action == QueueBatchAction.Pause;
+            lock (sync)
+            {
+                token.ThrowIfCancellationRequested();
+                if (IsReadOnly || Storage.State.IsBlocked || pause && (settings is null || settings.LoadFailed))
+                    return QueueBatchResult.Blocked;
+                var latest = BuildPreview(preview.Action, preview.Priority, preview.Entries.Select(entry => entry.Id).ToHashSet());
+                if (!latest.Entries.SequenceEqual(preview.Entries)) return QueueBatchResult.Changed;
+                if (latest.Eligible == 0) return QueueBatchResult.Empty;
+
+                if (pause)
+                {
+                    // Closing admission must be immediate. A failed settings write leaves the safety latch closed.
+                    isPaused = true;
+                    settings!.Current.QueuePaused = true;
+                    proposal = snapshot = [];
+                }
+                else
+                {
+                    proposal = ApplyBatch(latest);
+                    snapshot = proposal.Select(item => item.PersistenceCopy()).ToArray();
+                }
+                writingRevision = revision;
+                publishingBatch = ownsPublication = true;
+            }
+
+            try
+            {
+                if (pause) await settings!.SaveAsync().ConfigureAwait(false);
+                else await WriteQueueAsync(snapshot, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!pause && token.IsCancellationRequested) { throw; }
+            catch (Exception error) { ReportPersistenceFailure(error); throw; }
+
+            if (!pause)
+            {
+                lock (sync)
+                {
+                    items.Clear();
+                    items.AddRange(proposal);
+                    hasCustomPriority = items.Any(item => item.Priority != DownloadPriority.Normal);
+                    resave = revision != writingRevision;
+                    revision++;
+                    if (!resave) savedRevision = revision;
+                }
+            }
+            return QueueBatchResult.Committed;
+        }
+        finally
+        {
+            if (ownsPublication)
+                lock (sync) publishingBatch = false;
+            checkpointGate.Release();
+            if (ownsPublication)
+            {
+                Changed?.Invoke(this, new QueueChangedEventArgs(preview.Action == QueueBatchAction.Pause
+                    ? QueueChangeKind.Pause : QueueChangeKind.Collection));
+                if (resave) _ = SaveSafelyAsync();
+            }
+        }
+    }
+
+    private DownloadQueueItem[] ApplyBatch(QueueBatchPreview preview)
+    {
+        var selected = preview.Entries.Where(entry => entry.Skip == QueueBatchSkip.None).Select(entry => entry.Id).ToHashSet();
+        if (preview.Action == QueueBatchAction.Remove)
+            return items.Where(item => !selected.Contains(item.Id)).ToArray();
+
+        var proposal = items.ToArray();
+        if (preview.Action is QueueBatchAction.MoveUp or QueueBatchAction.MoveDown)
+        {
+            // Swap across one peer slot within each priority, maintaining the relative order of selected jobs.
+            var step = preview.Action == QueueBatchAction.MoveUp ? 1 : -1;
+            var previous = new[] { -1, -1, -1 };
+            for (var index = step > 0 ? 0 : proposal.Length - 1; index >= 0 && index < proposal.Length; index += step)
+            {
+                var lane = (int)proposal[index].Priority;
+                var adjacent = previous[lane];
+                if (adjacent >= 0 && selected.Contains(proposal[index].Id) && !selected.Contains(proposal[adjacent].Id))
+                    (proposal[adjacent], proposal[index]) = (proposal[index], proposal[adjacent]);
+                previous[lane] = index;
+            }
+        }
+        else
+        {
+            for (var index = 0; index < proposal.Length; index++)
+            {
+                if (!selected.Contains(proposal[index].Id)) continue;
+                var item = proposal[index].PersistenceCopy();
+                if (preview.Action == QueueBatchAction.Priority) item.Priority = preview.Priority;
+                else ResetForRetry(item);
+                proposal[index] = item;
+            }
+        }
+        return proposal;
+    }
+}

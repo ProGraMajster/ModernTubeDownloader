@@ -18,6 +18,8 @@ public enum DownloadStatus
     Interrupted
 }
 
+public enum DownloadPriority { Normal, High, Low }
+
 public sealed class DownloadQueueItem
 {
     [System.Text.Json.Serialization.JsonExtensionData]
@@ -50,6 +52,7 @@ public sealed class DownloadQueueItem
     public string? ThumbnailUrl { get; set; }
     public double? DurationSeconds { get; set; }
     public string QualityPresetId { get; set; } = "best";
+    public DownloadPriority Priority { get; set; }
     public PreferredVideoContainer PreferredVideoContainer { get; set; } = PreferredVideoContainer.Auto;
     public MediaTimeRange RequestedRange { get; set; } = MediaTimeRange.Full;
     public SubtitleOptions SubtitleOptions { get; set; } = new();

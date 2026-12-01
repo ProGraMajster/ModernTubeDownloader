@@ -6,7 +6,7 @@ namespace ModernTubeDownloader.Services;
 
 public sealed record QueueBatchAddResult(int Added, int DuplicatesSkipped);
 
-public sealed class DownloadQueueService
+public sealed partial class DownloadQueueService
 {
     private readonly IQueuePersistence persistence;
     private readonly IAppLogger logger;
@@ -180,9 +180,15 @@ public sealed class DownloadQueueService
         }
         lock (sync)
         {
+            if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
             items.Clear();
+            admissionOwners.Clear();
+            priorityTurn = 0;
+            hasCustomPriority = false;
             foreach (var item in loaded)
             {
+                if (!Enum.IsDefined(item.Priority)) item.Priority = DownloadPriority.Normal;
+                hasCustomPriority |= item.Priority != DownloadPriority.Normal;
                 if (!IsReadOnly && (IsActive(item.Status) ||
                     (item.Status == DownloadStatus.Interrupted && settings?.Current.AutoResumeAfterRestart == true)))
                 {
@@ -212,9 +218,16 @@ public sealed class DownloadQueueService
         ThrowIfLoadFailed();
         ArgumentNullException.ThrowIfNull(item);
         EnsureVod(item);
+        ValidatePriority(item.Priority);
         DownloadOptionCompatibilityValidator.EnsureSupported(item.RequestedRange, item.SubtitleOptions,
             item.SponsorBlockOptions, item.PreferredVideoContainer);
-        lock (sync) { items.Add(item); revision++; }
+        lock (sync)
+        {
+            if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
+            items.Add(item);
+            hasCustomPriority |= item.Priority != DownloadPriority.Normal;
+            revision++;
+        }
         logger.Info($"Queue item added: {item.Id}, media={item.VideoId}.");
         Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection, item.Id));
         _ = SaveSafelyAsync();
@@ -227,6 +240,7 @@ public sealed class DownloadQueueService
         foreach (var candidate in candidates)
         {
             EnsureVod(candidate);
+            ValidatePriority(candidate.Priority);
             DownloadOptionCompatibilityValidator.EnsureSupported(candidate.RequestedRange, candidate.SubtitleOptions,
                 candidate.SponsorBlockOptions, candidate.PreferredVideoContainer);
         }
@@ -235,6 +249,7 @@ public sealed class DownloadQueueService
         Guid? lastAdded = null;
         lock (sync)
         {
+            if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
             var existingIds = items.Select(item => item.Id).ToHashSet();
             var activeKeys = items
                 .Where(item => item.Status is not (DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial))
@@ -252,6 +267,7 @@ public sealed class DownloadQueueService
                     Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions));
                 if (!activeKeys.Add(key)) { duplicates++; continue; }
                 items.Add(item);
+                hasCustomPriority |= item.Priority != DownloadPriority.Normal;
                 revision++;
                 added++;
                 lastAdded = item.Id;
@@ -272,9 +288,10 @@ public sealed class DownloadQueueService
         bool removed;
         lock (sync)
         {
+            if (publishingBatch) return false;
             var item = items.FirstOrDefault(candidate => candidate.Id == id);
             removed = item is not null &&
-                !IsActive(item.Status) && items.Remove(item);
+                !IsActive(item.Status) && !admissionOwners.Contains(id) && items.Remove(item);
             if (removed) revision++;
         }
         if (removed)
@@ -289,7 +306,12 @@ public sealed class DownloadQueueService
     {
         if (IsReadOnly) return 0;
         int count;
-        lock (sync) { count = items.RemoveAll(item => item.Status is DownloadStatus.Queued or DownloadStatus.Waiting); if (count > 0) revision++; }
+        lock (sync)
+        {
+            if (publishingBatch) return 0;
+            count = items.RemoveAll(item => item.Status == DownloadStatus.Queued && !admissionOwners.Contains(item.Id));
+            if (count > 0) revision++;
+        }
         if (count > 0)
         {
             Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection));
@@ -303,6 +325,7 @@ public sealed class DownloadQueueService
         if (IsReadOnly) return false;
         lock (sync)
         {
+            if (publishingBatch) return false;
             var index = items.FindIndex(item => item.Id == id);
             if (index < 0 || IsActive(items[index].Status))
                 return false;
@@ -325,7 +348,18 @@ public sealed class DownloadQueueService
         lock (sync)
         {
             var index = items.FindIndex(item => item.Id == id);
-            return index >= 0 && Move(id, index + offset);
+            if (index < 0 || offset == 0) return false;
+            var priority = items[index].Priority;
+            var remaining = Math.Abs((long)offset);
+            var target = index;
+            var step = Math.Sign(offset);
+            for (var candidate = index + step; candidate >= 0 && candidate < items.Count; candidate += step)
+            {
+                if (items[candidate].Priority != priority) continue;
+                target = candidate;
+                if (--remaining == 0) break;
+            }
+            return Move(id, target);
         }
     }
 
@@ -334,29 +368,11 @@ public sealed class DownloadQueueService
         if (IsReadOnly) return false;
         lock (sync)
         {
+            if (publishingBatch) return false;
             var item = items.FirstOrDefault(candidate => candidate.Id == id);
-            if (item is null || item.Status is not (DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial or DownloadStatus.Interrupted))
+            if (item is null || !CanRetry(item.Status) || admissionOwners.Contains(id))
                 return false;
-            item.Status = DownloadStatus.Queued;
-            item.StatusMessage = "Queued for retry";
-            item.StatusMessageKey = "Queue.Detail.Retry";
-            item.ErrorMessage = null;
-            item.FailureMessageKey = null;
-            item.FailureTechnicalSummary = null;
-            item.FailureCategory = null;
-            item.FailureHttpStatus = null;
-            item.AttemptCount = 0;
-            item.MaximumAttempts = 0;
-            item.RetryDelaySeconds = 0;
-            item.SelectedFormats = null;
-            item.ProgressPercent = 0;
-            item.DownloadedBytes = null;
-            item.TotalBytes = null;
-            item.SpeedBytesPerSecond = null;
-            item.Eta = null;
-            item.StartedAt = null;
-            item.CompletedAt = null;
-            item.HasPostProcessingWarnings = false;
+            ResetForRetry(item);
             revision++;
         }
 
@@ -372,7 +388,7 @@ public sealed class DownloadQueueService
         if (!paused && Storage.State.IsBlocked) { _ = ResumeAsync(); return; }
         lock (sync)
         {
-            if (isPaused == paused)
+            if (publishingBatch || isPaused == paused)
                 return;
             isPaused = paused;
         }
@@ -390,11 +406,12 @@ public sealed class DownloadQueueService
         DownloadQueueItem? item;
         lock (sync)
         {
-            if (IsReadOnly || isPaused || Storage.State.IsBlocked)
+            if (IsReadOnly || isPaused || publishingBatch || Storage.State.IsBlocked)
                 return null;
-            item = items.FirstOrDefault(candidate => candidate.Status == DownloadStatus.Queued);
+            item = ChooseNextItem();
             if (item is not null)
             {
+                admissionOwners.Add(item.Id);
                 item.Status = DownloadStatus.Waiting;
                 item.StatusMessage = "Preparing download";
                 item.StatusMessageKey = "Queue.Detail.Preparing";
@@ -599,6 +616,33 @@ public sealed class DownloadQueueService
     private static bool IsActive(DownloadStatus status) => status is
         DownloadStatus.Waiting or DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or
         DownloadStatus.Merging or DownloadStatus.Finalizing;
+
+    private static bool CanRetry(DownloadStatus status) => status is
+        DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial or DownloadStatus.Interrupted;
+
+    private static void ResetForRetry(DownloadQueueItem item)
+    {
+        item.Status = DownloadStatus.Queued;
+        item.StatusMessage = "Queued for retry";
+        item.StatusMessageKey = "Queue.Detail.Retry";
+        item.ErrorMessage = null;
+        item.FailureMessageKey = null;
+        item.FailureTechnicalSummary = null;
+        item.FailureCategory = null;
+        item.FailureHttpStatus = null;
+        item.AttemptCount = 0;
+        item.MaximumAttempts = 0;
+        item.RetryDelaySeconds = 0;
+        item.SelectedFormats = null;
+        item.ProgressPercent = 0;
+        item.DownloadedBytes = null;
+        item.TotalBytes = null;
+        item.SpeedBytesPerSecond = null;
+        item.Eta = null;
+        item.StartedAt = null;
+        item.CompletedAt = null;
+        item.HasPostProcessingWarnings = false;
+    }
 
     private void ThrowIfLoadFailed()
     {
