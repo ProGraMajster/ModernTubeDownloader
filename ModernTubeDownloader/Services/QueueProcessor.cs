@@ -133,8 +133,10 @@ public sealed class QueueProcessor : IDisposable
                     previousMinimumDelay = minimumDelay;
                     previousMaximumDelay = maximumDelay;
                 }
-                var wait = ScheduleAvailableDownloads();
-                if (wait is { } delay && delay > TimeSpan.Zero)
+                var (wait, scheduled) = ScheduleAvailableDownloads();
+                if (scheduled && wait is { } scheduledDelay)
+                    await WaitForScheduledAdmissionAsync(scheduledDelay).ConfigureAwait(false);
+                else if (wait is { } delay && delay > TimeSpan.Zero)
                     await signal.WaitAsync(delay, shutdown.Token).ConfigureAwait(false);
                 else
                     await signal.WaitAsync(shutdown.Token).ConfigureAwait(false);
@@ -154,7 +156,22 @@ public sealed class QueueProcessor : IDisposable
         }
     }
 
-    private TimeSpan? ScheduleAvailableDownloads()
+    private async Task WaitForScheduledAdmissionAsync(TimeSpan delay)
+    {
+        using var owner = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+        var wake = signal.WaitAsync(owner.Token);
+        // Re-evaluate long waits after clock adjustments without materializing queue pages.
+        var timer = timing.DelayAsync(delay <= TimeSpan.FromSeconds(30) ? delay : TimeSpan.FromSeconds(30), owner.Token);
+        try { await await Task.WhenAny(wake, timer).ConfigureAwait(false); }
+        finally
+        {
+            owner.Cancel();
+            try { await Task.WhenAll(wake, timer).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (owner.IsCancellationRequested) { }
+        }
+    }
+
+    private (TimeSpan? Wait, bool Scheduled) ScheduleAvailableDownloads()
     {
         while (!shutdown.IsCancellationRequested && !queue.IsPaused)
         {
@@ -164,7 +181,7 @@ public sealed class QueueProcessor : IDisposable
                 // Lowering the setting never kills existing jobs; it only closes
                 // the admission gate until the active count drops below the limit.
                 if (activeDownloads.Count >= limit)
-                    return null;
+                    return (null, false);
             }
 
             DateTimeOffset? due;
@@ -173,12 +190,13 @@ public sealed class QueueProcessor : IDisposable
             {
                 var remaining = admissionDue - timing.UtcNow;
                 if (remaining > TimeSpan.Zero)
-                    return remaining;
+                    return (remaining, false);
             }
 
-            var item = queue.TryTakeNext();
+            var now = timing.UtcNow;
+            var item = queue.TryTakeNext(now, out var nextScheduledStart);
             if (item is null)
-                return null;
+                return nextScheduledStart is { } scheduledStart ? (scheduledStart - now, true) : (null, false);
 
             var cancellation = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
             var active = new ActiveDownload(cancellation);
@@ -199,7 +217,7 @@ public sealed class QueueProcessor : IDisposable
             }
             else SetNextAdmissionAt(null);
         }
-        return null;
+        return (null, false);
     }
 
     private async Task ProcessItemAsync(DownloadQueueItem item, ActiveDownload active)

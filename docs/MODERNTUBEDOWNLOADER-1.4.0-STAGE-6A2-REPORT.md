@@ -12,7 +12,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #11 Named presets | IMPLEMENTED IN PR | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
 | #12 History location audit and relinking | PENDING | Establish file identity and a recoverable checkpoint across both stores. |
 | #13 FFprobe verification | PENDING | Implement bounded read-only verification and persist its result separately. |
-| #14 Scheduled VOD | PENDING | Extend queue admission and the existing clock contract with durable UTC due times. |
+| #14 Scheduled VOD | IMPLEMENTED IN PR | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
 | #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
 | #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
@@ -45,6 +45,12 @@ Release qualification covered 143 queue, Batch, localization, presentation and d
 | Queue actions | [Classic](stage-6a2/queue-batch-classic.png) | [Modern Dashboard](stage-6a2/queue-batch-modern.png) |
 
 The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session.
+
+## C — Scheduled VOD
+
+The shared queue menu edits the selected queued VOD job. A schedule stores an unambiguous UTC instant, the original time-zone ID and the selected local offset. The editor rejects invalid local times during the spring transition and requires an offset during the autumn overlap. Removing a schedule makes the job eligible under the existing queue rules. The scheduler skips future jobs, applies the existing priority and pacing to eligible ones, and uses the existing clock contract for the next due instant. Reopening after a deadline makes the job eligible when the app is running and the queue allows admission. The LIVE subsystem and Windows startup settings are outside this operation.
+
+98 targeted Release tests passed. Coverage includes ambiguous and skipped local times, changed display zone, missed deadlines on reopen, a stale schedule preview, preserved pause, multiple due times, existing concurrency/recovery/pacing, and saving and removing a date in both shells through TestHost.
 
 ## Stage 6B and Stage 7
 
