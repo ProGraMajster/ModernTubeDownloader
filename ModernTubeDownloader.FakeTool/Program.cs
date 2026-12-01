@@ -85,6 +85,32 @@ if (arguments.Contains("-version"))
     return 0;
 }
 
+if (arguments.Contains("-show_program_version") && arguments.IndexOf("-i") is var probeInput && probeInput >= 0 && probeInput < arguments.Count - 1)
+{
+    var fileName = Path.GetFileNameWithoutExtension(arguments[probeInput + 1]);
+    switch (fileName)
+    {
+        case "fake-timeout":
+            await Task.Delay(TimeSpan.FromSeconds(30));
+            return 0;
+        case "fake-overflow":
+            await Task.WhenAll(Console.Out.WriteAsync(new string('x', 64_000)), Console.Error.WriteAsync(new string('y', 64_000)));
+            return 0;
+        case "fake-corrupt":
+            Console.Error.WriteLine("Synthetic corrupt media.");
+            return 3;
+        case "fake-json":
+            Console.WriteLine("{{");
+            return 0;
+        case "fake-empty":
+            Console.WriteLine("""{"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[]}""");
+            return 0;
+        default:
+            Console.WriteLine("""{"program_version":{"version":"8.0-test"},"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}""");
+            return 0;
+    }
+}
+
 if (arguments.Contains("--dump-single-json"))
 {
     if ((arguments.LastOrDefault() ?? "").Contains("/auth-refresh", StringComparison.Ordinal))

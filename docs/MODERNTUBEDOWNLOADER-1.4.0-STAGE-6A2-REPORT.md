@@ -11,7 +11,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #10 Smart Queue | PARTIAL | Persistent priority, fair admission and local bulk commands with named presets. Web Remote priority controls and native accessibility remain open. |
 | #11 Named presets | IMPLEMENTED IN PR | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
 | #12 History location audit and relinking | PENDING | Establish file identity and a recoverable checkpoint across both stores. |
-| #13 FFprobe verification | PENDING | Implement bounded read-only verification and persist its result separately. |
+| #13 FFprobe verification | IMPLEMENTED IN PR | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
 | #14 Scheduled VOD | PENDING | Extend queue admission and the existing clock contract with durable UTC due times. |
 | #15 Command palette | PENDING | Route the shared palette to canonical handlers and validate keyboard ownership. |
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
@@ -29,7 +29,7 @@ Targeted Release validation covered scheduler order, all existing queue processo
 
 [Queue priority and bulk actions PR #46](https://github.com/ProGraMajster/ModernTubeDownloader/pull/46) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721098279) · [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721111671)
 
-PR #46 was integrated as `9f22c5f0b295a96db4ab808a0b44f537e0f2bed0` after both runs succeeded on the PR head. [Development merge CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46724758257)
+PR #46 was integrated as `9f22c5f0b295a96db4ab808a0b44f537e0f2bed0` after both runs succeeded on the PR head. The post-merge audit discovered the four reviewed #47 screenshots while the validator on the development branch still lacked their exact hashes. All four hashes were verified locally and registered in the independent audit fix. The historical scan and all other policies remain active. [Failed development CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46724758257) · [Audit fix PR #48](https://github.com/ProGraMajster/ModernTubeDownloader/pull/48)
 
 ### Named download presets
 
@@ -45,6 +45,14 @@ Release qualification covered 143 queue, Batch, localization, presentation and d
 | Queue actions | [Classic](stage-6a2/queue-batch-classic.png) | [Modern Dashboard](stage-6a2/queue-batch-modern.png) |
 
 The screenshots show synthetic data with Polish labels. Native window focus, screen readers and physical DPI require the isolated Stage 7 session.
+
+## B — History and media reliability
+
+Media verification reads finalized containers up to a 15-second deadline. It opens the file with a read-only sharing lease, uses the verified FFprobe tool and limits output to 16,384 characters per stream. It accepts known local media files and restricts recognized demuxers and FFprobe protocol access. The summary contains a timestamp, independent outcome, typed result code, recognized streams, duration and tool version when available. It retains neither FFprobe stderr nor arbitrary media metadata. File availability and the canonical History row are checked again before saving. Verification reports header and stream facts. Complete playback requires a separate check. [FFprobe documentation](https://ffmpeg.org/ffprobe.html) · [FFmpeg input format options](https://ffmpeg.org/ffmpeg-formats.html)
+
+The optional automatic mode defaults to off. It accepts only fresh, finalized History entries, with up to 16 waiting items and one bounded process shared with manual verification. A full automatic buffer skips additional entries and records a diagnostic event. Users can run the manual action from either shell. Download and LIVE completion states remain independent of media verification.
+
+34 Release tests passed with the local real-tool smoke enabled. FakeTool covered timeout, cancellation, missing and corrupt files, tool unavailability, oversized simultaneous output, invalid JSON, no streams, a container mismatch and protection of a changed History reference. The real-tool test generated a one-second PCM WAV in an isolated profile, verified it, then checked an invalid WAV. Both shells rendered the result through ModernFormsTestHost. Native window behavior, a real download or recording followed by verification, and test coverage for permission-denied and offline-drive cases remain open.
 
 ## Stage 6B and Stage 7
 

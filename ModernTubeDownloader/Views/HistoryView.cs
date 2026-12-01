@@ -258,6 +258,12 @@ internal sealed partial class HistoryView : UserControl
                     card.SetDashboard(dashboard, selectedId == entries[index].QueueItemId && selectedPath == entries[index].FinalPath);
                     card.SelectionRequested += SelectHistory;
                     card.RetryRequested += (_, source) => RetryRequested?.Invoke(this, source);
+                    card.VerifyRequested += async (_, row) =>
+                    {
+                        if (FindForm() is not { } owner || !MediaVerificationService.Eligible(row)) return;
+                        using var form = new MediaVerificationForm(services, row);
+                        await form.ShowDialog(owner);
+                    };
                     card.CopySourceRequested += async (_, source) =>
                     {
                         try { await Clipboard.SetTextAsync(source); }

@@ -11,6 +11,7 @@ internal sealed partial class HistoryEntryCard
     private Button? more;
     public event EventHandler<string>? RetryRequested;
     public event EventHandler<string>? CopySourceRequested;
+    public event EventHandler<DownloadHistoryEntry>? VerifyRequested;
 
     private void PrepareMoreAction()
     {
@@ -36,6 +37,7 @@ internal sealed partial class HistoryEntryCard
         }
         Add("Common.OpenFile", value => ShellService.OpenFile(value.FinalPath), File.Exists(target.FinalPath));
         Add("Common.OpenFolder", value => ShellService.OpenFolderForFile(System.IO.Path.GetDirectoryName(value.FinalPath)), Directory.Exists(System.IO.Path.GetDirectoryName(target.FinalPath)));
+        Add("MediaVerification.Verify", value => VerifyRequested?.Invoke(this, value), Services.MediaVerificationService.Eligible(target));
         historyMenu.Items.Add(new MenuSeparatorItem());
         Add("Dashboard.CopyUrl", value => CopySourceRequested?.Invoke(this, value.SourceUrl), !string.IsNullOrWhiteSpace(target.SourceUrl));
         Add("Common.Retry", value => RetryRequested?.Invoke(this, value.SourceUrl), !string.IsNullOrWhiteSpace(target.SourceUrl));

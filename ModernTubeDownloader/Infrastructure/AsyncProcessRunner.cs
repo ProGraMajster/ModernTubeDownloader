@@ -10,6 +10,9 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FileName);
         cancellationToken.ThrowIfCancellationRequested();
+        if (request.CaptureCharactersPerStream is { } limit && (limit <= 0 ||
+            request.StandardOutputLine is not null || request.StandardErrorLine is not null))
+            throw new ArgumentException("Bounded capture requires a positive limit and no streaming callbacks.", nameof(request));
 
         var startInfo = new ProcessStartInfo
         {
@@ -57,8 +60,11 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
         }
 
         using var activity = ProcessActivity.Track(process, request.FileName);
-        var stdoutTask = ReadLinesAsync(process.StandardOutput, standardOutput, request.StandardOutputLine);
-        var stderrTask = ReadLinesAsync(process.StandardError, standardError, request.StandardErrorLine);
+        var maximum = request.CaptureCharactersPerStream;
+        var boundedOutput = maximum is { } stdoutLimit ? ReadBoundedAsync(process.StandardOutput, stdoutLimit, cancellationToken) : null;
+        var boundedError = maximum is { } stderrLimit ? ReadBoundedAsync(process.StandardError, stderrLimit, cancellationToken) : null;
+        Task stdoutTask = boundedOutput ?? (Task)ReadLinesAsync(process.StandardOutput, standardOutput, request.StandardOutputLine);
+        Task stderrTask = boundedError ?? (Task)ReadLinesAsync(process.StandardError, standardError, request.StandardErrorLine);
         using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
 
         try
@@ -70,6 +76,12 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
             processJob?.Dispose();
             processJob = null;
             await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Cancelled,
+                OperationId: operation, ParentOperationId: parent, DurationMs: stopwatch.ElapsedMilliseconds, Counts: new(Context: tool)));
+            throw;
         }
         catch (Exception error)
         {
@@ -87,12 +99,32 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Cancelled,
                 OperationId: operation, ParentOperationId: parent, DurationMs: stopwatch.ElapsedMilliseconds, Counts: new(Context: tool)));
         cancellationToken.ThrowIfCancellationRequested();
-        var result = new ProcessRunResult(process.ExitCode, standardOutput.ToArray(), standardError.ToArray(), stopwatch.Elapsed);
+        var result = new ProcessRunResult(process.ExitCode,
+            boundedOutput is null ? standardOutput.ToArray() : [boundedOutput.Result.Text],
+            boundedError is null ? standardError.ToArray() : [boundedError.Result.Text], stopwatch.Elapsed)
+        {
+            OutputTruncated = boundedOutput?.Result.Truncated == true || boundedError?.Result.Truncated == true
+        };
         logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run,
             result.ExitCode == 0 ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
             result.ExitCode == 0 ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, parent,
             stopwatch.ElapsedMilliseconds, Counts: new(Code: result.ExitCode, Context: tool, Items: standardOutput.Count, Errors: standardError.Count)));
         return result;
+    }
+
+    private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)
+    {
+        var buffer = new char[4096];
+        var output = new StringBuilder(Math.Min(buffer.Length, limit));
+        var truncated = false;
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) != 0)
+        {
+            var accepted = Math.Min(read, limit - output.Length);
+            output.Append(buffer, 0, accepted);
+            truncated |= accepted != read;
+        }
+        return (output.ToString(), truncated);
     }
 
     private async Task ReadLinesAsync(StreamReader reader, ConcurrentQueue<string> target, Action<string>? callback)

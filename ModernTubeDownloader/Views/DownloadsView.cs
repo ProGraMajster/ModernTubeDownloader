@@ -1376,9 +1376,22 @@ internal sealed partial class DownloadsView : UserControl
             ? $"{localizedDetail}\n\n{failure}\n\n{text["Error.Suggestion"]}" : localizedDetail;
         if (item.FailureTechnicalSummary is { Length: > 0 } technical)
             detail += $"\n\n{text["Error.Details"]}\n{technical}";
+        var title = text.Get("Queue.DetailsTitle", item.Title);
+        var message = text.Get("Queue.DetailsBody", status, detail);
+        var record = item.Status == DownloadStatus.Completed ? services.History.Find(item.Id) : null;
+        if (record is not null && MediaVerificationService.Eligible(record) &&
+            string.Equals(item.FinalFile, record.FinalPath, StringComparison.OrdinalIgnoreCase))
+        {
+            using var details = AppMessageBox.Confirmation(title, message, text["MediaVerification.Verify"], text["Common.Close"], "QueueMediaVerify");
+            if (await details.ShowDialog(owner) == DialogResult.Yes && !disposed)
+            {
+                using var verify = new MediaVerificationForm(services, record);
+                await verify.ShowDialog(owner);
+            }
+            return;
+        }
         using var dialog = new MessageBoxForm(
-            text.Get("Queue.DetailsTitle", item.Title),
-            text.Get("Queue.DetailsBody", status, detail));
+            title, message);
         await dialog.ShowDialog(owner);
     }
 

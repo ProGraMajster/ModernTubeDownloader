@@ -156,6 +156,9 @@ public sealed record DownloadHistoryEntry(
     double? DurationSeconds = null,
     long? FileSizeBytes = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MediaVerification? Verification { get; init; }
+
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; init; }
 
