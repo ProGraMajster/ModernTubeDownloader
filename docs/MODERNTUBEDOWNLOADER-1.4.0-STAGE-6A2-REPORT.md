@@ -17,7 +17,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
 | #17 Web Remote | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
 | #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
-| #6 Process API | PARTIAL | Existing tree containment retained, with the remaining evaluation scenarios tracked in the issue. |
+| #6 Process API | DECISION DOCUMENTED / PARTIAL QUALIFICATION | Keep the current runner, with explicitly disposed readers. Synthetic scenarios covered bounded probes, cancellation, timeouts, descendants, both streams and handle ownership. Long-transfer retained output still needs qualification. |
 
 ## A — Queue priority and bulk actions
 
@@ -89,6 +89,10 @@ The browser uses the existing LAN server, middleware and mutation limits. A VOD 
 The browser reads at most 30 VOD and 30 LIVE rows per page. VOD and LIVE maintain independent filters and page cursors. The LIVE projection contains the existing recording duration, bytes, rate, status, next check and actions. Polling preserves priority drafts and the open priority selector. Interrupted requests keep the draft until an acknowledgement or a new server eligibility state. The earlier unpaged URLs remain compatible with existing clients.
 
 17 focused Release tests passed. Loopback authentication and Origin validation, invalid priority, active-job rejection, atomic priority persistence, preset option snapshots and LIVE paging were exercised. All 97 JavaScript tests passed, including validation, form preservation and bounded LIVE and VOD requests. Mobile browser rendering and reconnect after a real link drop remain open. The optional tool and storage summary is deferred within the current milestone.
+
+## D — Process API decision
+
+The isolated comparison preserved the existing process owner and revealed per-launch growth when the runner left the acquired output readers for finalization. Explicit disposal reduced the observed increase from 74 to 2 handles across 36 measured launches. New one-shot capture remained slower to close a process tree when a grandchild retained the output pipe. The 65-test focused regression passed with the disposal change. [Decision and qualification data](development/process-api-evaluation.md)
 
 ## Stage 6B and Stage 7
 
