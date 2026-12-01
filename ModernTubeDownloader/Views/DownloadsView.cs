@@ -1235,6 +1235,10 @@ internal sealed partial class DownloadsView : UserControl
         queueMenu.Items.Clear();
         AddQueueMenu(text["Queue.Batch.Title"], () => _ = ShowQueueBatchAsync(), items.Count > 0);
         AddQueueMenu(text["Preset.Title"], () => _ = ShowNamedPresetsAsync());
+        AddQueueMenu(text["Queue.Schedule.Title"], () =>
+        {
+            if (selected is not null) _ = ShowVodScheduleAsync(selected.Id);
+        }, selected is { Status: DownloadStatus.Queued, LiveSession: null } && !services.Queue.IsReadOnly);
         if (dashboard)
             AddQueueMenu((AppearancePresentation.Current.ModernDashboardShell.GroupPlaylists ? "✓ " : "") + text["PlaylistGroup.Preference"], () => _ = TogglePlaylistGroupingAsync());
         AddQueueMenu(text["Queue.ClearPending"], () => services.Queue.RemoveAllPending(),
@@ -1260,6 +1264,14 @@ internal sealed partial class DownloadsView : UserControl
     {
         if (FindForm() is not { } owner) return;
         using var form = new QueueBatchForm(services);
+        await form.ShowDialog(owner);
+    }
+
+    private async Task ShowVodScheduleAsync(Guid id)
+    {
+        if (FindForm() is not { } owner ||
+            services.Queue.Find(id) is not { Status: DownloadStatus.Queued, LiveSession: null } item) return;
+        using var form = new VodScheduleForm(services, item);
         await form.ShowDialog(owner);
     }
 

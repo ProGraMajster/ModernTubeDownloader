@@ -23,7 +23,7 @@ internal sealed class QueueBatchForm : Form
         clear = new(), apply = new(), close = new();
     private readonly HashSet<Guid> selection = [];
     private readonly DownloadStatus[] statuses = Enum.GetValues<DownloadStatus>();
-    private readonly QueueBatchAction[] actions = Enum.GetValues<QueueBatchAction>();
+    private readonly QueueBatchAction[] actions = Enum.GetValues<QueueBatchAction>().Where(value => value != QueueBatchAction.Schedule).ToArray();
     private readonly DownloadPriority[] priorities = Enum.GetValues<DownloadPriority>();
     private readonly CancellationTokenSource lifetime = new();
     private Guid[] visible = [];

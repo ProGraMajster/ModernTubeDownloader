@@ -63,6 +63,8 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger) :
                     throw new JsonException("The saved queue contains an empty or duplicate task identity.");
                 if (!Enum.IsDefined(item.Status))
                     throw new JsonException("The saved queue contains an unknown task status.");
+                if (item.ScheduledStart is { IsValid: false })
+                    throw new JsonException("The saved queue contains an invalid VOD schedule.");
                 var workspace = item.JobSessionId == Guid.Empty ? item.Id : item.JobSessionId;
                 if (!workspaces.Add(workspace))
                     throw new JsonException("The saved queue contains duplicate workspace identities.");

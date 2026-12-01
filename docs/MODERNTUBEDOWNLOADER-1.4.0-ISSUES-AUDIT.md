@@ -65,3 +65,5 @@ Lokalna sonda .NET 11.0.0 użyła tego samego FakeTool i przeplatała po 12 pró
 ## Stage 6A.2 implementation evidence
 
 The product decisions now define three persistent priority lanes, explicit preset inheritance, recoverable History relinking, bounded media verification, and UTC VOD scheduling. #10 has a desktop implementation for durable priorities, stale-preview rejection, global pause and paged multi-selection. #11 adds application from the download, playlist, Batch and queue routes in both shells. Remote validation remains open under #17. Stage 7 retains native and real-media qualification. [Stage 6A.2 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
+
+#14 implements per-job scheduling through the existing queue and worker. The deterministic clock and both headless shells covered the persistence, DST and admission paths. Native keyboard and real-device clock-change checks remain open.

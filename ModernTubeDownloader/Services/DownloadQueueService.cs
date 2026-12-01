@@ -401,21 +401,24 @@ public sealed partial class DownloadQueueService
         Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Pause));
     }
 
-    internal DownloadQueueItem? TryTakeNext()
+    internal DownloadQueueItem? TryTakeNext() => TryTakeNext(DateTimeOffset.UtcNow, out _);
+
+    internal DownloadQueueItem? TryTakeNext(DateTimeOffset utcNow, out DateTimeOffset? nextScheduledStart)
     {
         DownloadQueueItem? item;
+        nextScheduledStart = null;
         lock (sync)
         {
             if (IsReadOnly || isPaused || publishingBatch || Storage.State.IsBlocked)
                 return null;
-            item = ChooseNextItem();
+            item = ChooseNextItem(utcNow, out nextScheduledStart);
             if (item is not null)
             {
                 admissionOwners.Add(item.Id);
                 item.Status = DownloadStatus.Waiting;
                 item.StatusMessage = "Preparing download";
                 item.StatusMessageKey = "Queue.Detail.Preparing";
-                item.StartedAt = DateTimeOffset.Now;
+                item.StartedAt = utcNow;
                 revision++;
             }
         }

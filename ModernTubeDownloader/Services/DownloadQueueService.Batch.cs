@@ -2,13 +2,14 @@ using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Services;
 
-internal enum QueueBatchAction { Priority, Retry, Pause, MoveUp, MoveDown, Remove, ApplyPreset }
+internal enum QueueBatchAction { Priority, Retry, Pause, MoveUp, MoveDown, Remove, ApplyPreset, Schedule }
 internal enum QueueBatchSkip { None, Missing, Active, State, NoChange, NoNeighbor }
 internal enum QueueBatchResult { Committed, Changed, Blocked, Empty }
 
-internal sealed record QueueBatchEntry(Guid Id, int Position, DownloadStatus Status, DownloadPriority Priority, QueueBatchSkip Skip, string? OutputDirectory = null);
+internal sealed record QueueBatchEntry(Guid Id, int Position, DownloadStatus Status, DownloadPriority Priority, QueueBatchSkip Skip,
+    string? OutputDirectory = null, VodSchedule? ScheduledStart = null);
 internal sealed record QueueBatchPreview(QueueBatchAction Action, DownloadPriority Priority, IReadOnlyList<QueueBatchEntry> Entries,
-    EffectiveDownloadPreset? Preset = null)
+    EffectiveDownloadPreset? Preset = null, VodSchedule? ScheduledStart = null)
 {
     internal int Eligible => Entries.Count(entry => entry.Skip == QueueBatchSkip.None);
 }
@@ -32,20 +33,35 @@ public sealed partial class DownloadQueueService
         if (!Enum.IsDefined(priority)) throw new ArgumentOutOfRangeException(nameof(priority));
     }
 
-    private DownloadQueueItem? ChooseNextItem()
+    private DownloadQueueItem? ChooseNextItem(DateTimeOffset utcNow, out DateTimeOffset? nextScheduledStart)
     {
+        DateTimeOffset? nextScheduled = null;
+        nextScheduledStart = null;
+        bool IsReady(DownloadQueueItem item)
+        {
+            if (item.Status != DownloadStatus.Queued || admissionOwners.Contains(item.Id)) return false;
+            if (item.ScheduledStart is not { } schedule || schedule.DueUtc <= utcNow) return true;
+            if (nextScheduled is null || schedule.DueUtc < nextScheduled) nextScheduled = schedule.DueUtc;
+            return false;
+        }
+
         // Legacy and default-only queues keep the original first-eligible fast path.
         if (!hasCustomPriority)
         {
-            var next = items.FirstOrDefault(item => item.Status == DownloadStatus.Queued && !admissionOwners.Contains(item.Id));
-            if (next is not null) priorityTurn = priorityTurn == 5 ? 6 : 5;
-            return next;
+            foreach (var item in items)
+                if (IsReady(item))
+                {
+                    priorityTurn = priorityTurn == 5 ? 6 : 5;
+                    return item;
+                }
+            nextScheduledStart = nextScheduled;
+            return null;
         }
         DownloadQueueItem? normal = null, high = null, low = null;
         var preferred = AdmissionOrder[priorityTurn];
         foreach (var item in items)
         {
-            if (item.Status != DownloadStatus.Queued || admissionOwners.Contains(item.Id)) continue;
+            if (!IsReady(item)) continue;
             if (item.Priority == preferred)
             {
                 priorityTurn = (priorityTurn + 1) % AdmissionOrder.Length;
@@ -72,6 +88,7 @@ public sealed partial class DownloadQueueService
             priorityTurn = (turn + 1) % AdmissionOrder.Length;
             return next;
         }
+        nextScheduledStart = nextScheduled;
         return null;
     }
 
@@ -86,16 +103,17 @@ public sealed partial class DownloadQueueService
     }
 
     internal QueueBatchPreview PreviewBatch(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected,
-        EffectiveDownloadPreset? preset = null)
+        EffectiveDownloadPreset? preset = null, VodSchedule? scheduledStart = null)
     {
         ValidatePriority(priority);
         if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));
         if (action == QueueBatchAction.ApplyPreset && preset is null) throw new ArgumentNullException(nameof(preset));
-        lock (sync) return BuildPreview(action, priority, selected, preset);
+        if (scheduledStart is { IsValid: false }) throw new ArgumentOutOfRangeException(nameof(scheduledStart));
+        lock (sync) return BuildPreview(action, priority, selected, preset, scheduledStart);
     }
 
     private QueueBatchPreview BuildPreview(QueueBatchAction action, DownloadPriority priority, IReadOnlySet<Guid> selected,
-        EffectiveDownloadPreset? preset)
+        EffectiveDownloadPreset? preset, VodSchedule? scheduledStart)
     {
         var found = new Dictionary<Guid, QueueBatchEntry>(selected.Count);
         var move = action is QueueBatchAction.MoveUp or QueueBatchAction.MoveDown;
@@ -105,7 +123,7 @@ public sealed partial class DownloadQueueService
         {
             var item = items[index];
             var included = selected.Contains(item.Id);
-            var skip = included ? GetSkip(item, action, priority, preset) : QueueBatchSkip.State;
+            var skip = included ? GetSkip(item, action, priority, preset, scheduledStart) : QueueBatchSkip.State;
             var lane = (int)item.Priority;
             if (move)
             {
@@ -113,13 +131,15 @@ public sealed partial class DownloadQueueService
                 else if (!blocker[lane]) skip = QueueBatchSkip.NoNeighbor;
             }
             if (included) found[item.Id] = new(item.Id, index, item.Status, item.Priority, skip,
-                preset is not null ? item.OutputDirectory ?? preset.Directory : null);
+                preset is not null ? item.OutputDirectory ?? preset.Directory : null,
+                action == QueueBatchAction.Schedule ? item.ScheduledStart : null);
         }
         return new(action, priority, selected.Order().Select(id => found.GetValueOrDefault(id) ??
-            new(id, -1, default, default, QueueBatchSkip.Missing)).ToArray(), preset);
+            new(id, -1, default, default, QueueBatchSkip.Missing)).ToArray(), preset, scheduledStart);
     }
 
-    private QueueBatchSkip GetSkip(DownloadQueueItem item, QueueBatchAction action, DownloadPriority priority, EffectiveDownloadPreset? preset)
+    private QueueBatchSkip GetSkip(DownloadQueueItem item, QueueBatchAction action, DownloadPriority priority, EffectiveDownloadPreset? preset,
+        VodSchedule? scheduledStart)
     {
         if (IsActive(item.Status) || admissionOwners.Contains(item.Id)) return QueueBatchSkip.Active;
         return action switch
@@ -129,6 +149,8 @@ public sealed partial class DownloadQueueService
             _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
             QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
             QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,
+            QueueBatchAction.Schedule when item.LiveSession is not null => QueueBatchSkip.State,
+            QueueBatchAction.Schedule when item.ScheduledStart == scheduledStart => QueueBatchSkip.NoChange,
             QueueBatchAction.ApplyPreset when preset is null || item.LiveSession is not null ||
                 item.AttemptCount > 0 || item.StartedAt is not null || item.TemporaryFiles.Count > 0 ||
                 DownloadOptionCompatibilityValidator.Check(item.RequestedRange, preset.Subtitles, preset.SponsorBlock, preset.Container) != DownloadOptionIssue.None
@@ -153,7 +175,8 @@ public sealed partial class DownloadQueueService
                 token.ThrowIfCancellationRequested();
                 if (IsReadOnly || Storage.State.IsBlocked || pause && (settings is null || settings.LoadFailed))
                     return QueueBatchResult.Blocked;
-                var latest = BuildPreview(preview.Action, preview.Priority, preview.Entries.Select(entry => entry.Id).ToHashSet(), preview.Preset);
+                var latest = BuildPreview(preview.Action, preview.Priority, preview.Entries.Select(entry => entry.Id).ToHashSet(),
+                    preview.Preset, preview.ScheduledStart);
                 if (!latest.Entries.SequenceEqual(preview.Entries)) return QueueBatchResult.Changed;
                 if (latest.Eligible == 0) return QueueBatchResult.Empty;
 
@@ -237,6 +260,7 @@ public sealed partial class DownloadQueueService
                 if (!selected.Contains(proposal[index].Id)) continue;
                 var item = proposal[index].PersistenceCopy();
                 if (preview.Action == QueueBatchAction.Priority) item.Priority = preview.Priority;
+                else if (preview.Action == QueueBatchAction.Schedule) item.ScheduledStart = preview.ScheduledStart;
                 else if (preview.Preset is { } preset)
                 {
                     item.QualityPresetId = preset.Quality.Id;

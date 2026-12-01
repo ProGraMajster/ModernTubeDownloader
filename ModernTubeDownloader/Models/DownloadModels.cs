@@ -53,6 +53,7 @@ public sealed class DownloadQueueItem
     public double? DurationSeconds { get; set; }
     public string QualityPresetId { get; set; } = "best";
     public DownloadPriority Priority { get; set; }
+    public VodSchedule? ScheduledStart { get; set; }
     public PreferredVideoContainer PreferredVideoContainer { get; set; } = PreferredVideoContainer.Auto;
     public MediaTimeRange RequestedRange { get; set; } = MediaTimeRange.Full;
     public SubtitleOptions SubtitleOptions { get; set; } = new();
