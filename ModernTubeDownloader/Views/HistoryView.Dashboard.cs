@@ -19,6 +19,7 @@ internal sealed partial class HistoryView
     private void SelectHistory(object? sender, DownloadHistoryEntry selected)
     {
         selectedEntry = selected;
+        verifySelected.Enabled = MediaVerificationService.Eligible(selected);
         selectedId = selected.QueueItemId; selectedPath = selected.FinalPath;
         inspector?.ShowHistory(selected); inspectedEntry = selected;
         foreach (var row in cards) row.SetDashboard(dashboard, row.ItemId == selectedId && row.ItemPath == selectedPath);
@@ -275,7 +276,7 @@ internal sealed partial class HistoryEntryCard
     {
         if (presentationInitialized && dashboard == value && rowSelected == selected) return;
         presentationInitialized = true;
-        dashboard = value; rowSelected = selected; TabStop = value; SetControlBehavior(ControlBehaviors.Selectable, value);
+        dashboard = value; rowSelected = selected; TabStop = true; SetControlBehavior(ControlBehaviors.Selectable, true);
         thumbnail.RoundedPreview = value;
         AccessibleAutomationId = $"HistoryItem-{entry.QueueItemId:N}-{entry.LivePartIndex?.ToString() ?? "vod"}"; AccessibleName = entry.Title;
         AppTypography.SetDashboardPresentation(this, value);

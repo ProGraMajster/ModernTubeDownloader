@@ -27,6 +27,7 @@ internal sealed partial class HistoryView : UserControl
     private readonly Panel pager = new();
     private readonly Button classicPrevious = new() { AccessibleAutomationId = "HistoryPreviousPage" };
     private readonly Button classicNext = new() { AccessibleAutomationId = "HistoryNextPage" };
+    private readonly Button verifySelected = new DashboardButton { AccessibleAutomationId = "HistoryVerifySelected", Enabled = false };
     private readonly Label pageSummary = new() { AccessibleAutomationId = "HistoryPageSummary" };
     private readonly ModernFormsNext.Timer debounce = new() { Interval = 200 };
     private CancellationTokenSource? filtering;
@@ -52,7 +53,9 @@ internal sealed partial class HistoryView : UserControl
         AppUi.BindBackground(header);
         pageTitle = AppUi.Heading(string.Empty, 24f);
         pageSubtitle = AppUi.Muted();
-        header.Controls.AddRange([pageTitle, pageSubtitle]);
+        AppUi.Secondary(verifySelected);
+        verifySelected.Click += async (_, _) => { if (selectedEntry is { } row) await ShowMediaVerificationAsync(row); };
+        header.Controls.AddRange([pageTitle, pageSubtitle, verifySelected]);
 
         searchPanel = new Panel();
         AppUi.Card(searchPanel);
@@ -114,13 +117,16 @@ internal sealed partial class HistoryView : UserControl
     {
         PerformanceDiagnostics.Increment("history.layouts");
         pager.Visible = !dashboard;
+        verifySelected.Visible = !dashboard;
         if (dashboard) { LayoutDashboard(); return; }
         pageSubtitle.Visible = true;
         const int page = 28;
         var width = Math.Max(540, ClientSize.Width - (page * 2));
         header.SetBounds(page, 14, width, AppTypography.TextHeight(62));
-        pageTitle.SetBounds(0, 0, width, 36);
+        var verifyWidth = Math.Min(width / 3, DashboardVisual.ActionWidth(verifySelected));
+        pageTitle.SetBounds(0, 0, Math.Max(1, width - verifyWidth - 8), 36);
         pageSubtitle.SetBounds(0, 38, width, 24);
+        verifySelected.SetBounds(width - verifyWidth, 0, verifyWidth, AppTypography.TextHeight(36));
         AppTypography.ReflowRows(header);
         searchPanel.SetBounds(page, header.Bottom + 8, width, AppTypography.TextHeight(76));
         search.SetBounds(18, 16, width - 36, 44);
@@ -247,6 +253,11 @@ internal sealed partial class HistoryView : UserControl
             selectedEntry = selected;
             selectedId = selected?.QueueItemId; selectedPath = selected?.FinalPath;
         }
+        else
+        {
+            selectedEntry = entries.FirstOrDefault(entry => entry.QueueItemId == selectedId && entry.FinalPath == selectedPath);
+            verifySelected.Enabled = MediaVerificationService.Eligible(selectedEntry);
+        }
         list.SuspendLayout();
         try
         {
@@ -258,12 +269,7 @@ internal sealed partial class HistoryView : UserControl
                     card.SetDashboard(dashboard, selectedId == entries[index].QueueItemId && selectedPath == entries[index].FinalPath);
                     card.SelectionRequested += SelectHistory;
                     card.RetryRequested += (_, source) => RetryRequested?.Invoke(this, source);
-                    card.VerifyRequested += async (_, row) =>
-                    {
-                        if (FindForm() is not { } owner || !MediaVerificationService.Eligible(row)) return;
-                        using var form = new MediaVerificationForm(services, row);
-                        await form.ShowDialog(owner);
-                    };
+                    card.VerifyRequested += async (_, row) => await ShowMediaVerificationAsync(row);
                     card.CopySourceRequested += async (_, source) =>
                     {
                         try { await Clipboard.SetTextAsync(source); }
@@ -317,6 +323,7 @@ internal sealed partial class HistoryView : UserControl
     {
         pageTitle.Text = text[dashboard ? "Nav.History" : "History.Title"];
         pageSubtitle.Text = text["History.Subtitle"];
+        verifySelected.Text = text["MediaVerification.Verify"];
         search.Placeholder = text["History.SearchPlaceholder"];
         classicPrevious.Text = text["Playlist.PreviousPage"];
         classicNext.Text = text["Playlist.NextPage"];
@@ -331,6 +338,13 @@ internal sealed partial class HistoryView : UserControl
     }
 
     private void ViewSizeChanged(object? sender, EventArgs e) => UpdateLayout();
+
+    private async Task ShowMediaVerificationAsync(DownloadHistoryEntry row)
+    {
+        if (FindForm() is not { } owner || !MediaVerificationService.Eligible(row)) return;
+        using var form = new MediaVerificationForm(services, row);
+        await form.ShowDialog(owner);
+    }
     private void ListSizeChanged(object? sender, EventArgs e) => ResizeCards();
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyLocalization);
 

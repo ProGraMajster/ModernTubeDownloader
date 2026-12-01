@@ -54,6 +54,8 @@ The optional automatic mode defaults to off. It accepts only fresh, finalized Hi
 
 34 Release tests passed with the local real-tool smoke enabled. FakeTool covered timeout, cancellation, missing and corrupt files, tool unavailability, oversized simultaneous output, invalid JSON, no streams, a container mismatch and protection of a changed History reference. The real-tool test generated a one-second PCM WAV in an isolated profile, verified it, then checked an invalid WAV. Both shells rendered the result through ModernFormsTestHost. Native window behavior, a real download or recording followed by verification, and test coverage for permission-denied and offline-drive cases remain open.
 
+The first hosted FFprobe revision failed the existing compact History layout regression because it added a third button to the Classic card. The Classic action now uses the selected record in the History header. The old card height, two card buttons and regression assertion are retained. The headless Debug verification, compact, locale and History paging selection passed locally. [Initial hosted failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615)
+
 ## Stage 6B and Stage 7
 
 The [UI/UX audit](MODERNTUBEDOWNLOADER-1.4.0-UI-UX-AUDIT.md) and [release qualification checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md) remain the records of remaining presentation and native work. The original Stage 3 soak remains incomplete. Stage 7 retains the isolated Windows sessions, real downloads and installer acceptance.

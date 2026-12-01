@@ -46,10 +46,10 @@ internal sealed partial class HistoryEntryCard
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (!dashboard || e.Handled) return;
+        if (e.Handled) return;
         if (e.KeyCode is Keys.Enter or Keys.Space)
         { e.Handled = e.SuppressKeyPress = true; SelectionRequested?.Invoke(this, entry); }
-        else if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift)
+        else if (dashboard && (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift))
         { e.Handled = e.SuppressKeyPress = true; ShowHistoryMenu(); }
     }
     protected override void OnMouseUp(MouseEventArgs e)

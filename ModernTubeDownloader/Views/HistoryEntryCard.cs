@@ -22,7 +22,6 @@ internal sealed partial class HistoryEntryCard : UserControl
     private readonly Label path;
     private readonly Button openFile;
     private readonly Button openFolder;
-    private readonly Button verifyButton = new();
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private bool disposed;
     private readonly ToolTip rowTips = new();
@@ -58,9 +57,7 @@ internal sealed partial class HistoryEntryCard : UserControl
         openFolder.Enabled = Directory.Exists(System.IO.Path.GetDirectoryName(entry.FinalPath));
         openFile.Click += (_, _) => ShellService.OpenFile(this.entry.FinalPath);
         openFolder.Click += (_, _) => ShellService.OpenFolderForFile(System.IO.Path.GetDirectoryName(this.entry.FinalPath));
-        verifyButton.Click += (_, _) => VerifyRequested?.Invoke(this, this.entry);
-        AppUi.Secondary(verifyButton);
-        Controls.AddRange([placeholder, thumbnail, title, facts, path, openFile, openFolder, verifyButton]);
+        Controls.AddRange([placeholder, thumbnail, title, facts, path, openFile, openFolder]);
         Click += (_, _) => SelectionRequested?.Invoke(this, this.entry);
         title.Click += (_, _) => SelectionRequested?.Invoke(this, this.entry);
         thumbnail.Click += (_, _) => SelectionRequested?.Invoke(this, this.entry);
@@ -88,13 +85,12 @@ internal sealed partial class HistoryEntryCard : UserControl
 
     private void LayoutControlsCore()
     {
-        verifyButton.Visible = !dashboard;
         if (dashboard) { LayoutDashboardCard(); return; }
         openFile.Visible = true; foreach (var cell in cells) cell.Visible = false;
         var appearance = AppearancePresentation.Current.History;
         // Compact list is a density choice, not the narrow-window stacked layout.
         var compact = Width < 760;
-        Height = AppTypography.TextHeight(compact ? (appearance.CompactList ? 172 : 184) : (appearance.CompactList ? 148 : 154));
+        Height = AppTypography.TextHeight(compact ? (appearance.CompactList ? 172 : 184) : (appearance.CompactList ? 120 : 132));
         var imageWidth = AppearancePresentation.ImageWidth(appearance.ThumbnailSize, compact ? 144 : 168);
         placeholder.SetBounds(18, 18, imageWidth, imageWidth * 9 / 16);
         thumbnail.SetBounds(18, 18, imageWidth, imageWidth * 9 / 16);
@@ -111,13 +107,11 @@ internal sealed partial class HistoryEntryCard : UserControl
         {
             openFile.SetBounds(18, 125, 134, 40);
             openFolder.SetBounds(162, 125, 146, 40);
-            verifyButton.SetBounds(318, 125, Math.Max(1, Math.Min(190, Width - 336)), 40);
         }
         else
         {
             openFile.SetBounds(Width - 18 - actionWidth, 18, actionWidth, 40);
-            openFolder.SetBounds(Width - 18 - actionWidth, 61, actionWidth, 36);
-            verifyButton.SetBounds(Width - 18 - actionWidth, 101, actionWidth, 36);
+            openFolder.SetBounds(Width - 18 - actionWidth, 68, actionWidth, 40);
         }
         AppTypography.ReflowRows(this);
     }
@@ -126,9 +120,6 @@ internal sealed partial class HistoryEntryCard : UserControl
     {
         openFile.Text = text["Common.OpenFile"];
         openFolder.Text = text["Common.OpenFolder"];
-        verifyButton.Text = text["MediaVerification.Verify"];
-        verifyButton.Enabled = MediaVerificationService.Eligible(entry);
-        verifyButton.AccessibleAutomationId = "HistoryVerify-" + entry.QueueItemId.ToString("N");
         var qualityId = entry.QualityPresetId ?? QualityPreset.All
             .FirstOrDefault(item => string.Equals(item.DisplayName, entry.Quality, StringComparison.OrdinalIgnoreCase))?.Id;
         var quality = qualityId is not null ? text[$"Quality.{qualityId}"] : entry.Quality;
