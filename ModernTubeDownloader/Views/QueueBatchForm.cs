@@ -95,6 +95,7 @@ internal sealed class QueueBatchForm : Form
         QueueBatchAction.MoveUp => services.Localization["Queue.MoveUp"],
         QueueBatchAction.MoveDown => services.Localization["Queue.MoveDown"],
         QueueBatchAction.Remove => services.Localization["Queue.RemoveSelected"],
+        QueueBatchAction.ApplyPreset => services.Localization["Preset.Use"],
         _ => Label("Priority")
     };
 
@@ -157,13 +158,29 @@ internal sealed class QueueBatchForm : Form
             var snapshot = selection.ToHashSet();
             var operation = actions[action.SelectedIndex];
             var target = priorities[priority.SelectedIndex];
-            var preview = await Task.Run(() => services.Queue.PreviewBatch(operation, target, snapshot), lifetime.Token);
+            EffectiveDownloadPreset? preset = null;
+            if (operation == QueueBatchAction.ApplyPreset)
+            {
+                using var chooser = new NamedDownloadPresetsForm(services, true);
+                await chooser.ShowDialog(this);
+                if (disposed || chooser.SelectedPreset is not { } selected) return;
+                preset = DownloadPresetLibrary.Resolve(services.Settings.Current, selected, MediaTimeRange.Full);
+            }
+            var preview = await Task.Run(() => services.Queue.PreviewBatch(operation, target, snapshot, preset), lifetime.Token);
             if (disposed) return;
             var counts = services.Localization.Get("Queue.Batch.Preview", preview.Entries.Count, preview.Eligible, preview.Entries.Count - preview.Eligible);
             var reasons = preview.Entries.Where(entry => entry.Skip != QueueBatchSkip.None).GroupBy(entry => entry.Skip)
                 .Select(group => $"{Label(group.Key.ToString())} · {group.Count():N0}");
             var description = string.Join(Environment.NewLine, new[] { counts }.Concat(reasons));
             if (preview.Eligible == 0) { status.Text = description; return; }
+            if (preset is not null)
+            {
+                var directories = preview.Entries.Where(entry => entry.Skip == QueueBatchSkip.None)
+                    .Select(entry => entry.OutputDirectory).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                description += Environment.NewLine + NamedDownloadPresetsForm.Describe(services, preset, includeDirectory: false) +
+                    Environment.NewLine + services.Localization.Get("Preset.Folders", directories.Length);
+                if (directories.Length <= 3) description += Environment.NewLine + string.Join(Environment.NewLine, directories);
+            }
             using var confirm = AppMessageBox.Confirmation(ActionLabel(operation), description, Label("Review"),
                 services.Localization["Common.Cancel"], "QueueBatchConfirm");
             if (await confirm.ShowDialog(this) != DialogResult.Yes || disposed) return;
@@ -176,9 +193,13 @@ internal sealed class QueueBatchForm : Form
             Render();
         }
         catch (OperationCanceledException) when (disposed) { }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (DownloadOptionException error)
         {
-            if (!disposed) status.Text = Label("Failed");
+            if (!disposed) status.Text = services.Localization[DownloadOptionCompatibilityValidator.MessageKey(error.Issue)];
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            if (!disposed) status.Text = error is ArgumentException or InvalidDataException ? services.Localization["Preset.Invalid"] : Label("Failed");
             services.Logger.Error("Queue batch could not be committed.", error);
         }
         finally

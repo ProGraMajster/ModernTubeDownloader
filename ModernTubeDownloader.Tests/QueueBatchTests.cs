@@ -121,6 +121,34 @@ public sealed class QueueBatchTests
     private static DownloadQueueItem Job(string name, DownloadPriority priority = DownloadPriority.Normal) =>
         new() { Title = name, VideoId = name, Priority = priority };
 
+    [Fact]
+    public async Task ApplyPresetSkipsClaimedAndRecoveryJobsAndRetainsExplicitFolder()
+    {
+        var active = Job("active");
+        var recovery = Job("recovery");
+        recovery.AttemptCount = 1;
+        var eligible = Job("eligible");
+        eligible.OutputDirectory = Path.Combine(Path.GetTempPath(), "explicit");
+        var store = new FixtureStore([active, recovery, eligible]);
+        var queue = new DownloadQueueService(store, new NullAppLogger());
+        await queue.LoadAsync();
+        Assert.Equal(active.Id, queue.TryTakeNext()!.Id);
+        var preset = new EffectiveDownloadPreset("Preset", QualityPreset.Find("360"), PreferredVideoContainer.Mkv,
+            new(), new(), Path.Combine(Path.GetTempPath(), "default"), new(true, true, false, false));
+        var preview = queue.PreviewBatch(QueueBatchAction.ApplyPreset, DownloadPriority.Normal,
+            new HashSet<Guid> { active.Id, recovery.Id, eligible.Id }, preset);
+        Assert.Equal(1, preview.Eligible);
+        Assert.Contains(preview.Entries, entry => entry.Id == active.Id && entry.Skip == QueueBatchSkip.Active);
+        Assert.Contains(preview.Entries, entry => entry.Id == recovery.Id && entry.Skip == QueueBatchSkip.State);
+        Assert.Equal(QueueBatchResult.Committed, await queue.CommitBatchAsync(preview));
+        Assert.Null(queue.Find(active.Id)!.OutputOptions);
+        Assert.Null(queue.Find(recovery.Id)!.OutputOptions);
+        var saved = store.Items.Single(item => item.Id == eligible.Id);
+        Assert.Equal(eligible.OutputDirectory, saved.OutputDirectory);
+        Assert.Equal(preset.Output, saved.OutputOptions);
+        Assert.Equal("360", saved.QualityPresetId);
+    }
+
     private sealed class FixtureStore(IReadOnlyList<DownloadQueueItem> initial) : IQueuePersistence
     {
         internal IReadOnlyList<DownloadQueueItem> Items { get; private set; } = initial;

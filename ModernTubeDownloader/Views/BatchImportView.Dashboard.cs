@@ -9,7 +9,7 @@ namespace ModernTubeDownloader.Views;
 internal sealed partial class BatchImportView
 {
     private static readonly string[] SourceActions = ["Browse", "Paste", "Import", "Automatic", "Examples", "Recovery", "Organize"];
-    private static readonly string[] PrimaryActions = ["Add", "Analyze", "Pause", "Cancel", "ResumeQueue", "Export"];
+    private static readonly string[] PrimaryActions = ["Add", "Analyze", "Pause", "Cancel", "ResumeQueue", "NamedPreset", "Export"];
     private static readonly string[] SelectionActions = ["SelectPage", "ClearSelection", "Apply", "Remove"];
     private bool dashboard, dashboardOptionsExpanded;
     private Panel? sourceCard, resultCard, dashboardOptions, dashboardHeader;

@@ -62,6 +62,7 @@ internal sealed partial class BatchImportView : UserControl
         Add("Analyze", () => _ = RunAsync(AnalyzeAsync)); Add("Pause", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.SetPausedAsync(s, !s.Paused); }));
         Add("Cancel", () => { if (busy) operationCancellation?.Cancel(); else _ = RunAsync(services.Batch.CancelAsync); });
         Add("Add", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.AddReadyAsync(s, ActionSelection(s), OperationToken, OperationProgress()); }));
+        Add("NamedPreset", () => _ = RunAsync(ShowBatchPresetAsync));
         Add("Export", () => _ = RunAsync(ExportAsync)); Add("SelectPage", () => { if (this.session is { } s) foreach (var entry in CurrentPage(s).Entries) selection.Add(entry.Id); signature = ""; Render(); });
         Add("ClearSelection", () => { selection.Clear(); signature = ""; Render(); });
         Add("Apply", () => _ = RunAsync(async () => { if (this.session is { } s) { if (!range.TryGetRange(null, false, out var value, out var error)) throw new InvalidDataException(error); await services.Batch.EditAsync(s, ActionSelection(s).Intersect(selection).ToHashSet(), QualityPreset.All[quality.SelectedIndex].Id, (PreferredVideoContainer)container.SelectedIndex, value); } }));
@@ -103,7 +104,7 @@ internal sealed partial class BatchImportView : UserControl
         Text = heading.Text = services.Localization["Other.Batch.Title"]; path.Placeholder = services.Localization["Batch.Path"];
         overallTip.SetToolTip(overall, services.Localization["Batch.Estimates.Help"]);
         search.Placeholder = services.Localization["Batch.Search"];
-        foreach (var (key, button) in buttons) button.Text = services.Localization["Batch." + key];
+        foreach (var (key, button) in buttons) button.Text = services.Localization[key == "NamedPreset" ? "Preset.Title" : "Batch." + key];
         ApplyWorkflowText();
         var qualityIndex = quality.SelectedIndex; quality.Items.Clear(); foreach (var preset in QualityPreset.All) quality.Items.Add(services.Localization["Quality." + preset.Id]); quality.SelectedIndex = Math.Max(0, qualityIndex);
         var containerIndex = container.SelectedIndex; container.Items.Clear(); foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(services.Localization["Container." + value]); container.SelectedIndex = Math.Max(0, containerIndex);
@@ -123,7 +124,9 @@ internal sealed partial class BatchImportView : UserControl
             if (!disposed && showError)
             {
                 lastErrorKey = ex is BatchJsonFormatException ? "Batch.Error.JsonFormat" :
-                    ex is InvalidDataException && ex.Message.StartsWith("Batch.") ? ex.Message : "Batch.Error.Analysis";
+                    ex is InvalidDataException && (ex.Message.StartsWith("Batch.", StringComparison.Ordinal) ||
+                        ex.Message is "Preset.Invalid" or "Preset.Changed" || ex.InnerException is Services.DownloadOptionException)
+                        ? ex.Message : "Batch.Error.Analysis";
                 signature = "";
             }
         }
@@ -215,6 +218,7 @@ internal sealed partial class BatchImportView : UserControl
                 "Organize" or "Recovery" => !busy,
                 "Cancel" => busy || operating,
                 "Analyze" or "Add" => !busy && session is not null && !operating,
+                "NamedPreset" => !busy && !operating,
                 "Pause" => !busy && session is not null && services.Batch.IsAnalyzing,
                 _ => !busy && (session is not null || key is "Browse" or "Import" or "Paste" or "Examples")
             };

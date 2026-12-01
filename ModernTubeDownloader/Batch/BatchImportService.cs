@@ -122,7 +122,8 @@ public sealed partial class BatchImportService : IDisposable
         }
         var session = new BatchImportSession { FileName = name, DefaultQuality = quality, DefaultContainer = container, AnalysisWorkers = workers,
             SourceFingerprint = fingerprint, OutputRoot = outputRoot, OutputDirectory = outputDirectory, ListName = listName, CreateListSubfolder = true,
-            DestinationConfirmed = !existing.Any(value => string.Equals(value.OutputDirectory, outputDirectory, StringComparison.OrdinalIgnoreCase)) };
+            DestinationConfirmed = !existing.Any(value => string.Equals(value.OutputDirectory, outputDirectory, StringComparison.OrdinalIgnoreCase)),
+            DestinationExplicitlySelected = false };
         await Task.Run(() => store.CreateAsync(session, Rows(token), token), token);
         lock (sync) loaded.Add(session.Id, session);
         TrackSession(session);
@@ -311,7 +312,13 @@ public sealed partial class BatchImportService : IDisposable
                 if (!session.ById.TryGetValue(id, out var entry) || entry.Removed || entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Validating || entry.QueueItemId is not null || entry.AdmissionPending) continue;
                 original = entry.Copy(); owner = entry;
                 if (remove) { entry.Removed = true; entry.Status = BatchEntryStatus.Skipped; }
-                else { if (quality is not null) entry.Quality = quality; if (container is not null) entry.Container = container.Value; if (range is not null) entry.Range = range; entry.EstimatedSizeBytes = null; }
+                else
+                {
+                    if (quality is not null) { entry.Quality = quality; entry.HasExplicitQuality = true; }
+                    if (container is not null) { entry.Container = container.Value; entry.HasExplicitContainer = true; }
+                    if (range is not null) entry.Range = range;
+                    entry.EstimatedSizeBytes = null;
+                }
                 entry.Revision++; copy = entry.Copy();
             }
             try { await store.SaveEntryAsync(session, copy).ConfigureAwait(false); }
@@ -369,6 +376,7 @@ public sealed partial class BatchImportService : IDisposable
     {
         if (!session.DestinationConfirmed) throw new InvalidDataException("Batch.Error.DestinationConflict");
         var outputDirectory = session.OutputDirectory is { } destination ? DownloadOutputPolicy.NormalizeDirectory(destination) : null;
+        var preparedPreset = session.PreparedPreset;
         BatchImportEntry[] entries;
         lock (session.Sync)
         {
@@ -391,9 +399,17 @@ public sealed partial class BatchImportService : IDisposable
                     var metadata = await store.MetadataAsync(session.Id, entry.Id, token) ?? throw new InvalidDataException("Batch.Error.Metadata");
                     if (string.IsNullOrWhiteSpace(metadata.WebpageUrl)) metadata.WebpageUrl = entry.Url;
                     if (entry.Range.Validate(metadata.DurationSeconds) is not null) throw new InvalidDataException("Range.Error.Invalid");
-                    var preset = QualityPreset.Find(entry.Quality);
-                    var item = DownloadQueueItem.FromMetadata(metadata, preset, FormatSelector.Select(metadata, preset, entry.Container), entry.Container, entry.Range,
-                        settings.Current.SubtitleDefaults.Copy(), settings.Current.SponsorBlockDefaults.Copy());
+                    var quality = QualityPreset.Find(preparedPreset is not null && !entry.HasExplicitQuality && entry.Quality == session.DefaultQuality
+                        ? preparedPreset.Quality.Id : entry.Quality);
+                    var container = preparedPreset is not null && !entry.HasExplicitContainer && entry.Container == session.DefaultContainer
+                        ? preparedPreset.Container : entry.Container;
+                    var subtitles = preparedPreset?.Subtitles ?? settings.Current.SubtitleDefaults;
+                    var sponsor = preparedPreset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults;
+                    if (preparedPreset is not null)
+                        DownloadOptionCompatibilityValidator.EnsureSupported(entry.Range, subtitles, sponsor, container);
+                    var item = DownloadQueueItem.FromMetadata(metadata, quality, FormatSelector.Select(metadata, quality, container), container, entry.Range,
+                        subtitles, sponsor);
+                    preparedPreset?.ApplyOutput(item);
                     item.Id = entry.Id; // Stable durable operation identity, including terminal queue jobs.
                     item.OutputDirectory = outputDirectory;
                     candidates.Add((entry, item));

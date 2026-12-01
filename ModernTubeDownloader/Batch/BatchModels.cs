@@ -18,6 +18,8 @@ public sealed class BatchImportEntry
     public string Title { get; set; } = "";
     public string Quality { get; set; } = "best";
     public PreferredVideoContainer Container { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool HasExplicitQuality { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool HasExplicitContainer { get; set; }
     public MediaTimeRange Range { get; set; } = MediaTimeRange.Full;
     public BatchEntryStatus Status { get; set; }
     public string? ErrorKey { get; set; }
@@ -56,6 +58,9 @@ public sealed class BatchImportSession
     public string? ListName { get; set; }
     public bool CreateListSubfolder { get; set; }
     public bool DestinationConfirmed { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DestinationExplicitlySelected { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal EffectiveDownloadPreset? PreparedPreset { get; set; }
     public bool AutomaticRequested { get; set; }
     public BatchWorkflowPhase WorkflowPhase { get; set; }
     [JsonIgnore] internal object Sync { get; } = new();

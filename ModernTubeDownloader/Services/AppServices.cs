@@ -62,6 +62,7 @@ public sealed class AppServices : IDisposable
     public SourceCheckService SourceCheck { get; private set; } = null!;
     public ApplicationUpdateService Updates { get; private set; } = null!;
     public ModernTubeDownloader.Batch.BatchImportService Batch { get; private set; } = null!;
+    internal DownloadPresetLibrary DownloadPresets { get; private set; } = null!;
     public ModernTubeDownloader.Organizer.DownloadOrganizerService Organizer { get; private set; } = null!;
     internal UserExperienceService Experience { get; private set; } = null!;
     internal GitHubReleaseNotesService ReleaseNotes { get; private set; } = null!;
@@ -151,6 +152,7 @@ public sealed class AppServices : IDisposable
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
         var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail);
         var services = new AppServices(paths, logger, settings, localization, appearance, tools, metadata, queue, processor, history, thumbnails, httpClient);
+        services.DownloadPresets = new(paths);
         services.Experience = experience;
         services.ReleaseNotes = new(paths, httpClient, logger);
         services.ThumbnailTool = new(metadata.AnalyzeAsync, thumbnails, paths, logger);
