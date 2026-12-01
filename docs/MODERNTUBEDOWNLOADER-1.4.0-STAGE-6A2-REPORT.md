@@ -17,7 +17,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #16 Troubleshooting | PENDING | Link the evidence and safe actions from each failed workflow. |
 | #17 Web Remote | PARTIAL | Stage 6A paging for VOD remains in place. Extend it after the queue and preset contracts. |
 | #22 Startup decisions | PARTIAL | Existing guarded installer retained. Remaining foreground decisions are tracked in the issue. |
-| #6 Process API | PARTIAL | Existing tree containment retained, with the remaining evaluation scenarios tracked in the issue. |
+| #6 Process API | DECISION DOCUMENTED / PARTIAL QUALIFICATION | Keep the current runner, with explicitly disposed readers. Synthetic scenarios covered bounded probes, cancellation, timeouts, descendants, both streams and handle ownership. Long-transfer retained output still needs qualification. |
 
 ## A — Queue priority and bulk actions
 
@@ -57,6 +57,10 @@ The optional automatic mode defaults to off. It accepts only fresh, finalized Hi
 The first hosted FFprobe revision failed the existing compact History layout regression because it added a third button to the Classic card. The Classic action now uses the selected record in the History header. The old card height, two card buttons and regression assertion are retained. The headless Debug verification, compact, locale and History paging selection passed locally. [Initial hosted failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46726899615)
 
 A subsequent hosted build passed all executed tests and hit the no-skips gate for the machine-specific WAV probe. The generated WAV test now exercises the verified FakeTool in normal CI and can use a real tool pair through the explicit local test setting. Both routes run the same outcome, duration, stream and invalid-file assertions. [No-skips gate evidence](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46729461637)
+
+## D — Process API decision
+
+The isolated comparison preserved the existing process owner and revealed per-launch growth when the runner left the acquired output readers for finalization. Explicit disposal reduced the observed increase from 74 to 2 handles across 36 measured launches. New one-shot capture remained slower to close a process tree when a grandchild retained the output pipe. The 65-test focused regression passed with the disposal change. [Decision and qualification data](development/process-api-evaluation.md)
 
 ## Stage 6B and Stage 7
 
