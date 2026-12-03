@@ -264,6 +264,85 @@ public sealed class ToolManagerTests
         while (!predicate()) await Task.Delay(20, cancellation.Token);
     }
 
+    [Fact]
+    public async Task ManagedRetentionKeepsLegacyAndCustomDataAndRetiresOnlyRecordedFfmpegPairs()
+    {
+        await using var harness = await ToolHarness.CreateAsync(configure: settings => settings.AutoCleanManagedTools = false);
+        await harness.Manager.Initialization;
+        var old = harness.Manager.Ffmpeg;
+        var versions = ToolPackageInstaller.VersionsDirectory(harness.Paths, ExternalToolKind.Ffmpeg);
+        var unknown = Directory.CreateDirectory(Path.Combine(versions, "ff-v0")).FullName;
+        var unknownFile = Path.Combine(unknown, "ffmpeg.exe");
+        await File.WriteAllTextAsync(unknownFile, "Unrecognized legacy files remain.");
+        for (var index = 2; index <= 10; index++)
+        {
+            harness.SetFfmpegRelease($"ff-v{index}", $"ffmpeg-v{index}", $"ffprobe-v{index}");
+            await harness.Manager.CheckForUpdatesAsync();
+        }
+        var active = harness.Manager.Ffmpeg;
+        var preview = await harness.Manager.InspectStorageAsync(default);
+        Assert.Equal(200, preview.Reclaimable);
+        Assert.Equal(8, preview.Rows.Count(row => row.Kind == ExternalToolKind.Ffmpeg && row.Reason == ToolRetentionReason.Eligible));
+        Assert.Contains(preview.Rows, row => row.Kind == ExternalToolKind.Ffmpeg && row.Reason == ToolRetentionReason.Previous && row.Version == "ffmpeg-v9");
+        Assert.Contains(preview.Rows, row => row.Kind == ExternalToolKind.Ffmpeg && row.Reason == ToolRetentionReason.Unrecognized);
+        ToolStorageInventory locked;
+        using (File.Open(old.ExecutablePath!, FileMode.Open, FileAccess.Read, FileShare.None))
+            locked = await harness.Manager.CleanStorageAsync(preview, default);
+        Assert.Equal(1, locked.Errors);
+        Assert.True(File.Exists(old.ExecutablePath));
+        Assert.True(File.Exists(old.FfprobePath));
+        var finished = await harness.Manager.CleanStorageAsync(await harness.Manager.InspectStorageAsync(default), default);
+        Assert.Equal(0, finished.Errors);
+        Assert.Equal(preview.Reclaimable, locked.Removed + finished.Removed);
+        Assert.False(File.Exists(old.ExecutablePath));
+        Assert.True(File.Exists(unknownFile));
+        Assert.Equal(0, (await harness.Manager.InspectStorageAsync(default)).Reclaimable);
+        await using var use = await harness.Manager.AcquireAsync(ExternalToolKind.Ffmpeg);
+        Assert.Equal(active.ExecutablePath, use.ExecutablePath);
+        Assert.Equal("ffmpeg-v10", await harness.Validator.ValidateAsync(ExternalToolKind.Ffmpeg, use.ExecutablePath, use.FfprobePath));
+    }
+
+    [Fact]
+    public async Task AutomaticRetentionProtectsLeaseAndPendingVersionUntilDurableActivation()
+    {
+        await using var harness = await ToolHarness.CreateAsync();
+        await harness.Manager.Initialization;
+        var first = harness.Manager.YtDlp.ExecutablePath!;
+        harness.SetYtDlpRelease("v2", "yt-v2");
+        await harness.Manager.CheckForUpdatesAsync();
+        await using var lease = await harness.Manager.AcquireAsync(ExternalToolKind.YtDlp);
+        var previousActive = lease.ExecutablePath;
+        harness.SetYtDlpRelease("v3", "yt-v3");
+        await harness.Manager.CheckForUpdatesAsync();
+        var preview = await harness.Manager.InspectStorageAsync(default);
+        Assert.Equal(0, preview.Reclaimable);
+        Assert.Contains(preview.Rows, row => row.Kind == ExternalToolKind.YtDlp && row.Reason == ToolRetentionReason.Pending);
+        Assert.True(File.Exists(first));
+        await lease.DisposeAsync();
+        var state = await AtomicJsonFile.ReadAsync<ToolManagerState>(harness.Paths.ToolStateFile);
+        Assert.Equal("v3", state!.YtDlp!.ReleaseIdentity);
+        Assert.Equal("v2", state.PreviousVersions[ExternalToolKind.YtDlp].ReleaseIdentity);
+        Assert.True(File.Exists(previousActive));
+        Assert.False(File.Exists(first));
+    }
+
+    [Fact]
+    public async Task ABlockedStateCheckpointKeepsTheOldToolAndPreventsRetention()
+    {
+        await using var harness = await ToolHarness.CreateAsync();
+        await harness.Manager.Initialization;
+        var old = harness.Manager.YtDlp.ExecutablePath;
+        harness.SetYtDlpRelease("v2-blocked", "yt-v2");
+        using (File.Open(harness.Paths.ToolStateFile + ".tmp", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            await harness.Manager.CheckForUpdatesAsync();
+        Assert.Equal(old, harness.Manager.YtDlp.ExecutablePath);
+        Assert.Equal("v1", (await AtomicJsonFile.ReadAsync<ToolManagerState>(harness.Paths.ToolStateFile))!.YtDlp!.ReleaseIdentity);
+        Assert.True(File.Exists(old));
+        var result = await harness.Manager.InspectStorageAsync(default);
+        Assert.Equal(0, result.Reclaimable);
+        Assert.Contains(result.Rows, row => row.Kind == ExternalToolKind.YtDlp && row.Reason == ToolRetentionReason.Unrecognized);
+    }
+
     private sealed class ToolHarness : IAsyncDisposable
     {
         private readonly HttpClient client;
