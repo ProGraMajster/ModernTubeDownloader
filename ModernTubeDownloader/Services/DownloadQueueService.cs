@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Organizer;
 
 namespace ModernTubeDownloader.Services;
 
@@ -14,6 +15,7 @@ public sealed partial class DownloadQueueService
     private readonly Func<bool>? dependencyAvailability;
     private readonly object sync = new();
     private readonly List<DownloadQueueItem> items = [];
+    private readonly HashSet<Guid> referenceEdits = [];
     private bool isPaused;
     private readonly SemaphoreSlim checkpointGate = new(1, 1);
     private readonly SemaphoreSlim recoveryGate = new(1, 1);
@@ -135,6 +137,23 @@ public sealed partial class DownloadQueueService
     {
         lock (sync)
             return items.FirstOrDefault(item => item.Id == id);
+    }
+
+    internal IReadOnlySet<string> PendingDuplicateSources(IReadOnlySet<string> searched, CancellationToken token)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        if (searched.Count == 0) return found;
+        lock (sync)
+        {
+            foreach (var item in items)
+            {
+                token.ThrowIfCancellationRequested();
+                if (item.Status is DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial) continue;
+                if (HistoryDuplicateGuidance.Identity(item.SourceUrl) is { } key && searched.Contains(key)) found.Add(key);
+                if (found.Count == searched.Count) break;
+            }
+        }
+        return found;
     }
 
     public bool ContainsPendingOrActive(
@@ -291,7 +310,7 @@ public sealed partial class DownloadQueueService
             if (publishingBatch) return false;
             var item = items.FirstOrDefault(candidate => candidate.Id == id);
             removed = item is not null &&
-                !IsActive(item.Status) && !admissionOwners.Contains(id) && items.Remove(item);
+                !IsActive(item.Status) && !admissionOwners.Contains(id) && !referenceEdits.Contains(id) && items.Remove(item);
             if (removed) revision++;
         }
         if (removed)
@@ -481,6 +500,63 @@ public sealed partial class DownloadQueueService
         }
         finally { checkpointGate.Release(); }
         Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection));
+    }
+
+    internal async Task CommitRelinkAsync(HistoryRelinkIntent intent, bool recovery,
+        Func<Task> updateHistory, CancellationToken token)
+    {
+        ThrowIfLoadFailed();
+        await checkpointGate.WaitAsync(token).ConfigureAwait(false);
+        var changed = false;
+        try
+        {
+            lock (sync)
+            {
+                Validate();
+                referenceEdits.Add(intent.Id);
+            }
+            await updateHistory().ConfigureAwait(false);
+            DownloadQueueItem[] snapshot;
+            long writingRevision;
+            lock (sync)
+            {
+                var item = Validate();
+                if (item is null || OrganizerPathSafety.Comparer.Equals(item.FinalFile, intent.Target)) return;
+                snapshot = items.Select(entry => entry.PersistenceCopy()).ToArray();
+                snapshot.First(entry => entry.Id == intent.Id).FinalFile = intent.Target;
+                writingRevision = revision;
+            }
+            try { await WriteQueueAsync(snapshot, token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception error) { ReportPersistenceFailure(error); throw; }
+            lock (sync)
+            {
+                items.First(entry => entry.Id == intent.Id).FinalFile = intent.Target;
+                revision++;
+                if (writingRevision + 1 == revision) savedRevision = revision;
+                changed = true;
+            }
+        }
+        finally
+        {
+            lock (sync) referenceEdits.Remove(intent.Id);
+            checkpointGate.Release();
+            if (changed) Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection));
+        }
+        DownloadQueueItem? Validate()
+        {
+            ThrowIfLoadFailed();
+            Storage.ThrowIfBlocked();
+            var work = items.Find(item => item.Id == intent.Id);
+            if (intent.HadQueueReference != (work is not null) || work is not null &&
+                (work.Status != DownloadStatus.Completed || work.LiveSession is not null || admissionOwners.Contains(work.Id) ||
+                 !(OrganizerPathSafety.Comparer.Equals(work.FinalFile, intent.Original) ||
+                   recovery && OrganizerPathSafety.Comparer.Equals(work.FinalFile, intent.Target))) ||
+                items.Any(item => item.Id != intent.Id && (OrganizerPathSafety.Comparer.Equals(item.FinalFile, intent.Original) ||
+                    OrganizerPathSafety.Comparer.Equals(item.FinalFile, intent.Target))))
+                throw new IOException("Organizer.Error.Changed");
+            return work;
+        }
     }
 
     private async Task SaveCheckpointAsync(bool retryDegraded, CancellationToken cancellationToken = default)

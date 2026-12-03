@@ -79,7 +79,7 @@ internal sealed partial class BatchImportView
             await services.Batch.RetryFailedAsync(row.Session, ids, OperationToken);
             _ = ObserveAnalysis(services.Batch.StartAsync(row.Session, ids));
         });
-        actions[1].Click += (_, _) => _ = RunAsync(async () => await services.Batch.AddReadyAsync(row.Session, new HashSet<Guid> { row.Id }, OperationToken));
+        actions[1].Click += (_, _) => _ = RunAsync(() => AddReadyWithGuidanceAsync(row.Session, new HashSet<Guid> { row.Id }));
         actions[2].Click += (_, _) => _ = RunAsync(async () =>
         {
             if (await services.Batch.MetadataAsync(row.Session, row.Id, lifetime.Token) is not { } metadata) return;
