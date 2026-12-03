@@ -60,6 +60,10 @@ Etap 6B ma osobne kryteria odbioru dla tabeli i szczegółów logów, wykresów,
 
 Queue priority, bulk actions, named presets, VOD schedules, History location audit, FFprobe, the command palette, Web Remote, Process stream disposal, failed VOD diagnostics and foreground startup choices are on the development branch. The report records each integration revision and the remaining acceptance criteria. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
 
-Web Remote uses the same queue and preset contracts. The remaining Web Remote work covers a narrow mobile viewport, reconnect after a real link drop and the optional tool and storage summary. Native keyboard navigation and real-media verification remain in Stage 7.
+At the end of Stage 6A.2, verified relinking and duplicate guidance, additional failure sources, process output retention and optional Web Remote readiness were still open.
 
-Complete verified History relinking, a two-store recovery checkpoint and History-aware duplicate guidance. Extend contextual troubleshooting from failed VOD to LIVE, Batch, tools and updater checks. Qualify the explicit foreground startup choices and their existing updater handoff in an isolated Windows session. Qualify retained output memory on long transfers before closing the Process work.
+## Stage 6A.3
+
+Stage 6A.3 adds recoverable History relinking, bounded duplicate guidance, contextual diagnostics, bounded process output and disabled-by-default Web Remote readiness. Focused automation exercises the two-store interruption, high-volume process output, mobile reconnect and FFprobe access recovery. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A3-REPORT.md)
+
+Stage 6B retains the visual and interaction acceptance work for Diagnostics Center, Batch recovery, named presets and queue actions. Stage 7 retains the clean Windows matrix, physical DPI and accessibility, actual phone/LAN reconnect, an isolated native soak, real LIVE/FFmpeg/media, and updater/restart qualification. The original Stage 3 soak remains incomplete following the user's deliberate interruption. The unresolved intermittent installer access denial remains open under #23. [UI/UX audit](MODERNTUBEDOWNLOADER-1.4.0-UI-UX-AUDIT.md) · [Release checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md)
