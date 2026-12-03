@@ -1590,6 +1590,7 @@
   "Organizer.Error.Limit": "Cette opération dépasse la limite de sécurité : 100 listes, 10 000 entrées ou 100 000 fichiers numérisés. Divisez-le en opérations plus petites.",
   "Organizer.Error.List": "Choisissez une liste valide TXT, CSV ou JSON URL",
   "Organizer.Error.OutsideRoot": "Le chemin est en dehors des dossiers examinés ou appartient à des données d'application ou des fichiers de travail temporaires",
+  "Organizer.Error.DestinationSpace": "L’espace libre du volume de destination est insuffisant.",
   "Organizer.Error.Selection": "Sélectionnez les entrées vérifiées à partir de l'opération sèche en cours",
   "Organizer.Error.Cancelled": "Annulé. Les étapes terminées restent journalisées; utilisez la récupération pour tout déplacement interrompu.",
   "Organizer.Error.Changed": "Un fichier a changé ou est absent. La reprise ou l’annulation s’est arrêtée sans écraser un autre fichier.",

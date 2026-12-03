@@ -30,6 +30,7 @@ internal sealed class OrganizerForm : Form
         refreshJournals = Button("OrganizerRefreshJournals"), recover = Button("OrganizerRecover"), undo = Button("OrganizerUndo");
     private readonly DashboardProgress progress = new() { Minimum = 0, Maximum = 1000, AccessibleAutomationId = "OrganizerProgress" };
     private readonly ModernFormsNext.Timer progressTimer = new() { Interval = 125 };
+    private readonly ModernFormsNext.Timer destinationTimer = new() { Interval = 320 };
     private readonly List<OrganizerSourceList> lists = [];
     private readonly List<OrganizerJournalSummary> recent = [];
     private readonly List<(Panel Panel, CheckBox Selected, Label Title, Label State, Button Details)> visibleRows = [];
@@ -39,6 +40,7 @@ internal sealed class OrganizerForm : Form
     private CancellationTokenSource? operation;
     private bool disposed, arranging, arrangingRows, rebuilding, closeRequested;
     private int page, selectedList = -1;
+    private int destinationRevision;
     private Guid? analysisOperation;
     private OrganizerProgress? latestProgress;
     public Func<Form, IDisposable?>? RegisterDialog { get; set; }
@@ -72,7 +74,8 @@ internal sealed class OrganizerForm : Form
         source.Text = services.Settings.Current.FinalOutputDirectory;
         add.Click += async (_, _) => await AddListsAsync(); remove.Click += (_, _) => RemoveList();
         listChoice.SelectedIndexChanged += (_, _) => SelectList();
-        destination.TextChanged += (_, _) => { if (!rebuilding && selectedList >= 0 && selectedList < lists.Count) { lists[selectedList] = lists[selectedList] with { DestinationDirectory = destination.Text, RetryDestinationSuggestion = false }; InvalidatePlan(); } };
+        destination.TextChanged += (_, _) => DestinationChanged();
+        destinationTimer.Tick += async (_, _) => await RevalidateDestinationsAsync();
         source.TextChanged += (_, _) => InvalidatePlan(); recursive.CheckedChanged += (_, _) => InvalidatePlan(); requireJson.CheckedChanged += (_, _) => InvalidatePlan();
         browseSource.Click += async (_, _) => await PickFolderAsync(source); browseDestination.Click += async (_, _) => await PickFolderAsync(destination);
         planButton.Click += async (_, _) => await AnalyzeAsync();
@@ -82,7 +85,7 @@ internal sealed class OrganizerForm : Form
         previous.Click += (_, _) => { page = Math.Max(0, page - 1); RenderRows(); }; next.Click += (_, _) => { page++; RenderRows(); };
         resolve.Click += async (_, _) =>
         {
-            if (plan is null || selectedMatch is null || candidateChoice.SelectedIndex < 0) return;
+            if (plan is not { DestinationsCurrent: true } || selectedMatch is null || candidateChoice.SelectedIndex < 0) return;
             var match = selectedMatch; var candidate = match.Candidates[candidateChoice.SelectedIndex];
             await RunAsync(async token => { await services.Organizer.ResolveCandidateAsync(plan, match.Id, candidate, token); selection.RemoveWhere(id => plan.Matches.First(value => value.Id == id).Status != OrganizerMatchStatus.Found); ShowDetails(match); RenderRows(); });
         };
@@ -236,9 +239,70 @@ internal sealed class OrganizerForm : Form
     private void InvalidatePlan()
     {
         if (rebuilding || plan is null) return;
+        destinationTimer.Stop();
+        destinationRevision++;
+        plan.RevokeDestinations();
         plan = null; selection.Clear(); selectedMatch = null; details.Text = ""; RenderRows();
     }
-    private OrganizerMatch[] Filtered() => plan?.Matches.Where(match => filter.SelectedIndex <= 0 || (int)match.Status == filter.SelectedIndex - 1).ToArray() ?? [];
+
+    private void DestinationChanged()
+    {
+        if (rebuilding || selectedList < 0 || selectedList >= lists.Count) return;
+        lists[selectedList] = lists[selectedList] with { DestinationDirectory = destination.Text, RetryDestinationSuggestion = false };
+        if (plan is not { } current) return;
+        current.RevokeDestinations();
+        destinationRevision++;
+        destinationTimer.Stop();
+        destinationTimer.Start();
+        RefreshEnabled();
+        SetProgress("Organizer.Phase.Validating");
+        if (selectedMatch is { } inspected) ShowDetails(inspected);
+    }
+
+    private async Task RevalidateDestinationsAsync()
+    {
+        destinationTimer.Stop();
+        if (disposed || plan is not { DestinationsCurrent: false } sourcePlan) return;
+        if (operation is not null) { destinationTimer.Start(); return; }
+        var revision = destinationRevision;
+        var operationId = Guid.NewGuid();
+        var targets = lists.ToArray();
+        services.Logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Validate, DiagnosticOutcome.Requested,
+            OperationId: operationId, ParentOperationId: sourcePlan.Id, Counts: new(Items: sourcePlan.Matches.Count, Total: targets.Length)));
+        await RunAsync(async token =>
+        {
+            try
+            {
+                var result = await services.Organizer.RevalidateDestinationsAsync(sourcePlan, targets, operationId, token);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (disposed || plan != sourcePlan || revision != destinationRevision) return;
+                    token.ThrowIfCancellationRequested();
+                    var inspected = selectedMatch?.Id;
+                    plan = result;
+                    selection.IntersectWith(result.Matches.Where(match => match.Status == OrganizerMatchStatus.Found).Select(match => match.Id));
+                    selectedMatch = result.Matches.FirstOrDefault(match => match.Id == inspected);
+                    RenderRows();
+                    if (selectedMatch is { } current) ShowDetails(current);
+                    SetProgress("Organizer.Phase.Planned", result.Matches.Count, result.Matches.Count);
+                });
+            }
+            catch
+            {
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (!disposed && plan == sourcePlan && revision == destinationRevision) RenderRows();
+                });
+                throw;
+            }
+        }, operationId);
+    }
+
+    private (OrganizerMatchStatus Status, string Reason) DisplayOutcome(OrganizerMatch match)
+        => plan is { DestinationsCurrent: false } && match.SourceOutcome is { } source ? source : (match.Status, match.ReasonKey);
+
+    private OrganizerMatch[] Filtered() => plan?.Matches.Where(match => filter.SelectedIndex <= 0 ||
+        (int)DisplayOutcome(match).Status == filter.SelectedIndex - 1).ToArray() ?? [];
     private void RenderRows()
     {
         foreach (var row in visibleRows) { rows.Controls.Remove(row.Panel); row.Panel.Dispose(); } visibleRows.Clear();
@@ -251,16 +315,17 @@ internal sealed class OrganizerForm : Form
             // Rows are assembled before attaching to the live tree. Give their subtree
             // its presentation recipe now so child ParentChanged applies dashboard sizes.
             AppTypography.SetDashboardPresentation(panel, true);
-            var selected = new CheckBox { Checked = selection.Contains(match.Id), Enabled = match.Status == OrganizerMatchStatus.Found, AccessibleAutomationId = "OrganizerSelect-" + match.Id.ToString("N"), AccessibleName = match.ListName + " — " + match.Url };
+            var (outcome, reason) = DisplayOutcome(match);
+            var selected = new CheckBox { Checked = selection.Contains(match.Id), Enabled = plan is { DestinationsCurrent: true } && outcome == OrganizerMatchStatus.Found, AccessibleAutomationId = "OrganizerSelect-" + match.Id.ToString("N"), AccessibleName = match.ListName + " — " + match.Url };
             DashboardVisual.Flat(selected); AppUi.BindBackground(selected, DownloadsVisual.Panel); AppUi.BindForeground(selected);
             // Source information comes first: an exported list name can be longer
             // than the entire row and must not hide every URL behind ellipsis.
             var title = AppUi.Heading(match.MediaPath is null ? match.Url : Path.GetFileName(match.MediaPath), 11f);
             title.AutoEllipsis = true; title.AccessibleAutomationId = "OrganizerTitle-" + match.Id.ToString("N");
             title.AccessibleName = match.Url + " — " + match.ListName;
-            var state = AppUi.Muted(services.Localization["Organizer.Status." + match.Status] + " · " + services.Localization[match.ReasonKey]); state.AutoEllipsis = true;
+            var state = AppUi.Muted(services.Localization["Organizer.Status." + outcome] + " · " + services.Localization[reason]); state.AutoEllipsis = true;
             AppTypography.Bind(state, 10.5f);
-            AppUi.BindForeground(state, match.Status == OrganizerMatchStatus.Found ? AppThemeTokens.Success : match.Status is OrganizerMatchStatus.Missing or OrganizerMatchStatus.AlreadyOrganized ? AppThemeTokens.TextSecondary : AppThemeTokens.Warning);
+            AppUi.BindForeground(state, outcome == OrganizerMatchStatus.Found ? AppThemeTokens.Success : outcome is OrganizerMatchStatus.Missing or OrganizerMatchStatus.AlreadyOrganized ? AppThemeTokens.TextSecondary : AppThemeTokens.Warning);
             var inspect = Button("OrganizerInspect-" + match.Id.ToString("N")); inspect.Text = services.Localization["Organizer.Details"]; ExperienceVisual.Action(inspect);
             selected.CheckedChanged += (_, _) => { if (selected.Checked) selection.Add(match.Id); else selection.Remove(match.Id); RefreshEnabled(); };
             inspect.Click += (_, _) => ShowDetails(match); panel.Controls.AddRange([selected, title, state, inspect]); rows.Controls.Add(panel); visibleRows.Add((panel, selected, title, state, inspect));
@@ -282,10 +347,13 @@ internal sealed class OrganizerForm : Form
     private void ShowDetails(OrganizerMatch match)
     {
         selectedMatch = match; var t = services.Localization;
-        detailHeading.Text = t["Organizer.Details"] + " · " + t["Organizer.Status." + match.Status];
-        details.Text = string.Join(Environment.NewLine, new[] { t["Organizer.Status." + match.Status] + " · " + t[match.ReasonKey], match.Url, match.Identity,
-                "", ScanSummaryText(), t["Organizer.ScanExplanation"], "", t.Get("Organizer.ListLabel", match.ListName), match.MediaPath ?? "—", "→ " + match.DestinationDirectory, "" }
-            .Concat(match.Files.Select(file => $"{(file.CopyOnly ? t["Organizer.CopyMetadata"] : t["Organizer.MoveFile"])}  {file.Source}\n→ {file.Destination}\n{DashboardStyle.Bytes(file.Length)} · SHA-256 {file.Sha256}")));
+        var (outcome, reason) = DisplayOutcome(match);
+        var targetCurrent = plan is { DestinationsCurrent: true };
+        detailHeading.Text = t["Organizer.Details"] + " · " + t["Organizer.Status." + outcome];
+        details.Text = string.Join(Environment.NewLine, new[] { t["Organizer.Status." + outcome] + " · " + t[reason], match.Url, match.Identity,
+                "", ScanSummaryText(), t["Organizer.ScanExplanation"], "", t.Get("Organizer.ListLabel", match.ListName), match.MediaPath ?? "—",
+                "→ " + (targetCurrent ? match.DestinationDirectory : "—"), "" }
+            .Concat(match.Files.Select(file => $"{(file.CopyOnly ? t["Organizer.CopyMetadata"] : t["Organizer.MoveFile"])}  {file.Source}\n→ {(targetCurrent ? file.Destination : "—")}\n{DashboardStyle.Bytes(file.Length)} · SHA-256 {file.Sha256}")));
         details.SelectionStart = details.SelectionEnd = 0; details.ScrollToCaret();
         candidateChoice.Items.Clear(); foreach (var candidate in match.Candidates) candidateChoice.Items.Add(candidate); candidateChoice.SelectedIndex = match.Candidates.Length > 0 ? 0 : -1; RefreshEnabled();
     }
@@ -293,13 +361,13 @@ internal sealed class OrganizerForm : Form
         plan.ScannedMediaFiles, plan.IdentifiedMediaFiles, plan.UnmatchedIdentifiedMediaFiles, plan.UnidentifiedMediaFiles);
     private async Task MoveAsync()
     {
-        if (plan is null || selection.Count == 0) return;
-        var selected = plan.Matches.Where(match => selection.Contains(match.Id)).ToArray();
+        if (plan is not { DestinationsCurrent: true } selectedPlan || selection.Count == 0) return;
+        var selected = selectedPlan.Matches.Where(match => selection.Contains(match.Id)).ToArray();
+        var ids = selected.Select(match => match.Id).ToArray();
         using var confirm = AppMessageBox.Confirmation(services.Localization["Organizer.Title"], services.Localization.Get("Organizer.ConfirmMove", selected.Length, selected.Sum(match => match.Files.Count), DashboardStyle.Bytes(selected.Sum(match => match.Bytes))),
             services.Localization["Organizer.Move"], services.Localization["Common.Cancel"], "OrganizerConfirmMove");
         using var registration = RegisterDialog?.Invoke(confirm);
-        if (await confirm.ShowDialog(this) != DialogResult.Yes) return;
-        var selectedPlan = plan; var ids = selection.ToArray();
+        if (await confirm.ShowDialog(this) != DialogResult.Yes || plan != selectedPlan || !selectedPlan.DestinationsCurrent) return;
         await RunAsync(async token => { await services.Organizer.MoveSelectedAsync(selectedPlan, ids, token); InvalidatePlan(); await RefreshJournalsAsync(token); });
     }
     private async Task JournalActionAsync(bool reverse)
@@ -405,10 +473,12 @@ internal sealed class OrganizerForm : Form
         summary.Text = services.Localization.Get("Organizer.Summary", plan?.Matches.Count ?? 0, plan?.Matches.Count(match => match.Status == OrganizerMatchStatus.Found) ?? 0, selection.Count,
             DashboardStyle.Bytes(plan?.Matches.Sum(match => match.Bytes) ?? 0));
         scanSummary.Text = ScanSummaryText(); scanSummary.Visible = plan is not null;
-        setup.Enabled = filter.Enabled = selectPage.Enabled = rows.Enabled = idle;
-        move.Enabled = idle && plan is not null && selection.Count > 0; pause.Enabled = cancel.Enabled = !idle;
+        setup.Enabled = filter.Enabled = rows.Enabled = idle;
+        selectPage.Enabled = idle && plan is { DestinationsCurrent: true };
+        move.Enabled = idle && plan is { DestinationsCurrent: true } && selection.Count > 0; pause.Enabled = cancel.Enabled = !idle;
         remove.Enabled = destination.Enabled = browseDestination.Enabled = idle && selectedList >= 0; planButton.Enabled = idle && lists.Count > 0;
-        resolve.Enabled = idle && selectedMatch is { Candidates.Length: > 0, Status: OrganizerMatchStatus.Ambiguous or OrganizerMatchStatus.Conflict };
+        resolve.Enabled = idle && plan is { DestinationsCurrent: true } &&
+            selectedMatch is { Candidates.Length: > 0, Status: OrganizerMatchStatus.Ambiguous or OrganizerMatchStatus.Conflict };
         refreshJournals.Enabled = journals.Enabled = idle;
         var current = journals.SelectedIndex >= 0 && journals.SelectedIndex < recent.Count ? recent[journals.SelectedIndex] : null;
         recover.Enabled = idle && current is not null && current.State is not (OrganizerJournalState.Completed or OrganizerJournalState.Undone);
@@ -422,7 +492,7 @@ internal sealed class OrganizerForm : Form
         recursive.Text = t["Organizer.Recursive"]; requireJson.Text = t["Organizer.RequireJson"]; planButton.Text = t["Organizer.Plan"]; selectPage.Text = t["Organizer.SelectPage"];
         previous.Text = "‹"; next.Text = "›"; previous.AccessibleName = t["Organizer.Previous"]; next.AccessibleName = t["Organizer.Next"];
         move.Text = t["Organizer.Move"]; pause.Text = t[services.Organizer.IsPaused ? "Organizer.Resume" : "Organizer.Pause"]; cancel.Text = t["Common.Cancel"]; close.Text = t["Common.Close"];
-        resolve.Text = t["Organizer.Resolve"]; detailHeading.Text = t["Organizer.Details"] + (selectedMatch is null ? "" : " · " + t["Organizer.Status." + selectedMatch.Status]); journalLabel.Text = t["Organizer.Journals"]; refreshJournals.Text = t["Organizer.Refresh"]; recover.Text = t["Organizer.Recover"]; undo.Text = t["Organizer.Undo"];
+        resolve.Text = t["Organizer.Resolve"]; detailHeading.Text = t["Organizer.Details"] + (selectedMatch is null ? "" : " · " + t["Organizer.Status." + DisplayOutcome(selectedMatch).Status]); journalLabel.Text = t["Organizer.Journals"]; refreshJournals.Text = t["Organizer.Refresh"]; recover.Text = t["Organizer.Recover"]; undo.Text = t["Organizer.Undo"];
         rebuilding = true; var selected = filter.SelectedIndex; filter.Items.Clear(); filter.Items.Add(t["Organizer.All"]); foreach (var value in Enum.GetValues<OrganizerMatchStatus>()) filter.Items.Add(t["Organizer.Status." + value]); filter.SelectedIndex = Math.Max(0, selected); rebuilding = false;
         Arrange();
     }
@@ -492,6 +562,7 @@ internal sealed class OrganizerForm : Form
             disposed = true;
             operation?.Cancel();
             progressTimer.Dispose();
+            destinationTimer.Dispose();
             services.Organizer.ProgressChanged -= ProgressChanged;
             services.Localization.LanguageChanged -= LanguageChanged;
         }

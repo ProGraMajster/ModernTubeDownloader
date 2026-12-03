@@ -1590,6 +1590,7 @@
   "Organizer.Error.Limit": "这次行动超过了安全限制:100个列表,10,000个条目或10万个扫描文件.拆分为小操作.",
   "Organizer.Error.List": "选择有效的TXT、CSV或JSON URL列表",
   "Organizer.Error.OutsideRoot": "路径位于已审查文件夹之外或属于应用程序数据或临时工作文件",
+  "Organizer.Error.DestinationSpace": "目标卷的可用空间不足。",
   "Organizer.Error.Selection": "从当前干线运行中选择已核实的条目",
   "Organizer.Error.Cancelled": "已经取消。已完成的步骤仍记为日记;对任何中断的移动使用回收。",
   "Organizer.Error.Changed": "文件已更改或丢失 。恢复或撤消已停止, 不覆盖另一个文件 。",

@@ -1590,6 +1590,7 @@
   "Organizer.Error.Limit": "Tento provoz překračuje bezpečnostní limit: 100 seznamů, 10 000 záznamů nebo 100 000 skenovaných souborů. Rozdělte to na menší operace.",
   "Organizer.Error.List": "Vyberte si platný seznam TXT, CSV nebo JSON URL",
   "Organizer.Error.OutsideRoot": "Cesta je mimo revidované složky nebo patří do aplikačních dat nebo dočasných pracovních souborů",
+  "Organizer.Error.DestinationSpace": "Na cílovém svazku není dostatek volného místa.",
   "Organizer.Error.Selection": "Zvolte ověřené položky z aktuálního suchého běhu",
   "Organizer.Error.Cancelled": "Zrušeno. Dokončené kroky zůstávají žurnalistické; použít zotavení pro každý přerušený pohyb.",
   "Organizer.Error.Changed": "Soubor se změnil nebo chybí. Obnovení nebo zrušení se zastavilo bez přepsání jiného souboru.",

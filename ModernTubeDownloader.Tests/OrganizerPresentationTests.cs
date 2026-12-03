@@ -66,6 +66,24 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Single(rows.Controls); Assert.Equal("matched.mp4", rows.Controls[0].Controls.OfType<Label>().First().Text);
                 Assert.StartsWith(services.Localization["Organizer.Status.Found"] + " · ", details.Text);
                 Assert.Contains(matchedUrl, details.Text);
+                host.Dispatcher.Post(() => Find<Button>(surface, "OrganizerSelectPage").PerformClick()); host.ProcessPendingWork();
+                var move = Find<Button>(surface, "OrganizerMove");
+                Assert.True(move.Enabled);
+                var destination = Find<TextBox>(surface, "OrganizerDestination");
+                var status = Find<Label>(surface, "OrganizerStatus");
+                host.Dispatcher.Post(() => destination.Text = "relative"); host.ProcessPendingWork();
+                Assert.False(move.Enabled);
+                host.Clock.Advance(TimeSpan.FromMilliseconds(350));
+                WaitFor(() => status.Text.Contains(services.Localization["Organizer.Error.PathType"]));
+                Assert.Single(rows.Controls);
+                Assert.Contains(matchedUrl, details.Text);
+                var nextDestination = Path.Combine(root, "new-target");
+                host.Dispatcher.Post(() => destination.Text = nextDestination); host.ProcessPendingWork();
+                host.Clock.Advance(TimeSpan.FromMilliseconds(350));
+                WaitFor(() => move.Enabled);
+                Assert.Single(rows.Controls);
+                Assert.Contains(nextDestination, details.Text);
+                Assert.False(Directory.Exists(nextDestination));
                 var filter = Find<ComboBox>(surface, "OrganizerFilter");
                 host.Dispatcher.Post(() => filter.SelectedIndex = (int)ModernTubeDownloader.Organizer.OrganizerMatchStatus.Missing + 1); host.ProcessPendingWork();
                 Assert.Equal(40, rows.Controls.Count); Assert.DoesNotContain(matchedUrl, details.Text);
@@ -74,6 +92,13 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Empty(rows.Controls); Assert.Equal("", details.Text); Assert.Equal(-1, Find<ComboBox>(surface, "OrganizerCandidates").SelectedIndex);
                 Assert.False(Find<Button>(surface, "OrganizerMove").Enabled);
                 Assert.False(Directory.Exists(session.OutputDirectory)); Assert.Empty(services.Queue.Snapshot());
+
+                void WaitFor(Func<bool> ready)
+                {
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (!ready() && DateTime.UtcNow < deadline) { host.ProcessPendingWork(); Thread.Sleep(5); }
+                    Assert.True(ready(), status.Text);
+                }
             }
             await services.ShutdownAsync();
         }

@@ -1590,6 +1590,7 @@
   "Organizer.Error.Limit": "이 가동은 안전 한계를 초과합니다: 100개의 명부, 10,000의 입장 또는 100,000의 검사한 파일. 더 작은 작업으로 분할하십시오.",
   "Organizer.Error.List": "유효한 TXT, CSV 또는 JSON URL 명부를 선택하십시오",
   "Organizer.Error.OutsideRoot": "이 경로는 검토 된 폴더 밖에 있거나 애플리케이션 데이터 또는 임시 작업 파일에 속합니다.",
+  "Organizer.Error.DestinationSpace": "대상 볼륨에 여유 공간이 부족합니다.",
   "Organizer.Error.Selection": "현재 Dry run에서 검증된 항목을 선택하십시오.",
   "Organizer.Error.Cancelled": "이름 * 완료 단계는 저널에 남아; 어떤 중단 된 이동에 대한 복구를 사용.",
   "Organizer.Error.Changed": "파일이 변경되었거나 없습니다. 다른 파일을 덮어쓰지 않고 복구 또는 실행 취소를 중단했습니다.",
