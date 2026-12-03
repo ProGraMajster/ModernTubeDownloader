@@ -177,7 +177,8 @@ public sealed partial class ApplicationUpdateTests
         using var http = new HttpClient();
         var paths = AppPaths.Create(Path.Combine(fixture.Root, "data"));
         var root = Directory.CreateDirectory(Path.Combine(paths.RootDirectory, "Updates")).FullName;
-        var runner = Directory.CreateDirectory(Path.Combine(root, "runner-" + Guid.NewGuid().ToString("N"))).FullName;
+        var operation = Guid.NewGuid();
+        var runner = Directory.CreateDirectory(Path.Combine(root, "runner-" + operation.ToString("N"))).FullName;
         var request = Path.Combine(runner, "request.json");
         await File.WriteAllTextAsync(request + ".result.json", result);
         await AtomicJsonFile.WriteAsync(Path.Combine(root, "state.json"), new ApplicationUpdateState
@@ -195,11 +196,14 @@ public sealed partial class ApplicationUpdateTests
         Assert.Null(service.State.LastInstallerRequest);
         Assert.Equal(status, service.StatusKey);
         Assert.Equal(status, service.State.LastStartupResultKey);
+        Assert.Equal(operation, service.State.InstallerFailureEvidence?.Correlation);
+        Assert.Equal(status, service.State.InstallerFailureEvidence?.MessageKey);
         await service.CheckAsync();
         Assert.Equal(status, service.StatusKey);
         using var restarted = new ApplicationUpdateService(paths, settings, http, new NullAppLogger(), new Source(null), "1.1.0");
         await restarted.InitializeAsync();
         Assert.Equal(status, restarted.StatusKey);
+        Assert.Equal(service.State.InstallerFailureEvidence, restarted.State.InstallerFailureEvidence);
     }
 
     [Theory]

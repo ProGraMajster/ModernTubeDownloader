@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Batch;
@@ -23,6 +24,8 @@ public sealed class BatchImportEntry
     public MediaTimeRange Range { get; set; } = MediaTimeRange.Full;
     public BatchEntryStatus Status { get; set; }
     public string? ErrorKey { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal FailureEvidence? FailureEvidence { get; set; }
     public Guid? QueueItemId { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AdmissionPending { get; set; }

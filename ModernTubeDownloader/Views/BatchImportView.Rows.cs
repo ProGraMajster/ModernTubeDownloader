@@ -1,5 +1,7 @@
 using ModernFormsNext;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Views;
@@ -82,6 +84,26 @@ internal sealed partial class BatchImportView
         actions[1].Click += (_, _) => _ = RunAsync(() => AddReadyWithGuidanceAsync(row.Session, new HashSet<Guid> { row.Id }));
         actions[2].Click += (_, _) => _ = RunAsync(async () =>
         {
+            BatchImportEntry? current;
+            lock (row.Session.Sync) current = row.Session.ById.GetValueOrDefault(row.Id)?.Copy();
+            if (current is null || FindForm() is not { } owner) return;
+            if (CanInspectFailure(current))
+            {
+                if (current.QueueItemId is { } id && services.Queue.Find(id) is { Status: DownloadStatus.Failed } failed)
+                {
+                    using var diagnostics = new DiagnosticsCenterForm(services, QueueFailureContext.From(failed));
+                    using var contextRegistration = RegisterDialog?.Invoke(diagnostics);
+                    await diagnostics.ShowDialog(owner);
+                }
+                else
+                {
+                    using var diagnostics = new DiagnosticsCenterForm(services,
+                        current.FailureEvidence ?? new(DiagnosticModule.Batch, DiagnosticStage.Match, null, MessageKey: current.ErrorKey));
+                    using var contextRegistration = RegisterDialog?.Invoke(diagnostics);
+                    await diagnostics.ShowDialog(owner);
+                }
+                return;
+            }
             if (await services.Batch.MetadataAsync(row.Session, row.Id, lifetime.Token) is not { } metadata) return;
             using var window = new VideoDetailsForm(metadata, services.Localization, services.Thumbnails);
             using var registration = RegisterDialog?.Invoke(window); await window.ShowDialog(FindForm()!);
@@ -90,6 +112,9 @@ internal sealed partial class BatchImportView
         return row;
     }
 
+    private static bool CanInspectFailure(BatchImportEntry entry)
+        => entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.AuthRequired or BatchEntryStatus.Unsupported;
+
     private bool RefreshRow(BatchRowPresenter row, BatchImportEntry entry)
     {
         var t = services.Localization; var appearance = AppearancePresentation.Current.BatchImport;
@@ -97,7 +122,7 @@ internal sealed partial class BatchImportView
         var retry = entry.QueueItemId is not null && entry.Status == BatchEntryStatus.Failed;
         row.Actions[0].Enabled = !busy && !services.Batch.IsOperating && (entry.QueueItemId is null || retry);
         row.Actions[1].Enabled = !busy && !services.Batch.IsOperating && entry.Status == BatchEntryStatus.Ready;
-        row.Actions[2].Enabled = !busy && entry.HasMetadata;
+        row.Actions[2].Enabled = !busy && (entry.HasMetadata || CanInspectFailure(entry));
         row.Actions[3].Enabled = !busy && entry.QueueItemId is null && entry.Status is not (BatchEntryStatus.Analyzing or BatchEntryStatus.Validating);
         if (row.Revision == entry.Revision && row.Language == t.Language) return false;
         var beforeTitle = row.Title.Text; var languageChanged = row.Language != t.Language;
@@ -106,7 +131,8 @@ internal sealed partial class BatchImportView
         row.Title.Text = dashboard
             ? appearance.ShowTitle && !string.IsNullOrWhiteSpace(entry.Title) ? entry.Title : appearance.ShowSource ? entry.Source : ""
             : (appearance.ShowTitle ? entry.Title : "") + (appearance.ShowSource ? " • " + entry.Source : "");
-        var labels = new[] { t[retry ? "Common.Retry" : "Batch.Analyze"], t["Batch.Add"], t["Common.Details"], t["Batch.Remove"] };
+        var labels = new[] { t[retry ? "Common.Retry" : "Batch.Analyze"], t["Batch.Add"],
+            t[CanInspectFailure(entry) ? "Diagnostics.Center.Title" : "Common.Details"], t["Batch.Remove"] };
         for (var index = 0; index < labels.Length; index++)
         {
             row.Actions[index].AccessibleName = labels[index];

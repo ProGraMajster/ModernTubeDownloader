@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "A felület válaszidejének figyelése",
   "Diagnostics.Center.Next": "Következő oldal",
   "Diagnostics.Center.NoData": "Ismeretlen",
+  "Diagnostics.Center.FailureUncorrelated": "A rögzített eseményekkel nincs megbízható kapcsolat.",
   "Diagnostics.Center.FailureUnknown": "Az okot nem sikerült megerősíteni. Tekintse át a kapcsolódó diagnosztikai eseményeket.",
   "Diagnostics.Center.Occurrences": "Előfordulások: {0}",
   "Diagnostics.Center.Op.Cancelled": "Megszakítva",

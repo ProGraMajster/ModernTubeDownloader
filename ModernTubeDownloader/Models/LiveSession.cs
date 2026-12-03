@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ModernTubeDownloader.Infrastructure;
 
 namespace ModernTubeDownloader.Models;
 
@@ -44,6 +45,10 @@ public sealed class LiveSession
     public DateTimeOffset? RetryAt { get; set; }
     public string? FailureCategory { get; set; }
     public string? FailureMessageKey { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal FailureEvidence? LastFailureEvidence { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal Dictionary<int, FailureEvidence>? PartFailures { get; private set; }
     public string? StatusMessageKey { get; set; }
     public bool PreservePartial { get; set; } = true;
     public bool ResumeEnabled { get; set; } = true;
@@ -66,9 +71,17 @@ public sealed class LiveSession
     {
         var copy = (LiveSession)MemberwiseClone();
         copy.Parts = [.. Parts];
+        copy.PartFailures = PartFailures is null ? null : new(PartFailures);
         copy.AdditionalData = JsonExtensionFields.Copy(AdditionalData);
         copy.LegacyQueueAdditionalData = JsonExtensionFields.Copy(LegacyQueueAdditionalData);
         return copy;
+    }
+
+    internal void RecordPartFailure(int part, FailureEvidence evidence)
+    {
+        PartFailures ??= [];
+        PartFailures[part] = evidence;
+        if (PartFailures.Count > 64) PartFailures.Remove(PartFailures.Keys.Min());
     }
 
     [JsonIgnore] public bool IsActive => State is LiveSessionState.Starting or LiveSessionState.Recording or

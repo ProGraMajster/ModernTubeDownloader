@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ModernFormsNext;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
 
@@ -17,11 +18,13 @@ internal sealed class BatchRecoveryForm : Form
         MultiLine = true, TextAlign = ContentAlignment.TopLeft, ReadOnly = true, ScrollBars = ScrollBars.Vertical, AccessibleAutomationId = "BatchRecoveryDetails"
     };
     private readonly Button refresh = ActionButton("Refresh"), repair = ActionButton("Repair"), export = ActionButton("Export"),
-        resume = ActionButton("Continue"), location = ActionButton("Location"), close = ActionButton("Close");
+        resume = ActionButton("Continue"), location = ActionButton("Location"), inspect = ActionButton("Diagnostics"),
+        close = ActionButton("Close");
     private readonly Panel surface = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel actions = new() { WrapContents = true };
     private BatchRecoveryResult[] results = [];
     private CancellationTokenSource? operation;
+    private FailureEvidence? actionFailure;
     private bool disposing;
     public Guid? SelectedSession { get; private set; }
 
@@ -53,7 +56,9 @@ internal sealed class BatchRecoveryForm : Form
             actions.Controls.Add(button);
         }
         AppUi.Secondary(close);
-        actions.Controls.Add(close);
+        AppUi.Secondary(inspect);
+        inspect.Text = services.Localization["Diagnostics.Center.Title"];
+        actions.Controls.AddRange([inspect, close]);
         surface.Controls.AddRange([summary, sessions, details, status, actions]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
@@ -97,6 +102,11 @@ internal sealed class BatchRecoveryForm : Form
             if (Current is not { SessionId: { } id } || !Allows(BatchRecoveryActions.Continue)) return;
             SelectedSession = id;
             Close();
+        };
+        inspect.Click += async (_, _) =>
+        {
+            if (operation is null && (actionFailure ?? Current?.Evidence) is { } evidence)
+                await DiagnosticsCenterForm.OpenContextAsync(services, this, evidence);
         };
         close.Click += (_, _) => { if (operation is { } active) active.Cancel(); else Close(); };
         Shown += async (_, _) => await ScanAsync();
@@ -174,6 +184,8 @@ internal sealed class BatchRecoveryForm : Form
         export.Visible = Allows(BatchRecoveryActions.Export);
         resume.Visible = Allows(BatchRecoveryActions.Continue);
         location.Visible = Allows(BatchRecoveryActions.OpenLocation);
+        inspect.Visible = actionFailure is not null || Current?.Evidence is not null;
+        inspect.Enabled = idle && inspect.Visible;
         foreach (var button in new[] { repair, export, resume, location }) button.Enabled = idle && button.Visible;
         close.Text = services.Localization[idle ? "Common.Close" : "Batch.Cancel"];
         Arrange();
@@ -184,6 +196,7 @@ internal sealed class BatchRecoveryForm : Form
         if (disposing || operation is not null) return;
         using var cancellation = new CancellationTokenSource();
         operation = cancellation;
+        actionFailure = null;
         status.Text = "";
         UpdateSelection();
         try { await work(cancellation.Token); }
@@ -191,8 +204,14 @@ internal sealed class BatchRecoveryForm : Form
         catch (Exception error) when (BatchSessionStore.IsStorageError(error) || error is InvalidOperationException)
         {
             if (!disposing)
-                status.Text = error is InvalidOperationException ? TextFor("Error.Busy") :
-                    Message("Reason." + BatchSessionStore.ErrorReason(error));
+            {
+                var key = error is InvalidOperationException ? "Batch.Error.Busy" :
+                    "Batch.Recovery.Reason." + BatchSessionStore.ErrorReason(error);
+                status.Text = services.Localization[key];
+                var evidence = error.Data[typeof(FailureEvidence)] as FailureEvidence;
+                actionFailure = evidence is null ? new(DiagnosticModule.Batch, DiagnosticStage.Recover, null, MessageKey: key)
+                    : evidence with { MessageKey = key };
+            }
         }
         finally
         {

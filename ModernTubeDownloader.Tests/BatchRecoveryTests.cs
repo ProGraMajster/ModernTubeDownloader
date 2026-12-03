@@ -66,9 +66,16 @@ public sealed partial class BatchImportTests
         var progress = new RecoveryProgress();
         var scanned = await service.ScanRecoveryAsync(progress);
         Assert.Equal(new[] {0, 1, 2}, progress.Values.Select(value => value.Completed));
-        Assert.Equal(BatchRecoveryState.Healthy, scanned.Single(value => value.SessionId == healthy.Id).State);
+        var healthyResult = scanned.Single(value => value.SessionId == healthy.Id);
+        Assert.Equal(BatchRecoveryState.Healthy, healthyResult.State);
+        Assert.Null(healthyResult.Evidence);
         var result = scanned.Single(value => value.SessionId == damaged.Id);
         Assert.Equal((state, reason), (result.State, result.Reason));
+        var evidence = Assert.IsType<FailureEvidence>(result.Evidence);
+        Assert.NotNull(evidence.Correlation);
+        Assert.NotEqual(damaged.Id, evidence.Correlation);
+        Assert.Equal(DiagnosticStage.Scan, evidence.Stage);
+        Assert.Equal("Batch.Recovery.Reason." + reason, evidence.MessageKey);
         Assert.Equal(state == BatchRecoveryState.Interrupted, result.Actions.HasFlag(BatchRecoveryActions.Continue));
         Assert.False(result.Actions.HasFlag(BatchRecoveryActions.Repair));
         Assert.Contains(await service.RecentAsync(), value => value.Id == healthy.Id);

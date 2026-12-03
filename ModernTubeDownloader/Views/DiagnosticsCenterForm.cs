@@ -11,7 +11,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
     private enum Section { Overview, Performance, Logs, Operations, Errors, Environment, Updates, Export }
     private readonly AppServices services;
     private readonly DiagnosticsService diagnostics;
-    private readonly QueueFailureContext? queueFailure;
+    private readonly FailureEvidence? contextFailure;
     private readonly Panel surface = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel tabs = new() { WrapContents = true };
     private readonly AppScrollPanel body = new() { AutoScroll = true };
@@ -26,11 +26,16 @@ internal sealed partial class DiagnosticsCenterForm : Form
     private bool disposed, busy, layingOut;
     private int elapsedTicks;
 
-    internal DiagnosticsCenterForm(AppServices services, QueueFailureContext? queueFailure = null)
+    internal DiagnosticsCenterForm(AppServices services, QueueFailureContext queueFailure) :
+        this(services, new FailureEvidence(DiagnosticModule.Downloads, DiagnosticStage.Run, queueFailure.Id, queueFailure.CompletedAt,
+            queueFailure.Category, queueFailure.MessageKey, queueFailure.HttpStatus,
+            Attempt: queueFailure.Attempt, MaximumAttempts: queueFailure.MaximumAttempts)) { }
+
+    internal DiagnosticsCenterForm(AppServices services, FailureEvidence? contextFailure = null)
     {
         this.services = services;
         diagnostics = services.Diagnostics;
-        this.queueFailure = queueFailure;
+        this.contextFailure = contextFailure;
         Text = T("Title");
         Size = new(1120, 890);
         MinimumSize = new(600, 540);
@@ -53,8 +58,8 @@ internal sealed partial class DiagnosticsCenterForm : Form
         body.SizeChanged += (_, _) => LayoutPage();
         timer.Tick += (_, _) => UpdateVisible();
         Shown += (_, _) => { timer.Start(); UpdateVisible(); };
-        if (queueFailure is not null) filter = new(Operation: queueFailure.Id);
-        SwitchTo(queueFailure is null ? Section.Overview : Section.Operations);
+        if (contextFailure is not null) filter = new(Operation: contextFailure.Correlation);
+        SwitchTo(contextFailure is null ? Section.Overview : Section.Operations);
     }
 
     private string T(string key) => services.Localization["Diagnostics.Center." + key];

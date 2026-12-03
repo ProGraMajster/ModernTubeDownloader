@@ -335,6 +335,8 @@ public sealed class ToolManager
         var custom = GetCustomConfiguration(kind);
         if (custom.Enabled)
         {
+            var operation = Guid.NewGuid();
+            using var correlation = ProcessLogContext.Begin(operation, 0, "tool-validation");
             try
             {
                 var executable = ResolveExecutable(custom.Executable, kind switch
@@ -365,7 +367,8 @@ public sealed class ToolManager
                 SetInfo(ToolInfo.Missing(kind, $"Custom {ToolName(kind)} could not be validated: {ex.Message}") with
                 {
                     Status = ToolStatus.Failed,
-                    ManagedByApplication = false
+                    ManagedByApplication = false,
+                    FailureEvidence = ToolFailure(kind, DiagnosticStage.Validate, operation, ex)
                 });
             }
             return;
@@ -416,6 +419,9 @@ public sealed class ToolManager
         var current = GetInfo(kind);
         if (!current.ManagedByApplication || !current.Installed)
             return;
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "tool-update");
+        var stage = DiagnosticStage.Check;
         SetInfo(current with { Status = ToolStatus.CheckingForUpdates, ErrorMessage = null });
         try
         {
@@ -440,6 +446,7 @@ public sealed class ToolManager
                 LastChecked = utcNow(),
                 UpdateAvailable = true
             });
+            stage = DiagnosticStage.Installation;
             await InstallReleaseAsync(release, isUpdate: true, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -451,13 +458,16 @@ public sealed class ToolManager
                 Status = ToolStatus.Failed,
                 Installed = preserved.Installed,
                 LastChecked = utcNow(),
-                ErrorMessage = $"Update failed; the installed version remains active. {ex.Message}"
+                ErrorMessage = $"Update failed; the installed version remains active. {ex.Message}",
+                FailureEvidence = ToolFailure(kind, stage, operation, ex)
             });
         }
     }
 
     private async Task InstallLatestAsync(ExternalToolKind kind, bool isUpdate, CancellationToken cancellationToken)
     {
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "tool-installation");
         try
         {
             SetInfo(GetInfo(kind) with { Status = isUpdate ? ToolStatus.Updating : ToolStatus.Downloading, ErrorMessage = null });
@@ -475,7 +485,8 @@ public sealed class ToolManager
                 Status = ToolStatus.Failed,
                 ErrorMessage = current.Installed
                     ? $"Update failed; the installed version remains active. {ex.Message}"
-                    : $"Automatic setup failed: {ex.Message}"
+                    : $"Automatic setup failed: {ex.Message}",
+                FailureEvidence = ToolFailure(kind, DiagnosticStage.Installation, operation, ex)
             });
         }
     }
@@ -575,6 +586,8 @@ public sealed class ToolManager
     private async Task ActivatePendingAsync(ExternalToolKind kind)
     {
         await operationGate.WaitAsync().ConfigureAwait(false);
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "tool-activation");
         try
         {
             ToolInstallationState? pending;
@@ -592,7 +605,12 @@ public sealed class ToolManager
         {
             logger.Error($"Could not activate the pending {ToolName(kind)} update.", ex);
             var current = GetInfo(kind);
-            SetInfo(current with { Status = ToolStatus.Failed, ErrorMessage = $"Pending update activation failed: {ex.Message}" });
+            SetInfo(current with
+            {
+                Status = ToolStatus.Failed,
+                ErrorMessage = $"Pending update activation failed: {ex.Message}",
+                FailureEvidence = ToolFailure(kind, DiagnosticStage.Initialize, operation, ex)
+            });
         }
         finally
         {
@@ -660,6 +678,8 @@ public sealed class ToolManager
 
     private void SetInfo(ToolInfo info)
     {
+        if (info.Status != ToolStatus.Failed && info.FailureEvidence is not null)
+            info = info with { FailureEvidence = null };
         bool changed;
         lock (stateLock)
         {
@@ -673,6 +693,10 @@ public sealed class ToolManager
                 Counts: new(Code: (int)info.Status, Context: (int)info.Kind)));
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private FailureEvidence ToolFailure(ExternalToolKind kind, DiagnosticStage stage, Guid operation, Exception error)
+        => FailureEvidence.Record(logger, DiagnosticModule.Tools, stage, operation, reportStartup ? startupOperation : null,
+            error, key: "Provisioning.AttentionBody", component: (int)kind);
 
     private ToolInstallationState? GetInstallation(ExternalToolKind kind)
     {

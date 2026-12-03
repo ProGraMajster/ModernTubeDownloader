@@ -68,6 +68,9 @@ public sealed class LiveRecordingExecutor(
         var interruptedPartDirectory = Path.Combine(sessionRoot, $"part-{interruptedPartIndex:D4}");
         if (HasRawData(interruptedPartDirectory))
         {
+            var recoveryOperation = Guid.NewGuid();
+            var recoveryParent = ProcessLogContext.ParentOperationId;
+            using var recoveryCorrelation = ProcessLogContext.Begin(recoveryOperation, live.AttemptCount, "live-part-recovery");
             var recovered = await FinalizePartAsync(live, interruptedPartDirectory, selection)
                 .ConfigureAwait(false);
             if (recovered is not null)
@@ -79,8 +82,11 @@ public sealed class LiveRecordingExecutor(
             }
             else
             {
+                var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Verify,
+                    recoveryOperation, recoveryParent, key: "Live.RawDataPreserved", part: interruptedPartIndex);
                 update(current =>
                 {
+                    current.RecordPartFailure(interruptedPartIndex, evidence);
                     current.PartIndex = interruptedPartIndex + 1;
                     current.RecoveryWarningKey = "Live.RawDataPreserved";
                 }, true);
@@ -121,6 +127,9 @@ public sealed class LiveRecordingExecutor(
         }, false));
         using var sampling = new CancellationTokenSource();
         var sampleTask = SampleCaptureAsync(live, partDirectory, previousDuration, partStartedAt, update, sampling.Token);
+        var partOperation = Guid.NewGuid();
+        var parent = ProcessLogContext.ParentOperationId;
+        using var partCorrelation = ProcessLogContext.Begin(partOperation, live.AttemptCount, "live-part");
         try
         {
             ThrowIfStorageExhausted();
@@ -159,8 +168,11 @@ public sealed class LiveRecordingExecutor(
             }
             else
             {
+                var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Verify, partOperation, parent,
+                    key: "Live.NoDataToSave", part: partIndex);
                 update(current =>
                 {
+                    current.RecordPartFailure(partIndex, evidence);
                     current.State = HasRawData(partDirectory) ? LiveSessionState.Partial : LiveSessionState.Failed;
                     current.StatusMessageKey = HasRawData(partDirectory) ? "Queue.Detail.Partial" : "Live.NoDataToSave";
                     current.RecordingEndedAt = DateTimeOffset.Now;
@@ -177,6 +189,10 @@ public sealed class LiveRecordingExecutor(
         }
         catch (Exception error)
         {
+            var failure = DownloadFailureClassifier.Classify(error, isLiveCapture: true);
+            var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Run, partOperation, parent,
+                error, failure, attempt: live.AttemptCount, max: live.MaximumAttempts, part: partIndex);
+            update(current => current.RecordPartFailure(partIndex, evidence), true);
             var storageFailure = error is StoragePausedException || StorageFailureClassifier.Classify(error) != StorageFailureKind.None;
             storage?.Report(error);
             live.RecordedDuration = previousDuration + (DateTimeOffset.UtcNow - partStartedAt);
