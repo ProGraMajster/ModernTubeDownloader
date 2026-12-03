@@ -33,15 +33,11 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         feedback.AccessibleAutomationId = "DiagnosticsFeedback";
         foreach (var button in new[] { center, open, export, copy, clean, cancel }) AppUi.Secondary(button);
         Controls.AddRange([heading, advanced, monitor, detailLabel, detail, state, size, privacy, exportAll, center, open, export, copy, clean, cancel, feedback]);
-        center.Click += async (_, _) => { using var form = new DiagnosticsCenterForm(services); await form.ShowDialog(FindForm()!); };
+        center.Click += async (_, _) => await ShowCenterAsync();
         monitor.CheckedChanged += async (_, _) => { if (!binding) await SaveOptionsAsync(); };
         advanced.CheckedChanged += async (_, _) => { if (!binding) await SaveOptionsAsync(); };
         detail.SelectedIndexChanged += async (_, _) => { if (!binding) await SaveOptionsAsync(); };
-        open.Click += async (_, _) => await RunAsync(_ =>
-        {
-            ShellService.OpenFolderForFile(services.Paths.LogDirectory);
-            return Task.CompletedTask;
-        });
+        open.Click += async (_, _) => await OpenLogsAsync();
         copy.Click += async (_, _) => await RunAsync(async _ =>
         {
             await Clipboard.SetTextAsync(services.Diagnostics.Summary());
@@ -54,6 +50,21 @@ internal sealed class DiagnosticsSettingsPanel : Panel
         VisibleChanged += async (_, _) => { if (Visible) await RefreshSizeAsync(); };
         Localize();
     }
+
+    internal async Task ShowCenterAsync()
+    {
+        if (disposed || !center.Enabled || FindForm() is not { } owner) return;
+        using var form = new DiagnosticsCenterForm(services);
+        await form.ShowDialog(owner);
+    }
+
+    internal bool CanOpenLogs => !disposed && open.Enabled;
+
+    internal Task OpenLogsAsync() => RunAsync(_ =>
+    {
+        ShellService.OpenFolderForFile(services.Paths.LogDirectory);
+        return Task.CompletedTask;
+    });
 
     private void Localize()
     {

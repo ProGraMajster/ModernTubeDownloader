@@ -54,7 +54,7 @@ internal sealed class UpdateSettingsPanel : Panel
                 (UpdateInstallMode)Math.Max(0, mode.SelectedIndex), installAtStartup: atStartup.Checked);
             policyEdited = false;
         });
-        check.Click += (_, _) => _ = RunAsync(() => services.Updates.CheckAsync());
+        check.Click += (_, _) => _ = CheckAsync();
         download.Click += (_, _) => _ = RunAsync(() => services.Updates.DownloadAsync());
         install.Click += (_, _) => InstallRequested?.Invoke(this, EventArgs.Empty);
         later.Click += (_, _) => _ = RunAsync(() => services.Updates.DeferAsync(false));
@@ -72,6 +72,9 @@ internal sealed class UpdateSettingsPanel : Panel
         services.Localization.LanguageChanged += LanguageChanged;
         Refresh();
     }
+
+    internal Task CheckAsync() => RunAsync(() => services.Updates.CheckAsync());
+    internal bool CanCheck => !busy && !disposed && check.Enabled;
 
     private async Task RunAsync(Func<Task> action)
     {
