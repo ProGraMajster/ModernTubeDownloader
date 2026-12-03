@@ -74,3 +74,5 @@ The product decisions now define three persistent priority lanes, explicit prese
 #17 implements canonical VOD priority edits, ID-based preset selection and independent LIVE filter pages. Loopback and browser-contract checks passed. Mobile browser layout, native reconnect and the optional summary remain open.
 
 #6 retains the current Windows Job Object runner. Explicit reader disposal removes the measured per-launch handle growth. The technical decision is documented, with long-transfer output retention still open. [Process API decision and evidence](development/process-api-evaluation.md)
+
+#16 routes failed VOD details to the existing correlated operation. The context shows a typed, copyable summary and a reviewable, operation-scoped export. LIVE, Batch, tool preparation and updater checks still need the same workflow. #22 still needs explicit startup choices and qualification of a version-bound consent through the existing guarded handoff.

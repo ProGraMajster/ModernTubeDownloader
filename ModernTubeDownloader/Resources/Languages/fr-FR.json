@@ -1076,6 +1076,7 @@
   "Diagnostics.Center.Monitor": "Surveiller la réactivité de l’interface",
   "Diagnostics.Center.Next": "Page suivante",
   "Diagnostics.Center.NoData": " Inconnu",
+  "Diagnostics.Center.FailureUnknown": "La cause n’a pas pu être confirmée. Consultez les événements de diagnostic associés.",
   "Diagnostics.Center.Occurrences": "Occurrences : {0}",
   "Diagnostics.Center.Op.Cancelled": "Annulé",
   "Diagnostics.Center.Op.Completed": "Achevé",

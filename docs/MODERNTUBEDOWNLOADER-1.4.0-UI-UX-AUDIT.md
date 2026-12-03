@@ -46,3 +46,5 @@ The History location audit keeps the recorded-path status visible alongside poss
 The command palette uses window-scoped key bindings. Stage 6B should review result hierarchy, aliases in longer languages and the shortcut picker. Stage 7 should confirm that native IME composition, keyboard navigation and focus restoration cooperate with both shells.
 
 Review Web Remote priority controls, preset inheritance and LIVE filters on a narrow phone. Check that polling keeps the focused priority editor usable while preserving transfer progress and the add form.
+
+Review the failed VOD summary, operation scope visibility and export confirmation in both shells. Check long translated failure reasons, keyboard focus from the queue card and returning to the Operations tab from Logs and Export.

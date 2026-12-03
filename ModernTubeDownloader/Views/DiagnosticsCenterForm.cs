@@ -11,6 +11,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
     private enum Section { Overview, Performance, Logs, Operations, Errors, Environment, Updates, Export }
     private readonly AppServices services;
     private readonly DiagnosticsService diagnostics;
+    private readonly QueueFailureContext? queueFailure;
     private readonly Panel surface = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel tabs = new() { WrapContents = true };
     private readonly AppScrollPanel body = new() { AutoScroll = true };
@@ -25,10 +26,11 @@ internal sealed partial class DiagnosticsCenterForm : Form
     private bool disposed, busy, layingOut;
     private int elapsedTicks;
 
-    internal DiagnosticsCenterForm(AppServices services)
+    internal DiagnosticsCenterForm(AppServices services, QueueFailureContext? queueFailure = null)
     {
         this.services = services;
         diagnostics = services.Diagnostics;
+        this.queueFailure = queueFailure;
         Text = T("Title");
         Size = new(1120, 890);
         MinimumSize = new(600, 540);
@@ -51,7 +53,8 @@ internal sealed partial class DiagnosticsCenterForm : Form
         body.SizeChanged += (_, _) => LayoutPage();
         timer.Tick += (_, _) => UpdateVisible();
         Shown += (_, _) => { timer.Start(); UpdateVisible(); };
-        SwitchTo(Section.Overview);
+        if (queueFailure is not null) filter = new(Operation: queueFailure.Id);
+        SwitchTo(queueFailure is null ? Section.Overview : Section.Operations);
     }
 
     private string T(string key) => services.Localization["Diagnostics.Center." + key];

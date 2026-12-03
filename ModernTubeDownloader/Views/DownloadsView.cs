@@ -1380,6 +1380,13 @@ internal sealed partial class DownloadsView : UserControl
         if (item is null || owner is null)
             return;
 
+        if (item is { Status: DownloadStatus.Failed, LiveSession: null })
+        {
+            using var diagnostics = new DiagnosticsCenterForm(services, QueueFailureContext.From(item));
+            await diagnostics.ShowDialog(owner);
+            return;
+        }
+
         var status = text[$"Status.{item.Status}"];
         var localizedDetail = item.StatusMessageKey is { Length: > 0 } key ? text[key] : item.StatusMessage;
         var failure = item.FailureMessageKey is { Length: > 0 } failureKey

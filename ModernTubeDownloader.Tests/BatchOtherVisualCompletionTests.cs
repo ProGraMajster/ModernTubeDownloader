@@ -32,11 +32,11 @@ public sealed partial class BatchDashboardPresentationTests
                 var metrics = Descendants(view).OfType<DashboardMetric>().ToArray();
                 Assert.Equal(new[] { "3", "1", "1", "1" }, metrics.Select(metric => metric.Controls[2].Text));
                 Assert.Contains(services.Localization["Batch.Status.Pending"], Find<Label>(view, "BatchParserDetails").Text);
-                thumbnails.Checked = true;
+                host.Dispatcher.Post(() => thumbnails.Checked = true);
                 PumpUntil(host, () => thumbnails.Enabled && services.Appearance.Profile.BatchImport.Thumbnail);
                 var loaded = new AppearanceProfileStore(Path.Combine(directory, "appearance.json")).LoadAsync(new NullAppLogger());
                 PumpUntil(host, () => loaded.IsCompleted); Assert.True((await loaded).BatchImport.Thumbnail);
-                thumbnails.Checked = false;
+                host.Dispatcher.Post(() => thumbnails.Checked = false);
                 PumpUntil(host, () => thumbnails.Enabled && !services.Appearance.Profile.BatchImport.Thumbnail);
                 var restored = new AppearanceProfileStore(Path.Combine(directory, "appearance.json")).LoadAsync(new NullAppLogger());
                 PumpUntil(host, () => restored.IsCompleted); Assert.False((await restored).BatchImport.Thumbnail);

@@ -58,8 +58,8 @@ Etap 6B ma osobne kryteria odbioru dla tabeli i szczegółów logów, wykresów,
 
 ## Stage 6A.2
 
-The implementation proceeds through queue and presets, History and media verification, scheduling and application actions, then Web Remote and the Process API decision. The existing stable tag and the Stage 6B and Stage 7 gates remain in place. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
+Queue priority, bulk actions, named presets and VOD schedules are on the development branch. Review and integration continue through the individual History, command palette, Web Remote, Process and troubleshooting PRs. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
 
-Desktop Stage 6A.2-A implements named presets over the priority and bulk-action contracts. Web Remote will consume those contracts in Stage 6A.2-D. Native keyboard navigation and real-media verification are retained in Stage 7.
+Web Remote uses the same queue and preset contracts. The remaining Web Remote work covers a narrow mobile viewport, reconnect after a real link drop and the optional tool and storage summary. Native keyboard navigation and real-media verification remain in Stage 7.
 
-Stage 6A.2-B adds independent FFprobe results and the read-only History location audit. Complete verified relinking, a two-store recovery checkpoint and History-aware duplicate guidance. The remaining Stage 6A.2-C and D feature scope stays in 1.4.0.
+Complete verified History relinking, a two-store recovery checkpoint and History-aware duplicate guidance. Extend contextual troubleshooting from failed VOD to LIVE, Batch, tools and updater checks. Add explicit foreground startup choices with the existing updater admission checks. Qualify retained output memory on long transfers before closing the Process work.

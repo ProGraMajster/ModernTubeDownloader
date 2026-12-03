@@ -1076,6 +1076,7 @@
   "Diagnostics.Center.Monitor": "Monitor UI responsiveness",
   "Diagnostics.Center.Next": "Next page",
   "Diagnostics.Center.NoData": "Unknown",
+  "Diagnostics.Center.FailureUnknown": "The cause could not be confirmed. Review the related diagnostic events.",
   "Diagnostics.Center.Occurrences": "Occurrences: {0}",
   "Diagnostics.Center.Op.Cancelled": "Cancelled",
   "Diagnostics.Center.Op.Completed": "Completed",
