@@ -1,5 +1,7 @@
 namespace ModernTubeDownloader.Infrastructure;
 
+internal enum ProcessOutputMode { Capture, Stream, DiagnosticTail, Structured }
+
 public sealed record ProcessRunRequest(
     string FileName,
     IReadOnlyList<string> Arguments,
@@ -8,6 +10,7 @@ public sealed record ProcessRunRequest(
     Action<string>? StandardErrorLine = null)
 {
     internal int? CaptureCharactersPerStream { get; init; }
+    internal ProcessOutputMode? OutputMode { get; init; }
 }
 
 public sealed record ProcessRunResult(
@@ -18,6 +21,9 @@ public sealed record ProcessRunResult(
 {
     public bool IsSuccess => ExitCode == 0;
     internal bool OutputTruncated { get; init; }
+    internal long OutputRecordsRead { get; init; }
+    internal long ErrorRecordsRead { get; init; }
+    internal long OversizedRecords { get; init; }
     public string StandardOutputText => string.Join(Environment.NewLine, StandardOutput);
     public string StandardErrorText => string.Join(Environment.NewLine, StandardError);
 }
