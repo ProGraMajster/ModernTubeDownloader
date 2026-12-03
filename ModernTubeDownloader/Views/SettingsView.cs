@@ -1690,7 +1690,6 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateExport.Visible = remoteHttps.Checked;
         remoteCertificateInfo.Visible = remoteHttps.Checked;
         remoteTransportHint.Text = text[remoteHttps.Checked ? "Settings.RemoteHttpsHint" : "Settings.RemoteHttpHint"];
-        remoteCard.Height = (required ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0);
         UpdateLayout();
     }
 

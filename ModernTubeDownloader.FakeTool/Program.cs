@@ -120,7 +120,8 @@ if (arguments.Contains("-version"))
 
 if (arguments.Contains("-show_program_version") && arguments.IndexOf("-i") is var probeInput && probeInput >= 0 && probeInput < arguments.Count - 1)
 {
-    var fileName = Path.GetFileNameWithoutExtension(arguments[probeInput + 1]);
+    var file = arguments[probeInput + 1];
+    var fileName = Path.GetFileNameWithoutExtension(file);
     switch (fileName)
     {
         case "fake-timeout":
@@ -138,6 +139,13 @@ if (arguments.Contains("-show_program_version") && arguments.IndexOf("-i") is va
         case "fake-empty":
             Console.WriteLine("""{"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[]}""");
             return 0;
+        case "fake-probe-gate":
+            await File.WriteAllTextAsync(file + ".started", "");
+            var deadline = Stopwatch.StartNew();
+            while (!File.Exists(file + ".continue") && deadline.Elapsed < TimeSpan.FromSeconds(15))
+                await Task.Delay(20);
+            if (!File.Exists(file + ".continue")) return 5;
+            goto default;
         case "sample" when arguments[probeInput + 1].EndsWith(".wav", StringComparison.OrdinalIgnoreCase):
         case "invalid" when arguments[probeInput + 1].EndsWith(".wav", StringComparison.OrdinalIgnoreCase):
             var header = new byte[44];
