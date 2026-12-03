@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "Monitora la risposta dell’interfaccia",
   "Diagnostics.Center.Next": "Pagina successiva",
   "Diagnostics.Center.NoData": "Sconosciuto",
+  "Diagnostics.Center.FailureUncorrelated": "Non è disponibile un collegamento affidabile agli eventi registrati.",
   "Diagnostics.Center.FailureUnknown": "Non è stato possibile confermare la causa. Controlla gli eventi diagnostici correlati.",
   "Diagnostics.Center.Occurrences": "Occorrenze: {0}",
   "Diagnostics.Center.Op.Cancelled": "Annullamento",

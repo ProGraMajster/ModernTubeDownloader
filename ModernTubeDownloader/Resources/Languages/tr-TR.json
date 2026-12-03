@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "Arayüzün yanıt süresini izle",
   "Diagnostics.Center.Next": "Sonraki sayfa",
   "Diagnostics.Center.NoData": "Bilinmiyor",
+  "Diagnostics.Center.FailureUncorrelated": "Kaydedilen olaylarla güvenilir bir bağlantı bulunamadı.",
   "Diagnostics.Center.FailureUnknown": "Neden doğrulanamadı. İlgili tanılama olaylarını inceleyin.",
   "Diagnostics.Center.Occurrences": "Görülme sayısı: {0}",
   "Diagnostics.Center.Op.Cancelled": "İptal edildi",

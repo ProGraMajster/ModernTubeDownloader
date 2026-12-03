@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
@@ -31,6 +32,7 @@ internal sealed partial class BatchImportView : UserControl
     private bool busy, disposed;
     private string signature = "";
     private string? lastErrorKey;
+    private FailureEvidence? lastActionFailure;
     private volatile BatchOperationProgress? operation;
     private int operationRevision;
     private CancellationTokenSource? operationCancellation;
@@ -56,6 +58,7 @@ internal sealed partial class BatchImportView : UserControl
         buttons["Paste"].Visible = false;
         Add("Examples", () => _ = RunAsync(ShowExamplesAsync));
         Add("Recovery", () => _ = RunAsync(ShowRecoveryAsync));
+        Add("InspectEvidence", () => _ = InspectFailureAsync());
         Add("Automatic", () => _ = RunAsync(ImportAndDownloadAsync));
         Add("ResumeQueue", () => _ = RunAsync(ResumeQueueAsync));
         Add("Organize", () => OrganizeRequested?.Invoke(this, EventArgs.Empty));
@@ -104,7 +107,13 @@ internal sealed partial class BatchImportView : UserControl
         Text = heading.Text = services.Localization["Other.Batch.Title"]; path.Placeholder = services.Localization["Batch.Path"];
         overallTip.SetToolTip(overall, services.Localization["Batch.Estimates.Help"]);
         search.Placeholder = services.Localization["Batch.Search"];
-        foreach (var (key, button) in buttons) button.Text = services.Localization[key == "NamedPreset" ? "Preset.Title" : "Batch." + key];
+        foreach (var (key, button) in buttons)
+            button.Text = services.Localization[key switch
+            {
+                "NamedPreset" => "Preset.Title",
+                "InspectEvidence" => "Diagnostics.Center.Title",
+                _ => "Batch." + key
+            }];
         ApplyWorkflowText();
         var qualityIndex = quality.SelectedIndex; quality.Items.Clear(); foreach (var preset in QualityPreset.All) quality.Items.Add(services.Localization["Quality." + preset.Id]); quality.SelectedIndex = Math.Max(0, qualityIndex);
         var containerIndex = container.SelectedIndex; container.Items.Clear(); foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(services.Localization["Container." + value]); container.SelectedIndex = Math.Max(0, containerIndex);
@@ -116,7 +125,7 @@ internal sealed partial class BatchImportView : UserControl
         TraceBatchEvent(showError ? "RunAsync.action.begin" : "RunAsync.observe.begin");
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         operationCancellation = cancellation; Render();
-        try { await action(); if (showError) { signature = ""; lastErrorKey = null; } }
+        try { await action(); if (showError) { signature = ""; lastErrorKey = null; lastActionFailure = null; } }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
@@ -127,10 +136,20 @@ internal sealed partial class BatchImportView : UserControl
                     ex is InvalidDataException && (ex.Message.StartsWith("Batch.", StringComparison.Ordinal) ||
                         ex.Message is "Preset.Invalid" or "Preset.Changed" || ex.InnerException is Services.DownloadOptionException)
                         ? ex.Message : "Batch.Error.Analysis";
+                lastActionFailure = FailureEvidence.Record(services.Logger, DiagnosticModule.Batch, DiagnosticStage.Run,
+                    Guid.NewGuid(), error: ex, key: lastErrorKey);
                 signature = "";
             }
         }
         finally { Interlocked.Increment(ref operationRevision); busy = false; operation = null; operationCancellation = null; TraceBatchEvent(showError ? "RunAsync.action.end" : "RunAsync.observe.end"); if (!disposed) { Render(); } }
+    }
+
+    private async Task InspectFailureAsync()
+    {
+        if (busy || lastActionFailure is not { } failure || FindForm() is not { } owner) return;
+        using var form = new DiagnosticsCenterForm(services, failure);
+        using var registration = RegisterDialog?.Invoke(form);
+        await form.ShowDialog(owner);
     }
     private async Task BrowseAsync()
     {
@@ -208,6 +227,7 @@ internal sealed partial class BatchImportView : UserControl
         signature = "current";
         RefreshDashboardCounters();
         var operating = services.Batch.IsOperating;
+        buttons["InspectEvidence"].Visible = lastActionFailure is not null;
         foreach (var (key, button) in buttons)
         {
             if (key is "Previous" or "Next" or "ResumeQueue") continue;
@@ -216,6 +236,7 @@ internal sealed partial class BatchImportView : UserControl
                 "Close" => true,
                 "Automatic" => !busy && !operating,
                 "Organize" or "Recovery" => !busy,
+                "InspectEvidence" => !busy && lastActionFailure is not null,
                 "Cancel" => busy || operating,
                 "Analyze" or "Add" => !busy && session is not null && !operating,
                 "NamedPreset" => !busy && !operating,

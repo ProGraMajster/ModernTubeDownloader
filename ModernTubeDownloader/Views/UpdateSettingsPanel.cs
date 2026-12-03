@@ -1,4 +1,5 @@
 using ModernFormsNext;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
@@ -13,6 +14,8 @@ internal sealed class UpdateSettingsPanel : Panel
     private readonly Label startupHelp = AppUi.Muted(), startupResult = AppUi.Muted();
     private readonly ComboBox frequency = new(), mode = new();
     private readonly Button save = new(), check = new(), download = new(), install = new(), notes = new(), later = new(), skip = new();
+    private readonly Button actionEvidence = new DashboardButton { AccessibleAutomationId = "ApplicationUpdateActionDiagnostics" },
+        installerEvidence = new DashboardButton { AccessibleAutomationId = "ApplicationUpdateInstallerDiagnostics" };
     private readonly ProgressBar progress = new() { Minimum = 0, Maximum = 100 };
     private bool disposed, busy, policyEdited, applyingPolicy, actionFailed;
     public event EventHandler? InstallRequested;
@@ -28,10 +31,10 @@ internal sealed class UpdateSettingsPanel : Panel
         startupHelp.Multiline = startupResult.Multiline = true;
         atStartup.Checked = services.Settings.Current.Updates.InstallAtStartup;
         AppUi.Input(frequency); AppUi.Input(mode);
-        foreach (var button in new[] { save, check, download, install, notes, later, skip }) AppUi.Secondary(button);
+        foreach (var button in new[] { save, check, download, install, notes, later, skip, actionEvidence, installerEvidence }) AppUi.Secondary(button);
         AppUi.Primary(install);
         Controls.AddRange([heading, versions, automatic, policyHelp, frequencyLabel, frequency, modeLabel, mode, save, check, status, progress, download, install, notes, later, skip, onExit]);
-        Controls.AddRange([atStartup, startupHelp, startupResult]);
+        Controls.AddRange([atStartup, startupHelp, startupResult, actionEvidence, installerEvidence]);
         atStartup.AccessibleAutomationId = "ApplicationUpdateAtStartup";
         startupResult.AccessibleAutomationId = "ApplicationUpdateStartupResult";
         automatic.AccessibleAutomationId = "ApplicationUpdateAutomatic"; onExit.AccessibleAutomationId = "ApplicationUpdateOnExit";
@@ -66,6 +69,17 @@ internal sealed class UpdateSettingsPanel : Panel
             _ = RunAsync(() => services.Updates.SetInstallOnExitAsync(enabled));
         };
         notes.Click += NotesClicked;
+        actionEvidence.Click += async (_, _) =>
+        {
+            if (FindForm() is { } owner)
+                await DiagnosticsCenterForm.OpenContextAsync(services, owner, CurrentActionEvidence);
+        };
+        installerEvidence.Click += async (_, _) =>
+        {
+            if (FindForm() is { } owner && services.Updates.InstallerNotice is { } notice)
+                await DiagnosticsCenterForm.OpenContextAsync(services, owner, services.Updates.State.InstallerFailureEvidence ??
+                    new(DiagnosticModule.Updater, DiagnosticStage.Result, null, MessageKey: notice));
+        };
         SizeChanged += (_, _) => LayoutForWidth(Width);
         services.Updates.Changed += UpdateChanged;
         services.Settings.Changed += UpdateChanged;
@@ -75,6 +89,9 @@ internal sealed class UpdateSettingsPanel : Panel
 
     internal Task CheckAsync() => RunAsync(() => services.Updates.CheckAsync());
     internal bool CanCheck => !busy && !disposed && check.Enabled;
+
+    private FailureEvidence CurrentActionEvidence => (!actionFailed ? services.Updates.LastActionFailure : null) ??
+        new(DiagnosticModule.Updater, DiagnosticStage.None, null, MessageKey: "Updates.Failed");
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -114,6 +131,8 @@ internal sealed class UpdateSettingsPanel : Panel
         install.Text = text["Updates.Install"]; notes.Text = text["Updates.Notes"]; later.Text = text["Updates.Later"]; skip.Text = text["Updates.Skip"];
         onExit.Text = text["Updates.OnExit"];
         atStartup.Text = text["Updates.StartupInstall"]; startupHelp.Text = text["Updates.StartupHelp"];
+        actionEvidence.Text = text["Updates.Title"] + " · " + text["Diagnostics.Center.Title"];
+        installerEvidence.Text = text["Updates.Install"] + " · " + text["Diagnostics.Center.Title"];
     }
     private void Refresh()
     {
@@ -131,6 +150,9 @@ internal sealed class UpdateSettingsPanel : Panel
             finally { applyingPolicy = false; }
         }
         var state = services.Updates.State; var ready = services.Updates.Ready;
+        actionEvidence.Visible = actionFailed || services.Updates.LastActionFailure is not null;
+        installerEvidence.Visible = services.Updates.InstallerNotice is not null;
+        actionEvidence.Enabled = installerEvidence.Enabled = !busy;
         startupResult.Text = services.Localization.Get("Updates.StartupLastResult",
             services.Localization[state.LastStartupResultKey ?? "Updates.StartupNotAttempted"]);
         versions.Text = services.Localization.Get("Updates.Versions", services.Updates.CurrentVersion, state.Available?.Version ?? "—");
@@ -171,7 +193,7 @@ internal sealed class UpdateSettingsPanel : Panel
             atStartup.SetBounds(16,onExit.Bottom+10,innerWidth,AppTypography.TextHeight(68));
             startupHelp.SetBounds(16,atStartup.Bottom+8,innerWidth,DashboardVisual.LabelHeight(startupHelp,innerWidth,10));
             startupResult.SetBounds(16,startupHelp.Bottom+8,innerWidth,DashboardVisual.LabelHeight(startupResult,innerWidth,5));
-            Height=startupResult.Bottom+16; return;
+            Height=LayoutEvidence(16, innerWidth, line)+16; return;
         }
 
         var inner = Math.Max(480, width - 48);
@@ -190,7 +212,19 @@ internal sealed class UpdateSettingsPanel : Panel
         atStartup.SetBounds(24, policyHelp.Bottom + 12, inner, AppTypography.TextHeight(60));
         startupHelp.SetBounds(24, atStartup.Bottom + 8, inner, DashboardVisual.LabelHeight(startupHelp, inner, 10));
         startupResult.SetBounds(24, startupHelp.Bottom + 8, inner, DashboardVisual.LabelHeight(startupResult, inner, 5));
-        Height = startupResult.Bottom + 20;
+        Height = LayoutEvidence(24, inner, AppTypography.TextHeight(36)) + 20;
+    }
+
+    private int LayoutEvidence(int left, int width, int height)
+    {
+        var bottom = startupResult.Bottom;
+        foreach (var button in new[] { actionEvidence, installerEvidence })
+        {
+            if (!button.Visible) continue;
+            button.SetBounds(left, bottom + 8, Math.Min(width, DashboardVisual.ActionWidth(button)), height);
+            bottom = button.Bottom;
+        }
+        return bottom;
     }
     private void UpdateChanged(object? sender, EventArgs e) => Application.RunOnUIThread(Refresh);
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(() => { if (!disposed) { var edited = policyEdited; ApplyLocalization(); policyEdited = edited; Refresh(); } });

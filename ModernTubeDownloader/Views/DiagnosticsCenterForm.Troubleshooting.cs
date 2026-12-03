@@ -36,33 +36,52 @@ internal sealed record QueueFailureContext(Guid Id, DownloadFailureCategory Cate
 
 internal sealed partial class DiagnosticsCenterForm
 {
-    private void AddQueueFailure(QueueFailureContext failure)
+    internal static async Task OpenContextAsync(AppServices services, Form owner, FailureEvidence context)
+    {
+        using var form = new DiagnosticsCenterForm(services, context);
+        await form.ShowDialog(owner);
+    }
+
+    private void AddFailure(FailureEvidence failure)
     {
         var text = services.Localization;
-        var reason = failure.MessageKey is { } key && text.GetResources("en").ContainsKey(key)
+        var reason = failure.MessageKey is { } key && IsFailureMessageKey(key) && text.GetResources("en").ContainsKey(key)
             ? text[key]
-            : failure.Category == DownloadFailureCategory.Unknown
-                ? T("FailureUnknown") : text["Error.Download." + failure.Category];
+            : failure.Category is { } category && category != DownloadFailureCategory.Unknown && Enum.IsDefined(category)
+                ? text["Error.Download." + category] : T("FailureUnknown");
         var message = AppUi.Muted(reason);
         message.AccessibleAutomationId = "DiagnosticsCenterFailureReason";
         message.Multiline = true;
         Add(message, 50);
 
-        var time = failure.CompletedAt?.ToLocalTime().ToString("g", Culture) ?? "—";
+        var time = failure.Timestamp?.ToLocalTime().ToString("g", Culture) ?? "—";
         var attempt = failure.Attempt > 0 ? text.Get("Dashboard.Attempts", failure.Attempt, failure.MaximumAttempts) : "—";
-        var facts = AppUi.Muted($"{T("OperationId")} {failure.Id:D}\n{time} · {attempt}" +
-            (failure.HttpStatus is { } httpStatus ? $" · HTTP {httpStatus}" : ""));
+        var identity = failure.Correlation is { } id ? $"{T("OperationId")} {id:D}" : T("FailureUncorrelated");
+        var facts = AppUi.Muted($"{failure.Module} · {failure.Stage} · {time}\n{identity}\n{attempt}" +
+            (failure.SafeHttpStatus is { } httpStatus ? $" · HTTP {httpStatus}" : "") +
+            (failure.ExitCode is { } exit ? $" · {T("Code")} {exit}" : "") +
+            (failure.Part is > 0 ? $" · {text["Live.CurrentPart"]} {failure.Part}" : ""));
         facts.AccessibleAutomationId = "DiagnosticsCenterFailureFacts";
         facts.Multiline = true;
-        Add(facts, 55);
+        Add(facts, 74);
 
         Add(Button("FailureCopy", text["Diagnostics.Copy"], () => _ = WorkAsync(async token =>
         {
-            await Clipboard.SetTextAsync(failure.Evidence());
+            await Clipboard.SetTextAsync(failure.CopySummary());
             token.ThrowIfCancellationRequested();
             status.Text = text["Diagnostics.Copied"];
         })), 34, true);
-        Add(Button("FailureLogs", T("Related"), () => SwitchTo(Section.Logs)), 34, true);
-        Add(Button("FailureExport", T("Export"), () => SwitchTo(Section.Export)), 34);
+        if (failure.Correlation is not null)
+        {
+            Add(Button("FailureLogs", T("Related"), () => SwitchTo(Section.Logs)), 34, true);
+            Add(Button("FailureExport", T("Export"), () => SwitchTo(Section.Export)), 34);
+        }
     }
+
+    private static bool IsFailureMessageKey(string key) => key.Length <= 80 &&
+        (key.StartsWith("Error.Download.", StringComparison.Ordinal) || key.StartsWith("Error.AuthRefresh.", StringComparison.Ordinal) ||
+         key.StartsWith("Batch.Error.", StringComparison.Ordinal) || key.StartsWith("Batch.Recovery.Reason.", StringComparison.Ordinal) ||
+         key.StartsWith("Updates.", StringComparison.Ordinal) || key.StartsWith("Provisioning.", StringComparison.Ordinal) ||
+         key.StartsWith("Storage.", StringComparison.Ordinal) || key is "Live.WaitEnded" or "Live.RawDataPreserved" or "Live.NoDataToSave" ||
+         Enum.GetValues<DownloadOptionIssue>().Any(issue => DownloadOptionCompatibilityValidator.MessageKey(issue) == key));
 }

@@ -95,6 +95,11 @@ public sealed class ToolManagerTests
         Assert.False(harness.Manager.YtDlp.Installed);
         Assert.Equal(ToolStatus.Failed, harness.Manager.YtDlp.Status);
         Assert.Contains("404", harness.Manager.YtDlp.ErrorMessage);
+        var evidence = Assert.IsType<FailureEvidence>(harness.Manager.YtDlp.FailureEvidence);
+        Assert.NotNull(evidence.Correlation);
+        Assert.Equal(DiagnosticStage.Installation, evidence.Stage);
+        Assert.Equal(404, evidence.SafeHttpStatus);
+        Assert.DoesNotContain(harness.Source.YtDlp.DownloadUri.ToString(), evidence.CopySummary());
         Assert.Empty(Directory.EnumerateFileSystemEntries(harness.Paths.ToolStagingDirectory));
     }
 

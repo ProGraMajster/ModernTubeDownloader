@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "监控界面响应时间",
   "Diagnostics.Center.Next": "下一页",
   "Diagnostics.Center.NoData": "未知",
+  "Diagnostics.Center.FailureUncorrelated": "没有可用的可靠关联来对应已记录的事件。",
   "Diagnostics.Center.FailureUnknown": "无法确认原因。请查看相关诊断事件。",
   "Diagnostics.Center.Occurrences": "出现次数：{0}",
   "Diagnostics.Center.Op.Cancelled": "已取消",

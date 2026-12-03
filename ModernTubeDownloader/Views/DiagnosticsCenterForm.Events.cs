@@ -269,8 +269,11 @@ internal sealed partial class DiagnosticsCenterForm
     private void BuildAnalysis(Section next)
     {
         var selected = next == Section.Updates ? new DiagnosticFilter(Module: DiagnosticModule.Updater) : filter;
-        if (next == Section.Operations && queueFailure is { } failure && selected.Operation == failure.Id)
-            AddQueueFailure(failure);
+        if (next == Section.Operations && contextFailure is { } failure && selected.Operation == failure.Correlation)
+        {
+            AddFailure(failure);
+            if (failure.Correlation is null) return;
+        }
         if (next == Section.Updates) Add(AppUi.Heading(CurrentUpdate(), 11), 34);
         Add(Button("AnalysisRefresh", T("Refresh"), () => _ = LoadAnalysisAsync(next, selected)), 34, true);
         Add(Button("AnalysisAll", T("All"), () => { filter = new(); SwitchTo(next); }), 34, true);
@@ -321,7 +324,8 @@ internal sealed partial class DiagnosticsCenterForm
                 F("FirstLast", row.Start?.ToLocalTime().ToString("G", Culture) ?? "—", row.End?.ToLocalTime().ToString("G", Culture) ?? "—"),
                 $"{T("Duration")}  {Decimal(row.DurationMs, "ms")} · {F("WarningCounts", row.Warnings, row.Errors)} · {F("Occurrences", row.Events)}"),
             row.Id)));
-        status.Text = F("LogPage", 1, operations.Count, 0, 0);
+        status.Text = operations.Count == 0 && contextFailure?.Correlation is { } id && scope.Operation == id
+            ? T("FailureUncorrelated") : F("LogPage", 1, operations.Count, 0, 0);
     });
 
     private Task LoadTimelineAsync(Guid id, string summary) => WorkAsync(async token =>
@@ -386,7 +390,7 @@ internal sealed partial class DiagnosticsCenterForm
         Add(explanation, 62);
         var scope = new ComboBox { AccessibleName = T("Scope"), AccessibleAutomationId = "DiagnosticsCenterExportScope" };
         AppUi.Input(scope);
-        var related = queueFailure is { } failure && filter.Operation == failure.Id ? filter : null;
+        var related = contextFailure?.Correlation is { } correlation && filter.Operation == correlation ? filter : null;
         var scopes = related is null ? new[] { "LastSession", "LastDay", "SelectedFilters", "All" } : ["SelectedFilters"];
         foreach (var name in scopes) scope.Items.Add(T(name));
         scope.SelectedIndex = 0;

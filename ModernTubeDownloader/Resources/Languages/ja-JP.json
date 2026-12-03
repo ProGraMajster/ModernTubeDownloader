@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "UI の応答時間を監視",
   "Diagnostics.Center.Next": "次のページ",
   "Diagnostics.Center.NoData": "不明",
+  "Diagnostics.Center.FailureUncorrelated": "記録されたイベントとの信頼できる関連付けがありません。",
   "Diagnostics.Center.FailureUnknown": "原因を確認できませんでした。関連する診断イベントを確認してください。",
   "Diagnostics.Center.Occurrences": "発生回数: {0}",
   "Diagnostics.Center.Op.Cancelled": "キャンセル",

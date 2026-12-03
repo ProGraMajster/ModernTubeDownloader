@@ -1,3 +1,5 @@
+using ModernTubeDownloader.Infrastructure;
+
 namespace ModernTubeDownloader.Batch;
 
 public enum BatchRecoveryState
@@ -22,6 +24,9 @@ public enum BatchRecoveryActions
 
 public sealed record BatchRecoveryResult(Guid? SessionId, BatchRecoveryState State, BatchRecoveryReason Reason,
     BatchRecoveryActions Actions, int VerifiedRows = 0, int ExportableRows = 0, int? RowsToReview = null,
-    int? SchemaVersion = null, BatchWorkflowPhase? Phase = null, string? DisplayName = null);
+    int? SchemaVersion = null, BatchWorkflowPhase? Phase = null, string? DisplayName = null)
+{
+    internal FailureEvidence? Evidence { get; init; }
+}
 
 public sealed record BatchRecoveryProgress(int Completed, int Total, BatchRecoveryResult? Session = null);

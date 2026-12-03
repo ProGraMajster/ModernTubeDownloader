@@ -30,6 +30,9 @@ public sealed class ApplicationUpdateState
     public bool InstallationFailed { get; set; }
     public InstallerRecoveryStatus InstallerRecovery { get; set; }
     public bool InstallerRestartUnconfirmed { get; set; }
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal FailureEvidence? InstallerFailureEvidence { get; set; }
     public string? AutomaticInstallSuppressedVersion { get; set; }
     public string? LastStartupAttemptVersion { get; set; }
     public DateTimeOffset? LastStartupAttemptAt { get; set; }
@@ -119,11 +122,12 @@ public sealed partial class ApplicationUpdateService : IDisposable
     public event EventHandler<string>? UpdatePrepared;
     public string CurrentVersion { get; }
     public bool StateUnavailable { get; private set; }
+    internal FailureEvidence? LastActionFailure { get; private set; }
     private bool HasStagedArchive => State.StagedArchive is not null && State.StagedHash is not null && File.Exists(State.StagedArchive);
     public bool Ready => initialized && !StateUnavailable && HasStagedArchive;
     public bool InstallationPending => State.LastInstallerRequest is not null && !State.InstallationFailed;
     public bool ShouldInstallOnExit => Ready && State.InstallOnExit && !IsDeferred && !State.InstallationFailed && !InstallationPending;
-    private string? InstallerNotice => OutcomeNotice(State);
+    internal string? InstallerNotice => OutcomeNotice(State);
     private static string? OutcomeNotice(ApplicationUpdateState state) => state.InstallationFailed ? state.InstallerRecovery switch
     {
         InstallerRecoveryStatus.Partial => "Updates.RollbackPartial",
@@ -325,6 +329,7 @@ public sealed partial class ApplicationUpdateService : IDisposable
         using var deadlineRegistration = deadline.Token.Register(linked.Cancel);
         token = linked.Token;
         var checkId = Guid.NewGuid();
+        LastActionFailure = null;
         var checkTimer = Stopwatch.StartNew();
         void RecordCheck(DiagnosticOutcome outcome, Exception? error = null) =>
             logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Check, outcome,
@@ -350,14 +355,23 @@ public sealed partial class ApplicationUpdateService : IDisposable
             return available is null ? StartupUpdateOutcome.Current : StartupUpdateOutcome.Available;
         }
         catch (OperationCanceledException error) when (!callerToken.IsCancellationRequested && !lifetime.IsCancellationRequested)
-        { RecordCheck(DiagnosticOutcome.Failed, error); Fail("Checking application updates exceeded its deadline; checking can be retried.", error); return StartupUpdateOutcome.TimedOut; }
+        {
+            RecordCheck(DiagnosticOutcome.Failed, error);
+            Fail("Checking application updates exceeded its deadline; checking can be retried.", error, DiagnosticStage.Check, checkId);
+            return StartupUpdateOutcome.TimedOut;
+        }
         catch (OperationCanceledException error)
         {
             RecordCheck(DiagnosticOutcome.Cancelled, error);
             if (parentOperation is not null) Publish(InstallerNotice ?? "Updates.Idle");
             throw;
         }
-        catch (Exception error) { RecordCheck(DiagnosticOutcome.Failed, error); Fail("Checking application updates failed.", error); return error is HttpRequestException { StatusCode: null } ? StartupUpdateOutcome.Offline : StartupUpdateOutcome.Failed; }
+        catch (Exception error)
+        {
+            RecordCheck(DiagnosticOutcome.Failed, error);
+            Fail("Checking application updates failed.", error, DiagnosticStage.Check, checkId);
+            return error is HttpRequestException { StatusCode: null } ? StartupUpdateOutcome.Offline : StartupUpdateOutcome.Failed;
+        }
         finally { gate.Release(); }
     }
 
@@ -381,6 +395,7 @@ public sealed partial class ApplicationUpdateService : IDisposable
         string? validationDirectory = null;
         var transfer = Stopwatch.StartNew();
         var transferId = Guid.NewGuid();
+        LastActionFailure = null;
         var transferOutcome = DiagnosticOutcome.Failed;
         var downloaded = 0L;
         logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Download, DiagnosticOutcome.Started, OperationId: transferId, ParentOperationId: parentOperation));
@@ -458,7 +473,11 @@ public sealed partial class ApplicationUpdateService : IDisposable
             transferOutcome = DiagnosticOutcome.Completed;
         }
         catch (OperationCanceledException) { transferOutcome = DiagnosticOutcome.Cancelled; throw; }
-        catch (Exception error) { ClearStaging(); Fail("Downloading/verifying the application update failed.", error); }
+        catch (Exception error)
+        {
+            ClearStaging();
+            Fail("Downloading/verifying the application update failed.", error, DiagnosticStage.Download, transferId);
+        }
         finally
         {
             logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Download, transferOutcome,
@@ -540,6 +559,9 @@ public sealed partial class ApplicationUpdateService : IDisposable
         next.InstallationFailed = !success;
         next.InstallerRecovery = recovery;
         next.InstallerRestartUnconfirmed = restartUnconfirmed;
+        next.InstallerFailureEvidence = OutcomeNotice(next) is { } notice
+            ? new(DiagnosticModule.Updater, DiagnosticStage.Result, operation, DateTimeOffset.UtcNow, MessageKey: notice)
+            : null;
         if (next.LastStartupResultKey == "Updates.StartupInstalling")
             next.LastStartupResultKey = OutcomeNotice(next) ?? "Updates.Current";
         next.LastInstallerRequest = null;
@@ -667,6 +689,8 @@ public sealed partial class ApplicationUpdateService : IDisposable
         Process? updater = null;
         var committed = false;
         string? startupCommitMarker = null;
+        var updateId = operationId ?? Guid.NewGuid();
+        LastActionFailure = null;
         try
         {
         if (!Ready) throw new InvalidOperationException("No verified staged update.");
@@ -675,7 +699,6 @@ public sealed partial class ApplicationUpdateService : IDisposable
         ValidateStagedPath();
         if (!IsNewer(State.Available.Version, CurrentVersion)) throw new InvalidDataException("The staged release cannot replace this version.");
         await UpdatePackageSecurity.VerifyAsync(State.StagedArchive!, State.StagedHash!, token);
-        var updateId = operationId ?? Guid.NewGuid();
         var runner = Path.Combine(root, "runner-" + updateId.ToString("N"));
         Directory.CreateDirectory(runner);
         var source = InstallerSourceDirectory;
@@ -691,6 +714,7 @@ public sealed partial class ApplicationUpdateService : IDisposable
         CheckStartupAdmission();
         State.LastInstallerRequest = requestFile; State.InstallationFailed = false; State.InstallOnExit = false;
         State.InstallerRecovery = InstallerRecoveryStatus.Unknown; State.InstallerRestartUnconfirmed = false;
+        State.InstallerFailureEvidence = null;
         if (startup)
         {
             State.LastStartupAttemptVersion = State.Available.Version;
@@ -753,6 +777,8 @@ public sealed partial class ApplicationUpdateService : IDisposable
                 startupAbortBlocked = true;
                 State.InstallOnExit = false; State.InstallationFailed = false;
                 State.LastStartupResultKey = "Updates.StartupAbortBlocked";
+                LastActionFailure = FailureEvidence.Record(logger, DiagnosticModule.Updater, DiagnosticStage.WaitForParent,
+                    updateId, error: error, key: "Updates.StartupAbortBlocked");
                 try { await SaveAsync(CancellationToken.None); }
                 catch (Exception persistenceError) { logger.Error("The unresolved updater identity could not be saved again.", persistenceError); }
                 Publish("Updates.StartupAbortBlocked");
@@ -760,6 +786,9 @@ public sealed partial class ApplicationUpdateService : IDisposable
             }
             State.InstallOnExit = false; State.InstallationFailed = true; State.LastInstallerRequest = null;
             State.InstallerRecovery = InstallerRecoveryStatus.Unknown; State.InstallerRestartUnconfirmed = false;
+            State.InstallerFailureEvidence = error is OperationCanceledException ? null :
+                FailureEvidence.Record(logger, DiagnosticModule.Updater, DiagnosticStage.WaitForParent,
+                    updateId, error: error, key: "Updates.InstallFailed");
             State.LastInstallerProcessId = null; State.LastInstallerStartUtcTicks = null;
             if (startup) State.LastStartupResultKey = error is OperationCanceledException ? "Updates.StartupDeferred" : "Updates.StartupFailed";
             await SaveAsync(CancellationToken.None); Publish("Updates.InstallFailed"); throw;
@@ -788,7 +817,13 @@ public sealed partial class ApplicationUpdateService : IDisposable
         return AtomicJsonFile.WriteRawJsonAsync(stateFile, JsonSerializer.Serialize(state, JsonDefaults.Options), token);
     }
     private void Publish(string key) { StatusKey = key; Changed?.Invoke(this, EventArgs.Empty); }
-    private void Fail(string message, Exception error) { logger.Error(message, error); Publish("Updates.Failed"); }
+    private void Fail(string message, Exception error, DiagnosticStage stage = DiagnosticStage.None, Guid? operation = null)
+    {
+        LastActionFailure = new(DiagnosticModule.Updater, stage, operation, DateTimeOffset.UtcNow,
+            MessageKey: "Updates.Failed", HttpStatus: FailureEvidence.HttpStatusFrom(error));
+        logger.Error(message, error);
+        Publish("Updates.Failed");
+    }
     public async Task StopAsync() { lifetime.Cancel(); if (monitor is not null) await monitor; }
     public void Dispose() { if (disposed) return; disposed = true; lifetime.Cancel(); /* StopAsync drains work before disposal. */ }
 }
