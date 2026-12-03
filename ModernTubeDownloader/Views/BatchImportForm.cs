@@ -51,7 +51,7 @@ internal sealed partial class BatchImportView : UserControl
         foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(value.ToString()); container.SelectedIndex = 0;
         foreach (var value in Enum.GetValues<BatchFilter>()) filter.Items.Add(services.Localization["Batch.Filter." + value]); filter.SelectedIndex = 0;
         void Add(string key, Action action) { var button = new DashboardButton { Width = 160, Height = 38, Margin = new Padding(0, 0, 8, 8), AccessibleAutomationId = "Batch" + key }; AppUi.Secondary(button); button.Click += (_, _) => action(); toolbar.Controls.Add(button); buttons.Add(key, button); }
-        Add("Browse", () => _ = RunAsync(BrowseAsync)); Add("Import", () => _ = RunAsync(async () => { await ImportAsync(); if (workflowMode.SelectedIndex == 1) BeginAutomatic([session!]); }));
+        Add("Browse", () => _ = RunAsync(BrowseAsync)); Add("Import", () => _ = RunAsync(async () => { await ImportAsync(); if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync([session!]); }));
         Add("Paste", () => _ = RunAsync(async () => await ImportClipboardTextAsync(await Clipboard.GetTextAsync() ?? "")));
         buttons["Paste"].Visible = false;
         Add("Examples", () => _ = RunAsync(ShowExamplesAsync));
@@ -61,7 +61,7 @@ internal sealed partial class BatchImportView : UserControl
         Add("Organize", () => OrganizeRequested?.Invoke(this, EventArgs.Empty));
         Add("Analyze", () => _ = RunAsync(AnalyzeAsync)); Add("Pause", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.SetPausedAsync(s, !s.Paused); }));
         Add("Cancel", () => { if (busy) operationCancellation?.Cancel(); else _ = RunAsync(services.Batch.CancelAsync); });
-        Add("Add", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.AddReadyAsync(s, ActionSelection(s), OperationToken, OperationProgress()); }));
+        Add("Add", () => _ = RunAsync(async () => { if (this.session is { } s) await AddReadyWithGuidanceAsync(s, ActionSelection(s)); }));
         Add("NamedPreset", () => _ = RunAsync(ShowBatchPresetAsync));
         Add("Export", () => _ = RunAsync(ExportAsync)); Add("SelectPage", () => { if (this.session is { } s) foreach (var entry in CurrentPage(s).Entries) selection.Add(entry.Id); signature = ""; Render(); });
         Add("ClearSelection", () => { selection.Clear(); signature = ""; Render(); });
@@ -178,7 +178,7 @@ internal sealed partial class BatchImportView : UserControl
             (PreferredVideoContainer)container.SelectedIndex, (int)workers.Value, OperationToken, OperationProgress());
         path.Text = ""; selection.Clear(); page = 0; signature = ""; Render();
         RememberSession(session);
-        if (workflowMode.SelectedIndex == 1) BeginAutomatic([session]);
+        if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync([session]);
     }
     private async Task AnalyzeAsync()
     {

@@ -23,6 +23,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
     private readonly SettingsService settings;
     private readonly IAppLogger logger;
     private readonly IOrganizerFaultObserver? observer;
+    private readonly Func<string, long?, double?, CancellationToken, Task<MediaVerification>>? probeRelinkMedia;
     private readonly SemaphoreSlim operationGate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly object workSync = new();
@@ -49,9 +50,11 @@ public sealed partial class DownloadOrganizerService : IDisposable
     public string JournalDirectory => Path.Combine(paths.RootDirectory, "Organizer");
 
     public DownloadOrganizerService(AppPaths paths, HistoryService history, DownloadQueueService queue,
-        SettingsService settings, IAppLogger logger, IOrganizerFaultObserver? observer = null)
+        SettingsService settings, IAppLogger logger, IOrganizerFaultObserver? observer = null,
+        Func<string, long?, double?, CancellationToken, Task<MediaVerification>>? probeRelinkMedia = null)
     {
         this.paths = paths; this.history = history; this.queue = queue; this.settings = settings; this.logger = logger; this.observer = observer;
+        this.probeRelinkMedia = probeRelinkMedia;
         queue.Changed += QueueReferencesChanged; history.Changed += HistoryReferencesChanged;
     }
     private void QueueReferencesChanged(object? sender, QueueChangedEventArgs args) => Interlocked.Increment(ref referenceVersion);

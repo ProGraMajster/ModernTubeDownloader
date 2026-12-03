@@ -141,7 +141,7 @@ public sealed partial class DownloadQueueService
     private QueueBatchSkip GetSkip(DownloadQueueItem item, QueueBatchAction action, DownloadPriority priority, EffectiveDownloadPreset? preset,
         VodSchedule? scheduledStart)
     {
-        if (IsActive(item.Status) || admissionOwners.Contains(item.Id)) return QueueBatchSkip.Active;
+        if (IsActive(item.Status) || admissionOwners.Contains(item.Id) || referenceEdits.Contains(item.Id)) return QueueBatchSkip.Active;
         return action switch
         {
             QueueBatchAction.Remove => QueueBatchSkip.None,

@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Organizer;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
 
@@ -22,7 +23,7 @@ internal sealed class HistoryLocationAuditForm : Form
     };
     private readonly Label summary = AppUi.Muted(), heading = AppUi.Muted();
     private readonly Button add = new(), remove = new(), run = new(), cancel = new(),
-        previous = new(), next = new(), close = new();
+        previous = new(), next = new(), close = new(), review = new();
     private IReadOnlyList<HistoryLocationResult> results = [];
     private CancellationTokenSource? active;
     private int page;
@@ -59,13 +60,15 @@ internal sealed class HistoryLocationAuditForm : Form
         previous.Text = services.Localization["Playlist.PreviousPage"];
         next.Text = services.Localization["Playlist.NextPage"];
         close.Text = services.Localization["Common.Close"];
+        review.Text = T("ReviewRelink");
         add.AccessibleAutomationId = "HistoryAuditAddRoot";
         remove.AccessibleAutomationId = "HistoryAuditRemoveRoot";
         run.AccessibleAutomationId = "HistoryAuditStart";
         cancel.AccessibleAutomationId = "HistoryAuditCancel";
-        foreach (var button in new[] { add, remove, cancel, previous, next, close }) AppUi.Secondary(button);
+        review.AccessibleAutomationId = "HistoryAuditReviewRelink";
+        foreach (var button in new[] { add, remove, cancel, previous, next, close, review }) AppUi.Secondary(button);
         AppUi.Primary(run);
-        surface.Controls.AddRange([scope, heading, folders, add, remove, summary, listing, details, previous, next, run, cancel, close]);
+        surface.Controls.AddRange([scope, heading, folders, add, remove, summary, listing, details, review, previous, next, run, cancel, close]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         add.Click += async (_, _) => await AddRootAsync();
@@ -76,10 +79,11 @@ internal sealed class HistoryLocationAuditForm : Form
             RefreshFolders();
         };
         folders.SelectedIndexChanged += (_, _) => UpdateControls();
-        listing.SelectedIndexChanged += (_, _) => PresentSelection();
+        listing.SelectedIndexChanged += (_, _) => { PresentSelection(); UpdateControls(); };
         previous.Click += (_, _) => { page--; PresentPage(); };
         next.Click += (_, _) => { page++; PresentPage(); };
         run.Click += async (_, _) => await RunAsync();
+        review.Click += async (_, _) => await ReviewRelinkAsync();
         cancel.Click += (_, _) => active?.Cancel();
         close.Click += (_, _) => Close();
         UpdateControls();
@@ -171,6 +175,67 @@ internal sealed class HistoryLocationAuditForm : Form
         details.Text = string.Join(Environment.NewLine, lines);
     }
 
+    private HistoryLocationResult? SelectedResult => listing.SelectedIndex >= 0 &&
+        page * HistoryPage.Size + listing.SelectedIndex < results.Count
+            ? results[page * HistoryPage.Size + listing.SelectedIndex] : null;
+
+    private async Task ReviewRelinkAsync()
+    {
+        if (active is not null || disposed || SelectedResult is not { } row) return;
+        using var request = new CancellationTokenSource();
+        active = request;
+        UpdateControls();
+        var index = page * HistoryPage.Size + listing.SelectedIndex;
+        var search = roots.ToArray();
+        try
+        {
+            var report = await Task.Run(() => services.Organizer.ReviewHistoryRelinkAsync(row.Entry.QueueItemId, search, request.Token), request.Token);
+            if (disposed || request.IsCancellationRequested) return;
+            var evidence = report.Candidates.Select(candidate =>
+                $"{candidate.Path}{Environment.NewLine}{T(candidate.Confidence switch
+                {
+                    HistoryRelinkConfidence.HashConfirmed => "DigestMatch",
+                    HistoryRelinkConfidence.Probable => "Probable",
+                    HistoryRelinkConfidence.Ambiguous => "Multiple",
+                    _ => "Unconfirmed"
+                })} · {DescribeEvidence(candidate.Evidence)}");
+            details.Text = string.Join(Environment.NewLine + Environment.NewLine,
+                new[] { Status(row.Status), row.Entry.FinalPath }.Concat(evidence));
+            if (report.ApprovedCandidate is not { } approved) return;
+            var explanation = T(approved.PreserveVerification ? "DigestMatch" : "Probable");
+            using var confirm = AppMessageBox.Confirmation(T("ReviewRelink"), $"{explanation}\n\n{approved.Target}\n\n{T("RelinkConfirm")}",
+                T("Relink"), services.Localization["Common.Cancel"], "HistoryRelink");
+            if (await confirm.ShowDialog(this) != DialogResult.Yes || disposed || request.IsCancellationRequested) return;
+            await services.Organizer.RelinkHistoryAsync(approved, search, request.Token);
+            if (disposed) return;
+            if (services.History.Find(row.Entry.QueueItemId) is { } updated)
+                results = results.Select((item, position) => position == index
+                    ? new HistoryLocationResult(updated, HistoryLocationStatus.Present, []) : item).ToArray();
+            PresentPage();
+            summary.Text = T("RelinkComplete");
+        }
+        catch (OperationCanceledException) { if (!disposed) summary.Text = services.Localization["Downloads.AnalysisCancelled"]; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (!disposed) summary.Text = T("RelinkFailed");
+            services.Logger.Error("History relink stopped before completion.", error);
+        }
+        finally { active = null; if (!disposed) UpdateControls(); }
+    }
+
+    private string DescribeEvidence(HistoryRelinkEvidence evidence)
+    {
+        var facts = new List<string>();
+        if (evidence.HasFlag(HistoryRelinkEvidence.Name)) facts.Add(services.Localization["HistoryLocationAudit.NameMatch"]);
+        if (evidence.HasFlag(HistoryRelinkEvidence.Size)) facts.Add(T("SizeMatch"));
+        if (evidence.HasFlag(HistoryRelinkEvidence.Sidecar)) facts.Add("JSON");
+        if (evidence.HasFlag(HistoryRelinkEvidence.Duration)) facts.Add(services.Localization["Details.Duration"]);
+        if (evidence.HasFlag(HistoryRelinkEvidence.Container)) facts.Add(services.Localization["Downloads.Container"]);
+        if (evidence.HasFlag(HistoryRelinkEvidence.Streams)) facts.Add("FFprobe A/V");
+        if (evidence.HasFlag(HistoryRelinkEvidence.Digest)) facts.Add("SHA-256");
+        return string.Join(" · ", facts);
+    }
+
     private string Status(HistoryLocationStatus status) => status switch
     {
         HistoryLocationStatus.Missing => services.Localization["MediaVerification.FileMissing"],
@@ -188,6 +253,9 @@ internal sealed class HistoryLocationAuditForm : Form
         remove.Enabled = idle && folders.SelectedIndex >= 0;
         previous.Enabled = idle && page > 0;
         next.Enabled = idle && (page + 1) * HistoryPage.Size < results.Count;
+        listing.Enabled = idle;
+        review.Enabled = idle && roots.Count > 0 && SelectedResult is { Candidates.Count: > 0 } row &&
+            HistoryRelinkIntent.Eligible(row.Entry);
     }
 
     private void Arrange()
@@ -204,9 +272,10 @@ internal sealed class HistoryLocationAuditForm : Form
         summary.SetBounds(16, folders.Bottom + gap, width, AppTypography.TextHeight(43));
         var top = summary.Bottom + gap;
         var footer = Math.Max(top + 50, surface.Height - line - 14);
-        var listHeight = Math.Max(1, (footer - top - gap) * 3 / 5);
+        var listHeight = Math.Max(1, (footer - top - line - 3 * gap) * 3 / 5);
         listing.SetBounds(16, top, width, listHeight);
-        details.SetBounds(16, listing.Bottom + gap, width, Math.Max(1, footer - listing.Bottom - 2 * gap));
+        details.SetBounds(16, listing.Bottom + gap, width, Math.Max(1, footer - listing.Bottom - line - 3 * gap));
+        review.SetBounds(16, footer - line - gap, width, line);
         var buttonWidth = Math.Max(1, (width - 4 * gap) / 5);
         var left = 16;
         foreach (var button in new[] { previous, next, run, cancel, close })

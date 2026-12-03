@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Organizer;
 
 namespace ModernTubeDownloader.Services;
 
@@ -13,6 +14,7 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
     // A committed list is immutable inside the service. Writers publish a new list only after durable save.
     private List<DownloadHistoryEntry> entries = [];
     private IReadOnlyList<DownloadHistoryEntry>? ordered;
+    private IReadOnlyDictionary<string, HistoryDuplicatePaths>? duplicatePaths;
     private bool hasObservedFile;
 
     public event EventHandler? Changed;
@@ -47,7 +49,32 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
         {
             entries = committed;
             ordered = null;
+            duplicatePaths = null;
         }
+    }
+
+    internal IReadOnlyDictionary<string, HistoryDuplicatePaths> ReadDuplicatePaths(CancellationToken token)
+    {
+        List<DownloadHistoryEntry> captured;
+        lock (sync)
+        {
+            if (duplicatePaths is not null) return duplicatePaths;
+            captured = entries;
+        }
+        var lookup = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        for (var index = captured.Count - 1; index >= 0; index--)
+        {
+            token.ThrowIfCancellationRequested();
+            var row = captured[index];
+            if (!HistoryRelinkIntent.Eligible(row) || HistoryDuplicateGuidance.Identity(row.SourceUrl) is not { } key) continue;
+            if (!lookup.TryGetValue(key, out var matches)) lookup.Add(key, matches = []);
+            if (matches.Count <= HistoryDuplicateGuidance.PathsPerSource && !matches.Contains(row.FinalPath, OrganizerPathSafety.Comparer))
+                matches.Add(row.FinalPath);
+        }
+        var bounded = lookup.ToDictionary(pair => pair.Key, pair => new HistoryDuplicatePaths(
+            pair.Value.Take(HistoryDuplicateGuidance.PathsPerSource).ToArray(),
+            pair.Value.Count > HistoryDuplicateGuidance.PathsPerSource), StringComparer.Ordinal);
+        lock (sync) return ReferenceEquals(entries, captured) ? duplicatePaths ??= bounded : bounded;
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -187,6 +214,50 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
         }
         finally { saveGate.Release(); }
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal async Task CommitRelinkAsync(HistoryRelinkIntent intent, bool recovery,
+        Func<Func<Task>, Task> transaction, CancellationToken token)
+    {
+        await saveGate.WaitAsync(token).ConfigureAwait(false);
+        var changed = false;
+        try
+        {
+            EnsureWritable();
+            List<DownloadHistoryEntry>? next = null;
+            lock (sync)
+            {
+                var match = entries.FindIndex(row => row.QueueItemId == intent.Id && row.LivePartIndex is null);
+                if (match < 0 || !HistoryRelinkIntent.Eligible(entries[match]) || HistoryRelinkIntent.Key(entries[match]) != intent.RecordKey ||
+                    entries.Where((_, index) => index != match).Any(row => OrganizerPathSafety.Comparer.Equals(row.FinalPath, intent.Target) ||
+                        OrganizerPathSafety.Comparer.Equals(row.FinalPath, intent.Original))) throw new IOException("Organizer.Error.Changed");
+                var current = entries[match];
+                if (OrganizerPathSafety.Comparer.Equals(current.FinalPath, intent.Original))
+                {
+                    if (intent.PreserveVerification && !string.Equals(current.FileSha256, intent.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("Organizer.Error.Changed");
+                    next = [.. entries];
+                    next[match] = current with { FinalPath = intent.Target, FileSha256 = intent.Sha256,
+                        Verification = intent.PreserveVerification ? current.Verification : null };
+                }
+                else if (!recovery || !OrganizerPathSafety.Comparer.Equals(current.FinalPath, intent.Target) ||
+                    !string.Equals(current.FileSha256, intent.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Organizer.Error.Changed");
+            }
+            await transaction(async () =>
+            {
+                if (next is null) return;
+                await WriteHistoryAsync(next, token).ConfigureAwait(false);
+                hasObservedFile = true;
+                Publish(next);
+                changed = true;
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            saveGate.Release();
+            if (changed) Changed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public async Task SaveAsync(CancellationToken cancellationToken = default)

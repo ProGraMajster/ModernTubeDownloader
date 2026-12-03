@@ -872,7 +872,17 @@ internal sealed partial class DownloadsView : UserControl
             () => !disposed && ReferenceEquals(expectedMetadata, analyzedMetadata));
     }
 
-    private void AddClicked(object? sender, EventArgs e)
+    private bool checkingHistoryDuplicates;
+
+    private async Task<bool> ConfirmHistoryDuplicatesAsync(IEnumerable<string> sources, string acceptText)
+    {
+        if (checkingHistoryDuplicates || disposed) return false;
+        checkingHistoryDuplicates = true;
+        try { return await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, acceptText, lifetimeCancellation.Token) && !disposed; }
+        finally { checkingHistoryDuplicates = false; }
+    }
+
+    private async void AddClicked(object? sender, EventArgs e)
     {
         if (analyzedMetadata is null || quality.SelectedItem is not LocalizedOption<QualityPreset> selected)
             return;
@@ -901,10 +911,16 @@ internal sealed partial class DownloadsView : UserControl
             var item = DownloadQueueItem.FromMetadata(analyzedMetadata, selected.Value, selection, selectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock);
             preparedPreset?.ApplyOutput(item);
-            services.Queue.Add(item);
+            if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text)) return;
+            if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
+            {
+                feedback.Text = text["Downloads.AlreadyQueued"];
+                return;
+            }
             selectedItemId = item.Id;
             feedback.Text = text.Get("Downloads.Added", item.Title);
         }
+        catch (OperationCanceledException) when (disposed || lifetimeCancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             services.Logger.Error("Adding a queue item failed.", ex);
@@ -912,7 +928,7 @@ internal sealed partial class DownloadsView : UserControl
         }
     }
 
-    private void PlaylistAddRequested(object? sender, EventArgs e)
+    private async void PlaylistAddRequested(object? sender, EventArgs e)
     {
         if (playlistPreview.Selection is not { } selection) return;
         try
@@ -931,12 +947,14 @@ internal sealed partial class DownloadsView : UserControl
                 requestedRange, currentSubtitles, currentSponsorBlock);
             if (preparedPreset is { } preset)
                 foreach (var candidate in candidates) preset.ApplyOutput(candidate);
+            if (!await ConfirmHistoryDuplicatesAsync(candidates.Select(item => item.SourceUrl), text["Batch.Add"])) return;
             var result = services.Queue.AddRangeSkippingDuplicates(candidates);
             var unavailable = selection.Playlist.Entries.Count(entry => !entry.IsAvailable);
             playlistPreview.SetFeedback(text.Get("Playlist.AddSummary", result.Added, result.DuplicatesSkipped, unavailable));
             if (result.Added > 0)
                 selectedItemId = services.Queue.Snapshot().Last().Id;
         }
+        catch (OperationCanceledException) when (disposed || lifetimeCancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             services.Logger.Error("Adding selected playlist entries failed.", ex);
