@@ -7,7 +7,7 @@ The development baseline was `10dd124090301bd1f0fa719904ccb407e349daa8`, with bo
 | [#63](https://github.com/ProGraMajster/ModernTubeDownloader/issues/63) | Nearly 9 GB reported under Tools, including roughly three yt-dlp and ten FFmpeg versions. Installed versions have separate directories, with temporary staging cleanup and no historical retirement policy. | [A · Tool lifecycle](https://github.com/ProGraMajster/ModernTubeDownloader/pull/67) |
 | [#64](https://github.com/ProGraMajster/ModernTubeDownloader/issues/64) | Editing a destination after analysis cleared results and selection. The destination change handler invalidated the entire Organizer plan. | [B · Destination revalidation](https://github.com/ProGraMajster/ModernTubeDownloader/pull/68) |
 | [#65](https://github.com/ProGraMajster/ModernTubeDownloader/issues/65) | The previous result view selected at most the current 40 entries. Large verified lists required a repeated action on every page. | [C · Organizer workspace](https://github.com/ProGraMajster/ModernTubeDownloader/pull/69) |
-| [#66](https://github.com/ProGraMajster/ModernTubeDownloader/issues/66) | The Organizer had a Missing status. Batch Import had parsing and durable admission. Their normal paths did not hand off a reviewed subset of missing variants. | D · Missing media and Batch handoff |
+| [#66](https://github.com/ProGraMajster/ModernTubeDownloader/issues/66) | The Organizer had a Missing status. Batch Import had parsing and durable admission. Their normal paths did not hand off a reviewed subset of missing variants. | [D · Missing media and Batch handoff](https://github.com/ProGraMajster/ModernTubeDownloader/pull/70) |
 
 These issues extend #9, #12, #24 and #28. Their prior performance, History, path and recovery work retains its own acceptance scope.
 
@@ -48,8 +48,9 @@ The isolated regression covers multiple lists, distinct variants, a queued match
 | PR | Qualified source head or candidate | Hosted checks |
 | --- | --- | --- |
 | [#67](https://github.com/ProGraMajster/ModernTubeDownloader/pull/67) | `228863a` · merged as `429c549` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47191985508) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47191998775) |
-| [#68](https://github.com/ProGraMajster/ModernTubeDownloader/pull/68) | `6a891d2` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47192970462) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47192989763) |
+| [#68](https://github.com/ProGraMajster/ModernTubeDownloader/pull/68) | `6a891d2` · merged as `5e68d5c` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47192970462) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47192989763) |
 | [#69](https://github.com/ProGraMajster/ModernTubeDownloader/pull/69) | `0912063` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47193864035) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47193880073) |
+| [#70](https://github.com/ProGraMajster/ModernTubeDownloader/pull/70) | `8c3eebc` functional source | [Current checks](https://github.com/ProGraMajster/ModernTubeDownloader/pull/70/checks) |
 
 The local Release selections covered 27 tool/Settings/locale cases, the two destination-revalidation evidence cases, 18 workspace cases and 265 combined Organizer, Batch, History, queue, preset and locale cases. The final 16-case selection also exercised the inserted junction and the visible details panel. Test selections overlap. Hosted qualification and normal integration use the exact current candidate and require its resulting source tree to match.
 
