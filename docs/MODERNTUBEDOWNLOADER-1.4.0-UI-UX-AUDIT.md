@@ -36,6 +36,7 @@ TestHost captured the shared Queue actions and Named presets dialogs in both she
 
 The VOD schedule editor uses a fixed date/time input format and shows the local zone. Check the original offset on the queue card after changing zones, plus keyboard focus, date entry and offset choice with larger fonts and longer localized strings.
 
+
 ## Media verification
 
 The verification dialog presents the probe status separately from the transfer status. Check localized wrapping of result reasons, focus restoration to the History row or queue card, and the optional automatic-verification setting at increased text scale. [Stage 6A.2 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#b--history-and-media-reliability)
@@ -43,3 +44,5 @@ The verification dialog presents the probe status separately from the transfer s
 The History location audit keeps the recorded-path status visible alongside possible matches. Review keyboard navigation of scope and result pages, the folder picker, and long filenames in the candidate details. Show the identity evidence and confirmation in the same workflow when relinking is available.
 
 The command palette uses window-scoped key bindings. Stage 6B should review result hierarchy, aliases in longer languages and the shortcut picker. Stage 7 should confirm that native IME composition, keyboard navigation and focus restoration cooperate with both shells.
+
+Review Web Remote priority controls, preset inheritance and LIVE filters on a narrow phone. Check that polling keeps the focused priority editor usable while preserving transfer progress and the add form.
