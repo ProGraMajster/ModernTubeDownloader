@@ -23,6 +23,8 @@ const allowedBinary = new Set([
 ]);
 // Bind reviewed native captures from isolated synthetic profiles to their exact bytes.
 const reviewedPreviewHashes = new Map([
+  ['docs/stage-6a4/organizer-modern.png', '08e587a788b6bcc35736c30251beebc40616b9e50834d7e61000c371171ce114'],
+  ['docs/stage-6a4/organizer-classic.png', '35b760c906fbc91cba93210c1ec8ae7dac00352aad1d98b1a7f5fb1e6d520537'],
   ['docs/diagnostics-center/classic-light.png', '0e629966d4110eeaa5e0fab8853a246ded5527a2b0c6085bb95cf4e65f615755'],
   ['docs/diagnostics-center/environment.png', 'e264379c892bc590d5213aee638b2f3a799b5a4264a20d00cf2259a802307151'],
   ['docs/diagnostics-center/errors.png', '21f0096df4648a4258474e23162f6692737048c8f67922ae4dc89f5c2bb9596f'],
