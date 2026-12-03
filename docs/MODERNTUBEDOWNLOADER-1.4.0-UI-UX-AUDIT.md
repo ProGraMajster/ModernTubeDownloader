@@ -30,9 +30,21 @@ Zadania wynikają z makiety tabeli dostarczonej przez właściciela projektu ora
 - Sprawdzić scroll wewnętrzny i nadrzędny, długie tłumaczenia, CJK, elipsy i możliwość odczytu pełnej treści. Przeprowadzić porównanie jasnego i ciemnego motywu oraz skali 80, 100, 150 i 200%.
 - Każde zadanie najpierw sprawdzić w ModernFormsTestHost. Wydzielona kwalifikacja natywna ma potwierdzić Screen Reader/UIA, fokus, 100% i 225% DPI, przeniesienie na drugi ekran, wąskie okno i oba tryby. Mobilny Web Remote wymaga osobnego sprawdzenia małych szerokości i przerw łączności. [Zasady testów](../AUTOMATION_TESTING.md)
 
-## Queue actions and named presets
+## Named presets
 
-TestHost captured the shared Queue actions and Named presets dialogs in both shells. Keep the preset save, apply and close controls visible while the settings scroll. For Stage 6B, check the review layout for long paths and multiple destinations, clear selection focus, and button sizing in longer locales. Stage 7 retains screen-reader, keyboard and physical DPI checks. [Stage 6A.2 screenshots](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md#named-download-presets)
+Both TestHost captures show a single settings column containing identity, output preferences, metadata and advanced overrides. The preset-level destination carries the Batch-specific Polish label “Folder docelowy tej listy”. Several fields repeat “Użyj ustawień domyślnych”, while the explicit thumbnail setting uses the same visual treatment. Save and Apply share equal emphasis in the fixed footer. [Classic](stage-6a2/named-presets-classic.png) · [Modern](stage-6a2/named-presets-modern.png)
+
+- Group identity, media, destination, metadata and advanced settings in clear sections. Use a preset-specific destination label with the same meaning in VOD, playlist and Batch.
+- Show inherited global, explicit preset and per-job values clearly. In the effective-settings preview show the final value and its source. Check long paths, multiple destinations and longer locales.
+- Keep Save, Apply and Close reachable while scrolling. Give the relevant action priority and state whether it saves the preset definition or applies the reviewed settings to the current job set.
+
+## Queue actions
+
+The captures show three unlabeled selectors and one text row combining title, status and priority. Pagination, selection and clearing share a full-width button group. The visible counters show selection, results and page. [Classic](stage-6a2/queue-batch-classic.png) · [Modern](stage-6a2/queue-batch-modern.png)
+
+- Label the filter, operation and operation value separately. Use readable title, status and priority columns with a visible priority label and an accessible name.
+- Group pagination and selection in a compact toolbar. Make selection of the current page and all filtered results distinct in text, focus order and the confirmation review.
+- Show selected, eligible and skipped counts for the active operation. Keep the existing guarded preview and revalidation when the selection or queue changes.
 
 The VOD schedule editor uses a fixed date/time input format and shows the local zone. Check the original offset on the queue card after changing zones, plus keyboard focus, date entry and offset choice with larger fonts and longer localized strings.
 
