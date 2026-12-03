@@ -412,7 +412,7 @@ internal sealed class OrganizerForm : Form
         refreshJournals.Enabled = journals.Enabled = idle;
         var current = journals.SelectedIndex >= 0 && journals.SelectedIndex < recent.Count ? recent[journals.SelectedIndex] : null;
         recover.Enabled = idle && current is not null && current.State is not (OrganizerJournalState.Completed or OrganizerJournalState.Undone);
-        undo.Enabled = idle && current?.State == OrganizerJournalState.Completed;
+        undo.Enabled = idle && current is { State: OrganizerJournalState.Completed, IsRelink: false };
     }
     private void Localize()
     {

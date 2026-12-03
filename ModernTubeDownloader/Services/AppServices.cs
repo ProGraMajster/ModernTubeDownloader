@@ -193,7 +193,8 @@ public sealed class AppServices : IDisposable
                 : history.Snapshot().Where(entry => !entry.WasLiveRecording && entry.Status == "Completed")
                     .Select(entry => entry.QueueItemId).ToHashSet());
         using (PerformanceDiagnostics.Measure("batch.initialize")) services.Batch.InitializeAsync().GetAwaiter().GetResult();
-        services.Organizer = new(paths, history, queue, settings, logger);
+        services.Organizer = new(paths, history, queue, settings, logger, probeRelinkMedia: (path, size, duration, token) =>
+            ffmpeg.VerifyFinalizedFileAsync(path, size, duration, TimeSpan.FromSeconds(8), token));
         services.Updates.UpdatePrepared += (_, version) => services.Notifications?.UpdateReady(version);
         services.Batch.AnalysisCompleted += (_, counts) => services.Notifications?.BatchCompleted(counts.Analyzed, counts.Total);
         services.WebRemote = new WebRemoteHost(services);

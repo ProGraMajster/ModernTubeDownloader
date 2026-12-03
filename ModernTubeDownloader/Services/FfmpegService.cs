@@ -18,7 +18,8 @@ public sealed partial class FfmpegService(
     {
         var arguments = BuildSubtitleEmbedArguments(mediaFile, subtitleFiles, outputFile);
         await using var tool = await toolManager.AcquireAsync(ExternalToolKind.Ffmpeg, cancellationToken).ConfigureAwait(false);
-        var result = await processRunner.RunAsync(new ProcessRunRequest(tool.ExecutablePath, arguments), cancellationToken).ConfigureAwait(false);
+        var result = await processRunner.RunAsync(new ProcessRunRequest(tool.ExecutablePath, arguments)
+        { OutputMode = ProcessOutputMode.Stream }, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
             throw new ExternalProcessException(ErrorMessageTranslator.FromFfmpeg(result.StandardErrorText), result);
         if (!File.Exists(outputFile) || new FileInfo(outputFile).Length == 0)
