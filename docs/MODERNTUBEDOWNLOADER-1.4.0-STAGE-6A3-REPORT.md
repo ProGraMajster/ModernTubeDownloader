@@ -26,7 +26,7 @@ The bounded advisory uses the existing History and queue identity, reports local
 
 Both desktop shells use the same Diagnostics Center for failed VOD, the latest LIVE attempt or prior failed part, a Batch entry or action, Batch recovery, a selected tool's preparation/update and application checks/transfers or the terminal updater result. The launch context supplies typed facts and the exact operation. It can copy a redacted summary and expose related events and the selected ZIP scope. The legacy fallback reports the lack of reliable correlation. Existing retry, queue, storage, authentication and updater guards remain authoritative. Catalog parity covers all 16 locales. [Routes and evidence](development/contextual-troubleshooting.md)
 
-During implementation, 336 focused Release cases passed across these services, Diagnostic Center, localization, queue and storage. A separate 22-case selection verified the added assertions for the fallback, VOD export, LIVE, Batch, failed tool provisioning and persisted installer correlation. These service and TestHost results leave native dialogue and accessibility qualification for Stage 7.
+During implementation, 336 focused Release cases passed across these services, Diagnostics Center, localization, queue and storage. A separate 22-case selection verified the added assertions for the fallback, VOD export, LIVE, Batch, failed tool provisioning and persisted installer correlation. The combined candidate passed 364 focused Release cases across those paths, Settings reflow, queue scheduling, FFprobe and Web Remote. These service and TestHost results leave native dialogue and accessibility qualification for Stage 7.
 
 ## C — Process retention before and after
 
@@ -55,7 +55,7 @@ Sharing readiness is opt-in. The authenticated status route exposes engine/tool 
 
 The focused local set passed 36 Release tests and 97 JavaScript tests. The follow-up passed four Release tests for the three Settings text scales and an in-flight FFprobe file change. The file verification exercised a real deny-read ACL and an isolated SUBST alias, release and retry from the same reference. A held probe rejected timestamp changes, blocked renaming through its read lease, and preserved completed status and media bytes.
 
-The priority admission rule is `H,H,H,H,N,N,L` and skips empty or ineligible lanes. The fairness guarantee is for eligible work at the front of a lane and is measured in admissions. Pause, due time, pace and storage gates can defer admissions. Jobs keep their persistent priorities and scheduled times after restart. The lane cursor starts a new cycle. [Web Remote and regression evidence](development/web-remote-completion.md)
+The priority admission rule is `H,H,H,H,N,N,L` and skips empty or ineligible lanes. The fairness guarantee is for eligible work at the front of a lane and is measured in admissions. Pause, due time, pace and storage gates can defer admissions. Jobs keep their persistent priorities and scheduled times after restart. The lane cursor starts a new cycle. All 20 priority, queue admission and VOD schedule regression cases passed in a dedicated selection. [Web Remote and regression evidence](development/web-remote-completion.md)
 
 ## Integration and CI
 
