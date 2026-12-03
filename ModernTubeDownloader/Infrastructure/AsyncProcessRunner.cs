@@ -1,17 +1,16 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
 namespace ModernTubeDownloader.Infrastructure;
 
-public sealed class AsyncProcessRunner(IAppLogger logger)
+public sealed partial class AsyncProcessRunner(IAppLogger logger)
 {
     public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FileName);
         cancellationToken.ThrowIfCancellationRequested();
         if (request.CaptureCharactersPerStream is { } limit && (limit <= 0 ||
-            request.StandardOutputLine is not null || request.StandardErrorLine is not null))
+            request.StandardOutputLine is not null || request.StandardErrorLine is not null || request.OutputMode is not null))
             throw new ArgumentException("Bounded capture requires a positive limit and no streaming callbacks.", nameof(request));
 
         var startInfo = new ProcessStartInfo
@@ -37,8 +36,6 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
         logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Requested, OperationId: operation,
             ParentOperationId: parent, Counts: new(Context: tool, CookieFile: request.Arguments.Contains("--cookies"),
                 SponsorMark: request.Arguments.Contains("--sponsorblock-mark"))));
-        var standardOutput = new ConcurrentQueue<string>();
-        var standardError = new ConcurrentQueue<string>();
         using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         WindowsProcessJob? processJob = null;
         var stopwatch = Stopwatch.StartNew();
@@ -64,11 +61,12 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
         // Process.Dispose deliberately leaves readers obtained this way open.
         using var outputReader = process.StandardOutput;
         using var errorReader = process.StandardError;
+        var outputMode = request.OutputMode ?? (request.StandardOutputLine is null ? ProcessOutputMode.Capture : ProcessOutputMode.Stream);
         var maximum = request.CaptureCharactersPerStream;
-        var boundedOutput = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken) : null;
-        var boundedError = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken) : null;
-        Task stdoutTask = boundedOutput ?? (Task)ReadLinesAsync(outputReader, standardOutput, request.StandardOutputLine);
-        Task stderrTask = boundedError ?? (Task)ReadLinesAsync(errorReader, standardError, request.StandardErrorLine);
+        var stdoutTask = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken)
+            : ReadLinesAsync(outputReader, outputMode, request.StandardOutputLine);
+        var stderrTask = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken)
+            : ReadLinesAsync(errorReader, ProcessOutputMode.DiagnosticTail, request.StandardErrorLine);
         using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
 
         try
@@ -103,20 +101,30 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Cancelled,
                 OperationId: operation, ParentOperationId: parent, DurationMs: stopwatch.ElapsedMilliseconds, Counts: new(Context: tool)));
         cancellationToken.ThrowIfCancellationRequested();
-        var result = new ProcessRunResult(process.ExitCode,
-            boundedOutput is null ? standardOutput.ToArray() : [boundedOutput.Result.Text],
-            boundedError is null ? standardError.ToArray() : [boundedError.Result.Text], stopwatch.Elapsed)
+        var output = stdoutTask.Result;
+        var errorOutput = stderrTask.Result;
+        var incompleteResult = maximum is null && output.Truncated &&
+            outputMode is ProcessOutputMode.Capture or ProcessOutputMode.Structured;
+        var result = new ProcessRunResult(process.ExitCode, output.Lines, errorOutput.Lines, stopwatch.Elapsed)
         {
-            OutputTruncated = boundedOutput?.Result.Truncated == true || boundedError?.Result.Truncated == true
+            OutputTruncated = output.Truncated || errorOutput.Truncated,
+            OutputRecordsRead = output.Records,
+            ErrorRecordsRead = errorOutput.Records,
+            OversizedRecords = output.Oversized + errorOutput.Oversized
         };
+        var successful = result.IsSuccess && !incompleteResult;
         logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run,
-            result.ExitCode == 0 ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
-            result.ExitCode == 0 ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, parent,
-            stopwatch.ElapsedMilliseconds, Counts: new(Code: result.ExitCode, Context: tool, Items: standardOutput.Count, Errors: standardError.Count)));
+            successful ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
+            successful ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, parent, stopwatch.ElapsedMilliseconds,
+            Counts: new(Code: result.ExitCode, Context: tool, Items: output.Records, Errors: errorOutput.Records,
+                Total: output.Lines.Count + errorOutput.Lines.Count,
+                Dropped: maximum is null ? output.Records + errorOutput.Records - output.Lines.Count - errorOutput.Lines.Count : null)));
+        if (result.IsSuccess && incompleteResult)
+            throw new InvalidDataException("The tool result exceeded its output limit.");
         return result;
     }
 
-    private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)
+    private static async Task<ProcessOutput> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)
     {
         var buffer = new char[4096];
         var output = new StringBuilder(Math.Min(buffer.Length, limit));
@@ -128,25 +136,7 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
             output.Append(buffer, 0, accepted);
             truncated |= accepted != read;
         }
-        return (output.ToString(), truncated);
-    }
-
-    private async Task ReadLinesAsync(StreamReader reader, ConcurrentQueue<string> target, Action<string>? callback)
-    {
-        var callbackFailureLogged = false;
-        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
-        {
-            target.Enqueue(line);
-            try { callback?.Invoke(line); }
-            catch (Exception ex)
-            {
-                if (!callbackFailureLogged)
-                {
-                    callbackFailureLogged = true;
-                    logger.Error("A process output callback failed; output draining will continue.", ex);
-                }
-            }
-        }
+        return new([output.ToString()], 0, 0, truncated);
     }
 
     private static void TryKillProcessTree(Process process)

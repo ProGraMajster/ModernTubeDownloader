@@ -40,4 +40,4 @@ After 12 warm-up invocations, a fresh harness sampled its total process handle c
 
 The current runner's redirected readers were retained by the caller contract after they were accessed. Explicit disposal removed the measured per-invocation growth. The counts for alternative probes warrant separate investigation of their reader ownership before an app migration. The total-process measurement includes runtime and harness handles.
 
-65 scoped Release tests passed after the disposal change. They include process-tree shutdown, credential redaction, cancellation, LIVE and VOD resilience, and bounded verification. The existing generic line-callback mode still retains captured lines. Complete #6 by checking bounded retention on long yt-dlp and FFmpeg transfers without losing format discovery, output paths or error classification.
+65 scoped Release tests passed after the disposal change. They include process-tree shutdown, credential redaction, cancellation, LIVE and VOD resilience, and bounded verification. The subsequent bounded-output implementation and its Stage 6A.3 evidence are in [process output retention](process-output-retention.md).

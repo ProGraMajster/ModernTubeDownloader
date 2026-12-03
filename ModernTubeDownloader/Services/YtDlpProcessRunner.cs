@@ -67,7 +67,10 @@ public sealed class YtDlpProcessRunner(
         Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken, AuthenticationInvocation? auth)
     {
         var result = await processRunner.RunAsync(
-            new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine, StandardErrorLine: standardErrorLine),
+            new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine, StandardErrorLine: standardErrorLine)
+            {
+                OutputMode = effectiveArguments.Contains("--dump-single-json") ? ProcessOutputMode.Structured : ProcessOutputMode.Stream
+            },
             cancellationToken).ConfigureAwait(false);
 
         if (auth is not null) result = result with { StandardError = result.StandardError.Select(auth.Redact).ToArray(),

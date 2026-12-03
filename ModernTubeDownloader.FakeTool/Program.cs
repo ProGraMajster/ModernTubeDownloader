@@ -3,6 +3,39 @@ using System.Text;
 using System.Text.Json.Nodes;
 
 var arguments = args.ToList();
+if (args is ["--output-json", var sizeText, var repeatText] &&
+    int.TryParse(sizeText, out var jsonSize) && jsonSize is >= 1 and <= 200_000 &&
+    int.TryParse(repeatText, out var jsonCount) && jsonCount is >= 1 and <= 20_000)
+{
+    var line = new JsonObject { ["value"] = new string('x', jsonSize) }.ToJsonString();
+    using var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false), 32_768);
+    for (var index = 0; index < jsonCount; index++) writer.WriteLine(line);
+    return 0;
+}
+if (args is ["--output-burst", var countText, var longText] &&
+    int.TryParse(countText, out var outputCount) && outputCount is >= 0 and <= 2_000_000 &&
+    int.TryParse(longText, out var oversized) && oversized is >= 0 and <= 8_000_000)
+{
+    await Task.WhenAll(Task.Run(() => Emit(Console.OpenStandardOutput(), "OUT", "FINAL|synthetic.mp4")),
+        Task.Run(() => Emit(Console.OpenStandardError(), "ERR", "ERROR: HTTP Error 429")));
+    return 7;
+
+    void Emit(Stream stream, string prefix, string final)
+    {
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false), 32_768);
+        for (var index = 0; index < outputCount; index++)
+        {
+            writer.Write(prefix);
+            writer.Write('|');
+            writer.WriteLine(index);
+        }
+        var chunk = new string('x', 8192);
+        for (var offset = 0; offset < oversized; offset += chunk.Length)
+            writer.Write(chunk.AsSpan(0, Math.Min(chunk.Length, oversized - offset)));
+        if (oversized > 0) writer.WriteLine();
+        writer.Write(final); // Exercise the final record without a newline.
+    }
+}
 if (args is ["--qa-publish-started-marker", var markerDirectory])
 {
     if (Environment.GetEnvironmentVariable("MTD_QA_FAKE_MARKER_PUBLICATION") != "1" ||
