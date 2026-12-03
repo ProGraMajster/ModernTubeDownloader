@@ -132,7 +132,9 @@ internal sealed partial class SettingsView : UserControl
     private readonly Button checkUpdates;
     private readonly Button retrySetup;
     public event EventHandler? SupportedSourcesRequested;
-    private readonly Button supportedSources;
+    private readonly Button supportedSources, toolDiagnostics;
+    private readonly ComboBox failedTool = new() { AccessibleAutomationId = "SettingsFailedTool" };
+    private ToolInfo[] failedTools = [];
     private readonly TextBox filenameTemplate;
     private readonly CheckBox overwrite;
     private readonly ComboBox conflict;
@@ -244,6 +246,19 @@ internal sealed partial class SettingsView : UserControl
         supportedSources = CreateButton(toolsCard, "Sources.Title", primary: false);
         supportedSources.AccessibleAutomationId = "SettingsSupportedSourcesButton";
         supportedSources.Click += (_, _) => SupportedSourcesRequested?.Invoke(this, EventArgs.Empty);
+        toolDiagnostics = CreateButton(toolsCard, "Diagnostics.Center.Title", primary: false);
+        toolDiagnostics.AccessibleAutomationId = "SettingsToolDiagnostics";
+        failedTool.AccessibleName = text["Settings.Tools"];
+        AppUi.Input(failedTool);
+        toolsCard.Controls.Add(failedTool);
+        toolDiagnostics.Click += async (_, _) =>
+        {
+            if (FindForm() is not { } owner || failedTool.SelectedIndex < 0 ||
+                failedTool.SelectedIndex >= failedTools.Length) return;
+            var tool = failedTools[failedTool.SelectedIndex];
+            await DiagnosticsCenterForm.OpenContextAsync(services, owner, tool.FailureEvidence ??
+                new(DiagnosticModule.Tools, DiagnosticStage.Initialize, null, MessageKey: "Provisioning.AttentionBody"));
+        };
         checkUpdates.Click += CheckForUpdates;
         retrySetup.Click += RetrySetup;
 
@@ -761,6 +776,7 @@ internal sealed partial class SettingsView : UserControl
         checkUpdates.SetBounds(24, 352, 174, 38);
         retrySetup.SetBounds(208, 352, 158, 38);
         supportedSources.SetBounds(376, 352, Math.Max(150, Math.Min(240, cardWidth - 400)), 38);
+        if (!dashboard) toolsCard.Height = LayoutToolDiagnostics(24, 400, Math.Max(220, cardWidth - 48), 38) + 14;
 
         filenameTemplate.SetBounds(fieldLeft, 94, Math.Max(280, fieldRight - fieldLeft), 36);
         overwrite.SetBounds(fieldLeft, 146, Math.Max(260, fieldRight - fieldLeft), 30);
@@ -954,7 +970,8 @@ internal sealed partial class SettingsView : UserControl
             panel.Height = (progress.Visible ? progress.Bottom : status.Bottom) + 8; top = panel.Bottom + 6;
         }
         checkUpdates.SetBounds(16, top, (inner - 8) / 2, line); retrySetup.SetBounds(checkUpdates.Right + 8, top, (inner - 8) / 2, line);
-        supportedSources.SetBounds(16, checkUpdates.Bottom + 8, inner, line); toolsCard.Height = supportedSources.Bottom + 16;
+        supportedSources.SetBounds(16, checkUpdates.Bottom + 8, inner, line);
+        toolsCard.Height = LayoutToolDiagnostics(16, supportedSources.Bottom + 8, inner, line) + 16;
         save.SetBounds(16, 16, inner, line); logs.SetBounds(16, save.Bottom + 8, inner, line); feedback.SetBounds(16, logs.Bottom + 8, inner, labelHeight); actionsCard.Height = feedback.Bottom + 12;
     }
 
@@ -1454,6 +1471,28 @@ internal sealed partial class SettingsView : UserControl
         UpdateProgress(ytDlpProgress, services.Tools.YtDlp);
         UpdateProgress(ffmpegProgress, services.Tools.Ffmpeg);
         UpdateProgress(denoProgress, services.Tools.Deno);
+        var failures = new[] { services.Tools.YtDlp, services.Tools.Ffmpeg, services.Tools.Deno }
+            .Where(tool => tool.Status == ToolStatus.Failed).ToArray();
+        if (!failures.SequenceEqual(failedTools))
+        {
+            var index = failedTool.SelectedIndex;
+            ExternalToolKind? selected = index >= 0 && index < failedTools.Length ? failedTools[index].Kind : null;
+            failedTools = failures;
+            failedTool.Items.Clear();
+            foreach (var tool in failedTools) failedTool.Items.Add(tool.ToolName);
+            if (failedTools.Length > 0) failedTool.SelectedIndex = Math.Max(0, Array.FindIndex(failedTools, tool => tool.Kind == selected));
+        }
+        failedTool.Visible = toolDiagnostics.Visible = failedTools.Length > 0;
+        failedTool.AccessibleName = text["Settings.Tools"];
+    }
+
+    private int LayoutToolDiagnostics(int left, int top, int width, int height)
+    {
+        if (failedTools.Length == 0) return top;
+        var pickerWidth = Math.Min(176, (width - 8) / 2);
+        failedTool.SetBounds(left, top, pickerWidth, height);
+        toolDiagnostics.SetBounds(failedTool.Right + 8, top, width - pickerWidth - 8, height);
+        return toolDiagnostics.Bottom + 4;
     }
 
     private static void UpdateProgress(ProgressBar progress, ToolInfo tool)
@@ -1651,7 +1690,6 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateExport.Visible = remoteHttps.Checked;
         remoteCertificateInfo.Visible = remoteHttps.Checked;
         remoteTransportHint.Text = text[remoteHttps.Checked ? "Settings.RemoteHttpsHint" : "Settings.RemoteHttpHint"];
-        remoteCard.Height = (required ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0);
         UpdateLayout();
     }
 

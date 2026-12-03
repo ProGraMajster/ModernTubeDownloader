@@ -143,6 +143,40 @@ public sealed partial class ExperiencePresentationTests
     }
 
     [Fact]
+    public async Task MediaVerificationRejectsAChangedFileStampWhileTheProbeIsRunning()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var path = Path.Combine(fixture.Root, "fake-probe-gate.mp4");
+        var bytes = new byte[] { 1, 2, 3 };
+        await File.WriteAllBytesAsync(path, bytes);
+        var stamp = new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, stamp);
+        var row = TestRow(path);
+        await services.History.AddAsync(row);
+        services.Queue.Add(new() { Id = row.QueueItemId, Status = DownloadStatus.Completed, FinalFile = path });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var verification = services.MediaVerification.VerifyAsync(row, timeout.Token);
+        try
+        {
+            while (!File.Exists(path + ".started"))
+                await Task.Delay(20, timeout.Token);
+            Assert.Throws<IOException>(() => File.Move(path, path + ".replacement"));
+            File.SetLastWriteTimeUtc(path, stamp.AddDays(1));
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(path + ".continue", "");
+            await verification;
+        }
+        Assert.Equal(MediaVerificationCode.FileChanged, (await verification)?.Code);
+        Assert.Equal(DownloadStatus.Completed, services.Queue.Find(row.QueueItemId)!.Status);
+        Assert.Equal("Completed", services.History.Find(row.QueueItemId)?.Status);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        await services.ShutdownAsync();
+    }
+
+    [Fact]
     public async Task MediaVerificationDoesNotBlockHistoryAddAndDeclinesAChangedReference()
     {
         using var fixture = new Fixture();

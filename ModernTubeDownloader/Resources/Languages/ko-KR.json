@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "UI 응답 시간 모니터링",
   "Diagnostics.Center.Next": "다음 페이지",
   "Diagnostics.Center.NoData": "알 수 없음",
+  "Diagnostics.Center.FailureUncorrelated": "기록된 이벤트와의 신뢰할 수 있는 연결 정보가 없습니다.",
   "Diagnostics.Center.FailureUnknown": "원인을 확인할 수 없습니다. 관련 진단 이벤트를 검토하세요.",
   "Diagnostics.Center.Occurrences": "발생 횟수: {0}",
   "Diagnostics.Center.Op.Cancelled": "취소됨",

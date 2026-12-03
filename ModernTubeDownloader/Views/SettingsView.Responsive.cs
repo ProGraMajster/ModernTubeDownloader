@@ -77,6 +77,7 @@ internal sealed partial class SettingsView
             rows.Text(remoteCodeExpiry); rows.Commands(remoteOpen, remoteQrButton, remoteCopyAddress);
             rows.Check(remoteHttps); rows.Commands(remoteCertificateGenerate, remoteCertificateExport);
             rows.Text(remoteCertificateInfo); rows.Text(remoteTransportHint); rows.Embed(remoteQr, 128, 128);
+            rows.Check(remoteShareReadiness);
         });
         Section(advancedCard, rows =>
         {

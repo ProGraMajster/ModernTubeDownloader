@@ -188,6 +188,7 @@ public sealed partial class BatchImportService : IDisposable
     private async Task AnalyzeAsync(BatchImportSession session, Guid[] ids, CancellationToken token)
     {
         var cursor = -1; var workersCompleted = false;
+        var failureRecords = 0;
         var operation = Guid.NewGuid();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match, DiagnosticOutcome.Started, OperationId: operation,
@@ -231,6 +232,10 @@ public sealed partial class BatchImportService : IDisposable
                     throw;
                 }
                 NotifySession(session);
+                var rowOperation = Guid.NewGuid();
+                Exception? failureError = null;
+                entry.FailureEvidence = null;
+                using var correlation = ProcessLogContext.Begin(rowOperation, 0, "batch-entry");
                 try
                 {
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(2));
@@ -257,7 +262,11 @@ public sealed partial class BatchImportService : IDisposable
                     }
                 }
                 catch (OperationCanceledException) { entry.Status = BatchEntryStatus.Cancelled; entry.ErrorKey = null; }
-                catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; logger.Error("Batch analysis failed for entry " + entry.Id, ex); }
+                catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; }
+                if ((entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired) &&
+                    Interlocked.Increment(ref failureRecords) <= 256)
+                    entry.FailureEvidence = FailureEvidence.Record(logger, DiagnosticModule.Batch, DiagnosticStage.Match, rowOperation,
+                        operation, failureError, failureError is null ? null : DownloadFailureClassifier.Classify(failureError), key: entry.ErrorKey);
                 lock (session.Sync)
                 { entry.Revision = session.ById[entry.Id].Revision + 1; session.ById[entry.Id] = entry; session.Entries[entry.Ordinal - 1] = entry; entry = entry.Copy(); }
                 await store.SaveEntryAsync(session, entry);

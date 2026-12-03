@@ -63,6 +63,36 @@ public sealed partial class ExperiencePresentationTests
     }
 
     [Fact]
+    public async Task QueueFailureDiagnosticsLegacyEvidenceNeverOpensUnrelatedOperations()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        const string privateText = "https://example.test?access_token=secret";
+        var evidence = new FailureEvidence(DiagnosticModule.Live, DiagnosticStage.Run, Guid.Empty,
+            MessageKey: privateText, HttpStatus: 600, Part: 2);
+        Assert.Null(evidence.Correlation);
+        Assert.DoesNotContain("secret", evidence.CopySummary());
+        Assert.DoesNotContain("HTTP", evidence.CopySummary());
+        Assert.Contains("Part 2", evidence.CopySummary());
+        using (var host = ModernFormsTestHost.Create())
+        {
+            services.Appearance.Initialize();
+            using var owner = new Form();
+            var parent = host.Show(owner, 1120, 890);
+            using var form = new DiagnosticsCenterForm(services, evidence);
+            var modal = host.ShowDialog(form, parent, new TestViewport(1120, 890));
+            var surface = Root(form);
+            Assert.Contains(services.Localization["Diagnostics.Center.FailureUncorrelated"],
+                Find<Label>(surface, "DiagnosticsCenterFailureFacts").Text);
+            Assert.Equal(services.Localization["Diagnostics.Center.FailureUnknown"],
+                Find<Label>(surface, "DiagnosticsCenterFailureReason").Text);
+            Ui(host, form.Close);
+            Pump(host, () => modal.IsClosed);
+        }
+        await services.ShutdownAsync();
+    }
+
+    [Fact]
     public void QueueFailureDiagnosticsDiscardsLegacyTextAndInvalidCategories()
     {
         var item = new DownloadQueueItem

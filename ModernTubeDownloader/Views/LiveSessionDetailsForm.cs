@@ -1,4 +1,5 @@
 using ModernFormsNext;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
@@ -22,6 +23,10 @@ internal sealed class LiveSessionDetailsForm : Form
     private readonly TextBox source = new AppThemeTextBox() { ReadOnly = true, AccessibleAutomationId = "LiveDetailsSource" };
     private readonly TextBox output = new AppThemeTextBox() { ReadOnly = true, MultiLine = true, ScrollBars = ScrollBars.Vertical, AccessibleAutomationId = "LiveDetailsParts" };
     private readonly Label warning = AppUi.Muted();
+    private readonly ComboBox evidenceScope = new() { AccessibleAutomationId = "LiveEvidenceScope" };
+    private readonly Button inspectEvidence = new DashboardButton { AccessibleAutomationId = "LiveInspectEvidence" };
+    private int[] evidenceParts = [];
+    private string? evidenceLanguage;
     private readonly DownloadsPictureBox image = new() { SizeMode = PictureBoxSizeMode.Zoom, RoundedPreview = true };
     private readonly AppVectorIcon placeholder = new(AppIconKind.Live, 38, AppThemeTokens.Info);
     private readonly Button close = new DashboardButton { AccessibleAutomationId = "LiveDetailsClose" };
@@ -52,7 +57,20 @@ internal sealed class LiveSessionDetailsForm : Form
         AppUi.BindForeground(warning, AppThemeTokens.Warning);
         foreach (var input in new[] { source, output }) AppUi.Input(input);
         header.Controls.AddRange([image, placeholder, title, channel, state, source]);
-        recording.Controls.AddRange([recordingHeading, recordingFields]); diagnostics.Controls.AddRange([diagnosticsHeading, diagnosticsFields]);
+        recording.Controls.AddRange([recordingHeading, recordingFields]);
+        diagnostics.Controls.AddRange([diagnosticsHeading, diagnosticsFields, evidenceScope, inspectEvidence]);
+        AppUi.Input(evidenceScope);
+        AppUi.Secondary(inspectEvidence);
+        inspectEvidence.Click += async (_, _) =>
+        {
+            var current = Current() ?? snapshot;
+            var index = evidenceScope.SelectedIndex - 1;
+            var evidence = index >= 0 && index < evidenceParts.Length
+                ? current.PartFailures?.GetValueOrDefault(evidenceParts[index])
+                : current.LastFailureEvidence;
+            await DiagnosticsCenterForm.OpenContextAsync(services, this, evidence ??
+                new(DiagnosticModule.Live, DiagnosticStage.Run, null, MessageKey: current.FailureMessageKey));
+        };
         files.Controls.AddRange([filesHeading, output, warning]);
         recording.Controls.Add(recordingIcon); diagnostics.Controls.Add(diagnosticsIcon); files.Controls.Add(filesIcon);
         foreach (var icon in new[] { recordingIcon, diagnosticsIcon, filesIcon }) icon.AccessibilityView = ModernFormsNext.Accessibility.AccessibilityView.Hidden;
@@ -117,6 +135,24 @@ internal sealed class LiveSessionDetailsForm : Form
         var paths = snapshot.Parts.Count == 0 ? snapshot.WorkspacePath ?? t["Live.NoSavedFiles"] : string.Join(Environment.NewLine, snapshot.Parts);
         if (output.Text != paths) output.Text = paths;
         warning.Text = string.Join("\n", new[] { snapshot.FailureMessageKey, snapshot.RecoveryWarningKey }.Where(key => key is not null).Select(key => t[key!]));
+        var parts = snapshot.PartFailures?.Keys.Order().ToArray() ?? [];
+        if (!parts.SequenceEqual(evidenceParts) || evidenceLanguage != t.Language)
+        {
+            var oldIndex = evidenceScope.SelectedIndex - 1;
+            var selected = oldIndex >= 0 && oldIndex < evidenceParts.Length ? evidenceParts[oldIndex] : (int?)null;
+            evidenceParts = parts;
+            evidenceLanguage = t.Language;
+            evidenceScope.Items.Clear();
+            evidenceScope.Items.Add(t["Live.Details"]);
+            foreach (var failedPart in evidenceParts) evidenceScope.Items.Add($"{t["Live.CurrentPart"]} {failedPart}");
+            var matching = selected is { } partNumber ? Array.IndexOf(evidenceParts, partNumber) : -1;
+            evidenceScope.SelectedIndex = matching >= 0 ? matching + 1
+                : snapshot.LastFailureEvidence is null && evidenceParts.Length > 0 ? 1 : 0;
+        }
+        inspectEvidence.Text = t["Diagnostics.Center.Title"];
+        inspectEvidence.Visible = snapshot.LastFailureEvidence is not null || evidenceParts.Length > 0 ||
+            snapshot.State is LiveSessionState.Failed or LiveSessionState.Partial or LiveSessionState.Interrupted;
+        evidenceScope.Visible = inspectEvidence.Visible && evidenceParts.Length > 0;
         close.Text = t["Common.Close"]; copy.Text = t["Dashboard.CopyUrl"]; openFile.Text = t["Common.OpenFile"]; openFolder.Text = t["Common.OpenFolder"];
         action.Text = t[snapshot.IsActive ? "Live.StopAndSave" : "Live.Resume"];
         action.Visible = snapshot.IsActive || snapshot.CanResume; action.Enabled = current is not null && snapshot.State != LiveSessionState.Finalizing;
@@ -180,6 +216,12 @@ internal sealed class LiveSessionDetailsForm : Form
             diagnosticsIcon.SetBounds(14, 12, 22, 22);
             diagnosticsHeading.SetBounds(46, 10, diagnostics.Width - 60, DashboardVisual.LabelHeight(diagnosticsHeading, diagnostics.Width - 60, 3));
             diagnosticsFields.SetBounds(14, diagnosticsHeading.Bottom + 8, diagnostics.Width - 28, diagnosticsFields.Height); diagnostics.Height = diagnosticsFields.Bottom + 14;
+            if (evidenceScope.Visible) evidenceScope.SetBounds(14, diagnosticsFields.Bottom + 6, diagnostics.Width - 28, line);
+            if (inspectEvidence.Visible)
+            {
+                inspectEvidence.SetBounds(14, (evidenceScope.Visible ? evidenceScope.Bottom : diagnosticsFields.Bottom) + 6, diagnostics.Width - 28, line);
+                diagnostics.Height = inspectEvidence.Bottom + 14;
+            }
             if (paired) recording.Height = diagnostics.Height = Math.Max(recording.Height, diagnostics.Height);
             files.SetBounds(header.Left, Math.Max(recording.Bottom, diagnostics.Bottom) + 12, width, 1);
             filesIcon.SetBounds(14, 12, 22, 22);

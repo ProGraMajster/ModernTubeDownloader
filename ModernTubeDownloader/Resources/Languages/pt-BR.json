@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "Monitorar a resposta da interface",
   "Diagnostics.Center.Next": " Página seguinte",
   "Diagnostics.Center.NoData": " Desconhecido",
+  "Diagnostics.Center.FailureUncorrelated": "Não há um vínculo confiável com os eventos registrados.",
   "Diagnostics.Center.FailureUnknown": "Não foi possível confirmar a causa. Confira os eventos de diagnóstico relacionados.",
   "Diagnostics.Center.Occurrences": "Ocorrências: {0}",
   "Diagnostics.Center.Op.Cancelled": "Cancelado",

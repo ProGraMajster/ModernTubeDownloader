@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "UI-Reaktionszeit überwachen",
   "Diagnostics.Center.Next": "Nächste Seite",
   "Diagnostics.Center.NoData": "Unbekannt",
+  "Diagnostics.Center.FailureUncorrelated": "Es gibt keine verlässliche Zuordnung zu aufgezeichneten Ereignissen.",
   "Diagnostics.Center.FailureUnknown": "Die Ursache konnte nicht bestätigt werden. Prüfen Sie die zugehörigen Diagnoseereignisse.",
   "Diagnostics.Center.Occurrences": "Vorkommen: {0}",
   "Diagnostics.Center.Op.Cancelled": "Annulliert",

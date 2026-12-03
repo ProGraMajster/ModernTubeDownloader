@@ -1100,6 +1100,7 @@
   "Diagnostics.Center.Monitor": "Monitoruj responsywność UI",
   "Diagnostics.Center.Next": "Następna strona",
   "Diagnostics.Center.NoData": "Nieznana",
+  "Diagnostics.Center.FailureUncorrelated": "Brak wiarygodnego powiązania z zapisanymi zdarzeniami.",
   "Diagnostics.Center.FailureUnknown": "Nie udało się potwierdzić przyczyny. Sprawdź powiązane zdarzenia diagnostyczne.",
   "Diagnostics.Center.Occurrences": "Wystąpienia: {0}",
   "Diagnostics.Center.Op.Cancelled": "Anulowano",
