@@ -21,6 +21,12 @@
       <form id="loginForm"><label for="pairingCode" id="codeLabel">Pairing code</label><input id="pairingCode" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="ABCD-EFGH" required><button type="submit" id="connectButton">Connect</button></form>
     </section>
     <div id="dashboard" hidden>
+      <section id="readinessPanel" class="panel" hidden>
+        <h2 id="readinessHeading">Download readiness</h2>
+        <p id="readinessEngine"></p>
+        <p id="readinessTools"></p>
+        <p id="readinessStorage"></p>
+      </section>
       <section class="panel"><h1 id="liveHeading">LIVE</h1>
         <form id="liveFilters" class="columns">
           <div><label for="liveSearch" data-label="queueSearchLabel">Tytuł</label><input id="liveSearch" type="search" maxlength="120"></div>

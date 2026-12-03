@@ -39,6 +39,7 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
         live.Changed += Changed; settings.Changed += Changed;
     }
     public IReadOnlyCollection<Guid> ActiveIds { get { lock (sync) return recordings.Keys.ToArray(); } }
+    internal int ActiveCount { get { lock (sync) return recordings.Count; } }
     public void Start() { if (live.IsReadOnly) return; loop ??= Task.Run(LoopAsync); Wake(); }
 
     public bool StopAndSave(Guid id) => CancelWorker(id, save: true);

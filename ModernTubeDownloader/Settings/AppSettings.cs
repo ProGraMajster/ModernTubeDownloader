@@ -43,6 +43,7 @@ public sealed class AppSettings
     public bool BrowserIntegrationEnabled { get; set; } = true;
     public bool EnableWebRemote { get; set; }
     public bool WebRemoteRequireAuthentication { get; set; } = true;
+    public bool WebRemoteShareReadiness { get; set; }
     public bool WebRemoteUseHttps { get; set; }
     public int WebRemotePort { get; set; } = 18765;
     // Explicit address selection prevents accidentally binding VPN, public or wildcard interfaces.

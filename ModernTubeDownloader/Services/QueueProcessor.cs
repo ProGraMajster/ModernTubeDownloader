@@ -46,6 +46,8 @@ public sealed class QueueProcessor : IDisposable
         get { lock (activeSync) return activeDownloads.Keys.ToArray(); }
     }
 
+    internal int ActiveCount { get { lock (activeSync) return activeDownloads.Count; } }
+
     /// <summary>The scheduler's transient next admission time, only while pacing is the actual gate.</summary>
     public DateTimeOffset? NextAdmissionAt
     {

@@ -227,6 +227,24 @@ public sealed class WebRemoteIntegrationTests
             var oldToken = services.WebRemote.Token;
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", oldToken);
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/status")).StatusCode);
+            using (var disabled = JsonDocument.Parse(await client.GetStringAsync("/api/status")))
+                Assert.Equal(JsonValueKind.Null, disabled.RootElement.GetProperty("readiness").ValueKind);
+            services.Settings.Current.WebRemoteShareReadiness = true;
+            await services.Settings.SaveAsync();
+            await services.Tools.Initialization;
+            using (var enabled = JsonDocument.Parse(await client.GetStringAsync("/api/status")))
+            {
+                var readiness = enabled.RootElement.GetProperty("readiness");
+                Assert.Equal(new[] { "active", "deno", "engine", "ffmpeg", "queueBlock", "storageBlocked", "ytDlp" },
+                    readiness.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+                Assert.Equal("paused", readiness.GetProperty("queueBlock").GetString());
+                Assert.True(readiness.GetProperty("ytDlp").GetBoolean());
+                Assert.False(readiness.GetProperty("storageBlocked").GetBoolean());
+                Assert.DoesNotContain(paths.RootDirectory, enabled.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
+            }
+            client.DefaultRequestHeaders.Authorization = null;
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", oldToken);
             using (var foreignOrigin = new HttpRequestMessage(HttpMethod.Get, "/api/status"))
             {
                 foreignOrigin.Headers.TryAddWithoutValidation("Origin", "http://attacker.example");
