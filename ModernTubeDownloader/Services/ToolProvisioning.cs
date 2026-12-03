@@ -224,7 +224,10 @@ public sealed record PreparedToolInstallation(
     string Version,
     string ExecutablePath,
     string? FfprobePath,
-    string Sha256);
+    string Sha256)
+{
+    internal ToolPackageOwnership? Ownership { get; init; }
+}
 
 public sealed class ToolPackageInstaller(
     AppPaths paths,
@@ -241,11 +244,14 @@ public sealed class ToolPackageInstaller(
         CancellationToken cancellationToken = default)
     {
         var safeIdentity = SanitizeSegment(release.ReleaseIdentity);
-        var toolDirectory = Path.Combine(paths.ToolsDirectory, ToolDirectoryName(release.Kind), "versions");
+        Organizer.OrganizerPathSafety.ValidateName(safeIdentity);
+        Organizer.OrganizerPathSafety.ValidateName(release.AssetName);
+        var toolDirectory = VersionsDirectory(paths, release.Kind);
         var finalDirectory = Path.Combine(toolDirectory, safeIdentity);
+        Organizer.OrganizerPathSafety.CheckAncestors(finalDirectory, directoriesOnly: true);
         if (Directory.Exists(finalDirectory))
         {
-            var existing = LocateExecutables(release.Kind, finalDirectory);
+            var existing = LocateExecutables(release.Kind, finalDirectory, cancellationToken);
             var version = await validator.ValidateAsync(release.Kind, existing.Executable, existing.Ffprobe, cancellationToken).ConfigureAwait(false);
             return new PreparedToolInstallation(release.Kind, release.ReleaseIdentity, version, existing.Executable, existing.Ffprobe, release.Sha256 ?? string.Empty);
         }
@@ -253,6 +259,7 @@ public sealed class ToolPackageInstaller(
         var stagingRoot = Path.Combine(paths.ToolStagingDirectory, $"{ToolDirectoryName(release.Kind)}-{Guid.NewGuid():N}");
         var payloadDirectory = Path.Combine(stagingRoot, "payload");
         var downloadPath = Path.Combine(stagingRoot, release.AssetName);
+        Organizer.OrganizerPathSafety.CheckAncestors(payloadDirectory, directoriesOnly: true);
         Directory.CreateDirectory(payloadDirectory);
         try
         {
@@ -265,12 +272,16 @@ public sealed class ToolPackageInstaller(
             else
                 throw new InvalidDataException($"{release.Kind} must be supplied as an archive.");
 
-            var staged = LocateExecutables(release.Kind, payloadDirectory);
+            var staged = LocateExecutables(release.Kind, payloadDirectory, cancellationToken);
             var version = await validator.ValidateAsync(release.Kind, staged.Executable, staged.Ffprobe, cancellationToken).ConfigureAwait(false);
+            var ownership = await ToolPackageOwnership.CaptureAsync(payloadDirectory, cancellationToken).ConfigureAwait(false);
+            Organizer.OrganizerPathSafety.CheckAncestors(finalDirectory, directoriesOnly: true);
             Directory.CreateDirectory(toolDirectory);
             Directory.Move(payloadDirectory, finalDirectory);
-            var installed = LocateExecutables(release.Kind, finalDirectory);
-            return new PreparedToolInstallation(release.Kind, release.ReleaseIdentity, version, installed.Executable, installed.Ffprobe, sha256);
+            return new PreparedToolInstallation(release.Kind, release.ReleaseIdentity, version,
+                Path.Combine(finalDirectory, Path.GetRelativePath(payloadDirectory, staged.Executable)),
+                staged.Ffprobe is { } probe ? Path.Combine(finalDirectory, Path.GetRelativePath(payloadDirectory, probe)) : null, sha256)
+                { Ownership = ownership };
         }
         finally
         {
@@ -278,20 +289,22 @@ public sealed class ToolPackageInstaller(
         }
     }
 
-    private static (string Executable, string? Ffprobe) LocateExecutables(ExternalToolKind kind, string root)
+    private static (string Executable, string? Ffprobe) LocateExecutables(ExternalToolKind kind, string root, CancellationToken token)
     {
+        var files = ToolPackageOwnership.Inspect(root, token).Files;
+        string? Find(string name) => files.SingleOrDefault(path => Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase));
         if (kind == ExternalToolKind.YtDlp)
         {
-            var ytDlp = Directory.EnumerateFiles(root, "yt-dlp.exe", SearchOption.AllDirectories).SingleOrDefault();
+            var ytDlp = Find("yt-dlp.exe");
             return (ytDlp ?? throw new InvalidDataException("yt-dlp.exe is missing from the prepared package."), null);
         }
         if (kind == ExternalToolKind.Deno)
         {
-            var deno = Directory.EnumerateFiles(root, "deno.exe", SearchOption.AllDirectories).SingleOrDefault();
+            var deno = Find("deno.exe");
             return (deno ?? throw new InvalidDataException("deno.exe is missing from the prepared package."), null);
         }
-        var ffmpeg = Directory.EnumerateFiles(root, "ffmpeg.exe", SearchOption.AllDirectories).SingleOrDefault();
-        var ffprobe = Directory.EnumerateFiles(root, "ffprobe.exe", SearchOption.AllDirectories).SingleOrDefault();
+        var ffmpeg = Find("ffmpeg.exe");
+        var ffprobe = Find("ffprobe.exe");
         return (ffmpeg ?? throw new InvalidDataException("ffmpeg.exe is missing from the prepared package."),
             ffprobe ?? throw new InvalidDataException("ffprobe.exe is missing from the prepared package."));
     }
@@ -333,8 +346,11 @@ public sealed class ToolPackageInstaller(
         {
             var full = Path.GetFullPath(directory);
             var staging = Path.GetFullPath(paths.ToolStagingDirectory) + Path.DirectorySeparatorChar;
-            if (full.StartsWith(staging, StringComparison.OrdinalIgnoreCase) && Directory.Exists(full))
-                Directory.Delete(full, recursive: true);
+            if (!full.StartsWith(staging, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full)) return;
+            var (files, directories) = ToolPackageOwnership.Inspect(full, CancellationToken.None);
+            foreach (var file in files) ToolCleanupFile.DeleteStagedFile(file);
+            foreach (var folder in directories.OrderByDescending(path => path.Length)) ToolCleanupFile.DeleteEmptyDirectory(folder);
+            ToolCleanupFile.DeleteEmptyDirectory(full);
         }
         catch { }
     }
@@ -346,6 +362,7 @@ public sealed class ToolPackageInstaller(
         ExternalToolKind.Deno => "deno",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
+    internal static string VersionsDirectory(AppPaths paths, ExternalToolKind kind) => Path.Combine(paths.ToolsDirectory, ToolDirectoryName(kind), "versions");
     private static string SanitizeSegment(string value)
     {
         var result = new string(value.Select(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_' ? character : '_').ToArray());
