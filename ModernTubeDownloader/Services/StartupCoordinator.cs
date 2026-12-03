@@ -4,6 +4,8 @@ using ModernTubeDownloader.Infrastructure;
 namespace ModernTubeDownloader.Services;
 
 internal enum StartupPhase { Initialize, Check, Available, Download, Verify, PrepareInstall, Offline, UpdateFailed, StartServices, Ready, LoadSettings, CreateServices, LoadData, Tools, ConstructUi }
+internal enum StartupUpdateChoice { Continue, UpdateNow, Later, Skip }
+internal sealed record StartupUpdateOffer(string Version, bool CanInstall);
 
 internal sealed class StartupCoordinator(ApplicationUpdateService updates, IAppLogger logger, Guid operationId,
     TimeSpan? budget = null) : IDisposable
@@ -19,12 +21,13 @@ internal sealed class StartupCoordinator(ApplicationUpdateService updates, IAppL
     }
     internal StartupPhase Phase { get; private set; } = StartupPhase.Initialize;
     internal StartupUpdateOutcome Outcome { get; private set; }
+    internal string? AcceptedVersion { get; private set; }
     internal string? TargetVersion => updates.StartupTargetVersion;
     internal StartupTransfer? Transfer => updates.StartupProgress;
     internal event EventHandler? Changed;
 
     internal async Task<StartupUpdateOutcome> PrepareAsync(bool installAtStartup, Func<CancellationToken, Task<bool>> readPendingWork,
-        Func<bool> hasPendingWork)
+        Func<bool> hasPendingWork, Func<StartupUpdateOffer, CancellationToken, Task<StartupUpdateChoice>>? choose = null)
     {
         updates.Changed += UpdateChanged;
         Record(DiagnosticStage.Startup, DiagnosticOutcome.Started);
@@ -37,7 +40,15 @@ internal sealed class StartupCoordinator(ApplicationUpdateService updates, IAppL
                 var pending = await readPendingWork(linked.Token);
                 Outcome = await updates.PrepareStartupAsync(true, () => pending || hasPendingWork(), linked.Token, operationId: operationId);
             }
-            else Outcome = await updates.CheckForStartupAsync(linked.Token, operationId);
+            else
+            {
+                Outcome = await updates.CheckForStartupAsync(linked.Token, operationId);
+                if (Outcome == StartupUpdateOutcome.Available && TargetVersion is { } offered && choose is not null)
+                {
+                    Report(StartupPhase.Available);
+                    await ApplyChoiceAsync(offered, choose);
+                }
+            }
 
             switch (Outcome)
             {
@@ -58,13 +69,48 @@ internal sealed class StartupCoordinator(ApplicationUpdateService updates, IAppL
         catch (OperationCanceledException)
         {
             Outcome = cancellation.IsCancellationRequested ? StartupUpdateOutcome.Deferred : StartupUpdateOutcome.TimedOut;
-            if (installAtStartup) await updates.RecordStartupOutcomeAsync(Outcome);
+            if (installAtStartup || AcceptedVersion is not null) await updates.RecordStartupOutcomeAsync(Outcome);
             if (Outcome == StartupUpdateOutcome.TimedOut) Report(StartupPhase.Offline);
             Record(DiagnosticStage.Check, cancellation.IsCancellationRequested ? DiagnosticOutcome.Cancelled : DiagnosticOutcome.Unavailable,
                 new(Code: (int)Outcome));
         }
         finally { updates.Changed -= UpdateChanged; }
         return Outcome;
+
+        async Task ApplyChoiceAsync(string version, Func<StartupUpdateOffer, CancellationToken, Task<StartupUpdateChoice>> presenter)
+        {
+            var pending = hasPendingWork();
+            if (!pending && updates.CanOfferStartupInstall(version))
+                pending = await readPendingWork(linked.Token);
+            var canInstall = !pending && !hasPendingWork() && updates.CanOfferStartupInstall(version);
+            StartupUpdateChoice choice;
+            try { choice = await presenter(new(version, canInstall), linked.Token); }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellation.IsCancellationRequested)
+            {
+                return; // Normal startup when the available offer expires without a choice.
+            }
+            linked.Token.ThrowIfCancellationRequested();
+            switch (choice)
+            {
+                case StartupUpdateChoice.UpdateNow when canInstall && !hasPendingWork() && updates.CanOfferStartupInstall(version):
+                    if (await readPendingWork(linked.Token) || hasPendingWork())
+                    {
+                        Outcome = StartupUpdateOutcome.Deferred;
+                        break;
+                    }
+                    AcceptedVersion = version;
+                    Outcome = await updates.PrepareStartupAsync(true, hasPendingWork, linked.Token, operationId: operationId, acceptedVersion: version);
+                    break;
+                case StartupUpdateChoice.UpdateNow:
+                    Outcome = StartupUpdateOutcome.Deferred;
+                    break;
+                case StartupUpdateChoice.Later:
+                case StartupUpdateChoice.Skip:
+                    if (await updates.DeferVersionAsync(choice == StartupUpdateChoice.Skip, version, linked.Token))
+                        Outcome = StartupUpdateOutcome.Deferred;
+                    break;
+            }
+        }
     }
 
     internal void Report(StartupPhase phase)

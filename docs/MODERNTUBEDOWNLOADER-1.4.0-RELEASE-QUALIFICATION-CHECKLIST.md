@@ -30,6 +30,6 @@ Kwalifikacja etapu 7 jest oddzielna od macierzy testów CI i lokalnego Release `
 | PARTIAL | Command palette | Verify native Ctrl+K and the alternative shortcut across text fields, IME composition, caption and dialog state. Confirm arrows, Enter, Escape, UIA results and focus restoration in Classic and Modern. |
 | PARTIAL | Web Remote queue and LIVE | Verify mobile controls, authentication and revocation, queued versus active eligibility, preset selection and editor preservation after a real link interruption. Confirm both pages stay bounded and continue reporting progress. |
 | PARTIAL | Contextual troubleshooting | Check failed VOD operation correlation, safe copy and explicit scoped export. Qualify LIVE, Batch, tool and updater entry points as they become available. |
-| PENDING | Startup update choices | Exercise Update now, Later and Skip with saved preferences, recognized and changed release identities, pending work, interrupted startup and the verified installer handoff. |
+| PARTIAL | Startup update choices | Verify Install now, Later and Skip in an isolated native Windows session, with saved preferences, stale offers, pending work, interrupted startup, real installer progress and restart. Headless evidence covers a version-scoped choice and the guarded handoff. |
 
 [Przygotowanie maszyn etapu 2](QUALIFY-1.4.0-STAGE-2.md) · [Pomiary 3/3B](large-history-performance.md) · [Etap 4](MODERNTUBEDOWNLOADER-1.4.0-STAGE-4-BATCH-RECOVERY-REPORT.md) · [Etap 5](MODERNTUBEDOWNLOADER-1.4.0-STAGE-5-DIAGNOSTICS-CENTER-REPORT.md).

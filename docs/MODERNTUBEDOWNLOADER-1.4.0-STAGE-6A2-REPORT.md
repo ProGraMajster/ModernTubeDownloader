@@ -16,7 +16,7 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 | #15 Command palette | IMPLEMENTED IN PR | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
 | #16 Troubleshooting | PARTIAL | Failed VOD details open the correlated operation with a typed summary, related logs and a scoped export. LIVE, Batch, tool and updater entry points remain open. |
 | #17 Web Remote | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
-| #22 Startup decisions | PENDING IN THIS STAGE | The existing startup and installer stages remain available. The foreground Update now, Later and Skip choices need a version-bound admission decision. |
+| #22 Startup decisions | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Eligible foreground checks show the offered version, a guarded one-time Install now action, Later and Skip. Native startup and installer qualification remains. |
 | #6 Process API | DECISION DOCUMENTED / PARTIAL QUALIFICATION | Keep the current runner, with explicitly disposed readers. Synthetic scenarios covered bounded probes, cancellation, timeouts, descendants, both streams and handle ownership. Long-transfer retained output still needs qualification. |
 
 ## A — Queue priority and bulk actions
@@ -94,6 +94,14 @@ The failed VOD action opens the existing Operations page by queue identity. The 
 
 Continue #16 with the stable operation identities and entry points for failed LIVE parts, Batch items, tool preparation and updater checks. Add only actions supported by the observed failure and current service state. Qualify screen-reader navigation and cancellation while loading a real retained diagnostic file.
 
+[VOD troubleshooting PR #55](https://github.com/ProGraMajster/ModernTubeDownloader/pull/55)
+
+## C — Foreground update choices
+
+A manual foreground check that finds a newer stable release offers Install now, Later and Skip version within the remaining startup budget. Install now authorizes one version in the current session. It rechecks persisted Batch and Organizer evidence and in-memory work before preparation, then uses the existing package verification and handoff, including the final shutdown guard and commit marker. Later and Skip persist through the existing updater state and verify that the displayed version is still current. The automatic opt-in path retains its existing automatic preparation and Continue action. A current, disabled, failed or offline check has no choice screen. [Startup update policy](../STARTUP_UPDATE_POLICY.md)
+
+150 focused Release cases passed through the final startup tree. New coverage includes a stale offer, work appearing after the prompt, durable Later and Skip, no prompt for a current version, and a synthetic guarded handoff without changing opt-in. The TestHost prompt checks included Polish and German at 100% and 200% text scaling.
+
 ## D — Web Remote workflows
 
 The browser uses the existing LAN server, middleware and mutation limits. A VOD priority change requires explicit Apply and the canonical queue's durable checkpoint. The server validates current eligibility and rejects changes after worker admission. Named preset selection sends only an ID and typed option overrides. The catalog exposes the ID and name. The effective destination stays on the desktop and requests cannot provide a folder, tool argument or credentials through the preset.
@@ -112,11 +120,11 @@ The isolated comparison preserved the existing process owner and revealed per-la
 
 ## Integrated qualification and remaining work
 
-The combined product tree through the Process change passed 102 focused Release cases and all 97 JavaScript cases. The regression selection included queue and Batch behavior, verification and file audit, paging, schedules, the command palette and loopback Web Remote. Headless checks used isolated profiles, synthetic files and the existing TestHost. They exercised legacy queue deserialization with Normal priority, preserved Batch options, and covered reopening with accepted option snapshots or schedules. Clean Windows/AppData migration and the complete deployment matrix remain Stage 7 work.
+The combined product tree through the Process change passed 102 focused Release cases and all 97 JavaScript cases. The final troubleshooting tree passed 159 focused Release cases, including diagnostic evidence and layout. The regression selection included queue and Batch behavior, verification and file audit, paging, schedules, the command palette and loopback Web Remote. Headless checks used isolated profiles, synthetic files and the existing TestHost. They exercised legacy queue deserialization with Normal priority, preserved Batch options, and covered reopening with accepted option snapshots or schedules. Clean Windows/AppData migration and the complete deployment matrix remain Stage 7 work.
 
 The individual PR heads for #49, #50, #52 and #53 passed hosted push and PR checks before integration overlap was resolved. The refreshed development stack preserves their commit history. #50 integrates B. #52, #54 and #53 use separate stacked PRs so the effective review of each slice stays focused. Each exact integration head has separate hosted qualification.
 
-For #22, keep background and automatic update preferences and the eight-second check budget. Bind any explicit startup choice to the release actually displayed. Reuse the serialized updater state, Skip/Later state and existing guarded handoff. Recheck nonterminal VOD and LIVE, full Batch recovery and Organizer work before staging and commitment. Test external activation, a changed release, Skip/Later persistence and a blocked handoff using an isolated installation.
+For #22, qualify the startup screen at physical DPI with different policies and a real isolated two-process restart. Verify interrupted startup, stalled or unavailable networking, and Later/Skip on cold launches with an eligible stable offer.
 
 ## Stage 6B and Stage 7
 

@@ -45,8 +45,8 @@ public sealed partial class MainForm
                 var outcome = await startup.PrepareAsync(policy.AutomaticChecks && policy.InstallAtStartup,
                     async token => await services.Batch.HasUnfinishedSessionsAsync(token) ||
                         await services.Organizer.HasPendingRecoveryAsync(token),
-                    StartupHasPendingWork);
-                if (outcome == StartupUpdateOutcome.Ready && !StartupHasPendingWork() && services.Updates.CanInstallAtStartup)
+                    StartupHasPendingWork, window.ChooseUpdateAsync);
+                if (outcome == StartupUpdateOutcome.Ready && !StartupHasPendingWork() && services.Updates.CanInstallStartupVersion(startup.AcceptedVersion))
                 {
                     using var handoff = CancellationTokenSource.CreateLinkedTokenSource(startup.Cancellation.Token);
                     handoff.CancelAfter(startup.Remaining);
@@ -54,7 +54,7 @@ public sealed partial class MainForm
                     {
                         startupInstallerLaunched = startupInstallRequested = updateInstallRequested = true;
                         BeginShutdown();
-                    }, handoff.Token, operationId, showProgress: true);
+                    }, handoff.Token, operationId, showProgress: true, acceptedStartupVersion: startup.AcceptedVersion);
                     return;
                 }
             }
@@ -90,6 +90,10 @@ public sealed partial class MainForm
             shellHost.SetStatus(text["Startup.UpdateFailed"]);
         else if (startup.Outcome == StartupUpdateOutcome.Available)
             shellHost.SetStatus(text["Updates.Available"]);
+        else if (startup.Outcome == StartupUpdateOutcome.Current)
+            shellHost.SetStatus(text["Updates.Current"]);
+        else if (startup.Outcome == StartupUpdateOutcome.Deferred)
+            shellHost.SetStatus(text["Updates.StartupDeferred"]);
         TryStartExperience();
     }
 

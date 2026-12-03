@@ -62,4 +62,4 @@ Queue priority, bulk actions, named presets and VOD schedules are on the develop
 
 Web Remote uses the same queue and preset contracts. The remaining Web Remote work covers a narrow mobile viewport, reconnect after a real link drop and the optional tool and storage summary. Native keyboard navigation and real-media verification remain in Stage 7.
 
-Complete verified History relinking, a two-store recovery checkpoint and History-aware duplicate guidance. Extend contextual troubleshooting from failed VOD to LIVE, Batch, tools and updater checks. Add explicit foreground startup choices with the existing updater admission checks. Qualify retained output memory on long transfers before closing the Process work.
+Complete verified History relinking, a two-store recovery checkpoint and History-aware duplicate guidance. Extend contextual troubleshooting from failed VOD to LIVE, Batch, tools and updater checks. Qualify the explicit foreground startup choices and their existing updater handoff in an isolated Windows session. Qualify retained output memory on long transfers before closing the Process work.
