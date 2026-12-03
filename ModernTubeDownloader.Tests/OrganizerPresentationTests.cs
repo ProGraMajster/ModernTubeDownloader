@@ -84,6 +84,9 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Single(rows.Controls);
                 Assert.Contains(nextDestination, details.Text);
                 Assert.False(Directory.Exists(nextDestination));
+                var retained = rows.Controls[0].Controls.OfType<CheckBox>().Single();
+                Assert.True(retained.Checked);
+                host.Dispatcher.Post(() => retained.Checked = false); host.ProcessPendingWork();
                 var filter = Find<ComboBox>(surface, "OrganizerFilter");
                 host.Dispatcher.Post(() => filter.SelectedIndex = (int)ModernTubeDownloader.Organizer.OrganizerMatchStatus.Missing + 1); host.ProcessPendingWork();
                 Assert.Equal(40, rows.Controls.Count); Assert.DoesNotContain(matchedUrl, details.Text);
