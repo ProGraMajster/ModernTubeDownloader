@@ -112,7 +112,10 @@ internal sealed partial class OrganizerForm : Form
         {
             services.Logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Startup, DiagnosticOutcome.Completed));
             if (session is not null)
-                await PrepareListsAsync([new(session.FileName, session.OutputDirectory ?? "", Entries: session.Snapshot())], token);
+                await PrepareListsAsync([new OrganizerSourceList(session.FileName, session.OutputDirectory ?? "", Entries: session.Snapshot())
+                {
+                    DefaultQuality = session.DefaultQuality, DefaultContainer = session.DefaultContainer, PreparedPreset = session.PreparedPreset
+                }], token);
             await RefreshJournalsAsync(token);
         });
     }
@@ -337,7 +340,11 @@ internal sealed partial class OrganizerForm : Form
             AppUi.BindForeground(state, outcome == OrganizerMatchStatus.Found ? AppThemeTokens.Success : outcome is OrganizerMatchStatus.Missing or OrganizerMatchStatus.AlreadyOrganized ? AppThemeTokens.TextSecondary : AppThemeTokens.Warning);
             var inspect = Button("OrganizerInspect-" + match.Id.ToString("N")); inspect.Text = services.Localization["Organizer.Details"]; ExperienceVisual.Action(inspect);
             selected.CheckedChanged += (_, _) => { if (selected.Checked) selection.Add(match.Id); else selection.Remove(match.Id); RefreshEnabled(); };
-            inspect.Click += (_, _) => ShowDetails(match);
+            inspect.Click += (_, _) =>
+            {
+                ShowDetails(match);
+                body.ScrollControlIntoView(detailHeading);
+            };
             var list = ResultLabel(match.ListName);
             var from = LocationLabel(match.MediaPath, includeParent: true);
             var to = LocationLabel(plan is { DestinationsCurrent: true } ? match.DestinationDirectory : null, includeParent: false);
@@ -383,7 +390,7 @@ internal sealed partial class OrganizerForm : Form
         services.Logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Preview, DiagnosticOutcome.Requested,
             OperationId: request, ParentOperationId: selectedPlan.Id, Counts: new(Items: review.Ids.Length,
                 Files: review.FileCount, Bytes: review.Bytes, Context: all ? 1 : 0)));
-        using var confirm = new OrganizerMoveReviewForm(services, review);
+        using var confirm = new OrganizerReviewForm(services, review);
         using var registration = RegisterDialog?.Invoke(confirm);
         if (await confirm.ShowDialog(this) != DialogResult.Yes || plan != selectedPlan || !selectedPlan.DestinationsCurrent)
         {

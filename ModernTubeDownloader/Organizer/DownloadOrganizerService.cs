@@ -164,6 +164,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 var stage = operationName switch
                 {
                     "BuildPlanAsync" => DiagnosticStage.Plan, "RevalidateDestinationsAsync" => DiagnosticStage.Validate,
+                    "ReviewMissingAsync" => DiagnosticStage.Preview, "RecheckMissingAsync" => DiagnosticStage.Match,
                     "MoveSelectedAsync" => DiagnosticStage.Move,
                     "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
                 };
@@ -242,6 +243,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
             if (rows.Count > MaximumPlanEntries - trace.LinkCount) throw new IOException("Organizer.Error.Limit");
             trace.LinkCount += rows.Count;
             input.Add((list, rows));
+            plan.SourceLists.Add(list with { Entries = rows });
             trace.Report("Organizer.Phase.ReadingLists", input.Count, destinations.Count);
         }
         trace.Report("Organizer.Phase.Scanning");
@@ -258,10 +260,22 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 {
                     token.ThrowIfCancellationRequested();
                     var attributes = File.GetAttributes(entry);
-                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0 || IsProtected(entry)) { plan.SkippedFiles++; continue; }
+                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0 || IsProtected(entry))
+                    {
+                        plan.SkippedFiles++;
+                        if ((recursive && attributes.HasFlag(FileAttributes.Directory)) || MediaExtensions.Contains(Path.GetExtension(entry)))
+                            plan.IncompleteSourceCoverage = true;
+                        continue;
+                    }
                     if ((attributes & FileAttributes.Directory) != 0) { if (recursive) directories.Push(entry); continue; }
                     if (++plan.ScannedFiles > MaximumScanFiles) throw new IOException("Organizer.Error.Limit");
-                    if (Path.GetFileName(entry).Contains(".part", StringComparison.OrdinalIgnoreCase) || entry.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) { plan.SkippedFiles++; continue; }
+                    if (Path.GetFileName(entry).Contains(".part", StringComparison.OrdinalIgnoreCase) || entry.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                    {
+                        plan.SkippedFiles++;
+                        if (Path.GetFileName(entry).Contains(".part", StringComparison.OrdinalIgnoreCase))
+                            plan.IncompleteSourceCoverage = true;
+                        continue;
+                    }
                     files.Add(Path.GetFullPath(entry));
                     if (plan.ScannedFiles % 100 == 0) trace.Report("Organizer.Phase.Scanning", plan.ScannedFiles);
                 }
@@ -314,21 +328,25 @@ public sealed partial class DownloadOrganizerService : IDisposable
         for (var listIndex = 0; listIndex < input.Count; listIndex++)
         {
             var (list, rows) = input[listIndex];
-            var listIdentities = new HashSet<string>(StringComparer.Ordinal);
+            var listIdentities = new HashSet<(string Identity, string Quality, PreferredVideoContainer Container, MediaTimeRange Range)>();
             foreach (var row in rows)
             {
                 await PauseBoundary(token).ConfigureAwait(false);
                 if (plan.Matches.Count >= MaximumPlanEntries) throw new IOException("Organizer.Error.Limit");
+                var (_, container) = BatchImportService.ResolveEntryOptions(row, list.DefaultQuality, list.DefaultContainer, list.PreparedPreset);
                 var match = new OrganizerMatch { ListName = list.Name, Url = row.Url, Identity = row.Identity, DestinationDirectory = list.DestinationDirectory,
-                    RequestedRange = row.Range, RequestedQuality = row.Quality, ListIndex = listIndex, SourceEntryId = row.Id };
+                    RequestedRange = row.Range, RequestedQuality = row.Quality, ListIndex = listIndex, SourceEntryId = row.Id, InputEntry = row,
+                    RequestedContainer = container };
                 plan.Matches.Add(match);
                 trace.Report("Organizer.Phase.BuildingPlan", plan.Matches.Count, trace.LinkCount);
                 if (row.ErrorKey is not null || !TryIdentity(row.Url, out var identity)) { match.Status = OrganizerMatchStatus.Invalid; match.ReasonKey = "Organizer.Reason.Invalid"; continue; }
                 match.Identity = identity;
-                var listIdentity = identity + "|" + row.Quality + "|" + JsonSerializer.Serialize(row.Range, JsonDefaults.Options);
+                var listIdentity = (identity, row.Quality, container, row.Range);
                 if (!listIdentities.Add(listIdentity)) { match.Status = OrganizerMatchStatus.Duplicate; match.ReasonKey = "Organizer.Reason.Duplicate"; continue; }
-                var candidates = known.GetValueOrDefault(identity)?.Where(path =>
+                match.IdentityCandidates = known.GetValueOrDefault(identity)?.ToArray() ?? [];
+                var candidates = match.IdentityCandidates.Where(path =>
                 {
+                    if (container != PreferredVideoContainer.Auto && ContainerFor(path) != container) return false;
                     var recorded = lookup.History.GetValueOrDefault(path) ?? [];
                     var queued = lookup.Queue.GetValueOrDefault(path) ?? [];
                     return recorded.Length == 0 && queued.Length == 0 && row.Range == MediaTimeRange.Full && row.Quality == "best" ||
@@ -336,7 +354,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                         (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase))) ||
                         queued.Any(entry => (entry.RequestedRange ?? MediaTimeRange.Full) == row.Range &&
                         (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase)));
-                }).ToArray() ?? [];
+                }).ToArray();
                 match.Candidates = candidates;
                 if (candidates.Length == 0 && known.ContainsKey(identity))
                 { match.Status = OrganizerMatchStatus.Attention; match.ReasonKey = "Organizer.Reason.Variant"; continue; }
@@ -436,6 +454,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
             var match = plan.Matches.Single(value => value.Id == matchId);
             if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             if (!match.Candidates.Contains(candidate, OrganizerPathSafety.Comparer)) throw new IOException("Organizer.Error.Selection");
+            if (match.RequestedContainer != PreferredVideoContainer.Auto && ContainerFor(candidate) != match.RequestedContainer)
+                throw new IOException("Organizer.Reason.Variant");
             OrganizerPathSafety.CheckFile(candidate, plan.ScanRoot);
             var files = Directory.EnumerateFiles(Path.GetDirectoryName(candidate)!).Take(MaximumScanFiles + 1).ToHashSet(OrganizerPathSafety.Comparer);
             if (files.Count > MaximumScanFiles) throw new IOException("Organizer.Error.Limit");

@@ -343,6 +343,43 @@ public sealed class ToolManagerTests
         Assert.Contains(result.Rows, row => row.Kind == ExternalToolKind.YtDlp && row.Reason == ToolRetentionReason.Unrecognized);
     }
 
+    [Fact]
+    public async Task ManagedRetentionPreservesAnOwnedTreeThatGainedAnUnrecognizedJunction()
+    {
+        await using var harness = await ToolHarness.CreateAsync(configure: settings => settings.AutoCleanManagedTools = false);
+        await harness.Manager.Initialization;
+        var old = harness.Manager.YtDlp.ExecutablePath!;
+        foreach (var identity in new[] { "v2", "v3" })
+        {
+            harness.SetYtDlpRelease(identity, "yt-" + identity);
+            await harness.Manager.CheckForUpdatesAsync();
+        }
+        var reviewed = await harness.Manager.InspectStorageAsync(default);
+        Assert.True(reviewed.Reclaimable > 0);
+        var outside = Directory.CreateDirectory(Path.Combine(harness.Paths.RootDirectory, "user-data")).FullName;
+        var important = Path.Combine(outside, "file.txt");
+        await File.WriteAllTextAsync(important, "preserve");
+        var junction = Path.Combine(Path.GetDirectoryName(old)!, "links");
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            Arguments = $"/d /c mklink /J \"{junction}\" \"{outside}\"", CreateNoWindow = true, UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        using var process = System.Diagnostics.Process.Start(start)!;
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+        try
+        {
+            Assert.True(File.GetAttributes(junction).HasFlag(FileAttributes.ReparsePoint));
+            var refused = await harness.Manager.CleanStorageAsync(reviewed, default);
+            Assert.Equal(0, refused.Removed);
+            Assert.Contains(refused.Rows, row => row.Kind == ExternalToolKind.YtDlp && row.Reason == ToolRetentionReason.Unsafe);
+            Assert.Equal("preserve", await File.ReadAllTextAsync(important));
+            Assert.True(File.Exists(old));
+        }
+        finally { Directory.Delete(junction, recursive: false); }
+    }
+
     private sealed class ToolHarness : IAsyncDisposable
     {
         private readonly HttpClient client;

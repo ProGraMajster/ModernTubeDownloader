@@ -67,3 +67,9 @@ At the end of Stage 6A.2, verified relinking and duplicate guidance, additional 
 Stage 6A.3 adds recoverable History relinking, bounded duplicate guidance, contextual diagnostics, bounded process output and disabled-by-default Web Remote readiness. Focused automation exercises the two-store interruption, high-volume process output, mobile reconnect and FFprobe access recovery. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A3-REPORT.md)
 
 Stage 6B retains the visual and interaction acceptance work for Diagnostics Center, Batch recovery, named presets and queue actions. Stage 7 retains the clean Windows matrix, physical DPI and accessibility, actual phone/LAN reconnect, an isolated native soak, real LIVE/FFmpeg/media, and updater/restart qualification. The original Stage 3 soak remains incomplete following the user's deliberate interruption. The unresolved intermittent installer access denial remains open under #23. [UI/UX audit](MODERNTUBEDOWNLOADER-1.4.0-UI-UX-AUDIT.md) · [Release checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md)
+
+## Stage 6A.4
+
+The production feedback work covers verified tool retention, Organizer destination revalidation, reviewed cross-page moves and scoped missing-media preparation in Batch Import. The report links the four issues, implementation PRs and isolated results. Unknown legacy tool ownership, native accessibility, isolated offline volumes and real media/provider qualification remain recorded. [Production feedback report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A4-PRODUCTION-FEEDBACK-REPORT.md)
+
+The automatic taskbar hiding problem was reported again on stable v1.3.2. The existing native window qualification under #8 retains this open limitation. [Observation](https://github.com/ProGraMajster/ModernTubeDownloader/issues/8#issuecomment-7391190285)

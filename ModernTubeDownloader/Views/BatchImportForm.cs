@@ -355,12 +355,13 @@ internal sealed class BatchImportForm : Form
     public Func<Form, IDisposable?>? RegisterDialog { get => view.RegisterDialog; set => view.RegisterDialog = value; }
     public BatchImportSession? CurrentSession => view.CurrentSession;
     public event EventHandler? OrganizeRequested { add => view.OrganizeRequested += value; remove => view.OrganizeRequested -= value; }
-    public BatchImportForm(AppServices services, BatchImportSession? session = null)
+    public BatchImportForm(AppServices services, BatchImportSession? session = null, bool dashboard = false)
     {
         AccessibilityObject.AutomationId = "BatchWindow"; AppBranding.Apply(this);
         Text = services.Localization["Other.Batch.Title"];
         Size = new System.Drawing.Size(1420, 950); MinimumSize = new System.Drawing.Size(1050, 740);
         view = new BatchImportView(services, session); Controls.Add(view);
+        if (dashboard) view.SetDashboard(true);
         view.CloseRequested += (_, _) => Close();
     }
 }

@@ -124,9 +124,7 @@ public sealed partial class BatchImportService : IDisposable
             SourceFingerprint = fingerprint, OutputRoot = outputRoot, OutputDirectory = outputDirectory, ListName = listName, CreateListSubfolder = true,
             DestinationConfirmed = !existing.Any(value => string.Equals(value.OutputDirectory, outputDirectory, StringComparison.OrdinalIgnoreCase)),
             DestinationExplicitlySelected = false };
-        await Task.Run(() => store.CreateAsync(session, Rows(token), token), token);
-        lock (sync) loaded.Add(session.Id, session);
-        TrackSession(session);
+        await PublishImportedSessionAsync(session, Rows(token), token).ConfigureAwait(false);
         progress?.Report(new("Import", session.ImportedCount, session.ImportedCount));
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Import, DiagnosticOutcome.Completed, OperationId: operation,
             DurationMs: clock.ElapsedMilliseconds, Counts: new(Items: session.ImportedCount, Code: session.SchemaVersion)));
@@ -152,6 +150,13 @@ public sealed partial class BatchImportService : IDisposable
             throw;
         }
         finally { importGate.Release(); }
+    }
+
+    private async Task PublishImportedSessionAsync(BatchImportSession session, IAsyncEnumerable<BatchImportEntry> entries, CancellationToken token)
+    {
+        await Task.Run(() => store.CreateAsync(session, entries, token), token).ConfigureAwait(false);
+        lock (sync) loaded.Add(session.Id, session);
+        TrackSession(session);
     }
     public Task StartAsync(BatchImportSession session, IReadOnlySet<Guid>? selected = null)
         => StartAnalysisAsync(session, selected, false);
@@ -251,13 +256,16 @@ public sealed partial class BatchImportService : IDisposable
                         if (entry.ErrorKey is not null) entry.Status = BatchEntryStatus.Failed;
                         else
                         {
-                            var format = FormatSelector.Select(metadata, QualityPreset.Find(entry.Quality), entry.Container);
+                            var preset = session.PreparedPreset;
+                            var (quality, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preset);
+                            var format = FormatSelector.Select(metadata, QualityPreset.Find(quality), container);
                             entry.EstimatedSizeBytes = MediaSizeEstimator.Estimate(metadata, format, entry.Range);
                             entry.DurationSeconds = metadata.DurationSeconds;
                             await store.SaveMetadataAsync(session.Id, entry.Id, metadata, token);
                             entry.HasMetadata = true;
-                            entry.Status = queue.ContainsPendingOrActive(metadata.Id, entry.Quality, entry.Container, entry.Range,
-                                settings.Current.SubtitleDefaults, settings.Current.SponsorBlockDefaults) ? BatchEntryStatus.Duplicate : BatchEntryStatus.Ready;
+                            entry.Status = queue.ContainsPendingOrActive(metadata.Id, quality, container, entry.Range,
+                                preset?.Subtitles ?? settings.Current.SubtitleDefaults, preset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults)
+                                ? BatchEntryStatus.Duplicate : BatchEntryStatus.Ready;
                         }
                     }
                 }
@@ -408,10 +416,8 @@ public sealed partial class BatchImportService : IDisposable
                     var metadata = await store.MetadataAsync(session.Id, entry.Id, token) ?? throw new InvalidDataException("Batch.Error.Metadata");
                     if (string.IsNullOrWhiteSpace(metadata.WebpageUrl)) metadata.WebpageUrl = entry.Url;
                     if (entry.Range.Validate(metadata.DurationSeconds) is not null) throw new InvalidDataException("Range.Error.Invalid");
-                    var quality = QualityPreset.Find(preparedPreset is not null && !entry.HasExplicitQuality && entry.Quality == session.DefaultQuality
-                        ? preparedPreset.Quality.Id : entry.Quality);
-                    var container = preparedPreset is not null && !entry.HasExplicitContainer && entry.Container == session.DefaultContainer
-                        ? preparedPreset.Container : entry.Container;
+                    var (qualityId, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preparedPreset);
+                    var quality = QualityPreset.Find(qualityId);
                     var subtitles = preparedPreset?.Subtitles ?? settings.Current.SubtitleDefaults;
                     var sponsor = preparedPreset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults;
                     if (preparedPreset is not null)
