@@ -132,7 +132,7 @@ internal sealed partial class SettingsView : UserControl
     private readonly Button checkUpdates;
     private readonly Button retrySetup;
     public event EventHandler? SupportedSourcesRequested;
-    private readonly Button supportedSources, toolDiagnostics;
+    private readonly Button supportedSources, toolDiagnostics, toolStorage;
     private readonly ComboBox failedTool = new() { AccessibleAutomationId = "SettingsFailedTool" };
     private ToolInfo[] failedTools = [];
     private readonly TextBox filenameTemplate;
@@ -247,6 +247,14 @@ internal sealed partial class SettingsView : UserControl
         supportedSources.AccessibleAutomationId = "SettingsSupportedSourcesButton";
         supportedSources.Click += (_, _) => SupportedSourcesRequested?.Invoke(this, EventArgs.Empty);
         toolDiagnostics = CreateButton(toolsCard, "Diagnostics.Center.Title", primary: false);
+        toolStorage = CreateButton(toolsCard, "Tools.Storage.Title", primary: false);
+        toolStorage.AccessibleAutomationId = "SettingsToolStorage";
+        toolStorage.Click += async (_, _) =>
+        {
+            if (FindForm() is not { } owner) return;
+            using var storageForm = new ToolStorageForm(services);
+            await storageForm.ShowDialog(owner);
+        };
         toolDiagnostics.AccessibleAutomationId = "SettingsToolDiagnostics";
         failedTool.AccessibleName = text["Settings.Tools"];
         AppUi.Input(failedTool);
@@ -776,7 +784,7 @@ internal sealed partial class SettingsView : UserControl
         checkUpdates.SetBounds(24, 352, 174, 38);
         retrySetup.SetBounds(208, 352, 158, 38);
         supportedSources.SetBounds(376, 352, Math.Max(150, Math.Min(240, cardWidth - 400)), 38);
-        if (!dashboard) toolsCard.Height = LayoutToolDiagnostics(24, 400, Math.Max(220, cardWidth - 48), 38) + 14;
+        if (!dashboard) toolsCard.Height = LayoutToolActions(24, 400, Math.Max(220, cardWidth - 48), 38) + 14;
 
         filenameTemplate.SetBounds(fieldLeft, 94, Math.Max(280, fieldRight - fieldLeft), 36);
         overwrite.SetBounds(fieldLeft, 146, Math.Max(260, fieldRight - fieldLeft), 30);
@@ -971,7 +979,7 @@ internal sealed partial class SettingsView : UserControl
         }
         checkUpdates.SetBounds(16, top, (inner - 8) / 2, line); retrySetup.SetBounds(checkUpdates.Right + 8, top, (inner - 8) / 2, line);
         supportedSources.SetBounds(16, checkUpdates.Bottom + 8, inner, line);
-        toolsCard.Height = LayoutToolDiagnostics(16, supportedSources.Bottom + 8, inner, line) + 16;
+        toolsCard.Height = LayoutToolActions(16, supportedSources.Bottom + 8, inner, line) + 16;
         save.SetBounds(16, 16, inner, line); logs.SetBounds(16, save.Bottom + 8, inner, line); feedback.SetBounds(16, logs.Bottom + 8, inner, labelHeight); actionsCard.Height = feedback.Bottom + 12;
     }
 
@@ -1486,9 +1494,11 @@ internal sealed partial class SettingsView : UserControl
         failedTool.AccessibleName = text["Settings.Tools"];
     }
 
-    private int LayoutToolDiagnostics(int left, int top, int width, int height)
+    private int LayoutToolActions(int left, int top, int width, int height)
     {
-        if (failedTools.Length == 0) return top;
+        toolStorage.SetBounds(left, top, width, height);
+        if (failedTools.Length == 0) return toolStorage.Bottom;
+        top = toolStorage.Bottom + 8;
         var pickerWidth = Math.Min(176, (width - 8) / 2);
         failedTool.SetBounds(left, top, pickerWidth, height);
         toolDiagnostics.SetBounds(failedTool.Right + 8, top, width - pickerWidth - 8, height);

@@ -68,6 +68,7 @@ public sealed class AppSettings
     public bool QueuePaused { get; set; }
     public bool ShowQueuePositionNumbers { get; set; } = true;
     public bool UseCustomYtDlp { get; set; }
+    public bool AutoCleanManagedTools { get; set; } = true;
     public string? CustomYtDlpPath { get; set; }
     public bool UseCustomFfmpeg { get; set; }
     public string? CustomFfmpegPath { get; set; }
