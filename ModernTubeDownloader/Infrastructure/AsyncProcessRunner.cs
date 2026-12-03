@@ -60,11 +60,15 @@ public sealed class AsyncProcessRunner(IAppLogger logger)
         }
 
         using var activity = ProcessActivity.Track(process, request.FileName);
+        // Accessing the redirected readers gives this runner their ownership.
+        // Process.Dispose deliberately leaves readers obtained this way open.
+        using var outputReader = process.StandardOutput;
+        using var errorReader = process.StandardError;
         var maximum = request.CaptureCharactersPerStream;
-        var boundedOutput = maximum is { } stdoutLimit ? ReadBoundedAsync(process.StandardOutput, stdoutLimit, cancellationToken) : null;
-        var boundedError = maximum is { } stderrLimit ? ReadBoundedAsync(process.StandardError, stderrLimit, cancellationToken) : null;
-        Task stdoutTask = boundedOutput ?? (Task)ReadLinesAsync(process.StandardOutput, standardOutput, request.StandardOutputLine);
-        Task stderrTask = boundedError ?? (Task)ReadLinesAsync(process.StandardError, standardError, request.StandardErrorLine);
+        var boundedOutput = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken) : null;
+        var boundedError = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken) : null;
+        Task stdoutTask = boundedOutput ?? (Task)ReadLinesAsync(outputReader, standardOutput, request.StandardOutputLine);
+        Task stderrTask = boundedError ?? (Task)ReadLinesAsync(errorReader, standardError, request.StandardErrorLine);
         using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
 
         try
