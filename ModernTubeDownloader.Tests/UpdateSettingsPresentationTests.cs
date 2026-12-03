@@ -47,6 +47,21 @@ public sealed class UpdateSettingsPresentationTests
                 Assert.True(panel.Controls.Single(c => c.AccessibleAutomationId == "ApplicationUpdatePolicyHelp").Visible);
                 AppTypography.SetDashboardPresentation(panel, false); panel.LayoutForWidth(1050);
                 Assert.Equal(7, panel.Controls.OfType<Button>().Count());
+                services.Updates.State.InstallationFailed = true;
+                var failedPanel = new UpdateSettingsPanel(services);
+                AppTypography.SetDashboardPresentation(failedPanel, true);
+                host.Show(failedPanel, width, 900);
+                failedPanel.Dock = DockStyle.None;
+                failedPanel.Width = width;
+                failedPanel.LayoutForWidth(width);
+                host.ProcessPendingWork();
+                var evidence = failedPanel.Controls.OfType<Panel>()
+                    .Single(c => c.Controls.OfType<Button>().Any(b => b.AccessibleAutomationId == "ApplicationUpdateInstallerDiagnostics"));
+                var installer = evidence.Controls.OfType<Button>().Single(b => b.AccessibleAutomationId == "ApplicationUpdateInstallerDiagnostics");
+                Assert.True(evidence.Visible && installer.Visible);
+                Assert.True(evidence.Left >= 0 && evidence.Right <= failedPanel.Width && evidence.Bottom <= failedPanel.Height);
+                Assert.True(installer.Width > 0 && installer.Height > 0 && installer.Right <= evidence.Width && installer.Bottom <= evidence.Height);
+                Assert.False(evidence.Controls.OfType<Button>().Single(b => b.AccessibleAutomationId == "ApplicationUpdateActionDiagnostics").Visible);
             }
             await services.ShutdownAsync();
         }
