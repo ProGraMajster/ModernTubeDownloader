@@ -58,7 +58,7 @@ Etap 6B ma osobne kryteria odbioru dla tabeli i szczegółów logów, wykresów,
 
 ## Stage 6A.2
 
-Queue priority, bulk actions, named presets and VOD schedules are on the development branch. Review and integration continue through the individual History, command palette, Web Remote, Process and troubleshooting PRs. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
+Queue priority, bulk actions, named presets, VOD schedules, History location audit, FFprobe, the command palette, Web Remote, Process stream disposal, failed VOD diagnostics and foreground startup choices are on the development branch. The report records each integration revision and the remaining acceptance criteria. [Implementation report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A2-REPORT.md)
 
 Web Remote uses the same queue and preset contracts. The remaining Web Remote work covers a narrow mobile viewport, reconnect after a real link drop and the optional tool and storage summary. Native keyboard navigation and real-media verification remain in Stage 7.
 

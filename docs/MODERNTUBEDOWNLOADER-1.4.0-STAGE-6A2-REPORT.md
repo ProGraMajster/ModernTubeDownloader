@@ -8,15 +8,15 @@ Development started at `69a6a71331616a5c620027dde8fa953032542ca8`. PRs #41 throu
 
 | Issue | Status | Evidence or next acceptance boundary |
 | --- | --- | --- |
-| #10 Smart Queue | DESKTOP INTEGRATED | Persistent priority, fair admission and local bulk commands with named presets. #54 adds the remote priority path. Native accessibility remains open. |
+| #10 Smart Queue | INTEGRATED | Persistent priority, fair admission, local bulk commands and guarded remote priority edits. Native accessibility remains open. |
 | #11 Named presets | INTEGRATED | CRUD and application in video, playlist, Batch and Queue actions. Further qualification includes native accessibility, full-format playback, and real download and retry. Web Remote selection is tracked under #17. |
 | #12 History location audit and relinking | PARTIAL | The read-only audit and bounded candidate search are implemented. Identity corroboration, the recoverable two-store update, and duplicate guidance remain open. |
-| #13 FFprobe verification | IMPLEMENTED IN PR | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
+| #13 FFprobe verification | INTEGRATED | Manual verification through History and completed queue details, optional bounded background verification and independent persistent summary. Isolated native and real-download end-to-end checks remain open. |
 | #14 Scheduled VOD | INTEGRATED | Set, edit and remove a date on a queued VOD job. The existing scheduler admits it once due. Native qualification remains open. |
-| #15 Command palette | IMPLEMENTED IN PR | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
+| #15 Command palette | INTEGRATED | Shared Classic and Modern palette, configurable shortcut, localized search and existing action handlers. Native IME and focus validation remain for Stage 7. |
 | #16 Troubleshooting | PARTIAL | Failed VOD details open the correlated operation with a typed summary, related logs and a scoped export. LIVE, Batch, tool and updater entry points remain open. |
-| #17 Web Remote | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
-| #22 Startup decisions | IMPLEMENTED IN PR / PARTIAL QUALIFICATION | Eligible foreground checks show the offered version, a guarded one-time Install now action, Later and Skip. Native startup and installer qualification remains. |
+| #17 Web Remote | INTEGRATED / PARTIAL QUALIFICATION | Guarded VOD priorities, named presets, bounded LIVE paging and stable editors. Review mobile layout and actual reconnect behavior. |
+| #22 Startup decisions | INTEGRATED / PARTIAL QUALIFICATION | Eligible foreground checks show the offered version, a guarded one-time Install now action, Later and Skip. Native startup and installer qualification remains. |
 | #6 Process API | DECISION DOCUMENTED / PARTIAL QUALIFICATION | Keep the current runner, with explicitly disposed readers. Synthetic scenarios covered bounded probes, cancellation, timeouts, descendants, both streams and handle ownership. Long-transfer retained output still needs qualification. |
 
 ## A — Queue priority and bulk actions
@@ -102,6 +102,8 @@ A manual foreground check that finds a newer stable release offers Install now, 
 
 150 focused Release cases passed through the final startup tree. New coverage includes a stale offer, work appearing after the prompt, durable Later and Skip, no prompt for a current version, and a synthetic guarded handoff without changing opt-in. The TestHost prompt checks included Polish and German at 100% and 200% text scaling.
 
+[Foreground startup choices PR #56](https://github.com/ProGraMajster/ModernTubeDownloader/pull/56)
+
 ## D — Web Remote workflows
 
 The browser uses the existing LAN server, middleware and mutation limits. A VOD priority change requires explicit Apply and the canonical queue's durable checkpoint. The server validates current eligibility and rejects changes after worker admission. Named preset selection sends only an ID and typed option overrides. The catalog exposes the ID and name. The effective destination stays on the desktop and requests cannot provide a folder, tool argument or credentials through the preset.
@@ -122,7 +124,23 @@ The isolated comparison preserved the existing process owner and revealed per-la
 
 The combined product tree through the Process change passed 102 focused Release cases and all 97 JavaScript cases. The final troubleshooting tree passed 159 focused Release cases, including diagnostic evidence and layout. The regression selection included queue and Batch behavior, verification and file audit, paging, schedules, the command palette and loopback Web Remote. Headless checks used isolated profiles, synthetic files and the existing TestHost. They exercised legacy queue deserialization with Normal priority, preserved Batch options, and covered reopening with accepted option snapshots or schedules. Clean Windows/AppData migration and the complete deployment matrix remain Stage 7 work.
 
-The individual PR heads for #49, #50, #52 and #53 passed hosted push and PR checks before integration overlap was resolved. The refreshed development stack preserves their commit history. #50 integrates B. #52, #54 and #53 use separate stacked PRs so the effective review of each slice stays focused. Each exact integration head has separate hosted qualification.
+The development branch contains the integrated feature tree at `895bcfc7f8312f47912da0644c1b705ddf920496`. Each integration entry below passed its active hosted push and PR checks at the listed head. The merge tree was checked against that exact head before each stacked PR was merged. The hosted startup-choice PR artifacts contain 1,789 passing tests in Debug and 1,789 in Release, with zero failures and zero skipped tests.
+
+| Integrated feature PR | Qualified head | Development merge | Hosted qualification |
+| --- | --- | --- | --- |
+| [#46 Queue priority and bulk actions](https://github.com/ProGraMajster/ModernTubeDownloader/pull/46) | `b0c417b` | `9f22c5f` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721098279) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46721111671) |
+| [#47 Named presets](https://github.com/ProGraMajster/ModernTubeDownloader/pull/47) | `ea8b3e4` | `5314397` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46725130281) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46725148313) |
+| [#51 VOD schedules](https://github.com/ProGraMajster/ModernTubeDownloader/pull/51) | `32c3299` | `6eb52b3` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46730025559) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46730063854) |
+| [#50 History location audit and #49 verification](https://github.com/ProGraMajster/ModernTubeDownloader/pull/50) | `bfee006` | `fc5075a` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736361180) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736374677) |
+| [#52 Command palette](https://github.com/ProGraMajster/ModernTubeDownloader/pull/52) | `f7ac278` | `2eff6fc` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736356975) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736378269) |
+| [#54 Web Remote](https://github.com/ProGraMajster/ModernTubeDownloader/pull/54) | `0ee5833` | `c82dd03` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736357920) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736373877) |
+| [#53 Process evaluation](https://github.com/ProGraMajster/ModernTubeDownloader/pull/53) | `77b064f` | `c7b70a0` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736358359) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736374017) |
+| [#55 VOD troubleshooting](https://github.com/ProGraMajster/ModernTubeDownloader/pull/55) | `926db7b` | `4add1bd` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46738132764) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46738147582) |
+| [#56 Foreground startup choices](https://github.com/ProGraMajster/ModernTubeDownloader/pull/56) | `77992af` | `895bcfc` | [Push](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46739588737) · [PR](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46739604181) |
+
+An earlier, superseded #52 PR run for the same head reported access denied while cleaning a synthetic restarted executable in `RealUpdaterCommitsEvenWhenRestartFails`. Its failure remains available. The active PR and push checks for that head passed with the existing updater assertions. [Earlier failure](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/46736375750)
+
+The development merge has independent post-merge runs. The latest public release remains `v1.3.2`, and the milestone issues with outstanding acceptance or qualification remain open. [Development push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47156716282) · [Development integration PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/47156732387)
 
 For #22, qualify the startup screen at physical DPI with different policies and a real isolated two-process restart. Verify interrupted startup, stalled or unavailable networking, and Later/Skip on cold launches with an eligible stable offer.
 
