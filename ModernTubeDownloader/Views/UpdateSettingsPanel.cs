@@ -16,6 +16,7 @@ internal sealed class UpdateSettingsPanel : Panel
     private readonly Button save = new(), check = new(), download = new(), install = new(), notes = new(), later = new(), skip = new();
     private readonly Button actionEvidence = new DashboardButton { AccessibleAutomationId = "ApplicationUpdateActionDiagnostics" },
         installerEvidence = new DashboardButton { AccessibleAutomationId = "ApplicationUpdateInstallerDiagnostics" };
+    private readonly Panel evidenceActions = new();
     private readonly ProgressBar progress = new() { Minimum = 0, Maximum = 100 };
     private bool disposed, busy, policyEdited, applyingPolicy, actionFailed;
     public event EventHandler? InstallRequested;
@@ -34,7 +35,8 @@ internal sealed class UpdateSettingsPanel : Panel
         foreach (var button in new[] { save, check, download, install, notes, later, skip, actionEvidence, installerEvidence }) AppUi.Secondary(button);
         AppUi.Primary(install);
         Controls.AddRange([heading, versions, automatic, policyHelp, frequencyLabel, frequency, modeLabel, mode, save, check, status, progress, download, install, notes, later, skip, onExit]);
-        Controls.AddRange([atStartup, startupHelp, startupResult, actionEvidence, installerEvidence]);
+        evidenceActions.Controls.AddRange([actionEvidence, installerEvidence]);
+        Controls.AddRange([atStartup, startupHelp, startupResult, evidenceActions]);
         atStartup.AccessibleAutomationId = "ApplicationUpdateAtStartup";
         startupResult.AccessibleAutomationId = "ApplicationUpdateStartupResult";
         automatic.AccessibleAutomationId = "ApplicationUpdateAutomatic"; onExit.AccessibleAutomationId = "ApplicationUpdateOnExit";
@@ -150,8 +152,11 @@ internal sealed class UpdateSettingsPanel : Panel
             finally { applyingPolicy = false; }
         }
         var state = services.Updates.State; var ready = services.Updates.Ready;
-        actionEvidence.Visible = actionFailed || services.Updates.LastActionFailure is not null;
-        installerEvidence.Visible = services.Updates.InstallerNotice is not null;
+        var showAction = actionFailed || services.Updates.LastActionFailure is not null;
+        var showInstaller = services.Updates.InstallerNotice is not null;
+        actionEvidence.Visible = showAction;
+        installerEvidence.Visible = showInstaller;
+        evidenceActions.Visible = showAction || showInstaller;
         actionEvidence.Enabled = installerEvidence.Enabled = !busy;
         startupResult.Text = services.Localization.Get("Updates.StartupLastResult",
             services.Localization[state.LastStartupResultKey ?? "Updates.StartupNotAttempted"]);
@@ -217,14 +222,17 @@ internal sealed class UpdateSettingsPanel : Panel
 
     private int LayoutEvidence(int left, int width, int height)
     {
-        var bottom = startupResult.Bottom;
+        var top = startupResult.Bottom;
+        if (!evidenceActions.Visible) return top;
+        var bottom = 0;
         foreach (var button in new[] { actionEvidence, installerEvidence })
         {
             if (!button.Visible) continue;
-            button.SetBounds(left, bottom + 8, Math.Min(width, DashboardVisual.ActionWidth(button)), height);
+            button.SetBounds(0, bottom + 8, Math.Min(width, DashboardVisual.ActionWidth(button)), height);
             bottom = button.Bottom;
         }
-        return bottom;
+        evidenceActions.SetBounds(left, top, width, bottom);
+        return evidenceActions.Bottom;
     }
     private void UpdateChanged(object? sender, EventArgs e) => Application.RunOnUIThread(Refresh);
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(() => { if (!disposed) { var edited = policyEdited; ApplyLocalization(); policyEdited = edited; Refresh(); } });
