@@ -84,6 +84,7 @@ internal sealed partial class SettingsView : UserControl
     private readonly Panel remoteCard;
     private readonly CheckBox remoteEnabled;
     private readonly CheckBox remoteRequireAuth;
+    private readonly CheckBox remoteShareReadiness;
     private readonly Label remoteAuthWarning;
     private readonly NumericUpDown remotePort;
     private readonly ComboBox remoteAddress;
@@ -360,6 +361,8 @@ internal sealed partial class SettingsView : UserControl
         remoteEnabled.AccessibleAutomationId = "WebRemoteEnable";
         remoteRequireAuth = CreateCheck(remoteCard, "Settings.RemoteRequireAuth");
         remoteRequireAuth.AccessibleAutomationId = "WebRemoteRequireAuthentication";
+        remoteShareReadiness = CreateCheck(remoteCard, "Settings.RemoteShareReadiness");
+        remoteShareReadiness.AccessibleAutomationId = "WebRemoteShareReadiness";
         remoteRequireAuth.CheckedChanged += (_, _) => UpdateRemoteAuthPresentation();
         remoteAuthWarning = AppUi.Muted();
         remoteAuthWarning.AccessibleAutomationId = "WebRemoteAuthWarning";
@@ -724,7 +727,7 @@ internal sealed partial class SettingsView : UserControl
         // ScrollableControl physically offsets child bounds while scrolling. Rebuild the
         // explicit card layout from its translated display origin, not from unscrolled Y=0.
         var displayOrigin = scroll.DisplayRectangle.Location;
-        remoteCard.Height = AppTypography.TextHeight((remoteRequireAuth.Checked ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0));
+        remoteCard.Height = AppTypography.TextHeight((remoteRequireAuth.Checked ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0) + 52);
         var top = displayOrigin.Y;
         foreach (var card in new[] { generalCard, toolsCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
                      cookiesCard, appearanceCard, interfaceCard, textScaleCard, personalizationCard, browserCard, remoteCard, updatesCard, startupCard, diagnosticsCard, advancedCard, actionsCard })
@@ -831,6 +834,7 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateInfo.SetBounds(24, remoteActionsTop + 126, cardWidth - 48, 58);
         remoteTransportHint.SetBounds(24, remoteActionsTop + (remoteHttps.Checked ? 188 : 82), cardWidth - 48, 64);
         remoteQr.SetBounds(24, remoteTransportHint.Bottom + 12, 128, 128);
+        remoteShareReadiness.SetBounds(24, (remoteQr.Visible ? remoteQr.Bottom : remoteTransportHint.Bottom) + 8, cardWidth - 48, 36);
 
         customArguments.SetBounds(fieldLeft, 96, Math.Max(280, fieldRight - fieldLeft), 72);
         customArgumentsHint.SetBounds(fieldLeft, 174, Math.Max(280, fieldRight - fieldLeft), 42);
@@ -1052,6 +1056,7 @@ internal sealed partial class SettingsView : UserControl
             browserEnabled.Checked = value.BrowserIntegrationEnabled;
             remoteEnabled.Checked = value.EnableWebRemote;
             remoteRequireAuth.Checked = value.WebRemoteRequireAuthentication;
+            remoteShareReadiness.Checked = value.WebRemoteShareReadiness;
             remotePort.Value = value.WebRemotePort;
             remoteAddress.Items.Clear();
             foreach (var address in WebRemoteHost.AvailableAddresses().Append(value.WebRemoteBindAddress).Distinct(StringComparer.Ordinal))
@@ -1388,6 +1393,7 @@ internal sealed partial class SettingsView : UserControl
             value.BrowserIntegrationEnabled = browserEnabled.Checked;
             value.EnableWebRemote = remoteEnabled.Checked;
             value.WebRemoteRequireAuthentication = remoteRequireAuth.Checked;
+            value.WebRemoteShareReadiness = remoteShareReadiness.Checked;
             value.WebRemoteUseHttps = remoteHttps.Checked;
             value.WebRemotePort = (int)remotePort.Value;
             value.WebRemoteBindAddress = remoteAddress.SelectedItem?.ToString() ?? "127.0.0.1";
@@ -1645,7 +1651,6 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateExport.Visible = remoteHttps.Checked;
         remoteCertificateInfo.Visible = remoteHttps.Checked;
         remoteTransportHint.Text = text[remoteHttps.Checked ? "Settings.RemoteHttpsHint" : "Settings.RemoteHttpHint"];
-        remoteCard.Height = (required ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0);
         UpdateLayout();
     }
 

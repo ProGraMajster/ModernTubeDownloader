@@ -306,7 +306,8 @@ public sealed class WebRemoteHost : IDisposable
             count = services.Queue.Count,
             language = services.Settings.Current.Language,
             authenticationRequired = services.Settings.Current.WebRemoteRequireAuthentication,
-            remainingAdmissionSeconds = services.Processor.RemainingAdmissionDelay?.TotalSeconds
+            remainingAdmissionSeconds = services.Processor.RemainingAdmissionDelay?.TotalSeconds,
+            readiness = services.Settings.Current.WebRemoteShareReadiness ? Readiness() : null
         }));
         app.MapGet("/api/queue", (HttpContext context) => Results.Json(services.Queue.Snapshot()
             .Select((item, index) => QueueRow(item, index + 1, Locale(context))).ToArray()));
@@ -397,6 +398,28 @@ public sealed class WebRemoteHost : IDisposable
         services.Queue.SetPaused(paused);
         services.Logger.Info($"Web remote action={(paused ? "pause" : "resume")} ClientIp={context.Connection.RemoteIpAddress} Result=ok");
         return Results.Ok();
+    }
+
+    private sealed record EngineReadiness(string Engine, bool YtDlp, bool Ffmpeg, bool Deno, bool StorageBlocked,
+        string? QueueBlock, int Active);
+
+    private EngineReadiness Readiness()
+    {
+        var storage = services.Queue.Storage.State;
+        var engine = services.Tools.EngineStatus;
+        var readOnly = services.Queue.IsReadOnly;
+        var block = readOnly ? "readOnly" : storage.Kind switch
+        {
+            StorageFailureKind.DiskFull => "diskFull",
+            StorageFailureKind.InsufficientSpace => "lowSpace",
+            StorageFailureKind.DirectoryUnavailable => "directory",
+            _ when storage.PersistenceDegraded => "persistence",
+            _ when services.Queue.IsPaused => "paused",
+            _ when engine is DownloadEngineStatus.Preparing or DownloadEngineStatus.Failed => "engine",
+            _ => null
+        };
+        return new(engine.ToString(), services.Tools.YtDlp.Installed, services.Tools.Ffmpeg.Installed, services.Tools.Deno.Installed,
+            storage.IsBlocked || readOnly, block, services.Processor.ActiveCount + services.LiveScheduler.ActiveCount);
     }
 
     private static bool MatchesStatus(DownloadStatus actual, string? filter) => filter switch

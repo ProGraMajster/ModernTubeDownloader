@@ -4,6 +4,7 @@ const i18n = MTDRemoteI18n;
 let messageKey = "", polling = false, queueSignature = null, liveSignature = null, sessionRevision = 0;
 function setText(node,value){if(node.textContent!==value)node.textContent=value}
 let language = i18n.language, paused = false, timer = null, refreshing = false, authenticationRequired = true, admissionDeadline = 0;
+let connected = false, readiness = null;
 const thumbnails = new Map();
 const pendingThumbnails = new Map();
 const priorityDrafts = new Map();
@@ -21,7 +22,8 @@ function applyLanguage(){
   $("rangeMode").options[0].textContent=t("full");$("rangeMode").options[1].textContent=t("custom");
   $("footer").textContent=t(location.protocol==="https:"?"footerHttps":"footerHttp");
   $("logout").hidden=!authenticationRequired||$("dashboard").hidden;$("authDisabled").hidden=authenticationRequired;
-  $("connection").textContent=t($("dashboard").hidden?"offline":"online");
+  setText($("connection"),t(connected?"online":"offline"));
+  renderReadiness(readiness);
   $("pauseButton").textContent=t(paused?"resume":"pause");
   $("language").value=i18n.preference;
   for(const option of $("language").options){if(option.value==="app")option.textContent=t("followApp");if(option.value==="browser")option.textContent=t("browserLanguage")}
@@ -55,8 +57,21 @@ async function api(path, method="GET", body){
   }
   return response.status===204?null:response.headers.get("content-type")?.includes("application/json")?response.json():null;
 }
-function showLogin(){sessionRevision++;queueSignature=null;liveSignature=null;nextPresetRefresh=0;$("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;$("connection").textContent=t("offline");retainThumbnails([])}
-function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;$("connection").textContent=t("online");}
+function setConnected(value){connected=value;setText($("connection"),t(value?"online":"offline"));if(!value)renderReadiness(null)}
+function showLogin(){sessionRevision++;queueSignature=null;liveSignature=null;nextPresetRefresh=0;$("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;setConnected(false);retainThumbnails([])}
+function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true)}
+function renderReadiness(snapshot){
+  readiness=snapshot;
+  $("readinessPanel").hidden=!snapshot;
+  if(!snapshot)return;
+  const ready=value=>t(value?"readinessYes":"readinessNo");
+  const engine={Ready:"readinessReady",Preparing:"readinessPreparing",Degraded:"readinessDegraded",Failed:"readinessFailed"};
+  const reason={readOnly:"readinessReadOnly",diskFull:"readinessDiskFull",lowSpace:"readinessLowSpace",directory:"readinessDirectory",
+    persistence:"readinessPersistence",paused:"readinessPaused",engine:"readinessFailed"};
+  setText($("readinessEngine"),`${t(engine[snapshot.engine]||"readinessNo")} · ${t("readinessActive")} ${new Intl.NumberFormat(language).format(snapshot.active)}`);
+  setText($("readinessTools"),`yt-dlp: ${ready(snapshot.ytDlp)} · FFmpeg: ${ready(snapshot.ffmpeg)} · Deno: ${ready(snapshot.deno)}`);
+  setText($("readinessStorage"),t(reason[snapshot.queueBlock]||(snapshot.storageBlocked?"readinessPersistence":"readinessStorageClear")));
+}
 function button(label,handler){const element=document.createElement("button");element.type="button";element.textContent=label;element.addEventListener("click",handler);return element}
 function duration(seconds){const total=Math.max(0,Math.floor(seconds||0));return [Math.floor(total/3600),Math.floor(total%3600/60),total%60].map(value=>String(value).padStart(2,"0")).join(":")}
 async function action(path,method="POST"){
@@ -128,6 +143,7 @@ function renderItem(item,compact){
     }
     priority.value=priorityDrafts.get(item.id)||item.priority;
     const apply=button(t("queueFilterApply"),async()=>{
+      if(priorityMutations.has(item.id)||priority.value===item.priority)return;
       apply.disabled=priority.disabled=true;
       priorityMutations.add(item.id);
       try{if(await setPriority(item.id,priority.value))priorityDrafts.delete(item.id)}
@@ -198,6 +214,9 @@ async function refresh(){
     const query=new URLSearchParams(requestedQueue);
     const [status,queue,live]=await Promise.all([api("/api/status"),api(`/api/queue/page?${query}`),api(`/api/live/page?${new URLSearchParams(requestedLive)}`)]);
     if(requestedLanguage!==language||requestedSession!==sessionRevision||requestedQueue!==queueView||requestedLive!==liveView)return;
+    setConnected(true);
+    if(messageKey==="connectionFailed")message("");
+    renderReadiness(status.readiness||null);
     const lastPage=Math.max(0,Math.ceil(queue.total/queue.pageSize)-1);
     if(queue.page>lastPage){queueView={...queueView,page:lastPage};return}
     const lastLivePage=Math.max(0,Math.ceil(live.total/live.pageSize)-1);
@@ -214,7 +233,7 @@ async function refresh(){
     if(nextLive!==liveSignature){renderLive(live);liveSignature=nextLive}
     if($("dashboard").hidden)showDashboard();
     void loadPresets();
-  }catch(error){if(error.message!=="auth")message("connectionFailed")}
+  }catch(error){if(error.message!=="auth"){setConnected(false);message("connectionFailed")}}
   finally{
     refreshing=false;
     if(requestedSession===sessionRevision&&(requestedLanguage!==language||requestedQueue!==queueView||requestedLive!==liveView))void refresh();
@@ -283,7 +302,7 @@ async function poll(){
     language=i18n.setDesktopLanguage(config.desktopLanguage);
     if(language!==previousLanguage||authenticationRequired!==previousAuthentication)applyLanguage();
     await refresh();
-  }catch{showLogin();message("connectionFailed")}
+  }catch{setConnected(false);message("connectionFailed")}
   finally{polling=false}
 }
 async function bootstrap(){

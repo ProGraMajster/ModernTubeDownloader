@@ -13,6 +13,76 @@ namespace ModernTubeDownloader.Tests;
 public sealed partial class ExperiencePresentationTests
 {
     [Fact]
+    public async Task MediaVerificationRecoversAfterDenyReadWithoutRevertingTheCompletedQueueResult()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var path = Path.Combine(fixture.Root, "permission.mp4");
+        await File.WriteAllBytesAsync(path, [1, 2, 3]);
+        var row = TestRow(path);
+        await services.History.AddAsync(row);
+        services.Queue.Add(new() { Id = row.QueueItemId, Status = DownloadStatus.Completed, FinalFile = path });
+        var file = new FileInfo(path);
+        var blocked = file.GetAccessControl();
+        using var currentUser = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(currentUser.User!,
+            System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny);
+        blocked.AddAccessRule(deny);
+        file.SetAccessControl(blocked);
+        try
+        {
+            Assert.Equal(MediaVerificationCode.AccessDenied, (await services.MediaVerification.VerifyAsync(row, default))?.Code);
+            Assert.Equal(DownloadStatus.Completed, services.Queue.Find(row.QueueItemId)!.Status);
+            Assert.Equal("Completed", services.History.Find(row.QueueItemId)!.Status);
+        }
+        finally
+        {
+            blocked.RemoveAccessRuleSpecific(deny);
+            file.SetAccessControl(blocked);
+        }
+        Assert.Equal(MediaVerificationCode.Recognized, (await services.MediaVerification.VerifyAsync(row, default))?.Code);
+        Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(path));
+        await services.ShutdownAsync();
+    }
+
+    [Fact]
+    public async Task MediaVerificationRetriesTheSameReferenceAfterAnOwnedVolumeMappingReturns()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var directory = Directory.CreateDirectory(Path.Combine(fixture.Root, "verification-volume")).FullName;
+        var name = Guid.NewGuid().ToString("N") + ".mp4";
+        await File.WriteAllBytesAsync(Path.Combine(directory, name), [1, 2, 3]);
+        var root = Enumerable.Range('J', 8).Select(letter => $"{(char)letter}:\\")
+            .First(path => new DriveInfo(path).DriveType == DriveType.NoRootDirectory);
+        var row = TestRow(Path.Combine(root, name));
+        await services.History.AddAsync(row);
+        Assert.Equal(MediaVerificationCode.FileUnavailable, (await services.MediaVerification.VerifyAsync(row, default))?.Code);
+        Assert.Equal("Completed", services.History.Find(row.QueueItemId)!.Status);
+        await SubstAsync(directory);
+        try
+        {
+            Assert.True(File.Exists(row.FinalPath));
+            Assert.Equal(MediaVerificationStatus.Verified, (await services.MediaVerification.VerifyAsync(row, default))?.Status);
+        }
+        finally
+        {
+            Assert.True(File.Exists(row.FinalPath), "Only remove the mapping that still exposes the owned fixture.");
+            await SubstAsync("/D");
+        }
+        await services.ShutdownAsync();
+
+        async Task SubstAsync(string argument)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"))
+            { UseShellExecute = false, CreateNoWindow = true, ArgumentList = { root[..2], argument } };
+            using var process = System.Diagnostics.Process.Start(start)!;
+            await process.WaitForExitAsync();
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
+
+    [Fact]
     public async Task MediaVerificationUsesVerifiedFakeToolAndPersistsOnlyBoundedResults()
     {
         using var fixture = new Fixture();
@@ -70,6 +140,40 @@ public sealed partial class ExperiencePresentationTests
             await services.History.AddAsync(row);
             return row;
         }
+    }
+
+    [Fact]
+    public async Task MediaVerificationRejectsAChangedFileStampWhileTheProbeIsRunning()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        var path = Path.Combine(fixture.Root, "fake-probe-gate.mp4");
+        var bytes = new byte[] { 1, 2, 3 };
+        await File.WriteAllBytesAsync(path, bytes);
+        var stamp = new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, stamp);
+        var row = TestRow(path);
+        await services.History.AddAsync(row);
+        services.Queue.Add(new() { Id = row.QueueItemId, Status = DownloadStatus.Completed, FinalFile = path });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var verification = services.MediaVerification.VerifyAsync(row, timeout.Token);
+        try
+        {
+            while (!File.Exists(path + ".started"))
+                await Task.Delay(20, timeout.Token);
+            Assert.Throws<IOException>(() => File.Move(path, path + ".replacement"));
+            File.SetLastWriteTimeUtc(path, stamp.AddDays(1));
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(path + ".continue", "");
+            await verification;
+        }
+        Assert.Equal(MediaVerificationCode.FileChanged, (await verification)?.Code);
+        Assert.Equal(DownloadStatus.Completed, services.Queue.Find(row.QueueItemId)!.Status);
+        Assert.Equal("Completed", services.History.Find(row.QueueItemId)?.Status);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        await services.ShutdownAsync();
     }
 
     [Fact]
