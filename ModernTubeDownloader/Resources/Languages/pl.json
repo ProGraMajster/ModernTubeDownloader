@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Przekroczono limit bezpieczeństwa: 100 list, 10 000 pozycji lub 100 000 skanowanych plików. Podziel operację na mniejsze części.",
   "Organizer.Error.List": "Wybierz poprawną listę URL w formacie TXT, CSV lub JSON",
   "Organizer.Error.OutsideRoot": "Ścieżka jest poza sprawdzonymi folderami albo należy do danych aplikacji lub plików roboczych",
+  "Organizer.Error.DestinationSpace": "Na woluminie docelowym brakuje wolnego miejsca.",
   "Organizer.Error.Selection": "Zaznacz zweryfikowane pozycje z aktualnego planu",
   "Organizer.Error.Cancelled": "Anulowano. Wykonane kroki są zapisane w dzienniku; użyj odzyskiwania dla przerwanego przenoszenia.",
   "Organizer.Error.Changed": "Plik został zmieniony lub go brakuje. Odzyskiwanie lub cofanie zatrzymano bez nadpisywania innego pliku.",

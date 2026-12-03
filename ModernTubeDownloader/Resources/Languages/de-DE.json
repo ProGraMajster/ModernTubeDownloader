@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Das Sicherheitslimit wurde überschritten: 100 Listen, 10.000 Einträge oder 100.000 geprüfte Dateien. Teilen Sie den Vorgang in kleinere Teile auf.",
   "Organizer.Error.List": "Wählen Sie eine gültige URL-Liste als TXT, CSV oder JSON",
   "Organizer.Error.OutsideRoot": "Der Pfad liegt außerhalb der geprüften Ordner oder gehört zu Anwendungsdaten bzw. temporären Arbeitsdateien",
+  "Organizer.Error.DestinationSpace": "Auf dem Ziellaufwerk ist nicht genügend Speicherplatz frei.",
   "Organizer.Error.Selection": "Wählen Sie bestätigte Einträge aus dem aktuellen Vorschauplan",
   "Organizer.Error.Cancelled": "Abgebrochen. Abgeschlossene Schritte bleiben protokolliert; verwenden Sie die Wiederherstellung für unterbrochene Verschiebungen.",
   "Organizer.Error.Changed": "Eine Datei wurde verändert oder fehlt. Wiederherstellung oder Rückgängig-Vorgang wurde angehalten, ohne andere Dateien zu überschreiben.",

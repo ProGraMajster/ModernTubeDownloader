@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Superato il limite di sicurezza: 100 elenchi, 10.000 voci o 100.000 file esaminati. Suddividi il lavoro in operazioni più piccole.",
   "Organizer.Error.List": "Scegli un elenco di URL valido in TXT, CSV o JSON",
   "Organizer.Error.OutsideRoot": "Il percorso è fuori dalle cartelle controllate o appartiene ai dati dell'applicazione o ai file di lavoro temporanei",
+  "Organizer.Error.DestinationSpace": "Lo spazio libero sul volume di destinazione non è sufficiente.",
   "Organizer.Error.Selection": "Seleziona voci verificate dal piano attuale",
   "Organizer.Error.Cancelled": "Operazione annullata. I passaggi completati restano registrati; usa il ripristino per gli spostamenti interrotti.",
   "Organizer.Error.Changed": "Un file è cambiato o manca. Il ripristino o l'annullamento si è fermato senza sovrascrivere altri file.",

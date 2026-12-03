@@ -25,6 +25,13 @@ public sealed class OrganizerFile
     public OrganizerFileState State { get; set; }
     public bool TransferStarted { get; set; }
     public bool UndoCompleted { get; set; }
+
+    internal OrganizerFile Retarget(string directory)
+    {
+        var copy = (OrganizerFile)MemberwiseClone();
+        copy.Destination = Path.Combine(directory, Path.GetFileName(Destination));
+        return copy;
+    }
 }
 
 public sealed class OrganizerMatch
@@ -43,10 +50,23 @@ public sealed class OrganizerMatch
     public string[] Candidates { get; set; } = [];
     public List<OrganizerFile> Files { get; set; } = [];
     public long Bytes => Files.Sum(file => file.Length);
+    internal int ListIndex { get; set; }
+    internal Guid SourceEntryId { get; set; }
+    internal (OrganizerMatchStatus Status, string Reason)? SourceOutcome { get; set; }
+
+    internal OrganizerMatch Retarget(string directory)
+    {
+        var copy = (OrganizerMatch)MemberwiseClone();
+        copy.DestinationDirectory = directory;
+        copy.Files = Files.Select(file => file.Retarget(directory)).ToList();
+        if (SourceOutcome is { } source) (copy.Status, copy.ReasonKey) = source;
+        return copy;
+    }
 }
 
 public sealed class OrganizerPlan
 {
+    private int destinationsRevoked;
     public Guid Id { get; set; } = Guid.NewGuid();
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public string ScanRoot { get; set; } = "";
@@ -54,6 +74,8 @@ public sealed class OrganizerPlan
     public bool RequireJson { get; set; } = true;
     public List<OrganizerMatch> Matches { get; set; } = [];
     internal List<string> ResolvedDestinations { get; } = [];
+    internal bool DestinationsCurrent => Volatile.Read(ref destinationsRevoked) == 0;
+    internal void RevokeDestinations() => Interlocked.Exchange(ref destinationsRevoked, 1);
     public int ScannedFiles { get; set; }
     public int SkippedFiles { get; set; }
     public int ScannedMediaFiles { get; set; }
@@ -61,6 +83,18 @@ public sealed class OrganizerPlan
     public int IdentifiedMediaFiles { get; set; }
     public int UnmatchedIdentifiedMediaFiles { get; set; }
     public int UnidentifiedMediaFiles => ScannedMediaFiles - IdentifiedMediaFiles;
+
+    internal OrganizerPlan Retarget(Guid operation, IReadOnlyList<string> directories)
+    {
+        var copy = new OrganizerPlan
+        {
+            Id = operation, ScanRoot = ScanRoot, Recursive = Recursive, RequireJson = RequireJson,
+            ScannedFiles = ScannedFiles, SkippedFiles = SkippedFiles, ScannedMediaFiles = ScannedMediaFiles,
+            IdentifiedMediaFiles = IdentifiedMediaFiles, UnmatchedIdentifiedMediaFiles = UnmatchedIdentifiedMediaFiles
+        };
+        copy.ResolvedDestinations.AddRange(directories);
+        return copy;
+    }
 }
 
 public sealed class OrganizerJournal

@@ -163,7 +163,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 var id = operationId ?? Guid.NewGuid();
                 var stage = operationName switch
                 {
-                    "BuildPlanAsync" => DiagnosticStage.Plan, "MoveSelectedAsync" => DiagnosticStage.Move,
+                    "BuildPlanAsync" => DiagnosticStage.Plan, "RevalidateDestinationsAsync" => DiagnosticStage.Validate,
+                    "MoveSelectedAsync" => DiagnosticStage.Move,
                     "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
                 };
                 var waitMs = 0L;
@@ -310,15 +311,16 @@ public sealed partial class DownloadOrganizerService : IDisposable
             foreach (var file in mediaFiles) matches.Add(file);
         }
         trace.Report("Organizer.Phase.BuildingPlan", 0, trace.LinkCount);
-        foreach (var (list, rows) in input)
+        for (var listIndex = 0; listIndex < input.Count; listIndex++)
         {
+            var (list, rows) = input[listIndex];
             var listIdentities = new HashSet<string>(StringComparer.Ordinal);
             foreach (var row in rows)
             {
                 await PauseBoundary(token).ConfigureAwait(false);
                 if (plan.Matches.Count >= MaximumPlanEntries) throw new IOException("Organizer.Error.Limit");
                 var match = new OrganizerMatch { ListName = list.Name, Url = row.Url, Identity = row.Identity, DestinationDirectory = list.DestinationDirectory,
-                    RequestedRange = row.Range, RequestedQuality = row.Quality };
+                    RequestedRange = row.Range, RequestedQuality = row.Quality, ListIndex = listIndex, SourceEntryId = row.Id };
                 plan.Matches.Add(match);
                 trace.Report("Organizer.Phase.BuildingPlan", plan.Matches.Count, trace.LinkCount);
                 if (row.ErrorKey is not null || !TryIdentity(row.Url, out var identity)) { match.Status = OrganizerMatchStatus.Invalid; match.ReasonKey = "Organizer.Reason.Invalid"; continue; }
@@ -342,8 +344,9 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 await PopulateMatchAsync(plan, match, candidates[0], files, byStem, lookup, token).ConfigureAwait(false);
             }
         }
-        foreach (var group in plan.Matches.Where(match => match.MediaPath is not null).GroupBy(match => match.MediaPath!, OrganizerPathSafety.Comparer).Where(group => group.Count() > 1))
-            foreach (var match in group) { match.Status = OrganizerMatchStatus.Conflict; match.ReasonKey = "Organizer.Reason.MultipleLists"; }
+        DetectSourceConflicts(plan.Matches);
+        foreach (var match in plan.Matches) match.SourceOutcome ??= (match.Status, match.ReasonKey);
+        DetectTargetConflicts(plan.Matches);
         // Explain a sparse match without treating unrelated files as candidates.
         // Count files, not URL aliases, list duplicates or canonical references.
         var identifiedFiles = known.Values.SelectMany(value => value).ToHashSet(OrganizerPathSafety.Comparer);
@@ -431,6 +434,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
         RunOwnedAsync(async ct =>
         {
             var match = plan.Matches.Single(value => value.Id == matchId);
+            if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             if (!match.Candidates.Contains(candidate, OrganizerPathSafety.Comparer)) throw new IOException("Organizer.Error.Selection");
             OrganizerPathSafety.CheckFile(candidate, plan.ScanRoot);
             var files = Directory.EnumerateFiles(Path.GetDirectoryName(candidate)!).Take(MaximumScanFiles + 1).ToHashSet(OrganizerPathSafety.Comparer);
@@ -445,10 +449,17 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 files.Where(file => CompanionExtensions.Contains(Path.GetExtension(file))).GroupBy(file => CompanionStem(file, byStem), OrganizerPathSafety.Comparer)
                 .ToDictionary(group => group.Key, group => group.ToArray(), OrganizerPathSafety.Comparer), new(OrganizerPathSafety.Comparer));
             match.Files.Clear();
+            match.SourceOutcome = null;
             await PopulateMatchAsync(plan, match, candidate, files, byStem, lookup, ct).ConfigureAwait(false);
+            match.SourceOutcome ??= (match.Status, match.ReasonKey);
             if (match.Status == OrganizerMatchStatus.Found)
                 foreach (var other in plan.Matches.Where(other => other.Id != match.Id && OrganizerPathSafety.Comparer.Equals(other.MediaPath, candidate)))
-                { other.Status = OrganizerMatchStatus.Conflict; other.ReasonKey = "Organizer.Reason.MultipleLists"; }
+                {
+                    other.Status = OrganizerMatchStatus.Conflict;
+                    other.ReasonKey = "Organizer.Reason.MultipleLists";
+                    other.SourceOutcome = (other.Status, other.ReasonKey);
+                }
+            DetectTargetConflicts(plan.Matches);
             return match;
         }, token);
 
@@ -515,11 +526,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
             if (!hasJson && plan.RequireJson) throw new IOException("Organizer.Error.JsonMissing");
             foreach (var file in lookup.CompanionsByStem.GetValueOrDefault(stem) ?? [])
                 match.Files.Add(await DescribeForPlanAsync(file, Path.Combine(match.DestinationDirectory, Path.GetFileName(file)), false, lookup, token).ConfigureAwait(false));
-            if (match.Files.All(file => OrganizerPathSafety.Comparer.Equals(file.Source, file.Destination)))
-            { match.Status = OrganizerMatchStatus.AlreadyOrganized; match.ReasonKey = "Organizer.Reason.Already"; }
-            else if (match.Files.Any(file => File.Exists(file.Destination) || Directory.Exists(file.Destination)))
-            { match.Status = OrganizerMatchStatus.Conflict; match.ReasonKey = "Organizer.Reason.Collision"; }
-            else { match.Status = OrganizerMatchStatus.Found; match.ReasonKey = hasJson ? "Organizer.Reason.Verified" : "Organizer.Reason.JsonOptional"; }
+            match.SourceOutcome = (OrganizerMatchStatus.Found, hasJson ? "Organizer.Reason.Verified" : "Organizer.Reason.JsonOptional");
+            ApplyTargetOutcome(match);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {

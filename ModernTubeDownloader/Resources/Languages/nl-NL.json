@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Deze operatie overschrijdt de veiligheidslimiet: 100 lijsten, 10.000 inzendingen of 100.000 gescande bestanden. Splits het in kleinere operaties.",
   "Organizer.Error.List": "Kies een geldige TXT, CSV of JSON URL lijst",
   "Organizer.Error.OutsideRoot": "Het pad bevindt zich buiten de beoordeelde mappen of behoort tot toepassingsgegevens of tijdelijke werkbestanden",
+  "Organizer.Error.DestinationSpace": "Het doelvolume heeft onvoldoende vrije ruimte.",
   "Organizer.Error.Selection": "Gecontroleerde items uit de huidige droogloop selecteren",
   "Organizer.Error.Cancelled": "Afgelast. Voltooide stappen blijven opgenomen; gebruik herstel voor elke onderbroken beweging.",
   "Organizer.Error.Changed": "Een bestand is gewijzigd of ontbreekt. Herstel of ongedaan maken is gestopt zonder een ander bestand te overschrijven.",

@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Táto operácia presahuje bezpečnostný limit: 100 zoznamov, 10 000 záznamov alebo 100 000 naskenovaných súborov. Rozdeľte ho na menšie operácie.",
   "Organizer.Error.List": "Vyberte si platný zoznam TXT, CSV alebo JSON URL",
   "Organizer.Error.OutsideRoot": "Cesta je mimo preskúmaných priečinkov alebo patrí do aplikačných dát alebo dočasných pracovných súborov",
+  "Organizer.Error.DestinationSpace": "Na cieľovom zväzku nie je dostatok voľného miesta.",
   "Organizer.Error.Selection": "Zvoľte overené položky z aktuálneho suchého chodu",
   "Organizer.Error.Cancelled": "Zrušené. Dokončené kroky zostávajú publikované; použite zotavenie pre každý prerušovaný pohyb.",
   "Organizer.Error.Changed": "Súbor sa zmenil alebo chýba. Obnovenie alebo zrušenie zastavil bez prepísania iného súboru.",

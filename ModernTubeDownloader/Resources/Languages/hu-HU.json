@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Ez a művelet meghaladja a biztonsági határértéket: 100 lista, 10 000 bejegyzés vagy 100 000 szkennelt fájl. Szét kell osztani kisebb műveletekre.",
   "Organizer.Error.List": "Válasszon egy érvényes TXT, CSV vagy JSON URL listát",
   "Organizer.Error.OutsideRoot": "Az útvonal kívül esik a felülvizsgált mappákon, vagy az alkalmazás adataihoz vagy ideiglenes munkafájlokhoz tartozik.",
+  "Organizer.Error.DestinationSpace": "Nincs elég szabad hely a célköteten.",
   "Organizer.Error.Selection": "Válassza ki a hitelesített bejegyzéseket az aktuális száraz menet",
   "Organizer.Error.Cancelled": "Törölték. Befejezett lépések továbbra is újságírás; használja a helyreállítás minden megszakított lépés.",
   "Organizer.Error.Changed": "Egy fájl megváltozott, vagy eltűnt. A helyreállítás vagy a visszavonás leállt anélkül, hogy egy másik fájlt átírt volna.",

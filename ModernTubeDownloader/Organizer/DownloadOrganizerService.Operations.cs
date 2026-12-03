@@ -102,6 +102,7 @@ public sealed partial class DownloadOrganizerService
         {
             token = ct;
             EnsureStoresAvailable();
+            if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             if (await HasPendingRecoveryAsync(token).ConfigureAwait(false))
                 throw new IOException("Organizer.Error.RecoveryRequired");
             var selected = plan.Matches.Where(match => selection.Contains(match.Id)).ToArray();
@@ -109,6 +110,7 @@ public sealed partial class DownloadOrganizerService
                 throw new IOException("Organizer.Error.Selection");
             if (selected.Select(match => match.MediaPath).Distinct(OrganizerPathSafety.Comparer).Count() != selected.Length)
                 throw new IOException("Organizer.Reason.MultipleLists");
+            VerifyDestinationSpace(selected);
             var journal = new OrganizerJournal { ScanRoot = plan.ScanRoot,
                 Matches = JsonSerializer.Deserialize<List<OrganizerMatch>>(JsonSerializer.Serialize(selected, JsonDefaults.Options), JsonDefaults.Options)! };
             ValidateJournal(journal);
@@ -122,6 +124,7 @@ public sealed partial class DownloadOrganizerService
                     await VerifyAsync(file.Source, file, token).ConfigureAwait(false);
                 }
             }
+            if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             await SaveJournalAsync(journal).ConfigureAwait(false);
             return await TransferJournalAsync(journal, token).ConfigureAwait(false);
         }, token);

@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "Bu işlem güvenlik limitini aşıyor: 100 liste, 10.000 giriş veya 100.000 dosyayı taramak. Daha küçük operasyonlara bölün.",
   "Organizer.Error.List": "Geçerli TXT, CSV veya JSON URL listesi seçin",
   "Organizer.Error.OutsideRoot": "Yol incelenen klasörler dışında veya uygulama verileri veya geçici çalışma dosyalarına ait.",
+  "Organizer.Error.DestinationSpace": "Hedef birimde yeterli boş alan yok.",
   "Organizer.Error.Selection": "Mevcut kuru rundan doğrulanmış girişleri seçin",
   "Organizer.Error.Cancelled": "İptal edildi. Tamamlanan adımlar yayımlanmış; herhangi bir kesinti hareketi için kurtarma kullanın.",
   "Organizer.Error.Changed": "Bir dosya değişti veya eksik. Kurtarma veya geri çekilme başka bir dosyayı yazmadan durduruldu.",

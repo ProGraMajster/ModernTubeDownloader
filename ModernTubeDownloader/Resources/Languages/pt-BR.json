@@ -1605,6 +1605,7 @@
   "Organizer.Error.Limit": "O limite de segurança foi excedido: 100 listas, 10.000 entradas ou 100.000 arquivos examinados. Divida o trabalho em operações menores.",
   "Organizer.Error.List": "Escolha uma lista de URLs válida em TXT, CSV ou JSON",
   "Organizer.Error.OutsideRoot": "O caminho está fora das pastas revisadas ou pertence a dados do aplicativo ou arquivos temporários de trabalho",
+  "Organizer.Error.DestinationSpace": "O volume de destino não tem espaço livre suficiente.",
   "Organizer.Error.Selection": "Selecione entradas verificadas do plano atual",
   "Organizer.Error.Cancelled": "Cancelado. As etapas concluídas permanecem registradas; use a recuperação para movimentações interrompidas.",
   "Organizer.Error.Changed": "Um arquivo foi alterado ou está ausente. A recuperação ou a reversão foi interrompida sem sobrescrever outro arquivo.",
