@@ -98,6 +98,9 @@ public sealed partial class DownloadOrganizerService
     }
 
     public Task<OrganizerJournal> MoveSelectedAsync(OrganizerPlan plan, IReadOnlyCollection<Guid> selection, CancellationToken token = default) =>
+        MoveSelectedAsync(plan, selection, Guid.NewGuid(), token);
+
+    internal Task<OrganizerJournal> MoveSelectedAsync(OrganizerPlan plan, IReadOnlyCollection<Guid> selection, Guid operationId, CancellationToken token) =>
         RunOwnedAsync(async ct =>
         {
             token = ct;
@@ -105,8 +108,9 @@ public sealed partial class DownloadOrganizerService
             if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             if (await HasPendingRecoveryAsync(token).ConfigureAwait(false))
                 throw new IOException("Organizer.Error.RecoveryRequired");
-            var selected = plan.Matches.Where(match => selection.Contains(match.Id)).ToArray();
-            if (selected.Length == 0 || selected.Any(match => match.Status != OrganizerMatchStatus.Found || match.Files.Count == 0))
+            var requested = selection.ToHashSet();
+            var selected = plan.Matches.Where(match => requested.Contains(match.Id)).ToArray();
+            if (selected.Length == 0 || selected.Length != requested.Count || selected.Any(match => !OrganizerBulkReview.CanMove(match)))
                 throw new IOException("Organizer.Error.Selection");
             if (selected.Select(match => match.MediaPath).Distinct(OrganizerPathSafety.Comparer).Count() != selected.Length)
                 throw new IOException("Organizer.Reason.MultipleLists");
@@ -127,7 +131,7 @@ public sealed partial class DownloadOrganizerService
             if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             await SaveJournalAsync(journal).ConfigureAwait(false);
             return await TransferJournalAsync(journal, token).ConfigureAwait(false);
-        }, token);
+        }, token, operationId);
 
     public Task<OrganizerJournal> RecoverAsync(Guid id, CancellationToken token = default) => RunOwnedAsync(async ct =>
     {
