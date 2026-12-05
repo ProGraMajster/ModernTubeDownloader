@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Monitoring",
   "Batch.Recovery.Available": "Readable",
   "Batch.Recovery.Recoverable": "Recoverable",
-  "Batch.Recovery.ReviewCount": "To review"
+  "Batch.Recovery.ReviewCount": "To review",
+  "Queue.Batch.SelectFiltered": "Select filtered results",
+  "Preset.Destination": "Destination folder",
+  "Preset.EffectivePreview": "Preview effective settings",
+  "Preset.UseSaved": "Use saved preset",
+  "Preset.Explicit": "Set in preset",
+  "HistoryLocationAudit.Candidates": "Candidates"
 }

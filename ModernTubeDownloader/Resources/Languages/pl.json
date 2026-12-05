@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Pomiar aktywny",
   "Batch.Recovery.Available": "Czytelne",
   "Batch.Recovery.Recoverable": "Do odzyskania",
-  "Batch.Recovery.ReviewCount": "Do weryfikacji"
+  "Batch.Recovery.ReviewCount": "Do weryfikacji",
+  "Queue.Batch.SelectFiltered": "Zaznacz wyniki filtra",
+  "Preset.Destination": "Folder docelowy",
+  "Preset.EffectivePreview": "Podgląd skutecznych ustawień",
+  "Preset.UseSaved": "Użyj zapisanego presetu",
+  "Preset.Explicit": "Ustawione w presecie",
+  "HistoryLocationAudit.Candidates": "Kandydaci"
 }

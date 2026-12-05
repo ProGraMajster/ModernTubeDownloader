@@ -19,6 +19,10 @@ internal sealed class QueueBatchForm : Form
     private readonly ComboBox action = new() { AccessibleAutomationId = "QueueBatchAction" };
     private readonly ComboBox priority = new() { AccessibleAutomationId = "QueueBatchPriority" };
     private readonly Label summary = AppUi.Muted(), status = AppUi.Muted();
+    private readonly Label[] selectorLabels = [AppUi.Muted(), AppUi.Muted(), AppUi.Muted()];
+    private readonly Panel header = new();
+    private readonly Label[] columns = Enumerable.Range(0, 5).Select(_ => AppUi.Muted()).ToArray();
+    private readonly ToolTip rowTips = new();
     private readonly Button previous = new(), next = new(), selectPage = new(), selectAll = new(),
         clear = new(), apply = new(), close = new();
     private readonly HashSet<Guid> selection = [];
@@ -47,7 +51,21 @@ internal sealed class QueueBatchForm : Form
         filter.AccessibleName = Label("Filter");
         action.AccessibleName = Label("Action");
         priority.AccessibleName = Label("Priority");
-        foreach (var picker in new[] { filter, action, priority }) AppUi.Input(picker);
+        foreach (var (picker, label) in new[] { filter, action, priority }.Zip(selectorLabels))
+        {
+            AppUi.Input(picker);
+            label.Text = picker.AccessibleName ?? "";
+            label.AutoEllipsis = true;
+        }
+        AppUi.BindBackground(header, AppThemeTokens.SurfaceSecondary);
+        var headings = new[] { "#", services.Localization["Organizer.Column.Title"], services.Localization["Organizer.Column.Status"],
+            Label("Priority"), services.Localization["Queue.Selected"] };
+        for (var index = 0; index < columns.Length; index++)
+        {
+            columns[index].Text = headings[index];
+            columns[index].AutoEllipsis = true;
+            header.Controls.Add(columns[index]);
+        }
         filter.Items.Add(Label("All"));
         foreach (var state in statuses) filter.Items.Add(services.Localization[$"Status.{state}"]);
         foreach (var choice in actions) action.Items.Add(ActionLabel(choice));
@@ -66,11 +84,14 @@ internal sealed class QueueBatchForm : Form
             AppUi.Secondary(button);
         }
         AppUi.Primary(apply);
-        surface.Controls.AddRange([filter, action, priority, summary, rows, previous, next, selectPage, selectAll, clear, status, apply, close]);
+        selectAll.Text = Label("SelectFiltered");
+        surface.Controls.AddRange([selectorLabels[0], filter, selectorLabels[1], action, selectorLabels[2], priority,
+            summary, header, rows, previous, next, selectPage, selectAll, clear, status, apply, close]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         filter.SelectedIndexChanged += (_, _) => { page = 0; selection.Clear(); status.Text = ""; Render(); };
-        action.SelectedIndexChanged += (_, _) => { priority.Visible = actions[action.SelectedIndex] == QueueBatchAction.Priority; Arrange(); };
+        action.SelectedIndexChanged += (_, _) => UpdateActionValue();
+        UpdateActionValue();
         previous.Click += (_, _) => { page--; Render(); };
         next.Click += (_, _) => { page++; Render(); };
         selectPage.Click += (_, _) => { selection.UnionWith(visible); Render(); };
@@ -99,6 +120,12 @@ internal sealed class QueueBatchForm : Form
         _ => Label("Priority")
     };
 
+    private void UpdateActionValue()
+    {
+        selectorLabels[2].Visible = priority.Visible = action.SelectedIndex >= 0 && actions[action.SelectedIndex] == QueueBatchAction.Priority;
+        Arrange();
+    }
+
     private void Render()
     {
         var state = SelectedStatus;
@@ -114,22 +141,43 @@ internal sealed class QueueBatchForm : Form
         rows.SuspendLayout();
         try
         {
-            foreach (var old in rows.Controls.Cast<Control>().ToArray()) { rows.Controls.Remove(old); old.Dispose(); }
+            foreach (var old in rows.Controls.Cast<Control>().ToArray())
+            {
+                foreach (var cell in old.Controls.OfType<Label>()) rowTips.SetToolTip(cell, null);
+                rows.Controls.Remove(old);
+                old.Dispose();
+            }
             foreach (var (job, position) in listing.Items)
             {
                 var id = job.Id;
-                var line = $"{position:N0}. {job.Title} · {services.Localization[$"Status.{job.Status}"]} · {Label(job.Priority.ToString())}";
-                var check = new CheckBox { Text = line, AccessibleName = line, Checked = selection.Contains(id),
-                    Height = AppTypography.TextHeight(30), Width = Math.Max(1, rows.Width - 28), AccessibleAutomationId = "QueueBatchJob" };
+                var stateLabel = services.Localization[$"Status.{job.Status}"];
+                var priorityLabel = Label(job.Priority.ToString());
+                var row = new Panel { Height = AppTypography.TextHeight(32), Margin = new Padding(0, 0, 0, 1) };
+                AppUi.BindBackground(row, AppThemeTokens.Surface);
+                var check = new CheckBox { AccessibleName = $"{position:N0}. {job.Title} · {stateLabel} · {priorityLabel}",
+                    Checked = selection.Contains(id), AccessibleAutomationId = "QueueBatchJob" };
+                check.Text = check.Checked ? "✓" : "";
                 AppUi.BindForeground(check);
                 AppUi.BindBackground(check, AppThemeTokens.Surface);
                 check.CheckedChanged += (_, _) =>
                 {
+                    check.Text = check.Checked ? "✓" : "";
                     if (check.Checked) selection.Add(id);
                     else selection.Remove(id);
                     UpdateSummary();
                 };
-                rows.Controls.Add(check);
+                var cells = new[] { AppUi.Muted(position.ToString("N0", services.Localization.Culture)), AppUi.Muted(job.Title),
+                    AppUi.Muted(stateLabel), AppUi.Muted(priorityLabel) };
+                AppUi.BindForeground(cells[1]);
+                if (job.Priority == DownloadPriority.High) AppUi.BindForeground(cells[3], AppThemeTokens.Info);
+                foreach (var cell in cells)
+                {
+                    cell.AutoEllipsis = true;
+                    rowTips.SetToolTip(cell, cell.Text);
+                    row.Controls.Add(cell);
+                }
+                row.Controls.Add(check);
+                rows.Controls.Add(row);
             }
         }
         finally { rows.ResumeLayout(true); }
@@ -216,15 +264,25 @@ internal sealed class QueueBatchForm : Form
         var gap = 8;
         var column = Math.Max(1, (width - 2 * gap) / 3);
         var top = 14;
+        var labelHeight = AppTypography.TextHeight(22);
+        for (var index = 0; index < selectorLabels.Length; index++)
+            selectorLabels[index].SetBounds(16 + index * (column + gap), top, column, labelHeight);
+        top += labelHeight + 3;
         filter.SetBounds(16, top, column, row);
         action.SetBounds(16 + column + gap, top, column, row);
         priority.SetBounds(16 + 2 * (column + gap), top, column, row);
         top += row + gap;
         summary.SetBounds(16, top, width, row);
         top += row + gap;
-        var bottom = Math.Max(top, surface.Height - (3 * row + 5 * gap));
-        rows.SetBounds(16, top, width, Math.Max(1, bottom - top));
-        foreach (var check in rows.Controls) check.Width = Math.Max(1, rows.Width - 28);
+        var bottom = Math.Max(top + row * 2, surface.Height - (3 * row + 5 * gap));
+        header.SetBounds(16, top, width, labelHeight);
+        PositionCells(header, width - 18);
+        rows.SetBounds(16, header.Bottom, width, Math.Max(1, bottom - header.Bottom));
+        foreach (var item in rows.Controls)
+        {
+            item.Width = Math.Max(1, rows.Width - 18);
+            PositionCells(item, item.Width);
+        }
         top = bottom + gap;
         var buttonWidth = Math.Max(1, (width - 4 * gap) / 5);
         foreach (var (button, index) in new[] { previous, next, selectPage, selectAll, clear }.Select((button, index) => (button, index)))
@@ -236,11 +294,29 @@ internal sealed class QueueBatchForm : Form
         close.SetBounds(16 + column + gap, top, column, row);
     }
 
+    private static void PositionCells(Control row, int width)
+    {
+        var number = Math.Min(width / 9, AppTypography.TextHeight(52));
+        var state = width / 5;
+        var priority = width / 6;
+        var selection = width / 8;
+        var title = width - number - state - priority - selection;
+        var widths = new[] { number, title, state, priority, selection };
+        var left = 0;
+        for (var index = 0; index < row.Controls.Count; index++)
+        {
+            var cell = row.Controls[index];
+            cell.SetBounds(left + 6, 0, Math.Max(1, widths[index] - 8), row.Height);
+            left += widths[index];
+        }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing && !disposed)
         {
             disposed = true;
+            rowTips.Dispose();
             lifetime.Cancel();
             lifetime.Dispose();
         }

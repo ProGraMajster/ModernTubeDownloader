@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "正在监测",
   "Batch.Recovery.Available": "可读取",
   "Batch.Recovery.Recoverable": "可恢复",
-  "Batch.Recovery.ReviewCount": "待核对"
+  "Batch.Recovery.ReviewCount": "待核对",
+  "Queue.Batch.SelectFiltered": "选择筛选结果",
+  "Preset.Destination": "目标文件夹",
+  "Preset.EffectivePreview": "预览生效设置",
+  "Preset.UseSaved": "使用已保存的预设",
+  "Preset.Explicit": "由预设指定",
+  "HistoryLocationAudit.Candidates": "候选项"
 }

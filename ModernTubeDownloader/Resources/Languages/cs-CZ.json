@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Měření probíhá",
   "Batch.Recovery.Available": "Čitelné",
   "Batch.Recovery.Recoverable": "Obnovitelné",
-  "Batch.Recovery.ReviewCount": "Ke kontrole"
+  "Batch.Recovery.ReviewCount": "Ke kontrole",
+  "Queue.Batch.SelectFiltered": "Vybrat filtrované výsledky",
+  "Preset.Destination": "Cílová složka",
+  "Preset.EffectivePreview": "Náhled výsledného nastavení",
+  "Preset.UseSaved": "Použít uloženou předvolbu",
+  "Preset.Explicit": "Z předvolby",
+  "HistoryLocationAudit.Candidates": "Kandidáti"
 }

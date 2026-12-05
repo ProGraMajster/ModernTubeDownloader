@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Идёт измерение",
   "Batch.Recovery.Available": "Читаемые",
   "Batch.Recovery.Recoverable": "Восстановимые",
-  "Batch.Recovery.ReviewCount": "На проверку"
+  "Batch.Recovery.ReviewCount": "На проверку",
+  "Queue.Batch.SelectFiltered": "Выбрать результаты фильтра",
+  "Preset.Destination": "Папка назначения",
+  "Preset.EffectivePreview": "Предпросмотр итоговых настроек",
+  "Preset.UseSaved": "Использовать сохранённый пресет",
+  "Preset.Explicit": "Задано в пресете",
+  "HistoryLocationAudit.Candidates": "Кандидаты"
 }

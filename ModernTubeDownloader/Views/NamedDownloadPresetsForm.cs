@@ -19,7 +19,7 @@ internal sealed class NamedDownloadPresetsForm : Form
     private readonly ComboBox quality = new(), container = new();
     private readonly ComboBox[] flags = [new(), new(), new(), new()];
     private readonly Button create = new(), duplicate = new(), remove = new(), save = new(), use = new(), close = new();
-    private readonly Button enhancements = new(), resetEnhancements = new();
+    private readonly Button enhancements = new(), resetEnhancements = new(), preview = new();
     private readonly Label status = AppUi.Muted(), enhancementState = AppUi.Muted();
     private readonly PreferredVideoContainer[] containers = Enum.GetValues<PreferredVideoContainer>();
     private readonly CancellationTokenSource lifetime = new();
@@ -45,17 +45,19 @@ internal sealed class NamedDownloadPresetsForm : Form
         Controls.Add(surface);
         surface.Controls.Add(body);
         AddInput(saved, T("Preset.Title"));
-        AddButtons((create, "Preset.New"), (duplicate, "Preset.Duplicate"), (remove, "Preset.Remove"));
+        AddButtons((create, "Preset.New"), (duplicate, "Preset.Duplicate"), (remove, "Preset.Remove"), (preview, "Preset.EffectivePreview"));
         AddInput(name, T("Preset.Name"));
-        AddInput(quality, T("Settings.DefaultQuality"));
-        AddInput(container, T("Settings.DefaultContainer"));
-        AddInput(directory, T("Batch.OutputDirectory"));
+        Add(AppUi.Heading(T("Downloads.Quality") + " / " + T("Downloads.Container"), 12), 28);
+        AddInput(quality, T("Downloads.Quality"));
+        AddInput(container, T("Downloads.Container"));
+        AddInput(directory, T("Preset.Destination"), section: true);
         name.Placeholder = T("Preset.Name");
         directory.Placeholder = T("Preset.Inherit");
         quality.Items.Add(T("Preset.Inherit"));
         foreach (var value in QualityPreset.All) quality.Items.Add(T($"Quality.{value.Id}"));
         container.Items.Add(T("Preset.Inherit"));
         foreach (var value in containers) container.Items.Add(T($"Container.{value}"));
+        Add(AppUi.Heading(T("Settings.Behavior"), 12), 28);
         foreach (var (picker, key) in flags.Zip(new[]
                  { "Settings.MetadataJson", "Settings.SaveMetadataSidecar", "Settings.SetFileCreationTime", "Settings.Thumbnails" }))
         {
@@ -64,12 +66,12 @@ internal sealed class NamedDownloadPresetsForm : Form
             picker.Items.Add(T("Preset.Enabled"));
             picker.Items.Add(T("Preset.Disabled"));
         }
+        Add(AppUi.Heading(T("Advanced.Title"), 12), 28);
         AddButtons((enhancements, "Advanced.Title"), (resetEnhancements, "Advanced.UseDefaults"));
-        Add(enhancementState, 30);
+        Add(enhancementState, 36);
         AddFooter();
         use.Visible = canUse;
-        AppUi.Primary(save);
-        AppUi.Primary(use);
+        AppUi.Primary(canUse ? use : save);
         body.SizeChanged += (_, _) => ResizeRows();
         saved.SelectedIndexChanged += (_, _) => { if (!loading) Edit(saved.SelectedIndex >= 0 ? list[saved.SelectedIndex] : null); };
         create.Click += (_, _) => Edit(null);
@@ -114,6 +116,7 @@ internal sealed class NamedDownloadPresetsForm : Form
             RefreshButtons();
         };
         resetEnhancements.Click += (_, _) => { editedSubtitles = null; editedSponsor = null; RefreshButtons(); };
+        preview.Click += async (_, _) => await PreviewAsync();
         use.Click += (_, _) => { SelectedPreset = Current; Close(); };
         close.Click += (_, _) => Close();
         Shown += async (_, _) => await RunAsync(() => ReloadAsync());
@@ -156,11 +159,11 @@ internal sealed class NamedDownloadPresetsForm : Form
         return await confirm.ShowDialog(owner) == DialogResult.Yes;
     }
 
-    private void AddInput(Control control, string label)
+    private void AddInput(Control control, string label, bool section = false)
     {
-        var heading = AppUi.Muted(label);
+        var heading = section ? AppUi.Heading(label, 12) : AppUi.Muted(label);
         heading.AutoEllipsis = true;
-        Add(heading, 22);
+        Add(heading, section ? 28 : 22);
         control.AccessibleName = label;
         AppUi.Input(control);
         Add(control, 32);
@@ -191,6 +194,7 @@ internal sealed class NamedDownloadPresetsForm : Form
         AppUi.BindBackground(footer);
         AppUi.BindBackground(actions);
         StyleButtons(actions, [(save, "Preset.Save"), (use, "Preset.Use"), (close, "Common.Close")]);
+        use.Text = T("Preset.UseSaved");
         actions.SizeChanged += (_, _) =>
         {
             foreach (var button in actions.Controls.OfType<Button>())
@@ -278,7 +282,43 @@ internal sealed class NamedDownloadPresetsForm : Form
         saved.Enabled = create.Enabled = save.Enabled = !working;
         duplicate.Enabled = remove.Enabled = use.Enabled = !working && Current is not null;
         enhancements.Enabled = resetEnhancements.Enabled = !working;
-        enhancementState.Text = editedSubtitles is null && editedSponsor is null ? T("Preset.Inherit") : T("Advanced.Title");
+        preview.Enabled = !working;
+        enhancementState.Text = $"{T("Settings.Subtitles")} · {Source(editedSubtitles is not null)}  /  SponsorBlock · {Source(editedSponsor is not null)}";
+    }
+
+    private string Source(bool fromPreset) => T(fromPreset ? "Preset.Explicit" : "Preset.Inherit");
+
+    private async Task PreviewAsync()
+    {
+        try
+        {
+            var options = ReadOptions();
+            var effective = DownloadPresetLibrary.Resolve(services.Settings.Current,
+                new(editingId ?? Guid.Empty, name.Text.Trim(), 1, options), MediaTimeRange.Full);
+            var subtitle = effective.Subtitles.Enabled ? T("Preset.Enabled") : T("Preset.Disabled");
+            var report = string.Join(Environment.NewLine,
+                $"{T("Downloads.Quality")}  ·  {T($"Quality.{effective.Quality.Id}")}  ·  {Source(options.Quality is not null)}",
+                $"{T("Downloads.Container")}  ·  {T($"Container.{effective.Container}")}  ·  {Source(options.Container is not null)}",
+                $"{T("Preset.Destination")}  ·  {Source(options.Directory is not null)}", effective.Directory,
+                $"{T("Settings.Subtitles")}  ·  {subtitle}  ·  {Source(options.Subtitles is not null)}",
+                $"SponsorBlock  ·  {T($"SponsorBlockMode.{effective.SponsorBlock.Mode}")}  ·  {Source(options.SponsorBlock is not null)}",
+                Fact("Settings.MetadataJson", effective.Output.StoreMetadata, options.StoreMetadata),
+                Fact("Settings.SaveMetadataSidecar", effective.Output.WriteSidecar, options.WriteSidecar),
+                Fact("Settings.SetFileCreationTime", effective.Output.UsePublishDate, options.UsePublishDate),
+                Fact("Settings.Thumbnails", effective.Output.IncludeThumbnail, options.IncludeThumbnail));
+            using var dialog = AppMessageBox.Confirmation(T("Preset.EffectivePreview"), report, T("Common.Close"),
+                T("Common.Cancel"), "NamedPresetEffectivePreview");
+            dialog.Size = new(Math.Max(620, dialog.Size.Width), AppTypography.TextHeight(430));
+            await dialog.ShowDialog(this);
+        }
+        catch (Exception error) when (error is DownloadOptionException or ArgumentException or IOException or InvalidDataException)
+        {
+            status.Text = T(error is DownloadOptionException invalid
+                ? DownloadOptionCompatibilityValidator.MessageKey(invalid.Issue) : "Preset.Invalid");
+        }
+
+        string Fact(string key, bool value, bool? stored) =>
+            $"{T(key)}  ·  {T(value ? "Preset.Enabled" : "Preset.Disabled")}  ·  {Source(stored.HasValue)}";
     }
 
     private async Task RunAsync(Func<Task> action)

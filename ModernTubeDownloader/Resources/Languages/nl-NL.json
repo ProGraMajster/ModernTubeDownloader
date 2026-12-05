@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Meting actief",
   "Batch.Recovery.Available": "Leesbaar",
   "Batch.Recovery.Recoverable": "Herstelbaar",
-  "Batch.Recovery.ReviewCount": "Te beoordelen"
+  "Batch.Recovery.ReviewCount": "Te beoordelen",
+  "Queue.Batch.SelectFiltered": "Gefilterde resultaten selecteren",
+  "Preset.Destination": "Doelmap",
+  "Preset.EffectivePreview": "Effectieve instellingen bekijken",
+  "Preset.UseSaved": "Opgeslagen preset gebruiken",
+  "Preset.Explicit": "In preset ingesteld",
+  "HistoryLocationAudit.Candidates": "Kandidaten"
 }

@@ -84,7 +84,7 @@ public sealed partial class ExperiencePresentationTests
             var modal = host.ShowDialog(form, parent, new TestViewport(950, 720));
             var surface = form.Controls.OfType<Panel>().Single();
             Click(host, surface, "HistoryAuditStart");
-            Pump(host, () => Find<ListBox>(surface, "HistoryAuditResults").Items.Count == 1);
+            Pump(host, () => Find<DataGridView>(surface, "HistoryAuditResults").Rows.Count == 1);
             Assert.Contains(services.Localization["MediaVerification.FileMissing"], Find<TextBox>(surface, "HistoryAuditDetails").Text);
             Ui(host, form.Close);
             Pump(host, () => modal.IsClosed);

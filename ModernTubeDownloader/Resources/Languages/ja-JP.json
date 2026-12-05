@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "測定中",
   "Batch.Recovery.Available": "読み取り可",
   "Batch.Recovery.Recoverable": "復元可能",
-  "Batch.Recovery.ReviewCount": "要確認"
+  "Batch.Recovery.ReviewCount": "要確認",
+  "Queue.Batch.SelectFiltered": "絞り込み結果を選択",
+  "Preset.Destination": "保存先フォルダー",
+  "Preset.EffectivePreview": "適用される設定の確認",
+  "Preset.UseSaved": "保存済みプリセットを使用",
+  "Preset.Explicit": "プリセットで指定",
+  "HistoryLocationAudit.Candidates": "候補"
 }
