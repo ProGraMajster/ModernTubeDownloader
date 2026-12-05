@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Tényleges beállítások előnézete",
   "Preset.UseSaved": "Mentett profil használata",
   "Preset.Explicit": "Profilban megadva",
-  "HistoryLocationAudit.Candidates": "Találatok"
+  "HistoryLocationAudit.Candidates": "Találatok",
+  "Tools.Storage.LegacyReview": "Nem igazolt eredetű régi telepítés. Ellenőrizze kézzel a mappát. Az automatikus takarítás kihagyja.",
+  "Organizer.PrepareMissingAction": "Hiányzók előkészítése kötegben"
 }

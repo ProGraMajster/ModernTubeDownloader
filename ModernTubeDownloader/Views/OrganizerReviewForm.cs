@@ -31,9 +31,10 @@ internal sealed class OrganizerReviewForm : Form
         ExperienceVisual.ApplyWindow(this);
         var panel = new Panel { Dock = DockStyle.Fill };
         ExperienceVisual.Surface(panel);
-        var facts = new AppThemeTextBox { MultiLine = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+        var facts = new AppThemeTextBox { MultiLine = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, TextAlign = ContentAlignment.TopLeft,
             AccessibleAutomationId = factsId, Text = body };
         AppUi.Input(facts);
+        AppTypography.Bind(facts, 11);
         var confirm = new DashboardButton { Text = text[action], AccessibleAutomationId = confirmId, Enabled = canConfirm };
         var cancel = new DashboardButton { Text = text["Common.Cancel"], AccessibleAutomationId = "OrganizerCancelAction" };
         ExperienceVisual.Action(confirm, true); ExperienceVisual.Action(cancel);

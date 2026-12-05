@@ -265,6 +265,79 @@ public sealed class ToolManagerTests
     }
 
     [Fact]
+    public async Task Legacy132StateKeepsUnprovenInstallationsAvailableForManualReview()
+    {
+        await using var harness = await ToolHarness.CreateAsync();
+        var paths = harness.Paths;
+        var installed = new Dictionary<string, string>();
+        foreach (var (kind, version, executable, content) in new[]
+        {
+            (ExternalToolKind.YtDlp, "v1", "yt-dlp.exe", "yt-v1"),
+            (ExternalToolKind.Ffmpeg, "ff-v10", "ffmpeg.exe", "ffmpeg-v10"),
+            (ExternalToolKind.Deno, "deno-v1", "deno.exe", "deno 2.3.0")
+        })
+        {
+            var directory = Path.Combine(ToolPackageInstaller.VersionsDirectory(paths, kind), version);
+            if (kind == ExternalToolKind.Ffmpeg) directory = Path.Combine(directory, "ffmpeg-release", "bin");
+            Directory.CreateDirectory(directory);
+            var binary = Path.Combine(directory, executable);
+            await File.WriteAllTextAsync(binary, content);
+            installed[executable] = Path.GetRelativePath(paths.ToolsDirectory, binary);
+        }
+        var activeFfmpeg = Path.Combine(paths.ToolsDirectory, installed["ffmpeg.exe"]);
+        var activeFfprobe = Path.Combine(Path.GetDirectoryName(activeFfmpeg)!, "ffprobe.exe");
+        await File.WriteAllTextAsync(activeFfprobe, "ffprobe-v10");
+        var expected = new Dictionary<string, long>();
+        var versions = ToolPackageInstaller.VersionsDirectory(paths, ExternalToolKind.Ffmpeg);
+        for (var index = 1; index < 10; index++)
+        {
+            var root = Path.Combine(versions, "ff-v" + index);
+            var folder = Directory.CreateDirectory(Path.Combine(root, "ffmpeg-release", "bin"));
+            var ffmpeg = Path.Combine(folder.FullName, "ffmpeg.exe");
+            var ffprobe = Path.Combine(folder.FullName, "ffprobe.exe");
+            await File.WriteAllTextAsync(ffmpeg, $"legacy FFmpeg {index}");
+            await File.WriteAllTextAsync(ffprobe, $"legacy FFprobe {index}");
+            expected[root] = new FileInfo(ffmpeg).Length + new FileInfo(ffprobe).Length;
+        }
+        // The v1.3.2 schema saved only active/pending pointers and package hashes.
+        // The executables in archive packages did not have individual state hashes.
+        var old = new
+        {
+            LastToolUpdateCheck = DateTimeOffset.UtcNow,
+            YtDlp = Entry("v1", "yt-v1", "yt-dlp.exe"),
+            Ffmpeg = Entry("ff-v10", "ffmpeg-v10", "ffmpeg.exe", Path.GetRelativePath(paths.ToolsDirectory, activeFfprobe)),
+            Deno = Entry("deno-v1", "deno 2.3.0", "deno.exe")
+        };
+        await AtomicJsonFile.WriteAsync(paths.ToolStateFile, old);
+        await harness.Manager.Initialization;
+        Assert.Equal(0, harness.Handler.RequestCount);
+        Assert.Equal(activeFfmpeg, harness.Manager.Ffmpeg.ExecutablePath);
+
+        var inventory = await harness.Manager.InspectStorageAsync(default);
+        var unknown = inventory.Rows.Where(row => row.Kind == ExternalToolKind.Ffmpeg && row.Reason == ToolRetentionReason.Unrecognized).ToArray();
+        Assert.Equal(9, unknown.Length);
+        Assert.Equal(0, inventory.Reclaimable);
+        foreach (var row in unknown)
+        {
+            var review = Assert.IsType<string>(harness.Manager.GetStorageReviewDirectory(row));
+            Assert.Equal(expected[review], row.Bytes);
+            Assert.Null(harness.Manager.GetStorageReviewDirectory(row with { Key = Path.Combine(row.Key!, "..") }));
+        }
+        var cleanup = await harness.Manager.CleanStorageAsync(inventory, default);
+        Assert.Equal(0, cleanup.Removed);
+        Assert.All(expected.Keys, root => Assert.Equal(2, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length));
+
+        object Entry(string release, string version, string executable, string? probe = null) => new
+        {
+            ReleaseIdentity = release,
+            Version = version,
+            ExecutableRelativePath = installed[executable],
+            FfprobeRelativePath = probe,
+            Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("legacy-package-" + release)))
+        };
+    }
+
+    [Fact]
     public async Task ManagedRetentionKeepsLegacyAndCustomDataAndRetiresOnlyRecordedFfmpegPairs()
     {
         await using var harness = await ToolHarness.CreateAsync(configure: settings => settings.AutoCleanManagedTools = false);

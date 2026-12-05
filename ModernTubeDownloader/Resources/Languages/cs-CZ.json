@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Náhled výsledného nastavení",
   "Preset.UseSaved": "Použít uloženou předvolbu",
   "Preset.Explicit": "Z předvolby",
-  "HistoryLocationAudit.Candidates": "Kandidáti"
+  "HistoryLocationAudit.Candidates": "Kandidáti",
+  "Tools.Storage.LegacyReview": "Starší instalace bez potvrzeného původu. Složku zkontrolujte ručně. Automatické čištění ji vynechá.",
+  "Organizer.PrepareMissingAction": "Připravit chybějící v dávce"
 }

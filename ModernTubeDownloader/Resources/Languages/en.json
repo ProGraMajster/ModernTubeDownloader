@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Preview effective settings",
   "Preset.UseSaved": "Use saved preset",
   "Preset.Explicit": "Set in preset",
-  "HistoryLocationAudit.Candidates": "Candidates"
+  "HistoryLocationAudit.Candidates": "Candidates",
+  "Tools.Storage.LegacyReview": "Legacy installation with unconfirmed ownership. Check the folder manually. Automatic cleanup excludes it.",
+  "Organizer.PrepareMissingAction": "Prepare missing in Batch"
 }

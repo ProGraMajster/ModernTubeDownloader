@@ -23,13 +23,15 @@ internal sealed partial class OrganizerForm
 
     private void InitializeWorkspace()
     {
-        setup.Controls.AddRange([listLabel, missingMedia]);
+        setup.Controls.Add(listLabel);
+        footer.Controls.Add(missingMedia);
         results.Controls.AddRange([resultHeading, metrics, scopeLabel, scopeChoice, applyScope, clearSelection, tableHeader]);
         DashboardVisual.Flat(metrics);
         DashboardVisual.Flat(tableHeader);
         footer.Controls.Add(moveAll);
         AppUi.Input(scopeChoice);
-        foreach (var button in indicators.Concat([applyScope, clearSelection, moveAll, missingMedia])) ExperienceVisual.Action(button);
+        foreach (var button in indicators.Concat([applyScope, clearSelection, moveAll])) ExperienceVisual.Action(button);
+        ExperienceVisual.Action(missingMedia, true);
         foreach (var button in indicators) metrics.Controls.Add(button);
         foreach (var label in columns) tableHeader.Controls.Add(label);
         for (var index = 0; index <= SummaryStatuses.Length; index++)
@@ -112,7 +114,8 @@ internal sealed partial class OrganizerForm
         applyScope.Text = text["Organizer.SelectScope"];
         clearSelection.Text = text["Batch.ClearSelection"];
         moveAll.Text = text["Organizer.MoveAll"];
-        missingMedia.Text = text["Organizer.MissingAction"];
+        missingMedia.Text = text["Organizer.PrepareMissingAction"];
+        missingMedia.AccessibleName = missingMedia.Text;
         var selectedScope = scopeChoice.SelectedIndex;
         scopeChoice.Items.Clear();
         foreach (var scope in Enum.GetValues<OrganizerBulkScope>()) scopeChoice.Items.Add(text["Organizer.Scope." + scope]);
@@ -130,18 +133,18 @@ internal sealed partial class OrganizerForm
         {
             var line = AppTypography.TextHeight(36);
             var shortLine = AppTypography.TextHeight(23);
-            var footerColumns = surface.Width >= AppTypography.TextHeight(1120) ? 5 : 3;
-            var statusHeight = AppTypography.TextHeight(42);
-            var footerHeight = statusHeight + (footerColumns == 5 ? line : line * 2 + 6) + 52;
+            var footerColumns = surface.Width >= AppTypography.TextHeight(1150) ? 6 : 3;
+            var statusHeight = AppTypography.TextHeight(36);
+            var footerHeight = statusHeight + (footerColumns == 6 ? line : line * 2 + 6) + 34;
             footer.SetBounds(0, Math.Max(0, surface.Height - footerHeight), surface.Width, footerHeight);
             body.SetBounds(0, 0, surface.Width, footer.Top);
             var origin = body.DisplayRectangle.Location;
             var width = Math.Max(1, body.DisplayRectangle.Width - 32);
             var x = origin.X + 16;
-            description.SetBounds(x, origin.Y + 12, width, DashboardVisual.LabelHeight(description, width, 3));
-            setup.SetBounds(x, description.Bottom + 12, width, setup.Height);
+            description.SetBounds(x, origin.Y + 8, width, DashboardVisual.LabelHeight(description, width, 3));
+            setup.SetBounds(x, description.Bottom + 6, width, setup.Height);
             var inner = Math.Max(1, width - 28);
-            var narrow = width < AppTypography.TextHeight(860);
+            var narrow = width < AppTypography.TextHeight(740);
             var half = narrow ? inner : (inner - 12) / 2;
             var smallButton = Math.Min(inner / 4, AppTypography.TextHeight(142));
             listLabel.SetBounds(14, 8, inner, shortLine);
@@ -159,10 +162,7 @@ internal sealed partial class OrganizerForm
             requireJson.SetBounds(targetX, narrow ? recursive.Bottom + 2 : recursive.Top, half, line);
             var analyzeWidth = Math.Min(inner, DashboardVisual.ActionWidth(planButton));
             planButton.SetBounds(14, requireJson.Bottom + 5, analyzeWidth, line);
-            var missingWidth = Math.Min(inner, DashboardVisual.ActionWidth(missingMedia));
-            var actionsInline = analyzeWidth + missingWidth + 8 <= inner;
-            missingMedia.SetBounds(actionsInline ? planButton.Right + 8 : 14, actionsInline ? planButton.Top : planButton.Bottom + 6, missingWidth, line);
-            setup.Height = missingMedia.Bottom + 12;
+            setup.Height = planButton.Bottom + 8;
 
             var split = width >= AppTypography.TextHeight(1470);
             var leftWidth = split ? (int)(width * .71) : width;
@@ -209,11 +209,17 @@ internal sealed partial class OrganizerForm
 
             status.SetBounds(16, 8, Math.Max(1, footer.Width - 32), statusHeight);
             progress.SetBounds(16, status.Bottom + 4, Math.Max(1, footer.Width - 32), 8);
-            var actions = new[] { move, moveAll, pause, cancel, close };
-            var actionWidth = Math.Max(1, (footer.Width - 32 - (footerColumns - 1) * 8) / footerColumns);
+            var actions = new[] { missingMedia, move, moveAll, pause, cancel, close };
+            var availableActions = footer.Width - 32 - (footerColumns - 1) * 8;
+            var weights = new[] { 22, 18, 22, 12, 12, 14 };
+            var actionLeft = 16;
             for (var index = 0; index < actions.Length; index++)
-                actions[index].SetBounds(16 + index % footerColumns * (actionWidth + 8),
-                    progress.Bottom + 9 + index / footerColumns * (line + 6), actionWidth, line);
+            {
+                if (index % footerColumns == 0) actionLeft = 16;
+                var actionWidth = Math.Max(1, footerColumns == 6 ? availableActions * weights[index] / 100 : availableActions / 3);
+                actions[index].SetBounds(actionLeft, progress.Bottom + 9 + index / footerColumns * (line + 6), actionWidth, line);
+                actionLeft += actionWidth + 8;
+            }
             ArrangeRows();
         }
         finally { arranging = false; }
