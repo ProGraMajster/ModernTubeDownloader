@@ -26,6 +26,28 @@ public sealed class LargeHistoryPerformanceTests : IDisposable
     }
 
     [Fact]
+    public void LargeSearchRetainsCultureAwareMatchesAndSnapshotOrderAcrossPartitions()
+    {
+        var plain = new DownloadHistoryEntry(Guid.NewGuid(), "Ordinary title", "https://example.test/", "",
+            "Channel", "1080p", "recording.mp4", DateTimeOffset.UtcNow, "Completed");
+        var entries = Enumerable.Repeat(plain, 50_003).ToArray();
+        entries[0] = plain with { QueueItemId = Guid.NewGuid(), Title = "Café" };
+        entries[16_667] = plain with { QueueItemId = Guid.NewGuid(), Channel = "Cafe\u0301" };
+        entries[33_333] = plain with { QueueItemId = Guid.NewGuid(), Quality = "CAFÉ" };
+        entries[^1] = plain with { QueueItemId = Guid.NewGuid(), FinalPath = "Cafe\u0301.mp4" };
+        var expected = new[] { entries[0], entries[16_667], entries[33_333], entries[^1] };
+        var culture = CultureInfo.GetCultureInfo("pl");
+        Assert.Equal(expected, HistoryPage.Filter(entries, "café", culture, default));
+        var (matches, counts) = HistoryPage.Project(entries, "café", culture, "All", DateTimeOffset.MinValue, true, default);
+        Assert.Equal(expected.Reverse(), matches);
+        Assert.Equal(entries.Length, counts["All"]);
+        Assert.Equal(entries.Length, counts["Video"]);
+        Assert.Equal(expected, HistoryPage.Project(entries, "café", culture, "Video", DateTimeOffset.MinValue, false, default).Matches);
+        Assert.Throws<OperationCanceledException>(() =>
+            HistoryPage.Project(entries, "café", culture, "All", DateTimeOffset.MinValue, false, new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task ThousandUniqueImagesStayWithinByteBudgetAndEvictionCannotInvalidateDisplayedCopies()
     {
         using var handler = new ImageHandler();

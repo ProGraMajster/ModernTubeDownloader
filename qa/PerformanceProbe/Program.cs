@@ -12,6 +12,11 @@ using ModernTubeDownloader.Batch;
 
 if (args is ["--stage3b-ui", var headlessRoot, var records, var style, var cycles])
 { HeadlessQualification.Measure(headlessRoot, int.Parse(records), style, int.Parse(cycles)); return; }
+if (args is ["--history-search", var searchRoot, var searchRecords, var searchStyle, var cadence, var repetitions])
+{
+    HeadlessQualification.MeasureHistorySearch(searchRoot, int.Parse(searchRecords), searchStyle, cadence, int.Parse(repetitions));
+    return;
+}
 if (args is ["--stage3b-active", var activeRoot]) { HeadlessQualification.MeasureActiveQueue(activeRoot); return; }
 if (args is ["--stage3-queue"]) { await Stage3Workload.MeasureQueueAsync(); return; }
 if (args is ["--stage3-logs", var loggingRoot, var fakeTools]) { await Stage3Workload.MeasureLogsAsync(loggingRoot, fakeTools); return; }

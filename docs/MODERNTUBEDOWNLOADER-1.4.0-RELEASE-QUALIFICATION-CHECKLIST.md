@@ -61,3 +61,14 @@ The verdict is **MANUAL QUALIFICATION REQUIRED** for Windows x64 Release `1.4.0-
 | PARTIAL | Native UI, localization and Diagnostics Center | P native installer captures, H 16-catalog contracts, scoped exports/redaction and actual TRACE from Organizer. | Both shells with physical DPI/screens, keyboard/IME/UIA/screen reader, minimize, lock/sleep, context routes and repeated logging cost. |
 | PARTIAL | Web Remote | P packaged loopback, H Chromium 320–430 px browser contracts. | Physical phone on private LAN, actual pairing/revocation/VOD/LIVE, network drop and retained draft. |
 | DEFERRED | Auto-hide taskbar issue | The newer report is open within #8. The earlier framework #534 for the pinned taskbar is closed. | Owner decision. Qualify independent window commands and DPI. |
+
+## Stage 7A.4 delta
+
+The Stage 7A ZIP and its evidence remain tied to the original hash. The subsequent History change needs its own stable-metadata package before native release acceptance. The verdict remains **MANUAL QUALIFICATION REQUIRED**. [Stage 7A.4 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A4-REPORT.md)
+
+| Status | Newly investigated scope | Remaining boundary |
+| --- | --- | --- |
+| PASS | History worker and TestHost methodology. Release checks covered locale-aware matches, ordering, cancelled requests, 1k/10k/50k/100k, both shells and repeated 100k queries. | Retain original wall measurements as historical. Review actual shared-CPU cost and first result in a dedicated active session. |
+| MANUAL REQUIRED | Powered-off Windows 11 24H2 lab VM inspected read-only. | Obtain approval for a separate full clone and verify guest account, runtime, update level and CPU. Execute the clean, offline and native lanes there. |
+| MANUAL REQUIRED | Isolated 60-minute UI, long real LIVE/FFmpeg, two-volume operations, native rollback/restart and physical phone/accessibility. | Use the remaining steps in the report and existing manual QA. |
+| NOT EXECUTED | Final stable-metadata 1.4.0 package. | Promote version and bundled release notes after review. Qualify exact package hash, stable update selection and restart, user workflow and native acceptance. |

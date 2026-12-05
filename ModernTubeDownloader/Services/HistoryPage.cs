@@ -7,16 +7,20 @@ namespace ModernTubeDownloader.Services;
 internal static class HistoryPage
 {
     internal const int Size = 40;
+    private const int MinimumParallelSearchSize = 50_000;
     private static readonly string[] AudioExtensions = [".mp3", ".m4a", ".aac", ".flac", ".ogg", ".wav", ".opus"];
     private static readonly string[] VideoExtensions = [".mp4", ".mkv", ".webm", ".mov", ".avi"];
     internal static DownloadHistoryEntry[] Filter(IReadOnlyList<DownloadHistoryEntry> entries, string query,
         CultureInfo culture, CancellationToken cancellationToken)
     {
         var result = new List<DownloadHistoryEntry>();
-        foreach (var entry in entries)
+        var comparison = culture.CompareInfo;
+        var searchMask = BuildSearchMask(entries, query, comparison, cancellationToken);
+        for (var index = 0; index < entries.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (MatchesSearch(entry, query, culture.CompareInfo)) result.Add(entry);
+            var entry = entries[index];
+            if (searchMask?[index] ?? MatchesSearch(entry, query, comparison)) result.Add(entry);
         }
         return result.ToArray();
     }
@@ -37,10 +41,14 @@ internal static class HistoryPage
         var unchanged = selected == Category.All && cutoff == DateTimeOffset.MinValue && query.Length == 0 && !ascending;
         var matches = unchanged ? null : new List<DownloadHistoryEntry>();
         var comparison = culture.CompareInfo;
+        var searchMask = selected == Category.All && cutoff == DateTimeOffset.MinValue
+            ? BuildSearchMask(entries, query, comparison, token)
+            : null;
         int all = 0, completed = 0, audio = 0, video = 0, playlist = 0, live = 0;
-        foreach (var entry in entries)
+        for (var index = 0; index < entries.Count; index++)
         {
             token.ThrowIfCancellationRequested();
+            var entry = entries[index];
             if (entry.CompletedAt < cutoff) continue;
             var category = Classify(entry);
             all++;
@@ -49,7 +57,8 @@ internal static class HistoryPage
             if ((category & Category.Video) != 0) video++;
             if ((category & Category.Playlist) != 0) playlist++;
             if ((category & Category.Live) != 0) live++;
-            if (matches is not null && (category & selected) != 0 && MatchesSearch(entry, query, comparison))
+            if (matches is not null && (category & selected) != 0 &&
+                (searchMask?[index] ?? MatchesSearch(entry, query, comparison)))
                 matches.Add(entry);
         }
         if (ascending) matches!.Reverse();
@@ -58,6 +67,29 @@ internal static class HistoryPage
             ["All"] = all, ["Completed"] = completed, ["Errors"] = all - completed,
             ["Audio"] = audio, ["Video"] = video, ["Playlists"] = playlist, ["Live"] = live
         });
+    }
+
+    private static bool[]? BuildSearchMask(IReadOnlyList<DownloadHistoryEntry> entries, string query,
+        CompareInfo comparison, CancellationToken token)
+    {
+        // Keep capacity for dispatcher, transfer and codec work. The snapshot is immutable
+        // and each partition writes only its own indexes; publication retains snapshot order.
+        var workers = Math.Min(4, Environment.ProcessorCount / 4);
+        if (workers < 2 || entries.Count < MinimumParallelSearchSize || query.Length == 0) return null;
+
+        token.ThrowIfCancellationRequested();
+        var matches = new bool[entries.Count];
+        Parallel.For(0, workers, new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = workers }, worker =>
+        {
+            var start = (int)((long)entries.Count * worker / workers);
+            var end = (int)((long)entries.Count * (worker + 1) / workers);
+            for (var index = start; index < end; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                matches[index] = MatchesSearch(entries[index], query, comparison);
+            }
+        });
+        return matches;
     }
 
     [Flags]
