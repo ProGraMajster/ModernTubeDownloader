@@ -4,7 +4,7 @@
 
 A Windows desktop application for analyzing, downloading and recording media through [yt-dlp](https://github.com/yt-dlp/yt-dlp), with a native [ModernFormsNext](https://github.com/ProGraMajster/ModernFormsNext) interface.
 
-**[ModernTubeDownloader 1.3.0 for Windows x64](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.0)** · [Release notes](docs/releases/v1.3.0.md) · [Changelog](CHANGELOG.md) · [Polskie podsumowanie](docs/releases/v1.3.0.pl.md)
+**[ModernTubeDownloader 1.3.2 for Windows x64](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2)** · [Changelog](CHANGELOG.md) · [1.4.0 development roadmap](docs/MODERNTUBEDOWNLOADER-1.4.0-ROADMAP.md)
 
 The official release page is authoritative for published assets and publication state.
 See [supported sources](SUPPORTED_SOURCES.md), [cookie synchronization](COOKIE_SYNC.md),
@@ -52,9 +52,9 @@ not qualify a later binary or an untested physical environment.
 
 ## Installation
 
-Windows 10/11 **x64**, and internet access to install the tools on first start. The self-contained ZIP includes .NET 10: no separate .NET or manual yt-dlp/FFmpeg/Deno installation is required.
+Use Windows 10/11 **x64** and internet access for initial tool setup. The published 1.3.2 ZIP includes the .NET 10 runtime. Development packages for 1.4.0-dev.1 include .NET 11 in the ZIP and can launch without a global .NET 11 installation. See the [Windows qualification matrix](docs/QUALIFY-1.4.0-STAGE-2.md) for environments awaiting verification.
 
-1. Download `ModernTubeDownloader-1.3.0-win-x64.zip` and its `.sha256` from [the official release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.0), and compare SHA-256.
+1. Download `ModernTubeDownloader-1.3.2-win-x64.zip` and its `.sha256` from [the official release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2), and compare SHA-256.
 2. Extract it to a writable folder. Do not run it from inside the ZIP.
 3. Run `ModernTubeDownloader.exe`.
 
@@ -164,25 +164,22 @@ Logs are local and redact common credential/URL data. Known auth values are scru
 
 ## Build from source
 
-Requires the .NET 10 SDK and Node.js for JavaScript tests. The central ModernFormsNext
-pin is `7bf58d06d795d7298c86d9bf9471bbfb46852bab`, shared by development, CI and release
-packaging. Use that exact clean checkout; no uncommitted framework patch is needed or
-copied into this repository:
+Requires the .NET 11 SDK and Node.js for JavaScript tests. Development, CI and
+packaging restore [ModernFormsNext 1.12.1 from NuGet.org](https://www.nuget.org/packages/ModernFormsNext/1.12.1).
+The framework version is shared through `Directory.Build.props`.
 
 ```powershell
 git clone https://github.com/ProGraMajster/ModernTubeDownloader.git
 cd ModernTubeDownloader
-git clone --no-checkout https://github.com/ProGraMajster/ModernFormsNext.git .mfn-master-worktree
-git -C .mfn-master-worktree checkout --detach 7bf58d06d795d7298c86d9bf9471bbfb46852bab
-dotnet restore .\ModernTubeDownloader.Tests\ModernTubeDownloader.Tests.csproj
-dotnet build .\ModernTubeDownloader.Tests\ModernTubeDownloader.Tests.csproj -c Debug -m:1 /p:UseSharedCompilation=false
+dotnet build .\ModernTubeDownloader.slnx -c Debug -m:1 /p:UseSharedCompilation=false
 ```
 
-Open `ModernTubeDownloader.slnx` or the app project in Visual Studio after preparing the dependency checkout. A direct project build can instead specify `-p:ModernFormsNextRoot=C:\src\ModernFormsNext`; solution references expect `.mfn-master-worktree`. The solution includes the independent Updater. End users of the ZIP need neither repository.
+Open `ModernTubeDownloader.slnx` or the app project in Visual Studio. The solution
+includes the independent Updater. End users run the self-contained ZIP.
 
 `scripts/Build-Release.ps1` validates and creates the self-contained Windows x64 ZIP, separate symbols ZIP and SHA-256 under ignored `artifacts/release`. Publishing is multi-file, untrimmed, without NativeAOT or ReadyToRun. Debug-only opt-in UI automation is documented in [AUTOMATION_TESTING.md](AUTOMATION_TESTING.md); it is absent from Release.
 
-The application uses `net10.0-windows10.0.26100.0` with explicit `WindowsSdkPackageVersion=10.0.28000.87` before the first restore. The ZIP contains .NET, not a bundled Windows App Runtime installation. Notifications use the official MFN Automatic provider: App SDK when available, Classic WinRT/Shell fallback or Unavailable otherwise. Missing optional notification runtime must not prevent application startup. See [deployment and limits](SYSTEM_NOTIFICATIONS.md#windows-deployment).
+The application uses `net11.0-windows10.0.26100.0` with explicit `WindowsSdkPackageVersion=10.0.28000.87` before the first restore. The ZIP contains .NET, not a bundled Windows App Runtime installation. Notifications use the official MFN Automatic provider: App SDK when available, Classic WinRT/Shell fallback or Unavailable otherwise. Missing optional notification runtime must not prevent application startup. See [deployment and limits](SYSTEM_NOTIFICATIONS.md#windows-deployment).
 
 ## License and responsible use
 

@@ -14,6 +14,90 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed class WebRemoteIntegrationTests
 {
+    [Fact]
+    public async Task RemotePresetsAndPriorityUseGuardedCanonicalStateAndLivePaging()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mtd-remote-workflows", Guid.NewGuid().ToString("N"));
+        var paths = AppPaths.Create(root);
+        await ConfigureFakeToolsAsync(paths);
+        using var services = AppServices.Create(paths, deferWorkStart: true);
+        try
+        {
+            services.Queue.SetPaused(true);
+            services.Settings.Current.EnableWebRemote = true;
+            services.Settings.Current.WebRemoteBindAddress = "127.0.0.1";
+            services.Settings.Current.WebRemotePort = FreeLoopbackPort();
+            services.Settings.Current.FinalOutputDirectory = Path.Combine(root, "output");
+            await services.Settings.SaveAsync();
+            await WaitUntilAsync(() => services.WebRemote.IsRunning, TimeSpan.FromSeconds(10));
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{services.Settings.Current.WebRemotePort}/") };
+            var id = Guid.NewGuid();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue/presets")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync($"/api/queue/{id}/priority", new { priority = "High" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/live/page?page=0")).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", services.WebRemote.Token);
+
+            var directory = Path.Combine(root, "named");
+            var preset = await services.DownloadPresets.SaveAsync(null, "Synthetic videos", new("480", PreferredVideoContainer.Mkv,
+                StoreMetadata: true, IncludeThumbnail: false, Directory: directory));
+            using (var list = JsonDocument.Parse(await client.GetStringAsync("/api/queue/presets")))
+            {
+                var row = Assert.Single(list.RootElement.EnumerateArray());
+                Assert.Equal(preset.Id, row.GetProperty("id").GetGuid());
+                Assert.Equal(new[] { "id", "name" }, row.EnumerateObject().Select(member => member.Name).Order().ToArray());
+            }
+            using (var wrongSource = await client.PostAsJsonAsync("/api/queue/add", new
+                   { url = "https://example.test/a", presetId = preset.Id, rangeMode = "full" }))
+                Assert.Equal(HttpStatusCode.BadRequest, wrongSource.StatusCode);
+            await services.Tools.Initialization;
+            using (var request = await client.PostAsJsonAsync("/api/queue/add", new
+                   { url = "https://www.youtube.com/watch?v=fixture-preset", presetId = preset.Id, rangeMode = "full", quality = "720" }))
+                Assert.True(request.IsSuccessStatusCode, await request.Content.ReadAsStringAsync());
+            var job = Assert.Single(services.Queue.Snapshot());
+            Assert.Equal("720", job.QualityPresetId);
+            Assert.Equal(PreferredVideoContainer.Mkv, job.PreferredVideoContainer);
+            Assert.Equal(directory, job.OutputDirectory);
+            Assert.True(job.OutputOptions?.StoreMetadata);
+            Assert.False(job.OutputOptions?.IncludeThumbnail);
+            var route = $"/api/queue/{job.Id}/priority";
+            using (var foreign = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(new { priority = "High" }) })
+            {
+                foreign.Headers.TryAddWithoutValidation("Origin", "https://attacker.example");
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(foreign)).StatusCode);
+            }
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(route, new { priority = "9" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(route, new { priority = "High" })).StatusCode);
+            Assert.True(services.Queue.IsPaused);
+            var durable = new QueuePersistenceService(paths, new NullAppLogger());
+            Assert.Equal(DownloadPriority.High, Assert.Single(await durable.LoadAsync()).Priority);
+            using (var queue = JsonDocument.Parse(await client.GetStringAsync("/api/queue/page?page=0")))
+                Assert.Equal("High", queue.RootElement.GetProperty("items")[0].GetProperty("priority").GetString());
+            services.Queue.Update(job.Id, item => item.Status = DownloadStatus.Waiting);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(route, new { priority = "Low" })).StatusCode);
+            Assert.Equal(DownloadPriority.High, services.Queue.Find(job.Id)?.Priority);
+            await services.DownloadPresets.RemoveAsync(preset.Id);
+            Assert.Equal(directory, services.Queue.Find(job.Id)?.OutputDirectory);
+
+            for (var index = 0; index < 35; index++)
+                services.Live.Add($"https://www.youtube.com/live/fixture-scheduled-{index}", null, "720", LiveStartPolicy.FromNow, waiting: true);
+            using (var first = JsonDocument.Parse(await client.GetStringAsync("/api/live/page?page=0&status=scheduled&q=fixture")))
+            {
+                Assert.Equal(35, first.RootElement.GetProperty("total").GetInt32());
+                Assert.Equal(30, first.RootElement.GetProperty("items").GetArrayLength());
+            }
+            using (var last = JsonDocument.Parse(await client.GetStringAsync("/api/live/page?page=1&status=scheduled&q=fixture")))
+                Assert.Equal(5, last.RootElement.GetProperty("items").GetArrayLength());
+            using (var none = JsonDocument.Parse(await client.GetStringAsync("/api/live/page?page=0&status=active&q=fixture")))
+                Assert.Equal(0, none.RootElement.GetProperty("total").GetInt32());
+        }
+        finally
+        {
+            await services.ShutdownAsync();
+            services.Dispose();
+            Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
     [InlineData("Could not copy Chrome cookie database", "cookie-database-locked")]
     [InlineData("Failed to decrypt with DPAPI", "cookie-unavailable")]
@@ -137,11 +221,30 @@ public sealed class WebRemoteIntegrationTests
             using (var mode = JsonDocument.Parse(await client.GetStringAsync("/api/auth-mode")))
                 Assert.True(mode.RootElement.GetProperty("authenticationRequired").GetBoolean());
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue/page?page=0")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid");
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
             var oldToken = services.WebRemote.Token;
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", oldToken);
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/status")).StatusCode);
+            using (var disabled = JsonDocument.Parse(await client.GetStringAsync("/api/status")))
+                Assert.Equal(JsonValueKind.Null, disabled.RootElement.GetProperty("readiness").ValueKind);
+            services.Settings.Current.WebRemoteShareReadiness = true;
+            await services.Settings.SaveAsync();
+            await services.Tools.Initialization;
+            using (var enabled = JsonDocument.Parse(await client.GetStringAsync("/api/status")))
+            {
+                var readiness = enabled.RootElement.GetProperty("readiness");
+                Assert.Equal(new[] { "active", "deno", "engine", "ffmpeg", "queueBlock", "storageBlocked", "ytDlp" },
+                    readiness.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+                Assert.Equal("paused", readiness.GetProperty("queueBlock").GetString());
+                Assert.True(readiness.GetProperty("ytDlp").GetBoolean());
+                Assert.False(readiness.GetProperty("storageBlocked").GetBoolean());
+                Assert.DoesNotContain(paths.RootDirectory, enabled.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
+            }
+            client.DefaultRequestHeaders.Authorization = null;
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", oldToken);
             using (var foreignOrigin = new HttpRequestMessage(HttpMethod.Get, "/api/status"))
             {
                 foreignOrigin.Headers.TryAddWithoutValidation("Origin", "http://attacker.example");
@@ -246,6 +349,33 @@ public sealed class WebRemoteIntegrationTests
             Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/queue/{failed.Id}")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/queue/{Guid.NewGuid()}/cancel", null)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/queue/{item.Id}/down", null)).StatusCode); // A single item cannot move.
+
+            var sample = Enumerable.Range(0, 65).Select(index => new DownloadQueueItem
+            {
+                VideoId = $"page-{index}", Title = $"Needle {index}",
+                Status = index % 2 == 0 ? DownloadStatus.Failed : DownloadStatus.Queued
+            }).ToArray();
+            Assert.Equal(65, services.Queue.AddRangeSkippingDuplicates(sample).Added);
+            using (var first = JsonDocument.Parse(await client.GetStringAsync("/api/queue/page?page=0&status=failed&q=needle")))
+            using (var second = JsonDocument.Parse(await client.GetStringAsync("/api/queue/page?page=1&status=failed&q=needle")))
+            {
+                Assert.Equal(33, first.RootElement.GetProperty("total").GetInt32());
+                Assert.Equal(30, first.RootElement.GetProperty("items").GetArrayLength());
+                var tail = second.RootElement.GetProperty("items").EnumerateArray().ToArray();
+                Assert.Equal(3, tail.Length);
+                Assert.Equal(sample[60].Id, tail[0].GetProperty("id").GetGuid());
+                Assert.Equal(62, tail[0].GetProperty("position").GetInt32());
+                Assert.Equal("Failed", tail[0].GetProperty("status").GetString());
+                Assert.False(tail[0].TryGetProperty("sourceUrl", out _));
+                Assert.False(tail[0].TryGetProperty("finalFile", out _));
+            }
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/queue/page?page=-1")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/queue/page?page=0&status=unrecognized")).StatusCode);
+            using (var foreignPage = new HttpRequestMessage(HttpMethod.Get, "/api/queue/page?page=0"))
+            {
+                foreignPage.Headers.TryAddWithoutValidation("Origin", "http://untrusted.example");
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(foreignPage)).StatusCode);
+            }
 
             services.Settings.Current.WebRemoteRequireAuthentication = false;
             await services.Settings.SaveAsync();

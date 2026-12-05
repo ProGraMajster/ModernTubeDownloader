@@ -4,6 +4,7 @@ using ModernFormsNext.Accessibility;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
+using Path = System.IO.Path;
 using Size = System.Drawing.Size;
 
 namespace ModernTubeDownloader.Views;
@@ -12,11 +13,13 @@ internal sealed partial class HistoryView
 {
     public event EventHandler<string>? RetryRequested;
     private bool dashboard;
-    private IReadOnlyList<DownloadHistoryEntry> historySnapshot = Array.Empty<DownloadHistoryEntry>();
+    private DownloadHistoryEntry? selectedEntry;
     private Dictionary<string,int> filterCounts = new();
     private DownloadHistoryEntry? inspectedEntry;
     private void SelectHistory(object? sender, DownloadHistoryEntry selected)
     {
+        selectedEntry = selected;
+        verifySelected.Enabled = MediaVerificationService.Eligible(selected);
         selectedId = selected.QueueItemId; selectedPath = selected.FinalPath;
         inspector?.ShowHistory(selected); inspectedEntry = selected;
         foreach (var row in cards) row.SetDashboard(dashboard, row.ItemId == selectedId && row.ItemPath == selectedPath);
@@ -25,8 +28,6 @@ internal sealed partial class HistoryView
     {
         dirty = true; generation++; filtering?.Cancel(); RefreshItems();
     }
-    private bool Matches(DownloadHistoryEntry entry, string query)
-        => HistoryPage.Filter(new[] { entry }, query, text.Culture, default).Length != 0;
     private string dashboardFilter = "All";
     private Guid? selectedId;
     private string? selectedPath;
@@ -43,7 +44,6 @@ internal sealed partial class HistoryView
     private Button? dateSort;
     private bool oldestFirst;
     private int days;
-    private bool InDateRange(DownloadHistoryEntry entry) => days == 0 || entry.CompletedAt >= DateTimeOffset.UtcNow.AddDays(-days);
     private readonly List<Label> tableHeadings = [];
     private readonly Dictionary<Button, string> filterButtons = [];
     private readonly ToolTip dashboardTips = new();
@@ -73,7 +73,7 @@ internal sealed partial class HistoryView
             AppUi.Secondary(previous); AppUi.Secondary(next); previous.Click += (_, _) => ChangePage(-1); next.Click += (_, _) => ChangePage(1);
             firstPage = new DashboardButton { Text = "«", AccessibleAutomationId = "HistoryFirst" };
             lastPage = new DashboardButton { Text = "»", AccessibleAutomationId = "HistoryLast" };
-            firstPage.Click += (_, _) => GoToPage(0); lastPage.Click += (_, _) => GoToPage(HistoryPage.Count(filtered.Length) - 1);
+            firstPage.Click += (_, _) => GoToPage(0); lastPage.Click += (_, _) => GoToPage(HistoryPage.Count(filtered.Count) - 1);
             jumpPage = new NumericUpDown { Minimum = 1, Maximum = 1, Value = 1, AccessibleAutomationId = "HistoryJumpPage" };
             AppUi.Input(jumpPage);
             jumpPage.ValueChanged += (_, _) => { if (!updatingPageNumber) GoToPage((int)jumpPage.Value - 1); };
@@ -101,15 +101,6 @@ internal sealed partial class HistoryView
         if (paging is not null) paging.AccessibleAutomationId = value ? "HistoryPageSummary" : "HistoryDashboardPageSummary";
         InvalidateProjection(); UpdateLayout();
     }
-    private static bool Completed(DownloadHistoryEntry entry) => !entry.WasPartial && entry.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase);
-    private bool FilterHistory(DownloadHistoryEntry entry) => InDateRange(entry) && MatchesFilter(entry, dashboardFilter);
-    private static bool MatchesFilter(DownloadHistoryEntry entry, string filter) => filter switch
-    {
-        "Completed" => Completed(entry), "Errors" => !Completed(entry), "Live" => entry.WasLiveRecording,
-        "Audio" => new[] { ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".wav", ".opus" }.Contains(System.IO.Path.GetExtension(entry.FinalPath).ToLowerInvariant()),
-        "Video" => new[] { ".mp4", ".mkv", ".webm", ".mov", ".avi" }.Contains(System.IO.Path.GetExtension(entry.FinalPath).ToLowerInvariant()),
-        "Playlists" => !string.IsNullOrEmpty(entry.PlaylistId) || !string.IsNullOrEmpty(entry.PlaylistTitle), _ => true
-    };
     private async Task ExportAsync()
     {
         if (FindForm() is not { } form) return;
@@ -118,17 +109,36 @@ internal sealed partial class HistoryView
             var dialog = new SaveFileDialog { FileName = "history.json", DefaultExtension = "json" }; dialog.AddFilter("JSON", "*.json");
             if (await dialog.ShowDialog(form) == DialogResult.OK && dialog.FileName is { } path)
             {
-                var snapshot = services.History.Snapshot(); var query = search.Text.Trim(); var culture = text.Culture;
-                var filter = dashboardFilter; var cutoff = days == 0 ? DateTimeOffset.MinValue : DateTimeOffset.UtcNow.AddDays(-days);
+                var query = search.Text.Trim();
+                var culture = text.Culture;
+                var filter = dashboardFilter;
+                var cutoff = days == 0 ? DateTimeOffset.MinValue : DateTimeOffset.UtcNow.AddDays(-days);
                 var ascending = oldestFirst;
-                var json = await Task.Run(() =>
+                await Task.Run(async () =>
                 {
-                    var matches = HistoryPage.Filter(snapshot, query, culture, default)
-                        .Where(e => e.CompletedAt >= cutoff && MatchesFilter(e, filter)).ToArray();
-                    if (ascending) Array.Reverse(matches);
-                    return JsonSerializer.Serialize(matches, Infrastructure.JsonDefaults.Options);
+                    var snapshot = services.History.OrderedForRead();
+                    var (matches, _) = HistoryPage.Project(snapshot, query, culture, filter, cutoff, ascending, default);
+                    var destination = Path.GetFullPath(path);
+                    var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".mtd-history-export-{Guid.NewGuid():N}.tmp");
+                    var created = false;
+                    try
+                    {
+                        await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+                        {
+                            created = true;
+                            await JsonSerializer.SerializeAsync(file, matches, Infrastructure.JsonDefaults.Options).ConfigureAwait(false);
+                        }
+                        File.Move(temporary, destination, overwrite: true);
+                        created = false;
+                    }
+                    finally
+                    {
+                        if (created)
+                        {
+                            try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                        }
+                    }
                 });
-                await File.WriteAllTextAsync(path, json);
             }
         }
         catch (Exception error) { services.Logger.Error("History export failed.", error); }
@@ -144,11 +154,14 @@ internal sealed partial class HistoryView
         var center = inline ? width - right - 12 : width;
         AppTypography.Bind(pageTitle, 20, FontStyle.Bold);
         header.SetBounds(18 + origin.X, 18 + origin.Y, width, line);
-        var titleWidth = Math.Min(width, HistoryTable.MeasuredWidth(pageTitle) + 8);
+        var auditWidth = Math.Min(width / 2, DashboardVisual.ActionWidth(auditLocations));
+        var captionWidth = Math.Max(0, width - auditWidth - 12);
+        var titleWidth = Math.Min(captionWidth, HistoryTable.MeasuredWidth(pageTitle) + 8);
         pageTitle.SetBounds(0, 0, titleWidth, line);
-        pageSubtitle.Visible = width - titleWidth > AppTypography.TextHeight(300);
-        pageSubtitle.SetBounds(titleWidth + 16, 6, Math.Max(0, width - titleWidth - 16), line - 6);
+        pageSubtitle.Visible = captionWidth - titleWidth > AppTypography.TextHeight(300);
+        pageSubtitle.SetBounds(titleWidth + 16, 6, Math.Max(0, captionWidth - titleWidth - 16), line - 6);
         pageSubtitle.TextAlign = ContentAlignment.MiddleLeft;
+        auditLocations.SetBounds(width - auditWidth, 0, auditWidth, line);
         export!.Text = text["Dashboard.ExportHistory"]; DownloadsVisual.Button(export, true);
         var exportWidth = Math.Max(AppTypography.TextHeight(160), DashboardVisual.ActionWidth(export, true));
         var dateWidth = AppTypography.TextHeight(174);
@@ -161,7 +174,6 @@ internal sealed partial class HistoryView
         export.SetBounds(18 + origin.X + width - Math.Min(exportWidth, width / 2 - 6), toolsTop, Math.Min(exportWidth, width / 2 - 6), line);
         dateRange!.SetBounds(inlineTools ? searchPanel.Right + 12 : searchPanel.Left, toolsTop, inlineTools ? dateWidth : Math.Min(dateWidth, export.Left - searchPanel.Left - 12), line);
         DashboardVisual.Icon(export, AppIconKind.Download);
-        var entries = historySnapshot;
         var filterRows = 1; var filterX = 0; var filterHeight = AppTypography.TextHeight(36);
         foreach (var (button, filter) in filterButtons)
         {
@@ -192,7 +204,7 @@ internal sealed partial class HistoryView
         lastPage!.SetBounds(next.Right + 8, previous.Top, pagerButtonWidth, line);
         paging!.SetBounds(list.Left + 12, previous.Top + 4, Math.Max(1, firstPage.Left - list.Left - 24), line);
         tableSurface!.SetBounds(tableHeader.Left, tableHeader.Top, center, lastPage.Bottom - tableHeader.Top + 12);
-        var countFiltered = filtered.Length; var pages = HistoryPage.Count(countFiltered);
+        var countFiltered = filtered.Count; var pages = HistoryPage.Count(countFiltered);
         var first = countFiltered == 0 ? 0 : page * 40 + 1; var last = Math.Min(countFiltered, (page + 1) * 40);
         paging.Text = $"{first}–{last} / {countFiltered}     ·     {page + 1} / {pages}"; previous.Enabled = page > 0; next.Enabled = page < pages - 1;
         paging.AccessibleName = text.Get("History.PageSummary", page + 1, pages, countFiltered, total);
@@ -208,7 +220,7 @@ internal sealed partial class HistoryView
         DownloadsVisual.Button(previous); DownloadsVisual.Button(next!);
         DownloadsVisual.Button(firstPage); DownloadsVisual.Button(lastPage);
         ResizeCards();
-        var entry = entries.FirstOrDefault(e => e.QueueItemId == selectedId && e.FinalPath == selectedPath);
+        var entry = selectedEntry;
         if (entry != inspectedEntry)
         {
             inspectedEntry = entry;
@@ -267,7 +279,7 @@ internal sealed partial class HistoryEntryCard
     {
         if (presentationInitialized && dashboard == value && rowSelected == selected) return;
         presentationInitialized = true;
-        dashboard = value; rowSelected = selected; TabStop = value; SetControlBehavior(ControlBehaviors.Selectable, value);
+        dashboard = value; rowSelected = selected; TabStop = true; SetControlBehavior(ControlBehaviors.Selectable, true);
         thumbnail.RoundedPreview = value;
         AccessibleAutomationId = $"HistoryItem-{entry.QueueItemId:N}-{entry.LivePartIndex?.ToString() ?? "vod"}"; AccessibleName = entry.Title;
         AppTypography.SetDashboardPresentation(this, value);

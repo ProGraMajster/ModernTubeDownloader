@@ -107,12 +107,12 @@ public static class BatchImportParser
             if (quality.EndsWith('p')) quality = quality[..^1];
             if (quality == "4k") quality = "2160";
             if (!QualityPreset.All.Any(value => value.Id == quality)) error ??= "Batch.Error.Quality";
-            else entry.Quality = quality;
+            else { entry.Quality = quality; entry.HasExplicitQuality = true; }
         }
         if (!string.IsNullOrWhiteSpace(raw.Container))
         {
             if (!PreferredVideoContainerExtensions.TryParseProtocol(raw.Container.Trim(), out var container)) error ??= "Batch.Error.Container";
-            else entry.Container = container;
+            else { entry.Container = container; entry.HasExplicitContainer = true; }
         }
         if (!TryTime(raw.Start, out var start) || !TryTime(raw.End, out var end)) error ??= "Range.Error.Invalid";
         else if (start is not null || end is not null)

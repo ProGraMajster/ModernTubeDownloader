@@ -1,0 +1,100 @@
+using ModernFormsNext;
+using ModernFormsNext.WindowKit.Input;
+using ModernTubeDownloader.Settings;
+using ModernTubeDownloader.Shell;
+using ModernTubeDownloader.Theming;
+using ModernTubeDownloader.Views;
+using System.Globalization;
+
+namespace ModernTubeDownloader;
+
+public sealed partial class MainForm
+{
+    private readonly Button captionPalette = new DashboardButton { AccessibleAutomationId = "CaptionCommandPalette" };
+    private bool paletteOpen;
+    internal Func<CommandPaletteForm, Task<DialogResult>>? PresentCommandPalette { get; set; }
+
+    private void InitializeCommandPalette()
+    {
+        AppUi.Secondary(captionPalette);
+        captionPalette.Click += (_, _) => _ = ShowCommandPaletteAsync();
+        TitleBar.Controls.Add(captionPalette);
+        InputBindings.Add(new KeyBinding(new DelegateCommand(() => _ = ShowCommandPaletteAsync(),
+            () => CanShowPalette() && services.Settings.Current.PaletteShortcut == CommandPaletteShortcut.ControlK),
+            new KeyGesture(Keys.K, KeyModifiers.Control)));
+        InputBindings.Add(new KeyBinding(new DelegateCommand(() => _ = ShowCommandPaletteAsync(),
+            () => CanShowPalette() && services.Settings.Current.PaletteShortcut == CommandPaletteShortcut.ControlShiftK),
+            new KeyGesture(Keys.K, KeyModifiers.Control | KeyModifiers.Shift)));
+    }
+
+    private bool CanShowPalette() => !paletteOpen && !shutdownStarted && !startupInstallRequested && !startupInstallerLaunched;
+
+    private async Task ShowCommandPaletteAsync()
+    {
+        if (!CanShowPalette()) return;
+        var previousFocus = SettingsSearchIndex.Descendants(currentView ?? content).FirstOrDefault(control => control.Focused);
+        PaletteItem? chosen = null;
+        paletteOpen = true;
+        try
+        {
+            var items = BuildCommands();
+            using var form = new CommandPaletteForm(services, text["CommandPalette.Title"], query => FilterCommands(items, query), shortcutEditor: true);
+            await (PresentCommandPalette?.Invoke(form) ?? form.ShowDialog(this));
+            chosen = form.Chosen;
+        }
+        catch (Exception error) { services.Logger.Error("Could not display the command palette.", error); }
+        finally { paletteOpen = false; }
+
+        if (shutdownStarted) return;
+        if (chosen?.IsAvailable == true) chosen.Execute();
+        else if (previousFocus is { Visible: true, CanSelect: true } &&
+            SettingsSearchIndex.IsWithin(previousFocus, currentView ?? content)) previousFocus.Select();
+    }
+
+    private IReadOnlyList<PaletteItem> BuildCommands()
+    {
+        PaletteItem NavigateTo(string label, AppPageId page, string alias, AppIconKind icon) => new(text[label], text[alias], () => Navigate(page), Icon: icon);
+        SettingsView OpenSettings(string category)
+        {
+            Navigate(AppPageId.Settings);
+            var settings = settingsPage.Value;
+            settings.ShowCategory(category);
+            return settings;
+        }
+        return
+        [
+            NavigateTo("Nav.Downloads", AppPageId.Downloads, "Downloads.UrlPlaceholder", AppIconKind.Download),
+            NavigateTo("Nav.Live", AppPageId.Live, "Live.Scheduled", AppIconKind.Live),
+            NavigateTo("Nav.History", AppPageId.History, "History.Title", AppIconKind.History),
+            new(text["Other.Batch.Title"], text["Batch.Path"], () => _ = OpenBatchAsync()),
+            new(text["Organizer.Title"], text["Organizer.Source"], () => _ = OpenOrganizerAsync(), () => !organizerOpen),
+            NavigateTo("Nav.Settings", AppPageId.Settings, "Dashboard.InterfaceStyle", AppIconKind.Settings),
+            new(text["Dashboard.SettingsSearch"], text["Nav.Settings"], () =>
+            {
+                Navigate(AppPageId.Settings);
+                _ = settingsPage.Value.ShowSettingsSearchPaletteAsync(PresentCommandPalette);
+            }),
+            NavigateTo("Nav.Help", AppPageId.Help, "Sources.Title", AppIconKind.Help),
+            new(text["Sources.Title"], text["Sources.GenericHint"], () => OpenSupportedSources(this, EventArgs.Empty)),
+            new(text["Diagnostics.Center.Title"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticsCenterAsync()),
+            new(text["Settings.OpenLogs"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticLogsAsync(),
+                () => !settingsPage.IsValueCreated || settingsPage.Value.CanOpenDiagnosticLogs),
+            new(text["Updates.Check"], text["Updates.Title"], () => _ = OpenSettings("Updates").CheckApplicationUpdatesAsync(),
+                () => !settingsPage.IsValueCreated || settingsPage.Value.CanCheckApplicationUpdates),
+            new(text["CommandPalette.FindHistory"], text["History.SearchPlaceholder"], () =>
+            {
+                Navigate(AppPageId.History);
+                historyPage.Value.FocusSearch();
+            }, () => currentView == (historyPage.IsValueCreated ? historyPage.Value : null))
+        ];
+    }
+
+    private IReadOnlyList<PaletteItem> FilterCommands(IReadOnlyList<PaletteItem> items, string query)
+    {
+        if (query.Length == 0) return items;
+        var compare = text.Culture.CompareInfo;
+        const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+        return items.Where(item => compare.IndexOf(item.Name, query, options) >= 0 ||
+            compare.IndexOf(item.Aliases, query, options) >= 0).ToArray();
+    }
+}

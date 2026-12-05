@@ -18,6 +18,7 @@ public sealed partial class DownloadOrganizerService
         public int EntryCount { get; set; }
         public string? ErrorCode { get; set; }
         public bool UndoRequested { get; set; }
+        public bool IsRelink { get; set; }
         public long ManifestLength { get; set; }
         public DateTime ManifestLastWriteUtc { get; set; }
     }
@@ -84,7 +85,7 @@ public sealed partial class DownloadOrganizerService
         {
             token.ThrowIfCancellationRequested();
             var journal = await ReadHeaderAsync(file, token).ConfigureAwait(false);
-            result.Add(new(journal.Id, journal.CreatedAt, journal.State, journal.EntryCount, journal.ErrorCode));
+            result.Add(new(journal.Id, journal.CreatedAt, journal.State, journal.EntryCount, journal.ErrorCode, journal.IsRelink));
             result.Sort((left, right) =>
             {
                 static bool Pending(OrganizerJournalState state) => state is not (OrganizerJournalState.Completed or OrganizerJournalState.Undone);
@@ -97,17 +98,23 @@ public sealed partial class DownloadOrganizerService
     }
 
     public Task<OrganizerJournal> MoveSelectedAsync(OrganizerPlan plan, IReadOnlyCollection<Guid> selection, CancellationToken token = default) =>
+        MoveSelectedAsync(plan, selection, Guid.NewGuid(), token);
+
+    internal Task<OrganizerJournal> MoveSelectedAsync(OrganizerPlan plan, IReadOnlyCollection<Guid> selection, Guid operationId, CancellationToken token) =>
         RunOwnedAsync(async ct =>
         {
             token = ct;
             EnsureStoresAvailable();
+            if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             if (await HasPendingRecoveryAsync(token).ConfigureAwait(false))
                 throw new IOException("Organizer.Error.RecoveryRequired");
-            var selected = plan.Matches.Where(match => selection.Contains(match.Id)).ToArray();
-            if (selected.Length == 0 || selected.Any(match => match.Status != OrganizerMatchStatus.Found || match.Files.Count == 0))
+            var requested = selection.ToHashSet();
+            var selected = plan.Matches.Where(match => requested.Contains(match.Id)).ToArray();
+            if (selected.Length == 0 || selected.Length != requested.Count || selected.Any(match => !OrganizerBulkReview.CanMove(match)))
                 throw new IOException("Organizer.Error.Selection");
             if (selected.Select(match => match.MediaPath).Distinct(OrganizerPathSafety.Comparer).Count() != selected.Length)
                 throw new IOException("Organizer.Reason.MultipleLists");
+            VerifyDestinationSpace(selected);
             var journal = new OrganizerJournal { ScanRoot = plan.ScanRoot,
                 Matches = JsonSerializer.Deserialize<List<OrganizerMatch>>(JsonSerializer.Serialize(selected, JsonDefaults.Options), JsonDefaults.Options)! };
             ValidateJournal(journal);
@@ -121,9 +128,10 @@ public sealed partial class DownloadOrganizerService
                     await VerifyAsync(file.Source, file, token).ConfigureAwait(false);
                 }
             }
+            if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             await SaveJournalAsync(journal).ConfigureAwait(false);
             return await TransferJournalAsync(journal, token).ConfigureAwait(false);
-        }, token);
+        }, token, operationId);
 
     public Task<OrganizerJournal> RecoverAsync(Guid id, CancellationToken token = default) => RunOwnedAsync(async ct =>
     {
@@ -131,6 +139,7 @@ public sealed partial class DownloadOrganizerService
         var journal = await ReadJournalAsync(id, token).ConfigureAwait(false);
         if (journal.State is OrganizerJournalState.Completed or OrganizerJournalState.Undone) return journal;
         EnsureStoresAvailable();
+        if (journal.IsRelink) return await ApplyHistoryRelinkAsync(journal, recovery: true, token).ConfigureAwait(false);
         await RestoreLegacyIdentityEvidenceAsync(journal, token).ConfigureAwait(false);
         return journal.UndoRequested ? await UndoJournalAsync(journal, token).ConfigureAwait(false) : await TransferJournalAsync(journal, token).ConfigureAwait(false);
     }, token);
@@ -139,6 +148,7 @@ public sealed partial class DownloadOrganizerService
     {
         token = ct;
         var journal = await ReadJournalAsync(id, token).ConfigureAwait(false);
+        if (journal.IsRelink) throw new IOException("Organizer.Error.Selection");
         if (journal.State == OrganizerJournalState.Undone) return journal;
         if (journal.State != OrganizerJournalState.Completed) throw new IOException("Organizer.Error.RecoveryRequired");
         EnsureStoresAvailable();
@@ -384,6 +394,15 @@ public sealed partial class DownloadOrganizerService
     }
     private void ValidateJournal(OrganizerJournal journal)
     {
+        if (journal.Relink is { } relink)
+        {
+            if (journal.SchemaVersion != 1 || journal.Matches.Count != 0 || journal.UndoRequested ||
+                journal.State is not (OrganizerJournalState.Prepared or OrganizerJournalState.UpdatingReferences or
+                    OrganizerJournalState.RecoveryRequired or OrganizerJournalState.Completed))
+                throw new IOException("Organizer.Error.Journal");
+            ValidateRelinkIntent(relink);
+            return;
+        }
         if (journal.SchemaVersion != 1 || !Enum.IsDefined(journal.State) || journal.Matches.Count is < 1 or > MaximumPlanEntries) throw new IOException("Organizer.Error.Journal");
         journal.ScanRoot = DirectoryFor(journal.ScanRoot, "Organizer.Source", mustExist: true, allowRoot: true);
         if (IsProtected(journal.ScanRoot)) throw new IOException("Organizer.Error.OutsideRoot");
@@ -416,7 +435,7 @@ public sealed partial class DownloadOrganizerService
         var path = Path.Combine(JournalDirectory, id.ToString("N") + ".json");
         var header = await ReadHeaderAsync(path, token).ConfigureAwait(false);
         var journal = await AtomicJsonFile.ReadAsync<OrganizerJournal>(path, token).ConfigureAwait(false);
-        if (journal is null || journal.Id != id) throw new IOException("Organizer.Error.Journal");
+        if (journal is null || journal.Id != id || journal.IsRelink != header.IsRelink) throw new IOException("Organizer.Error.Journal");
         journal.State = header.State; journal.ErrorCode = header.ErrorCode; journal.UndoRequested = header.UndoRequested;
         var checkpoints = CheckpointDirectory(id); OrganizerPathSafety.CheckAncestors(checkpoints);
         if (Directory.Exists(checkpoints))
@@ -445,7 +464,7 @@ public sealed partial class DownloadOrganizerService
         }
         var manifestInfo = new FileInfo(manifest);
         var header = new JournalHeader { SchemaVersion = 1, Id = journal.Id, State = journal.State, CreatedAt = journal.CreatedAt,
-            EntryCount = journal.Matches.Count, ErrorCode = journal.ErrorCode, UndoRequested = journal.UndoRequested,
+            EntryCount = journal.EntryCount, ErrorCode = journal.ErrorCode, UndoRequested = journal.UndoRequested, IsRelink = journal.IsRelink,
             ManifestLength = manifestInfo.Length, ManifestLastWriteUtc = manifestInfo.LastWriteTimeUtc };
         var statePath = StatePath(journal.Id); OrganizerPathSafety.CheckAncestors(statePath);
         await AtomicJsonFile.WriteRawJsonAsync(statePath, JsonSerializer.Serialize(header, JsonDefaults.Options)).ConfigureAwait(false);

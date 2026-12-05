@@ -86,6 +86,42 @@ public sealed class OrganizerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task DestinationEditKeepsVerifiedSourceProofAndRevokesTheOldPlan()
+    {
+        await using var f = new Fixture();
+        var original = await f.SeedAsync();
+        var service = f.Service();
+        var originalPlan = await f.PlanAsync(service);
+        var before = Assert.Single(originalPlan.Matches);
+        var media = await File.ReadAllBytesAsync(original.FinalPath);
+        var next = Path.Combine(f.Root, "new-target");
+        Directory.CreateDirectory(next);
+        var occupied = Path.Combine(next, Path.GetFileName(original.FinalPath));
+        await File.WriteAllTextAsync(occupied, "Unrelated existing file");
+        var conflict = await service.RevalidateDestinationsAsync(originalPlan, [new("list.txt", next)], Guid.NewGuid(), default);
+        Assert.Equal(OrganizerMatchStatus.Conflict, Assert.Single(conflict.Matches).Status);
+        Assert.Equal(before.Id, Assert.Single(conflict.Matches).Id);
+        await Assert.ThrowsAsync<IOException>(() => service.MoveSelectedAsync(originalPlan, [before.Id]));
+        await Assert.ThrowsAsync<OrganizerPathException>(() => service.RevalidateDestinationsAsync(conflict, [new("list.txt", "relative")], Guid.NewGuid(), default));
+        Assert.False(conflict.DestinationsCurrent);
+        Assert.Equal(OrganizerMatchStatus.Found, conflict.Matches[0].SourceOutcome?.Status);
+        var already = await service.RevalidateDestinationsAsync(conflict, [new("list.txt", f.Source)], Guid.NewGuid(), default);
+        Assert.Equal(OrganizerMatchStatus.AlreadyOrganized, Assert.Single(already.Matches).Status);
+        File.Delete(occupied);
+        var final = await service.RevalidateDestinationsAsync(already, [new("list.txt", next)], Guid.NewGuid(), default);
+        var retained = Assert.Single(final.Matches);
+        Assert.Equal(before.Id, retained.Id);
+        Assert.Equal(before.SourceEntryId, retained.SourceEntryId);
+        Assert.Equal(before.Files.Select(file => file.Sha256), retained.Files.Select(file => file.Sha256));
+        Assert.All(retained.Files, file => Assert.Equal(next, Path.GetDirectoryName(file.Destination)));
+        Assert.Equal(media, await File.ReadAllBytesAsync(original.FinalPath));
+        File.AppendAllText(original.FinalPath, "changed");
+        await Assert.ThrowsAsync<IOException>(() => service.MoveSelectedAsync(final, [retained.Id]));
+        Assert.Empty(Directory.GetFiles(next));
+        Assert.Equal(original, Assert.Single(f.History.Snapshot()));
+    }
+
+    [Fact]
     public async Task SharedCentralMetadataIsCopiedAndNeverRemovedByMoveOrUndo()
     {
         await using var f = new Fixture(); await f.SeedAsync(sidecar: false, central: true);

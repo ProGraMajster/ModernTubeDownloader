@@ -3,6 +3,39 @@ using System.Text;
 using System.Text.Json.Nodes;
 
 var arguments = args.ToList();
+if (args is ["--output-json", var sizeText, var repeatText] &&
+    int.TryParse(sizeText, out var jsonSize) && jsonSize is >= 1 and <= 200_000 &&
+    int.TryParse(repeatText, out var jsonCount) && jsonCount is >= 1 and <= 20_000)
+{
+    var line = new JsonObject { ["value"] = new string('x', jsonSize) }.ToJsonString();
+    using var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false), 32_768);
+    for (var index = 0; index < jsonCount; index++) writer.WriteLine(line);
+    return 0;
+}
+if (args is ["--output-burst", var countText, var longText] &&
+    int.TryParse(countText, out var outputCount) && outputCount is >= 0 and <= 2_000_000 &&
+    int.TryParse(longText, out var oversized) && oversized is >= 0 and <= 8_000_000)
+{
+    await Task.WhenAll(Task.Run(() => Emit(Console.OpenStandardOutput(), "OUT", "FINAL|synthetic.mp4")),
+        Task.Run(() => Emit(Console.OpenStandardError(), "ERR", "ERROR: HTTP Error 429")));
+    return 7;
+
+    void Emit(Stream stream, string prefix, string final)
+    {
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false), 32_768);
+        for (var index = 0; index < outputCount; index++)
+        {
+            writer.Write(prefix);
+            writer.Write('|');
+            writer.WriteLine(index);
+        }
+        var chunk = new string('x', 8192);
+        for (var offset = 0; offset < oversized; offset += chunk.Length)
+            writer.Write(chunk.AsSpan(0, Math.Min(chunk.Length, oversized - offset)));
+        if (oversized > 0) writer.WriteLine();
+        writer.Write(final); // Exercise the final record without a newline.
+    }
+}
 if (args is ["--qa-publish-started-marker", var markerDirectory])
 {
     if (Environment.GetEnvironmentVariable("MTD_QA_FAKE_MARKER_PUBLICATION") != "1" ||
@@ -83,6 +116,48 @@ if (arguments.Contains("-version"))
 {
     Console.WriteLine("ffmpeg version 8.0-test");
     return 0;
+}
+
+if (arguments.Contains("-show_program_version") && arguments.IndexOf("-i") is var probeInput && probeInput >= 0 && probeInput < arguments.Count - 1)
+{
+    var file = arguments[probeInput + 1];
+    var fileName = Path.GetFileNameWithoutExtension(file);
+    switch (fileName)
+    {
+        case "fake-timeout":
+            await Task.Delay(TimeSpan.FromSeconds(30));
+            return 0;
+        case "fake-overflow":
+            await Task.WhenAll(Console.Out.WriteAsync(new string('x', 64_000)), Console.Error.WriteAsync(new string('y', 64_000)));
+            return 0;
+        case "fake-corrupt":
+            Console.Error.WriteLine("Synthetic corrupt media.");
+            return 3;
+        case "fake-json":
+            Console.WriteLine("{{");
+            return 0;
+        case "fake-empty":
+            Console.WriteLine("""{"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[]}""");
+            return 0;
+        case "fake-probe-gate":
+            await File.WriteAllTextAsync(file + ".started", "");
+            var deadline = Stopwatch.StartNew();
+            while (!File.Exists(file + ".continue") && deadline.Elapsed < TimeSpan.FromSeconds(15))
+                await Task.Delay(20);
+            if (!File.Exists(file + ".continue")) return 5;
+            goto default;
+        case "sample" when arguments[probeInput + 1].EndsWith(".wav", StringComparison.OrdinalIgnoreCase):
+        case "invalid" when arguments[probeInput + 1].EndsWith(".wav", StringComparison.OrdinalIgnoreCase):
+            var header = new byte[44];
+            await using (var wav = File.OpenRead(arguments[probeInput + 1]))
+                if (await wav.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false) != header.Length ||
+                    !header.AsSpan(0, 4).SequenceEqual("RIFF"u8)) return 3;
+            Console.WriteLine("""{"program_version":{"version":"8.0-test"},"format":{"format_name":"wav","duration":"1.0"},"streams":[{"codec_type":"audio"}]}""");
+            return 0;
+        default:
+            Console.WriteLine("""{"program_version":{"version":"8.0-test"},"format":{"format_name":"mov,mp4","duration":"2.00"},"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}""");
+            return 0;
+    }
 }
 
 if (arguments.Contains("--dump-single-json"))

@@ -23,6 +23,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
     private readonly SettingsService settings;
     private readonly IAppLogger logger;
     private readonly IOrganizerFaultObserver? observer;
+    private readonly Func<string, long?, double?, CancellationToken, Task<MediaVerification>>? probeRelinkMedia;
     private readonly SemaphoreSlim operationGate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly object workSync = new();
@@ -49,9 +50,11 @@ public sealed partial class DownloadOrganizerService : IDisposable
     public string JournalDirectory => Path.Combine(paths.RootDirectory, "Organizer");
 
     public DownloadOrganizerService(AppPaths paths, HistoryService history, DownloadQueueService queue,
-        SettingsService settings, IAppLogger logger, IOrganizerFaultObserver? observer = null)
+        SettingsService settings, IAppLogger logger, IOrganizerFaultObserver? observer = null,
+        Func<string, long?, double?, CancellationToken, Task<MediaVerification>>? probeRelinkMedia = null)
     {
         this.paths = paths; this.history = history; this.queue = queue; this.settings = settings; this.logger = logger; this.observer = observer;
+        this.probeRelinkMedia = probeRelinkMedia;
         queue.Changed += QueueReferencesChanged; history.Changed += HistoryReferencesChanged;
     }
     private void QueueReferencesChanged(object? sender, QueueChangedEventArgs args) => Interlocked.Increment(ref referenceVersion);
@@ -160,7 +163,9 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 var id = operationId ?? Guid.NewGuid();
                 var stage = operationName switch
                 {
-                    "BuildPlanAsync" => DiagnosticStage.Plan, "MoveSelectedAsync" => DiagnosticStage.Move,
+                    "BuildPlanAsync" => DiagnosticStage.Plan, "RevalidateDestinationsAsync" => DiagnosticStage.Validate,
+                    "ReviewMissingAsync" => DiagnosticStage.Preview, "RecheckMissingAsync" => DiagnosticStage.Match,
+                    "MoveSelectedAsync" => DiagnosticStage.Move,
                     "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
                 };
                 var waitMs = 0L;
@@ -238,6 +243,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
             if (rows.Count > MaximumPlanEntries - trace.LinkCount) throw new IOException("Organizer.Error.Limit");
             trace.LinkCount += rows.Count;
             input.Add((list, rows));
+            plan.SourceLists.Add(list with { Entries = rows });
             trace.Report("Organizer.Phase.ReadingLists", input.Count, destinations.Count);
         }
         trace.Report("Organizer.Phase.Scanning");
@@ -254,10 +260,22 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 {
                     token.ThrowIfCancellationRequested();
                     var attributes = File.GetAttributes(entry);
-                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0 || IsProtected(entry)) { plan.SkippedFiles++; continue; }
+                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0 || IsProtected(entry))
+                    {
+                        plan.SkippedFiles++;
+                        if ((recursive && attributes.HasFlag(FileAttributes.Directory)) || MediaExtensions.Contains(Path.GetExtension(entry)))
+                            plan.IncompleteSourceCoverage = true;
+                        continue;
+                    }
                     if ((attributes & FileAttributes.Directory) != 0) { if (recursive) directories.Push(entry); continue; }
                     if (++plan.ScannedFiles > MaximumScanFiles) throw new IOException("Organizer.Error.Limit");
-                    if (Path.GetFileName(entry).Contains(".part", StringComparison.OrdinalIgnoreCase) || entry.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) { plan.SkippedFiles++; continue; }
+                    if (Path.GetFileName(entry).Contains(".part", StringComparison.OrdinalIgnoreCase) || entry.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                    {
+                        plan.SkippedFiles++;
+                        if (Path.GetFileName(entry).Contains(".part", StringComparison.OrdinalIgnoreCase))
+                            plan.IncompleteSourceCoverage = true;
+                        continue;
+                    }
                     files.Add(Path.GetFullPath(entry));
                     if (plan.ScannedFiles % 100 == 0) trace.Report("Organizer.Phase.Scanning", plan.ScannedFiles);
                 }
@@ -307,23 +325,28 @@ public sealed partial class DownloadOrganizerService : IDisposable
             foreach (var file in mediaFiles) matches.Add(file);
         }
         trace.Report("Organizer.Phase.BuildingPlan", 0, trace.LinkCount);
-        foreach (var (list, rows) in input)
+        for (var listIndex = 0; listIndex < input.Count; listIndex++)
         {
-            var listIdentities = new HashSet<string>(StringComparer.Ordinal);
+            var (list, rows) = input[listIndex];
+            var listIdentities = new HashSet<(string Identity, string Quality, PreferredVideoContainer Container, MediaTimeRange Range)>();
             foreach (var row in rows)
             {
                 await PauseBoundary(token).ConfigureAwait(false);
                 if (plan.Matches.Count >= MaximumPlanEntries) throw new IOException("Organizer.Error.Limit");
+                var (_, container) = BatchImportService.ResolveEntryOptions(row, list.DefaultQuality, list.DefaultContainer, list.PreparedPreset);
                 var match = new OrganizerMatch { ListName = list.Name, Url = row.Url, Identity = row.Identity, DestinationDirectory = list.DestinationDirectory,
-                    RequestedRange = row.Range, RequestedQuality = row.Quality };
+                    RequestedRange = row.Range, RequestedQuality = row.Quality, ListIndex = listIndex, SourceEntryId = row.Id, InputEntry = row,
+                    RequestedContainer = container };
                 plan.Matches.Add(match);
                 trace.Report("Organizer.Phase.BuildingPlan", plan.Matches.Count, trace.LinkCount);
                 if (row.ErrorKey is not null || !TryIdentity(row.Url, out var identity)) { match.Status = OrganizerMatchStatus.Invalid; match.ReasonKey = "Organizer.Reason.Invalid"; continue; }
                 match.Identity = identity;
-                var listIdentity = identity + "|" + row.Quality + "|" + JsonSerializer.Serialize(row.Range, JsonDefaults.Options);
+                var listIdentity = (identity, row.Quality, container, row.Range);
                 if (!listIdentities.Add(listIdentity)) { match.Status = OrganizerMatchStatus.Duplicate; match.ReasonKey = "Organizer.Reason.Duplicate"; continue; }
-                var candidates = known.GetValueOrDefault(identity)?.Where(path =>
+                match.IdentityCandidates = known.GetValueOrDefault(identity)?.ToArray() ?? [];
+                var candidates = match.IdentityCandidates.Where(path =>
                 {
+                    if (container != PreferredVideoContainer.Auto && ContainerFor(path) != container) return false;
                     var recorded = lookup.History.GetValueOrDefault(path) ?? [];
                     var queued = lookup.Queue.GetValueOrDefault(path) ?? [];
                     return recorded.Length == 0 && queued.Length == 0 && row.Range == MediaTimeRange.Full && row.Quality == "best" ||
@@ -331,7 +354,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                         (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase))) ||
                         queued.Any(entry => (entry.RequestedRange ?? MediaTimeRange.Full) == row.Range &&
                         (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase)));
-                }).ToArray() ?? [];
+                }).ToArray();
                 match.Candidates = candidates;
                 if (candidates.Length == 0 && known.ContainsKey(identity))
                 { match.Status = OrganizerMatchStatus.Attention; match.ReasonKey = "Organizer.Reason.Variant"; continue; }
@@ -339,8 +362,9 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 await PopulateMatchAsync(plan, match, candidates[0], files, byStem, lookup, token).ConfigureAwait(false);
             }
         }
-        foreach (var group in plan.Matches.Where(match => match.MediaPath is not null).GroupBy(match => match.MediaPath!, OrganizerPathSafety.Comparer).Where(group => group.Count() > 1))
-            foreach (var match in group) { match.Status = OrganizerMatchStatus.Conflict; match.ReasonKey = "Organizer.Reason.MultipleLists"; }
+        DetectSourceConflicts(plan.Matches);
+        foreach (var match in plan.Matches) match.SourceOutcome ??= (match.Status, match.ReasonKey);
+        DetectTargetConflicts(plan.Matches);
         // Explain a sparse match without treating unrelated files as candidates.
         // Count files, not URL aliases, list duplicates or canonical references.
         var identifiedFiles = known.Values.SelectMany(value => value).ToHashSet(OrganizerPathSafety.Comparer);
@@ -428,7 +452,10 @@ public sealed partial class DownloadOrganizerService : IDisposable
         RunOwnedAsync(async ct =>
         {
             var match = plan.Matches.Single(value => value.Id == matchId);
+            if (!plan.DestinationsCurrent) throw new IOException("Organizer.Error.Selection");
             if (!match.Candidates.Contains(candidate, OrganizerPathSafety.Comparer)) throw new IOException("Organizer.Error.Selection");
+            if (match.RequestedContainer != PreferredVideoContainer.Auto && ContainerFor(candidate) != match.RequestedContainer)
+                throw new IOException("Organizer.Reason.Variant");
             OrganizerPathSafety.CheckFile(candidate, plan.ScanRoot);
             var files = Directory.EnumerateFiles(Path.GetDirectoryName(candidate)!).Take(MaximumScanFiles + 1).ToHashSet(OrganizerPathSafety.Comparer);
             if (files.Count > MaximumScanFiles) throw new IOException("Organizer.Error.Limit");
@@ -442,10 +469,17 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 files.Where(file => CompanionExtensions.Contains(Path.GetExtension(file))).GroupBy(file => CompanionStem(file, byStem), OrganizerPathSafety.Comparer)
                 .ToDictionary(group => group.Key, group => group.ToArray(), OrganizerPathSafety.Comparer), new(OrganizerPathSafety.Comparer));
             match.Files.Clear();
+            match.SourceOutcome = null;
             await PopulateMatchAsync(plan, match, candidate, files, byStem, lookup, ct).ConfigureAwait(false);
+            match.SourceOutcome ??= (match.Status, match.ReasonKey);
             if (match.Status == OrganizerMatchStatus.Found)
                 foreach (var other in plan.Matches.Where(other => other.Id != match.Id && OrganizerPathSafety.Comparer.Equals(other.MediaPath, candidate)))
-                { other.Status = OrganizerMatchStatus.Conflict; other.ReasonKey = "Organizer.Reason.MultipleLists"; }
+                {
+                    other.Status = OrganizerMatchStatus.Conflict;
+                    other.ReasonKey = "Organizer.Reason.MultipleLists";
+                    other.SourceOutcome = (other.Status, other.ReasonKey);
+                }
+            DetectTargetConflicts(plan.Matches);
             return match;
         }, token);
 
@@ -512,11 +546,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
             if (!hasJson && plan.RequireJson) throw new IOException("Organizer.Error.JsonMissing");
             foreach (var file in lookup.CompanionsByStem.GetValueOrDefault(stem) ?? [])
                 match.Files.Add(await DescribeForPlanAsync(file, Path.Combine(match.DestinationDirectory, Path.GetFileName(file)), false, lookup, token).ConfigureAwait(false));
-            if (match.Files.All(file => OrganizerPathSafety.Comparer.Equals(file.Source, file.Destination)))
-            { match.Status = OrganizerMatchStatus.AlreadyOrganized; match.ReasonKey = "Organizer.Reason.Already"; }
-            else if (match.Files.Any(file => File.Exists(file.Destination) || Directory.Exists(file.Destination)))
-            { match.Status = OrganizerMatchStatus.Conflict; match.ReasonKey = "Organizer.Reason.Collision"; }
-            else { match.Status = OrganizerMatchStatus.Found; match.ReasonKey = hasJson ? "Organizer.Reason.Verified" : "Organizer.Reason.JsonOptional"; }
+            match.SourceOutcome = (OrganizerMatchStatus.Found, hasJson ? "Organizer.Reason.Verified" : "Organizer.Reason.JsonOptional");
+            ApplyTargetOutcome(match);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {

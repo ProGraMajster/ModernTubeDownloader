@@ -2,22 +2,23 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Services;
 
-internal sealed class DiagnosticsService : IDisposable
+internal sealed partial class DiagnosticsService : IDisposable
 {
     private readonly AppServices services;
     private readonly FileAppLogger logger;
     private readonly CancellationTokenSource stop = new();
     private readonly long startupMs;
+    private readonly Lazy<object> hardware = new(DiagnosticHardware.Read);
     private readonly Task sampling;
     private bool enabled;
     private int disposed;
+    internal DiagnosticLogReader Reader { get; }
     internal bool WriteFailed => logger.LastError != 0;
 
     internal DiagnosticsService(AppServices services, FileAppLogger logger, long startupMs)
@@ -25,8 +26,11 @@ internal sealed class DiagnosticsService : IDisposable
         this.services = services;
         this.logger = logger;
         this.startupMs = startupMs;
+        Reader = new(services.Paths);
+        Analysis = new(Reader);
         enabled = services.Settings.Current.Diagnostics.Advanced;
         logger.SetDetail(enabled, services.Settings.Current.Diagnostics.IncludeTrace);
+        logger.CaptureOperationContext(services.Settings.Current.Diagnostics.MonitorResponsiveness);
         services.Settings.Changed += SettingsChanged;
         sampling = Task.Run(SampleAsync);
     }
@@ -35,6 +39,7 @@ internal sealed class DiagnosticsService : IDisposable
     {
         var config = services.Settings.Current.Diagnostics;
         logger.SetDetail(config.Advanced, config.IncludeTrace);
+        logger.CaptureOperationContext(config.MonitorResponsiveness);
         if (config.Advanced && !enabled) Snapshot();
         enabled = config.Advanced;
     }
@@ -56,47 +61,21 @@ internal sealed class DiagnosticsService : IDisposable
     });
 
     private DiagnosticCounters CollectionState() => new(History: services.History.Count, Queue: services.Queue.Count,
-        Live: services.Live.Count, Active: ProcessActivity.Count + (services.Organizer.IsBusy ? 1 : 0));
+        Live: services.Live.Count, Active: ProcessActivity.Count + (services.Organizer.IsBusy ? 1 : 0) + (services.Batch.IsOperating ? 1 : 0));
 
-    private async Task SampleAsync()
+    internal Task<long?> SizeAsync() => Task.Run<long?>(() =>
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
-        using var process = Process.GetCurrentProcess();
-        var previousTick = Stopwatch.GetTimestamp();
-        var previousCpu = process.TotalProcessorTime;
-        try
+        var stats = new DiagnosticReadStats();
+        var logs = DiagnosticLogFiles.List(services.Paths.LogDirectory, () => stats.UnavailableFiles++)
+            .Concat(DiagnosticLogReader.InstallerLogs(services.Paths.RootDirectory, stats));
+        long total = 0;
+        foreach (var file in logs)
         {
-            while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false))
-            {
-                if (!logger.IsEnabled(DiagnosticLevel.Debug)) { previousTick = 0; continue; }
-                try
-                {
-                    process.Refresh();
-                    var cpu = process.TotalProcessorTime;
-                    var elapsed = previousTick == 0 ? 0 : Stopwatch.GetElapsedTime(previousTick).TotalMilliseconds;
-                    var percent = elapsed <= 0 ? (double?)null :
-                        Math.Clamp((cpu - previousCpu).TotalMilliseconds * 100 / elapsed / Environment.ProcessorCount, 0, 100);
-                    previousTick = Stopwatch.GetTimestamp();
-                    previousCpu = cpu;
-                    var counts = CollectionState() with
-                    {
-                        WorkingSet = process.WorkingSet64, PrivateMemory = process.PrivateMemorySize64, ManagedHeap = GC.GetTotalMemory(false),
-                        Threads = process.Threads.Count, CpuPercent = percent,
-                        Gc0 = GC.CollectionCount(0), Gc1 = GC.CollectionCount(1), Gc2 = GC.CollectionCount(2)
-                    };
-                    logger.Event(new(DiagnosticModule.Performance, DiagnosticStage.Sample, DiagnosticOutcome.Completed, DiagnosticLevel.Debug, Counts: counts));
-                }
-                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    logger.Event(new(DiagnosticModule.Performance, DiagnosticStage.Sample, DiagnosticOutcome.Unavailable, DiagnosticLevel.Debug, Exception: error));
-                }
-            }
+            try { total += file.Length; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { stats.UnavailableFiles++; }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-    }
-
-    internal Task<long> SizeAsync() => Task.Run(() => DiagnosticLogFiles.List(services.Paths.LogDirectory).Sum(DiagnosticLogFiles.Length) +
-        InstallerLogs(DateTime.UtcNow.AddDays(-14)).Sum(DiagnosticLogFiles.Length));
+        return stats.UnavailableFiles > 0 ? null : total;
+    });
 
     internal Task<int> RemoveOldAsync() => Task.Run(() =>
     {
@@ -111,32 +90,65 @@ internal sealed class DiagnosticsService : IDisposable
         $"UI: {services.Appearance.InterfaceMode}; {services.Localization.Language}\n" +
         $"Queue: {services.Queue.Count}; History: {services.History.Count}; LIVE: {services.Live.Count}";
 
-    private DiagnosticEnvironment CaptureEnvironment()
+    internal DiagnosticEnvironment CaptureEnvironment()
     {
         var assembly = typeof(DiagnosticsService).Assembly;
-        var mfnAssembly = typeof(ModernFormsNext.Form).Assembly;
+        var framework = AppBranding.FrameworkVersion.Split('+', 2);
         string? Metadata(string name) => assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(value => value.Key == name)?.Value;
         return new(new
         {
-            version = AppBranding.Version, assemblyVersion = FileAppLogger.ApplicationVersion,
+            version = AppBranding.Version, assemblyVersion = assembly.GetName().Version?.ToString(),
             informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
             commit = Metadata("SourceCommit"), configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
-            modernFormsNext = mfnAssembly.GetName().Version?.ToString(), modernFormsNextCommit = Metadata("ModernFormsNextCommit"),
-            dotnet = RuntimeInformation.FrameworkDescription, processArchitecture = RuntimeInformation.ProcessArchitecture.ToString(),
+            modernFormsNext = framework[0], modernFormsNextCommit = framework.Length == 2 ? framework[1] : null,
+            modernFormsNextNuGetVersion = Metadata("ModernFormsNextNuGetVersion"),
+            dotnet = RuntimeInformation.FrameworkDescription,
+            targetFramework = assembly.GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>()?.FrameworkName,
+            targetPlatform = assembly.GetCustomAttribute<System.Runtime.Versioning.TargetPlatformAttribute>()?.PlatformName,
+            runtimeSource = RuntimeSource(),
+            elevated = IsElevated(), processArchitecture = RuntimeInformation.ProcessArchitecture.ToString(),
             ui = services.Appearance.InterfaceMode.ToString(), theme = services.Appearance.Profile.Global.Theme.ToString(),
             language = services.Localization.Language, startupMs,
             migration = new { setup = services.Experience.State.Setup.ToString(), existingProfile = services.Experience.State.ExistingProfile,
                 settingsReadable = !services.Settings.LoadFailed, historyReadable = !services.History.LoadFailed, liveReadable = !services.Live.LoadFailed },
             counts = CollectionState(),
+            storeBytes = new { settings = StoreSize(services.Paths.SettingsFile), queue = StoreSize(services.Paths.QueueFile),
+                history = StoreSize(services.Paths.HistoryFile), live = StoreSize(services.Paths.LiveSessionsFile) },
             nativeHostHealthRecorded = File.Exists(Path.Combine(services.Paths.AuthenticationDirectory, "bridge-health.json"))
-        }, DiagnosticHardware.Read(), new[]
+        }, hardware.Value, new[]
         {
             DiagnosticHardware.ReadDrive("Profile", services.Paths.RootDirectory),
             DiagnosticHardware.ReadDrive("Installation", AppContext.BaseDirectory),
             DiagnosticHardware.ReadDrive("Downloads", services.Settings.Current.FinalOutputDirectory),
             DiagnosticHardware.ReadDrive("Temporary", services.Settings.Current.TemporaryDirectory)
         }, GetAssemblyVersions());
+    }
+
+    private static string? RuntimeSource()
+    {
+        var coreLibrary = typeof(object).Assembly.Location;
+        if (!Path.IsPathFullyQualified(coreLibrary) || Path.GetDirectoryName(coreLibrary) is not { } runtime ||
+            !File.Exists(Path.Combine(runtime, "coreclr.dll"))) return null;
+        return runtime.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)
+            ? "Bundled" : "Shared";
+    }
+
+    private static long? StoreSize(string path)
+    {
+        try { return new FileInfo(path).Length; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool? IsElevated()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch (System.Security.SecurityException) { return null; }
     }
 
     private static object GetAssemblyVersions()
@@ -156,9 +168,12 @@ internal sealed class DiagnosticsService : IDisposable
     }
 
     internal Task<(int Included, int Excluded)> ExportAsync(string destination, bool all, CancellationToken token) =>
-        Task.Run(() => ExportCoreAsync(destination, all, token), token);
+        ExportAsync(destination, new DiagnosticFilter(From: DateTimeOffset.UtcNow.AddDays(all ? -14 : -1)), token);
 
-    private async Task<(int Included, int Excluded)> ExportCoreAsync(string destination, bool all, CancellationToken token)
+    internal Task<(int Included, int Excluded)> ExportAsync(string destination, DiagnosticFilter filter, CancellationToken token) =>
+        Task.Run(() => ExportCoreAsync(destination, filter, token), token);
+
+    private async Task<(int Included, int Excluded)> ExportCoreAsync(string destination, DiagnosticFilter filter, CancellationToken token)
     {
         var id = Guid.NewGuid();
         var watch = Stopwatch.StartNew();
@@ -167,12 +182,12 @@ internal sealed class DiagnosticsService : IDisposable
         var created = false;
         try
         {
-            var files = DiagnosticLogFiles.List(services.Paths.LogDirectory);
-            var since = DateTime.UtcNow.AddDays(all ? -14 : -1);
-            var eligible = files.Where(file => DiagnosticLogFiles.IsEventFile(file.Name) && file.LastWriteTimeUtc >= since).ToArray();
-            var updater = InstallerLogs(since);
-            var available = files.Length + updater.Length;
+            var stats = new DiagnosticReadStats();
+            var loss = new LoggerLoss(filter.From, filter.Until, filter.Session);
+            var eligible = Reader.List(stats);
+            var available = eligible.Length + DiagnosticLogFiles.List(services.Paths.LogDirectory).Count(file => !DiagnosticLogFiles.IsEventFile(file.Name));
             int included = 0;
+            long includedEvents = 0;
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
             {
                 created = true;
@@ -186,19 +201,31 @@ internal sealed class DiagnosticsService : IDisposable
                 Write("settings-redacted.json", new { language = services.Localization.Language, settings.MaxSimultaneousDownloads,
                     settings.Updates.AutomaticChecks, mode = settings.Updates.Mode.ToString(), settings.Updates.InstallAtStartup,
                     settings.Diagnostics.Advanced, settings.Diagnostics.IncludeTrace, webRemoteEnabled = settings.EnableWebRemote });
-                var lines = new List<string>(3);
-                foreach (var file in eligible)
+                foreach (var source in eligible)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (await CopyEventsAsync(file, archive, "logs", included, token).ConfigureAwait(false)) ++included;
+                    var count = await CopyEventsAsync(source, archive, included, filter, stats, loss, token).ConfigureAwait(false);
+                    if (count == 0) continue;
+                    ++included;
+                    includedEvents += count;
                 }
-                foreach (var file in updater)
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (await CopyEventsAsync(file, archive, "updater", included, token).ConfigureAwait(false)) ++included;
-                }
-                lines.Add(Summary());
-                lines.Add($"Structured log files included: {included}. Files excluded by age, format, access or safety: {available - included}.");
+                // Search strings are user input and can contain private values.
+                var current = filter.Session is null || filter.Session == logger.SessionId ? logger.Status : null;
+                Write("manifest.json", new { schemaVersion = 1, eventSchemaVersion = 1, scope = filter with { Search = null, EventName = null },
+                    searchApplied = !string.IsNullOrWhiteSpace(filter.Search), eventNameApplied = !string.IsNullOrWhiteSpace(filter.EventName),
+                    includedEvents, includedFiles = included, excludedFiles = available - included,
+                    stats.UnavailableFiles, stats.Malformed, stats.Incomplete,
+                    loggerLoss = new
+                    {
+                        observedReports = loss.Reports, observedDroppedNormal = loss.Normal, observedDroppedPriority = loss.Priority,
+                        currentSessionTotals = current is null ? null : new
+                        {
+                            current.DroppedNormal, current.DroppedPriority, pending = current.Pending,
+                            writeFailureObserved = current.LastFailure != 0
+                        },
+                        mayBeIncomplete = loss.Reports > 0 || current is { DroppedNormal: > 0 } or { DroppedPriority: > 0 } or { LastFailure: not 0 }
+                    } });
+                var lines = new[] { Summary(), $"Structured log files included: {included}. Files excluded by scope, format, access or safety: {available - included}." };
                 using var text = new StreamWriter(archive.CreateEntry("diagnostic-summary.txt").Open());
                 text.Write(string.Join("\n\n", lines));
 
@@ -231,73 +258,49 @@ internal sealed class DiagnosticsService : IDisposable
         }
     }
 
-    private FileInfo[] InstallerLogs(DateTime since)
+    private sealed class LoggerLoss(DateTimeOffset? from, DateTimeOffset? until, Guid? session)
     {
-        try
+        internal int Reports { get; private set; }
+        internal long Normal { get; private set; }
+        internal long Priority { get; private set; }
+
+        internal void Observe(DiagnosticRecord row)
         {
-            var root = new DirectoryInfo(Path.Combine(services.Paths.RootDirectory, "Updates"));
-            if (!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint)) return [];
-            return root.EnumerateDirectories("runner-*")
-                .Where(directory => directory.Name.Length == 39 && Guid.TryParseExact(directory.Name[7..], "N", out _) &&
-                    !directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                .Select(directory => new FileInfo(Path.Combine(directory.FullName, "request.json.diagnostics.jsonl")))
-                .Where(file => file.Exists && file.LastWriteTimeUtc >= since && !file.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                .OrderByDescending(file => file.LastWriteTimeUtc).Take(64).ToArray();
+            if (row is not { Module: DiagnosticModule.Logging, Stage: DiagnosticStage.Run, Outcome: DiagnosticOutcome.Skipped, Counts: { } counts } ||
+                row.Timestamp < from || row.Timestamp >= until || session is { } id && row.ApplicationSessionId != id) return;
+            Reports++;
+            // Imported records are untrusted. Keep aggregate counts within the numeric range.
+            Normal += Math.Clamp(counts.Dropped ?? 0, 0, long.MaxValue - Normal);
+            Priority += Math.Clamp(counts.Errors ?? 0, 0, long.MaxValue - Priority);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    private static async Task<bool> CopyEventsAsync(FileInfo file, ZipArchive zip, string folder, int index, CancellationToken token)
+    private static async Task<long> CopyEventsAsync(DiagnosticLogSource source, ZipArchive zip, int index,
+        DiagnosticFilter filter, DiagnosticReadStats stats, LoggerLoss loss, CancellationToken token)
     {
-        FileStream input;
+        StreamWriter? output = null;
+        long count = 0;
         try
         {
-            if (File.GetAttributes(file.FullName).HasFlag(FileAttributes.ReparsePoint)) return false;
-            input = new(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 32768, true);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
-        using (input)
-        {
-            // Read one bounded prefix. A partial last line may belong to a concurrent
-            // append, and unsupported or corrupt lines never reach the archive.
-            var length = input.Length;
-            if (length is <= 0 or > (25L << 20)) return false;
-            var buffer = new byte[32768];
-            var line = new byte[FileAppLogger.MaximumLine];
-            var used = 0;
-            StreamWriter? output = null;
-            try
+            await foreach (var row in DiagnosticLogReader.ReadAsync(source.File, stats, token).ConfigureAwait(false))
             {
-                while (length > 0)
-                {
-                    var read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, length)), token).ConfigureAwait(false);
-                    if (read == 0) break;
-                    length -= read;
-                    for (var indexInBuffer = 0; indexInBuffer < read; indexInBuffer++)
-                    {
-                        if (buffer[indexInBuffer] != '\n')
-                        {
-                            if (used < line.Length) line[used++] = buffer[indexInBuffer];
-                            continue;
-                        }
-                        var value = used < line.Length ? DiagnosticRecord.ReadForExport(Encoding.UTF8.GetString(line, 0, used)) : null;
-                        used = 0;
-                        if (value is null) continue;
-                        token.ThrowIfCancellationRequested();
-                        output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open());
-                        await output.WriteLineAsync(JsonSerializer.Serialize(value, DiagnosticRecord.Json).AsMemory(), token).ConfigureAwait(false);
-                    }
-                }
-                return output is not null;
+                if (!source.Installer) loss.Observe(row);
+                if (!filter.Matches(row)) continue;
+                var folder = source.Installer ? "updater" : "logs";
+                output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open());
+                await output.WriteLineAsync(JsonSerializer.Serialize(row, DiagnosticRecord.Json).AsMemory(), token).ConfigureAwait(false);
+                count++;
             }
-            finally { if (output is not null) await output.DisposeAsync().ConfigureAwait(false); }
         }
+        finally { if (output is not null) await output.DisposeAsync().ConfigureAwait(false); }
+        return count;
     }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         services.Settings.Changed -= SettingsChanged;
+        DetachDispatcher();
         stop.Cancel();
         _ = sampling.ContinueWith(_ => stop.Dispose(), TaskScheduler.Default);
     }

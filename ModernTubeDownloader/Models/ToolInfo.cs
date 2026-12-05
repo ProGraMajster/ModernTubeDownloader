@@ -1,3 +1,5 @@
+using ModernTubeDownloader.Infrastructure;
+
 namespace ModernTubeDownloader.Models;
 
 public enum ExternalToolKind
@@ -17,7 +19,8 @@ public enum ToolStatus
     UpdateAvailable,
     Updating,
     UpdatePending,
-    Failed
+    Failed,
+    Verifying
 }
 
 public sealed record ToolInfo
@@ -34,6 +37,7 @@ public sealed record ToolInfo
     public bool UpdateAvailable { get; init; }
     public bool ManagedByApplication { get; init; } = true;
     public string? ErrorMessage { get; init; }
+    internal FailureEvidence? FailureEvidence { get; init; }
     public long? DownloadedBytes { get; init; }
     public long? TotalBytes { get; init; }
     public double? ProgressPercent { get; init; }

@@ -157,6 +157,10 @@ public sealed partial class BatchImportTests
         }
         Assert.DoesNotContain(await service.RecentAsync(), value => value.Id == pending.Id);
         Assert.True(await service.HasUnfinishedSessionsAsync());
+        var completed = Assert.Single(pending.Snapshot());
+        completed.Status = BatchEntryStatus.Completed;
+        completed.Revision++;
+        await f.Store.SaveEntryAsync(pending, completed);
         pending.WorkflowPhase = BatchWorkflowPhase.Completed; await f.Store.SaveSessionAsync(pending);
         Assert.False(await service.HasUnfinishedSessionsAsync());
         Directory.CreateDirectory(Path.Combine(f.Root, "Batch", Guid.NewGuid().ToString("N")));

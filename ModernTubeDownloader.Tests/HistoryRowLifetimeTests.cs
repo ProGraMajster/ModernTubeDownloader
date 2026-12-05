@@ -58,6 +58,54 @@ public sealed class HistoryRowLifetimeTests
     }
 
     [Fact]
+    public void RebindingAtChangedRenderScaleUsesTheMatchingDisplayVariant()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "MTD.History.Dpi.Tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var paths = AppPaths.Create(root);
+            paths.EnsureCreated();
+            const string url = "https://fixture.invalid/dpi";
+            using (var source = new SKBitmap(1024, 576))
+            {
+                source.Erase(SKColors.Blue);
+                using var image = SKImage.FromBitmap(source);
+                using var data = image.Encode(SKEncodedImageFormat.Png, 90);
+                File.WriteAllBytes(Path.Combine(paths.ThumbnailCacheDirectory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".img"), data.ToArray());
+            }
+            using var host = ModernFormsTestHost.Create();
+            using var cache = new ThumbnailCacheService(paths, new NullAppLogger());
+            using var panel = new Panel();
+            using var target = new PictureBox { Size = new System.Drawing.Size(120, 68) };
+            panel.Controls.Add(target);
+            var window = host.Show(panel, 400, 300);
+            using var binding = ThumbnailImageBinding.For(target);
+            var initial = ThumbnailImageBinding.OwnedBytes;
+            Check(1, 128);
+            Check(1.5, 256);
+            Check(2.5, 512);
+            Check(1, 128);
+            binding.Clear();
+            host.ProcessPendingWork();
+            Assert.Equal(initial, ThumbnailImageBinding.OwnedBytes);
+
+            void Check(double scale, int dimension)
+            {
+                window.SetRenderScale(scale);
+                var task = binding.LoadAsync(cache, url, default);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while ((!task.IsCompleted || target.Image is null) && clock.Elapsed < TimeSpan.FromSeconds(5))
+                { host.ProcessPendingWork(); Thread.Sleep(5); }
+                Assert.True(task.IsCompletedSuccessfully);
+                var bitmap = Assert.IsType<SKBitmap>(target.Image);
+                Assert.Equal(dimension, bitmap.Width);
+                Assert.Equal(SKColors.Blue, bitmap.GetPixel(1, 1));
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task RecycleAndDisposeReleaseQueuedAndDisplayedCopiesBeforeLateUiCallbacks()
     {
         var root = Path.Combine(Path.GetTempPath(), "MTD.History.Bitmap.Tests", Guid.NewGuid().ToString("N"));
@@ -72,9 +120,9 @@ public sealed class HistoryRowLifetimeTests
                 File.WriteAllBytes(Path.Combine(paths.ThumbnailCacheDirectory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".img"), bytes.ToArray());
             }
             using var cache = new ThumbnailCacheService(paths, new NullAppLogger());
-            using var warmed = await cache.GetAsync(url);
+            using var warmed = await cache.GetDisplayAsync(url, 128, default);
             using var host = ModernFormsTestHost.Create();
-            using var target = new PictureBox();
+            using var target = new PictureBox { Size = new System.Drawing.Size(96, 54) };
             var initial = ThumbnailImageBinding.OwnedBytes;
             var binding = ThumbnailImageBinding.For(target);
             await binding.LoadAsync(cache, url, default).WaitAsync(TimeSpan.FromSeconds(5));

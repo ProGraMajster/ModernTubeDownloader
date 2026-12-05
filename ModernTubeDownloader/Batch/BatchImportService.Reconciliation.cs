@@ -12,6 +12,8 @@ public sealed partial class BatchImportService
     private readonly HashSet<Guid> dirtySessions = [];
     private Task reconciliation = Task.CompletedTask;
     private bool observationStopped;
+    private int attentionCount = -1;
+    internal int? LastRecoveryAttention => Volatile.Read(ref attentionCount) is var value && value >= 0 ? value : null;
 
     /// <summary>Call after canonical queue load and before starting its workers. Raw video metadata is never loaded.</summary>
     public async Task InitializeAsync(CancellationToken token = default)
@@ -20,15 +22,14 @@ public sealed partial class BatchImportService
         var id = Guid.NewGuid();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int read = 0, failures = 0;
+        var reported = new HashSet<BatchRecoveryReason>();
         void OnUnreadable(Exception error)
         {
             failures++;
-            var cause = error.Data["BatchDiagnosticCode"] is int code ? code : error switch
-            {
-                System.Text.Json.JsonException => 6, UnauthorizedAccessException => 7, IOException => 8, _ => 0
-            };
-            logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Recover, DiagnosticOutcome.Failed, DiagnosticLevel.Warn,
-                id, Exception: error, Counts: new(Code: cause)));
+            var cause = BatchSessionStore.ErrorReason(error);
+            if (reported.Add(cause))
+                logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Recover, DiagnosticOutcome.Failed, DiagnosticLevel.Warn,
+                    id, Exception: error, Counts: new(Code: (int)cause)));
         }
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Recover, DiagnosticOutcome.Started, OperationId: id));
         try
@@ -45,6 +46,7 @@ public sealed partial class BatchImportService
         { OnUnreadable(error); }
         finally
         {
+            if (!token.IsCancellationRequested) Volatile.Write(ref attentionCount, failures);
             logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Recover,
                 token.IsCancellationRequested ? DiagnosticOutcome.Cancelled : failures > 0 ? DiagnosticOutcome.Failed : DiagnosticOutcome.Completed,
                 failures > 0 ? DiagnosticLevel.Warn : DiagnosticLevel.Info, id,

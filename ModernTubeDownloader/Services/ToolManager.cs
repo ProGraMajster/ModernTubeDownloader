@@ -1,5 +1,6 @@
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using System.Text.Json.Serialization;
 
 namespace ModernTubeDownloader.Services;
 
@@ -12,6 +13,10 @@ public sealed class ToolManagerState
     public ToolInstallationState? PendingYtDlp { get; set; }
     public ToolInstallationState? PendingFfmpeg { get; set; }
     public ToolInstallationState? PendingDeno { get; set; }
+    [JsonInclude]
+    internal Dictionary<ExternalToolKind, ToolInstallationState> PreviousVersions { get; set; } = [];
+    [JsonInclude]
+    internal Dictionary<string, ManagedToolVersion> ManagedVersions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class ToolInstallationState
@@ -47,7 +52,7 @@ public sealed class ToolUsageLease : IAsyncDisposable
     public ValueTask DisposeAsync() => Interlocked.Exchange(ref release, null)?.Invoke() ?? ValueTask.CompletedTask;
 }
 
-public sealed class ToolManager
+public sealed partial class ToolManager
 {
     public static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(24);
 
@@ -59,6 +64,7 @@ public sealed class ToolManager
     private readonly IAppLogger logger;
     private readonly Func<DateTimeOffset> utcNow;
     private readonly SemaphoreSlim operationGate = new(1, 1);
+    private readonly SemaphoreSlim toolAdmission = new(1, 1);
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private readonly object stateLock = new();
     private readonly Dictionary<ExternalToolKind, int> usageCounts = new()
@@ -69,7 +75,10 @@ public sealed class ToolManager
     };
     private ToolManagerState persistedState = new();
     private Task? initializationTask;
+    private readonly Guid? startupOperation;
+    private bool reportStartup;
     private Task? backgroundUpdateTask;
+    private bool recoveryStateUncertain;
 
     public ToolManager(
         AppPaths paths,
@@ -78,7 +87,7 @@ public sealed class ToolManager
         ToolPackageInstaller installer,
         IToolBinaryValidator validator,
         IAppLogger logger,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null, Guid? startupOperation = null)
     {
         this.paths = paths;
         this.settings = settings;
@@ -86,6 +95,7 @@ public sealed class ToolManager
         this.installer = installer;
         this.validator = validator;
         this.logger = logger;
+        this.startupOperation = startupOperation;
         this.utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -181,15 +191,20 @@ public sealed class ToolManager
     public async Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, CancellationToken cancellationToken = default)
     {
         await Start().WaitAsync(cancellationToken).ConfigureAwait(false);
-        lock (stateLock)
+        await toolAdmission.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var tool = GetInfo(kind);
-            if (!tool.Installed || string.IsNullOrWhiteSpace(tool.ExecutablePath))
-                throw new InvalidOperationException(tool.ErrorMessage ?? $"{tool.ToolName} is not ready.");
-            usageCounts[kind]++;
-            return new ToolUsageLease(kind, tool.ExecutablePath, tool.FfprobePath, () => ReleaseAsync(kind),
-                tool.InstalledVersion, tool.ManagedByApplication);
+            lock (stateLock)
+            {
+                var tool = GetInfo(kind);
+                if (!tool.Installed || string.IsNullOrWhiteSpace(tool.ExecutablePath))
+                    throw new InvalidOperationException(tool.ErrorMessage ?? $"{tool.ToolName} is not ready.");
+                usageCounts[kind]++;
+                return new ToolUsageLease(kind, tool.ExecutablePath, tool.FfprobePath, () => ReleaseAsync(kind),
+                    tool.InstalledVersion, tool.ManagedByApplication);
+            }
         }
+        finally { toolAdmission.Release(); }
     }
 
     public Task RefreshAsync(CancellationToken cancellationToken = default) => ReconfigureAsync(cancellationToken);
@@ -245,6 +260,7 @@ public sealed class ToolManager
             await CheckToolForUpdateAsync(ExternalToolKind.Deno, cancellationToken).ConfigureAwait(false);
             persistedState.LastToolUpdateCheck = utcNow();
             await SaveStateAsync(cancellationToken).ConfigureAwait(false);
+            await RunAutomaticRetentionAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -255,62 +271,67 @@ public sealed class ToolManager
     private async Task InitializeAsync()
     {
         await operationGate.WaitAsync().ConfigureAwait(false);
+        reportStartup = startupOperation.HasValue;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var outcome = DiagnosticOutcome.Completed;
+        if (reportStartup) logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Initialize, DiagnosticOutcome.Started, OperationId: startupOperation));
         try
         {
             try
             {
+                recoveryStateUncertain = File.Exists(paths.ToolStateFile + ".tmp");
                 persistedState = await AtomicJsonFile.ReadAsync<ToolManagerState>(paths.ToolStateFile).ConfigureAwait(false) ?? new ToolManagerState();
+                if (persistedState.ManagedVersions is null || persistedState.PreviousVersions is null)
+                    throw new InvalidDataException("Invalid tool retention state.");
             }
             catch (Exception ex)
             {
+                recoveryStateUncertain = true;
                 logger.Error("Could not read the managed-tool state; installed paths will be rediscovered through a fresh install.", ex);
                 persistedState = new ToolManagerState();
             }
-            ApplyPendingAtStartup();
             var cancellationToken = lifetimeCancellation.Token;
             await InspectConfiguredToolAsync(ExternalToolKind.YtDlp, cancellationToken).ConfigureAwait(false);
             await InspectConfiguredToolAsync(ExternalToolKind.Ffmpeg, cancellationToken).ConfigureAwait(false);
             await InspectConfiguredToolAsync(ExternalToolKind.Deno, cancellationToken).ConfigureAwait(false);
+            foreach (var kind in Enum.GetValues<ExternalToolKind>())
+                await ActivatePendingCoreAsync(kind, cancellationToken).ConfigureAwait(false);
             await ProvisionIfMissingAsync(ExternalToolKind.YtDlp, cancellationToken).ConfigureAwait(false);
             await ProvisionIfMissingAsync(ExternalToolKind.Ffmpeg, cancellationToken).ConfigureAwait(false);
             await ProvisionIfMissingAsync(ExternalToolKind.Deno, cancellationToken).ConfigureAwait(false);
             await SaveStateAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested) { outcome = DiagnosticOutcome.Cancelled; }
         catch (Exception ex)
         {
+            outcome = DiagnosticOutcome.Failed;
             logger.Error("Tool manager initialization failed.", ex);
         }
         finally
         {
+            if (reportStartup)
+            {
+                if (outcome == DiagnosticOutcome.Completed && EngineStatus == DownloadEngineStatus.Failed)
+                    outcome = DiagnosticOutcome.Unavailable;
+                logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Initialize, outcome,
+                    OperationId: startupOperation, DurationMs: (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                    Counts: new(Code: (int)EngineStatus)));
+            }
+            reportStartup = false;
             operationGate.Release();
         }
 
-        if (EngineStatus == DownloadEngineStatus.Ready &&
-            (persistedState.LastToolUpdateCheck is null || utcNow() - persistedState.LastToolUpdateCheck >= UpdateCheckInterval))
-        {
-            lock (stateLock)
-                backgroundUpdateTask = Task.Run(() => CheckForUpdatesAsync(force: false, lifetimeCancellation.Token));
-        }
-    }
-
-    private void ApplyPendingAtStartup()
-    {
-        if (persistedState.PendingYtDlp is not null)
-        {
-            persistedState.YtDlp = persistedState.PendingYtDlp;
-            persistedState.PendingYtDlp = null;
-        }
-        if (persistedState.PendingFfmpeg is not null)
-        {
-            persistedState.Ffmpeg = persistedState.PendingFfmpeg;
-            persistedState.PendingFfmpeg = null;
-        }
-        if (persistedState.PendingDeno is not null)
-        {
-            persistedState.Deno = persistedState.PendingDeno;
-            persistedState.PendingDeno = null;
-        }
+        lock (stateLock)
+            backgroundUpdateTask = Task.Run(async () =>
+            {
+                var token = lifetimeCancellation.Token;
+                await Start().WaitAsync(token).ConfigureAwait(false);
+                if (EngineStatus == DownloadEngineStatus.Ready &&
+                    (persistedState.LastToolUpdateCheck is null || utcNow() - persistedState.LastToolUpdateCheck >= UpdateCheckInterval))
+                    await CheckForUpdatesAsync(force: false, token).ConfigureAwait(false);
+                else if (settings.Current.AutoCleanManagedTools)
+                    await RunRetentionAsync(clean: true, expected: null, token).ConfigureAwait(false);
+            });
     }
 
     private async Task InspectConfiguredToolAsync(ExternalToolKind kind, CancellationToken cancellationToken)
@@ -318,6 +339,8 @@ public sealed class ToolManager
         var custom = GetCustomConfiguration(kind);
         if (custom.Enabled)
         {
+            var operation = Guid.NewGuid();
+            using var correlation = ProcessLogContext.Begin(operation, 0, "tool-validation");
             try
             {
                 var executable = ResolveExecutable(custom.Executable, kind switch
@@ -328,6 +351,7 @@ public sealed class ToolManager
                     _ => throw new ArgumentOutOfRangeException(nameof(kind))
                 });
                 var ffprobe = kind == ExternalToolKind.Ffmpeg ? ResolveCustomFfprobe(executable, custom.Ffprobe) : null;
+                SetInfo(GetInfo(kind) with { Status = ToolStatus.Verifying });
                 var version = await validator.ValidateAsync(kind, executable, ffprobe, cancellationToken).ConfigureAwait(false);
                 SetInfo(new ToolInfo
                 {
@@ -347,7 +371,8 @@ public sealed class ToolManager
                 SetInfo(ToolInfo.Missing(kind, $"Custom {ToolName(kind)} could not be validated: {ex.Message}") with
                 {
                     Status = ToolStatus.Failed,
-                    ManagedByApplication = false
+                    ManagedByApplication = false,
+                    FailureEvidence = ToolFailure(kind, DiagnosticStage.Validate, operation, ex)
                 });
             }
             return;
@@ -361,21 +386,8 @@ public sealed class ToolManager
         }
         try
         {
-            var executable = ResolveManagedPath(installation.ExecutableRelativePath);
-            var ffprobe = installation.FfprobeRelativePath is { Length: > 0 } relative ? ResolveManagedPath(relative) : null;
-            var version = await validator.ValidateAsync(kind, executable, ffprobe, cancellationToken).ConfigureAwait(false);
-            SetInfo(new ToolInfo
-            {
-                Kind = kind,
-                ToolName = ToolName(kind),
-                Status = ToolStatus.Ready,
-                Installed = true,
-                InstalledVersion = string.IsNullOrWhiteSpace(installation.Version) ? version : installation.Version,
-                ExecutablePath = executable,
-                FfprobePath = ffprobe,
-                ManagedByApplication = true,
-                LastChecked = persistedState.LastToolUpdateCheck
-            });
+            SetInfo(GetInfo(kind) with { Status = ToolStatus.Verifying });
+            SetInfo(await InspectManagedToolAsync(kind, installation, cancellationToken).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -397,6 +409,9 @@ public sealed class ToolManager
         var current = GetInfo(kind);
         if (!current.ManagedByApplication || !current.Installed)
             return;
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "tool-update");
+        var stage = DiagnosticStage.Check;
         SetInfo(current with { Status = ToolStatus.CheckingForUpdates, ErrorMessage = null });
         try
         {
@@ -421,6 +436,7 @@ public sealed class ToolManager
                 LastChecked = utcNow(),
                 UpdateAvailable = true
             });
+            stage = DiagnosticStage.Installation;
             await InstallReleaseAsync(release, isUpdate: true, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -432,13 +448,16 @@ public sealed class ToolManager
                 Status = ToolStatus.Failed,
                 Installed = preserved.Installed,
                 LastChecked = utcNow(),
-                ErrorMessage = $"Update failed; the installed version remains active. {ex.Message}"
+                ErrorMessage = $"Update failed; the installed version remains active. {ex.Message}",
+                FailureEvidence = ToolFailure(kind, stage, operation, ex)
             });
         }
     }
 
     private async Task InstallLatestAsync(ExternalToolKind kind, bool isUpdate, CancellationToken cancellationToken)
     {
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "tool-installation");
         try
         {
             SetInfo(GetInfo(kind) with { Status = isUpdate ? ToolStatus.Updating : ToolStatus.Downloading, ErrorMessage = null });
@@ -456,7 +475,8 @@ public sealed class ToolManager
                 Status = ToolStatus.Failed,
                 ErrorMessage = current.Installed
                     ? $"Update failed; the installed version remains active. {ex.Message}"
-                    : $"Automatic setup failed: {ex.Message}"
+                    : $"Automatic setup failed: {ex.Message}",
+                FailureEvidence = ToolFailure(kind, DiagnosticStage.Installation, operation, ex)
             });
         }
     }
@@ -497,47 +517,23 @@ public sealed class ToolManager
                 SetInfo(GetInfo(kind) with { Status = ToolStatus.Installing, ProgressPercent = 100 });
         }, cancellationToken).ConfigureAwait(false);
         var installation = ToState(prepared);
-        var pending = false;
-        lock (stateLock)
+        var ready = ReadyInfo(kind, installation, prepared.ExecutablePath, prepared.FfprobePath, prepared.Version);
+        var owned = prepared.Ownership is { } ownership ? new ManagedToolVersion(kind, installation, ownership) : null;
+        await toolAdmission.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (isUpdate && usageCounts[kind] > 0)
-            {
-                SetPendingInstallationUnsafe(kind, installation);
-                pending = true;
-            }
-            else
-            {
-                SetInstallationUnsafe(kind, installation);
-                SetPendingInstallationUnsafe(kind, null);
-            }
-        }
-        if (pending)
-        {
-            SetInfo(previous with
+            bool pending;
+            lock (stateLock) pending = usageCounts[kind] > 0;
+            await CommitInstallationAsync(kind, installation, owned, pending, cancellationToken).ConfigureAwait(false);
+            SetInfo(pending ? previous with
             {
                 Status = ToolStatus.UpdatePending,
                 LatestVersion = release.DisplayVersion,
                 UpdateAvailable = true,
                 ErrorMessage = "The verified update will activate when the current operation finishes."
-            });
+            } : ready with { LatestVersion = release.DisplayVersion, LastChecked = utcNow() });
         }
-        else
-        {
-            SetInfo(new ToolInfo
-            {
-                Kind = kind,
-                ToolName = ToolName(kind),
-                Status = ToolStatus.Ready,
-                Installed = true,
-                InstalledVersion = prepared.Version,
-                LatestVersion = release.DisplayVersion,
-                ExecutablePath = prepared.ExecutablePath,
-                FfprobePath = prepared.FfprobePath,
-                ManagedByApplication = true,
-                LastChecked = utcNow()
-            });
-        }
-        await SaveStateAsync(cancellationToken).ConfigureAwait(false);
+        finally { toolAdmission.Release(); }
     }
 
     private ValueTask ReleaseAsync(ExternalToolKind kind)
@@ -558,26 +554,102 @@ public sealed class ToolManager
         await operationGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            ToolInstallationState? pending;
-            lock (stateLock)
-            {
-                if (usageCounts[kind] != 0 || (pending = GetPendingInstallationUnsafe(kind)) is null)
-                    return;
-                SetInstallationUnsafe(kind, pending);
-                SetPendingInstallationUnsafe(kind, null);
-            }
-            await InspectConfiguredToolAsync(kind, CancellationToken.None).ConfigureAwait(false);
-            await SaveStateAsync(CancellationToken.None).ConfigureAwait(false);
+            if (await ActivatePendingCoreAsync(kind, lifetimeCancellation.Token).ConfigureAwait(false))
+                await RunAutomaticRetentionAsync(lifetimeCancellation.Token).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested) { }
+        finally { operationGate.Release(); }
+    }
+
+    private async Task<bool> ActivatePendingCoreAsync(ExternalToolKind kind, CancellationToken token)
+    {
+        if (GetCustomConfiguration(kind).Enabled) return false;
+        ToolInstallationState? pending;
+        lock (stateLock)
+            if (usageCounts[kind] != 0 || (pending = GetPendingInstallationUnsafe(kind)) is null) return false;
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "tool-activation");
+        try
+        {
+            var ready = await InspectManagedToolAsync(kind, pending, token).ConfigureAwait(false);
+            await toolAdmission.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                lock (stateLock)
+                    if (usageCounts[kind] != 0) return false;
+                await CommitInstallationAsync(kind, pending, null, false, token).ConfigureAwait(false);
+                SetInfo(ready);
+                return true;
+            }
+            finally { toolAdmission.Release(); }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.Error($"Could not activate the pending {ToolName(kind)} update.", ex);
             var current = GetInfo(kind);
-            SetInfo(current with { Status = ToolStatus.Failed, ErrorMessage = $"Pending update activation failed: {ex.Message}" });
+            SetInfo(current with
+            {
+                Status = ToolStatus.Failed,
+                ErrorMessage = $"Pending update activation failed: {ex.Message}",
+                FailureEvidence = ToolFailure(kind, DiagnosticStage.Initialize, operation, ex)
+            });
+            return false;
         }
-        finally
+    }
+
+    private async Task<ToolInfo> InspectManagedToolAsync(ExternalToolKind kind, ToolInstallationState installation, CancellationToken token)
+    {
+        var folder = InstallationRoot(kind, installation);
+        var executable = ResolveManagedPath(installation.ExecutableRelativePath);
+        var ffprobe = installation.FfprobeRelativePath is { Length: > 0 } relative ? ResolveManagedPath(relative) : null;
+        if (ffprobe is not null && !Organizer.OrganizerPathSafety.IsWithin(ffprobe, folder))
+            throw new InvalidDataException("FFprobe is outside the FFmpeg installation.");
+        var version = await validator.ValidateAsync(kind, executable, ffprobe, token).ConfigureAwait(false);
+        return ReadyInfo(kind, installation, executable, ffprobe, version);
+    }
+
+    private ToolInfo ReadyInfo(ExternalToolKind kind, ToolInstallationState installation, string executable, string? ffprobe, string version)
+        => new()
         {
-            operationGate.Release();
+            Kind = kind, ToolName = ToolName(kind), Status = ToolStatus.Ready, Installed = true,
+            InstalledVersion = string.IsNullOrWhiteSpace(installation.Version) ? version : installation.Version,
+            ExecutablePath = executable, FfprobePath = ffprobe, ManagedByApplication = true, LastChecked = persistedState.LastToolUpdateCheck
+        };
+
+    private async Task CommitInstallationAsync(ExternalToolKind kind, ToolInstallationState installation, ManagedToolVersion? ownership,
+        bool pending, CancellationToken token)
+    {
+        var active = GetInstallation(kind);
+        ToolInstallationState? oldPending;
+        lock (stateLock) oldPending = GetPendingInstallationUnsafe(kind);
+        var previous = persistedState.PreviousVersions.GetValueOrDefault(kind);
+        var key = Path.GetRelativePath(paths.ToolsDirectory, InstallationRoot(kind, installation));
+        var oldOwnership = persistedState.ManagedVersions.GetValueOrDefault(key);
+        var keepPrevious = !pending && active is not null &&
+            GetInfo(kind) is { Installed: true, ManagedByApplication: true, ExecutablePath: { } path } &&
+            string.Equals(Path.Combine(paths.ToolsDirectory, active.ExecutableRelativePath), path, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(active.ExecutableRelativePath, installation.ExecutableRelativePath, StringComparison.OrdinalIgnoreCase);
+        lock (stateLock)
+        {
+            SetPendingInstallationUnsafe(kind, pending ? installation : null);
+            if (!pending) SetInstallationUnsafe(kind, installation);
+        }
+        if (keepPrevious) persistedState.PreviousVersions[kind] = active!;
+        if (ownership is not null) persistedState.ManagedVersions[key] = ownership;
+        try { await AtomicJsonFile.WriteAsync(paths.ToolStateFile, persistedState, token).ConfigureAwait(false); }
+        catch
+        {
+            lock (stateLock)
+            {
+                SetInstallationUnsafe(kind, active);
+                SetPendingInstallationUnsafe(kind, oldPending);
+            }
+            if (previous is null) persistedState.PreviousVersions.Remove(kind);
+            else persistedState.PreviousVersions[kind] = previous;
+            if (oldOwnership is null) persistedState.ManagedVersions.Remove(key);
+            else persistedState.ManagedVersions[key] = oldOwnership;
+            recoveryStateUncertain = true;
+            throw;
         }
     }
 
@@ -614,8 +686,10 @@ public sealed class ToolManager
     {
         var root = Path.GetFullPath(paths.ToolsDirectory) + Path.DirectorySeparatorChar;
         var full = Path.GetFullPath(Path.Combine(paths.ToolsDirectory, relative));
-        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        if (Path.IsPathRooted(relative) || relative.Split(['\\', '/']).Any(segment => segment is "." or "..") ||
+            !full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Managed tool state contains an unsafe path.");
+        Organizer.OrganizerPathSafety.CheckAncestors(Organizer.OrganizerPathSafety.LocalPath(full));
         return full;
     }
 
@@ -641,14 +715,25 @@ public sealed class ToolManager
 
     private void SetInfo(ToolInfo info)
     {
+        if (info.Status != ToolStatus.Failed && info.FailureEvidence is not null)
+            info = info with { FailureEvidence = null };
+        bool changed;
         lock (stateLock)
         {
+            changed = GetInfo(info.Kind).Status != info.Status;
             if (info.Kind == ExternalToolKind.YtDlp) YtDlp = info;
             else if (info.Kind == ExternalToolKind.Ffmpeg) Ffmpeg = info;
             else Deno = info;
         }
+        if (reportStartup && changed)
+            logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Initialize, DiagnosticOutcome.Progress, OperationId: startupOperation,
+                Counts: new(Code: (int)info.Status, Context: (int)info.Kind)));
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private FailureEvidence ToolFailure(ExternalToolKind kind, DiagnosticStage stage, Guid operation, Exception error)
+        => FailureEvidence.Record(logger, DiagnosticModule.Tools, stage, operation, reportStartup ? startupOperation : null,
+            error, key: "Provisioning.AttentionBody", component: (int)kind);
 
     private ToolInstallationState? GetInstallation(ExternalToolKind kind)
     {

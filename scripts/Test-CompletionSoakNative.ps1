@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][int]$OwnedProcessId, [Parameter(Mandatory)][long]$OwnedStartUtcTicks,
     [Parameter(Mandatory)][string]$ApplicationPath, [Parameter(Mandatory)][string]$DataRoot,
-    [Parameter(Mandatory)][string]$Evidence, [ValidateRange(60,14400)][int]$DurationSeconds = 7200)
+    [Parameter(Mandatory)][string]$Evidence, [ValidateRange(60,14400)][int]$DurationSeconds = 7200, [ValidateSet('Soak','VerifyMinimize')][string]$Scenario = 'Soak')
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Run the UIA client in Windows PowerShell.' }
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase,System.Drawing
@@ -9,6 +9,11 @@ using System;using System.Runtime.InteropServices;
 public static class CompletionSoakWindow {
  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L,T,R,B; }
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int command);
+ public static Rect Bounds(IntPtr h) { Rect r; if (!GetWindowRect(h,out r)) throw new Exception("Invalid HWND bounds"); return r; }
  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rect r);
  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr h);
@@ -49,6 +54,28 @@ function Action([string]$name, [scriptblock]$body) {
     if ($actionClock.Elapsed.TotalSeconds -gt 15) { throw "Native action exceeded existing 15s limit: $name" }
     Event 'end' $name @{ milliseconds = $actionClock.Elapsed.TotalMilliseconds }
 }
+function Read-WindowState([string]$id) {
+    $box = [CompletionSoakWindow]::Bounds($hwnd)
+    $desktop = $element::RootElement
+    $owned = [Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty, $OwnedProcessId)
+    $windows = @(foreach ($window in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $owned)) {
+        try { @{ hwnd = $window.Current.NativeWindowHandle; id = $window.Current.AutomationId; offscreen = $window.Current.IsOffscreen } }
+        catch [Windows.Automation.ElementNotAvailableException] { }
+    })
+    $condition = [Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty, $id)
+    $nodes = @(foreach ($clientRoot in @($root, $element::FromHandle($hwnd))) {
+        try {
+            $node = $clientRoot.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if ($node) {
+                $bounds = $node.Current.BoundingRectangle
+                @{ present = $true; offscreen = $node.Current.IsOffscreen; enabled = $node.Current.IsEnabled; width = $bounds.Width; height = $bounds.Height }
+            } else { @{ present = $false } }
+        } catch [Windows.Automation.ElementNotAvailableException] { @{ present = $false; stale = $true } }
+    })
+    return @{ hwnd = $hwnd.ToInt64(); iconic = [CompletionSoakWindow]::IsIconic($hwnd); visible = [CompletionSoakWindow]::IsWindowVisible($hwnd);
+        enabled = [CompletionSoakWindow]::IsWindowEnabled($hwnd); x = $box.L; y = $box.T; width = $box.R - $box.L; height = $box.B - $box.T;
+        nodes = $nodes; windows = $windows }
+}
 function Find([string]$id) {
     $findClock = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -57,6 +84,9 @@ function Find([string]$id) {
         if ($node -and $node.Current.ProcessId -eq $OwnedProcessId -and -not $node.Current.IsOffscreen -and $node.Current.BoundingRectangle.Width -gt 0) { return $node }
         Start-Sleep -Milliseconds 50
     } while ($findClock.Elapsed.TotalSeconds -lt 15)
+    $state = Read-WindowState $id
+    Event 'observed' ('lookup.' + $id) $state
+    if ($state.iconic) { throw "Owned main HWND is minimized during $id lookup." }
     throw "Visible owned control absent within15s: $id"
 }
 function Invoke([string]$id) {
@@ -81,7 +111,10 @@ function Jump-Page([int]$page) { Action ('history.jump.' + $page) { (Find 'Histo
 function Capture([string]$name) {
     Action ('capture.' + $name) {
         $path = Join-Path $Evidence ($name + '.png'); [CompletionSoakWindow]::Capture($hwnd, $OwnedProcessId, $path)
-        Event 'screenshot' $name @{ hwnd = $hwnd.ToInt64(); dpi = [CompletionSoakWindow]::GetDpiForWindow($hwnd); sha256 = (Get-FileHash -LiteralPath $path).Hash }
+        $sha = [Security.Cryptography.SHA256]::Create(); $stream = [IO.File]::OpenRead($path)
+        try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+        finally { $stream.Dispose(); $sha.Dispose() }
+        Event 'screenshot' $name @{ hwnd = $hwnd.ToInt64(); dpi = [CompletionSoakWindow]::GetDpiForWindow($hwnd); sha256 = $hash }
     }
 }
 function Switch-Shell([string]$choice, [int]$mode) {
@@ -105,13 +138,40 @@ function Switch-Shell([string]$choice, [int]$mode) {
 try {
     $process = Get-Process -Id $OwnedProcessId; Assert-Owned
     Event 'begin' 'startup.hwnd'; $startup = [Diagnostics.Stopwatch]::StartNew()
-    while ($process.MainWindowHandle -eq [IntPtr]::Zero -and $startup.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100; Assert-Owned }
-    $hwnd = $process.MainWindowHandle; if ($hwnd -eq [IntPtr]::Zero) { throw 'Main HWND absent within30s' }
-    Assert-Owned; $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+    $element = [System.Windows.Automation.AutomationElement]
+    $ownedWindow = [System.Windows.Automation.AndCondition]::new(
+        [System.Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty, $OwnedProcessId),
+        [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty, 'MainWindow'))
+    do {
+        Assert-Owned
+        $root = $element::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $ownedWindow)
+        if ($root) { break }
+        Start-Sleep -Milliseconds 100
+    } while ($startup.Elapsed.TotalSeconds -lt 30)
+    if (!$root) { throw 'Main window absent within30s' }
+    $hwnd = [IntPtr]$root.Current.NativeWindowHandle
     Event 'end' 'startup.hwnd' @{ hwnd = $hwnd.ToInt64(); dpi = [CompletionSoakWindow]::GetDpiForWindow($hwnd) }
     $history = Get-Content -LiteralPath (Join-Path $DataRoot 'history.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $recordCount = $history.Count; if ($recordCount -le 40) { throw 'Collection soak requires more than40 history records for paging' }
     Navigate 'NavDownloads' 'DownloadUrlInput'; Capture 'soak-start'
+    if ($Scenario -eq 'VerifyMinimize') {
+        Navigate 'NavLive' 'LiveUrlInput'
+        $available = Read-WindowState 'NavOther'
+        Event 'observed' 'minimize.before' $available
+        if ($available.iconic -or @($available.nodes | Where-Object { $_.present -and !$_.offscreen -and $_.width -gt 0 }).Count -ne 2) { throw 'NavOther must be available before the controlled minimize.' }
+        [void][CompletionSoakWindow]::ShowWindowAsync($hwnd, 6)
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        while (![CompletionSoakWindow]::IsIconic($hwnd) -and $wait.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 50 }
+        $minimized = Read-WindowState 'NavOther'; Event 'observed' 'minimize.during' $minimized; Capture 'repro-minimized'
+        if (!$minimized.iconic -or @($minimized.nodes | Where-Object { $_.present -and !$_.offscreen -and $_.width -gt 0 }).Count) { throw 'Controlled minimize did not produce the inaccessible native state.' }
+        [void][CompletionSoakWindow]::ShowWindowAsync($hwnd, 9)
+        Navigate 'NavOther' 'OtherPageTitle'
+        $restored = Read-WindowState 'NavOther'; Event 'observed' 'minimize.restored' $restored
+        if ($restored.iconic -or @($restored.nodes | Where-Object { $_.present -and !$_.offscreen -and $_.width -gt 0 }).Count -ne 2) { throw 'Navigation was not restored on the same HWND.' }
+        Capture 'repro-restored'
+        $result = 'PASS'
+        return
+    }
     $soakClock = [Diagnostics.Stopwatch]::StartNew(); $soakStartUtc = [DateTime]::UtcNow
     Event 'soak' 'started' @{ durationSeconds = $DurationSeconds; historyRecords = $recordCount }
     $nextRound = 0; $nextShell = 300; $nextCapture = 600; $lastTick = 0.0; $historyVisit = 0
@@ -175,7 +235,7 @@ finally {
         } catch { $result = 'FAIL'; $failure = $_.ToString(); Event 'failure' 'shutdown' @{ error = $failure } }
     }
     @{ result = $result; failure = $failure; pid = $OwnedProcessId; startUtcTicks = $OwnedStartUtcTicks; hwnd = $hwnd.ToInt64();
-        durationSeconds = $DurationSeconds; activeSeconds = $activeSeconds; rounds = $rounds; shellRoundtrips = $shellRounds; periodicScreenshots = $captures;
+        scenario = $Scenario; durationSeconds = $DurationSeconds; activeSeconds = $activeSeconds; rounds = $rounds; shellRoundtrips = $shellRounds; periodicScreenshots = $captures;
         visitedHistoryPages = @($visitedPages | Sort-Object) } |
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $Evidence 'native-result.json') -Encoding UTF8
     $events.Dispose()
