@@ -42,6 +42,10 @@ The primary table reflects the Stage 6A.3 implementation and qualification evide
 
 The current milestone has 23 open issues. #4 has exact-source CI and a targeted pass for the second-check regression and is eligible for owner closure review. The development ZIP passed archived installer transitions, short real VOD/LIVE, service-level tool retention and same-volume Organizer recovery. The [Stage 7A report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md) lists the evidence and closure boundary for each issue. #23 remains blocked on the original incident evidence. #8 retains the deferred auto-hide report.
 
+## Stage 7A.4 status update
+
+#9 has a narrowed and measured History search change. Keep the issue open for native input, shared CPU, dedicated 60-minute performance and the unresolved historical memory incident. #5, #8, #17, #20 and #22 retain their clean/runtime, native, physical LAN and update acceptance gates. #23 still depends on incident evidence. The read-only VirtualBox audit identifies a potential test environment pending permission for a separate clone. [Stage 7A.4 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A4-REPORT.md)
+
 ## Stage 6B status update
 
 | Issues | Development evidence | Qualification |

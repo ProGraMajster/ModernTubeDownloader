@@ -81,3 +81,7 @@ The development scope for 1.4.0 is frozen. Stage 6B covers Diagnostics and Batch
 ## Stage 7A
 
 The private Release package passed four archived upgrades and one private next-version transaction, packaged CoreCLR and hostpolicy checks, short controlled real-tool VOD/LIVE, service-level tool retention and same-volume Organizer recovery. The result is **MANUAL QUALIFICATION REQUIRED** pending the clean Windows matrix, physical native and LAN checks, real provider coverage and isolated sustained workload. The November 27 soak retains its original FAIL and partial measurements. The integration PR remains draft. [Stage 7A report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md) · [Manual QA](MODERNTUBEDOWNLOADER-1.4.0-MANUAL-QA.md)
+
+## Stage 7A.4
+
+The History probe now tracks elapsed time and separates the real text search cost from the TestHost timer artifact. Bounded worker comparisons shorten large unscoped queries while preserving the original locale, order and cancellation behavior. Native acceptance remains on the release path. The Windows 11 24H2 VirtualBox machine was audited powered off. Dedicated guest qualification, physical device acceptance and the exact stable-metadata package precede Stage 7B review. [Stage 7A.4 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A4-REPORT.md)
