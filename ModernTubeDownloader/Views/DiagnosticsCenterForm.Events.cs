@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using ModernFormsNext;
+using ModernFormsNext.WindowKit.Threading;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Theming;
 
@@ -328,16 +329,19 @@ internal sealed partial class DiagnosticsCenterForm
                 var boundary = active.Until is { } until && until < anchor ? until : anchor;
                 return (snapshot, await reader.PageAsync(active with { Until = boundary }, start, PageSize, token), anchor);
             }, token);
-            token.ThrowIfCancellationRequested();
-            logSnapshot = snapshot;
-            if (page is null) return;
-            pageAnchor = anchor;
-            ShowActiveFilters(active);
-            if (!page.Events.SequenceEqual(lastRows) || logRows!.Rows.Count != page.Events.Count) SetLogRows(page.Events);
-            previous!.Enabled = start > 0;
-            next!.Enabled = page.HasMore;
-            status.Text = F("LogPage", start / PageSize + 1, page.Events.Count,
-                page.ReadStats.Malformed + page.ReadStats.Incomplete, page.ReadStats.UnavailableFiles);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                logSnapshot = snapshot;
+                if (page is null) return;
+                pageAnchor = anchor;
+                ShowActiveFilters(active);
+                if (!page.Events.SequenceEqual(lastRows) || logRows!.Rows.Count != page.Events.Count) SetLogRows(page.Events);
+                previous!.Enabled = start > 0;
+                next!.Enabled = page.HasMore;
+                status.Text = F("LogPage", start / PageSize + 1, page.Events.Count,
+                    page.ReadStats.Malformed + page.ReadStats.Incomplete, page.ReadStats.UnavailableFiles);
+            });
         }, showWorking: !polling);
     }
 
