@@ -89,11 +89,12 @@ compressed/uncompressed sizes and depth are bounded. Existing reparse points are
 rejected. The installer records safe operation codes, exception types and HRESULTs.
 The optional restart goes through the application's normal single-instance startup.
 
-An update from 1.3.0 or 1.3.1 still runs that version's updater first. For a failed
-installation or a 1.3.1 updater that cannot start, exit the app, back up its profile
-and extract the full verified ZIP to a new writable folder. Start the new executable
-with the existing profile. Keep the existing installation and transaction evidence
-while verifying the replacement. Do not mix individual DLLs between installations.
+An update from 1.3.0 or 1.3.1 still runs that version's updater first. If it fails
+or cannot start, exit the application and back up the entire profile. Verify the
+SHA-256 of the approved Windows x64 ZIP and extract the complete ZIP into a new
+writable directory. Start that copy and check History, queue, Batch and settings.
+Keep the original installation and transaction evidence until the replacement
+is verified. Repair any optional registration tied to the old executable path.
 
 Validation must include the real updater process against an isolated synthetic
 installation. Never use a user's existing installation as an update fixture.

@@ -54,7 +54,7 @@ internal static partial class HeadlessQualification
                 var search = Control<TextBox>("HistorySearch")!;
                 clock.Restart();
                 search.Text = "SYNTHETIC QA 00049";
-                Pump(() => Matches(1));
+                Pump(() => Matches(records > 49 ? 1 : 0));
                 timings["searchMs"] = clock.Elapsed.TotalMilliseconds;
                 search.Text = "";
                 Pump(() => Matches(records));

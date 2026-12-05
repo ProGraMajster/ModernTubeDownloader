@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$FfmpegPath,
     [Parameter(Mandatory)][string]$FfprobePath,
     [Parameter(Mandatory)][string]$DenoPath,
+    [string]$PackageDirectory,
     [ValidateRange(5, 90)][int]$CaptureSeconds = 30,
     [switch]$ParallelDownloads,
     [switch]$RestartDuringCapture,
@@ -25,7 +26,9 @@ if ($NoRetryAfterInterruption -and -not $InterruptDownloader) {
 
 $ErrorActionPreference = 'Stop'
 $repo = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$app = Join-Path $repo 'artifacts/release/win-x64/ModernTubeDownloader.exe'
+$package = if ($PackageDirectory) { (Resolve-Path -LiteralPath $PackageDirectory).Path }
+    else { Join-Path $repo 'artifacts/release/win-x64' }
+$app = Join-Path $package 'ModernTubeDownloader.exe'
 foreach ($required in @($app, $YtDlpPath, $FfmpegPath, $FfprobePath, $DenoPath)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing binary: $required" }
 }
@@ -81,6 +84,7 @@ $process = $null
 try {
     $process = Start-Process -FilePath $app -WindowStyle Hidden -PassThru
     $base = "http://127.0.0.1:$port"
+    $mutationHeaders = @{ Origin = $base; 'X-MTD-Request' = '1' }
     $deadline = [System.Diagnostics.Stopwatch]::StartNew()
     $item = $null
     do {
@@ -98,7 +102,7 @@ try {
     $maxVodActive = 0
     $maxCaptureChildren = 0
     if ($ParallelDownloads) {
-        Invoke-RestMethod -Method Post -Uri "$base/api/queue/pause" -TimeoutSec 10 | Out-Null
+        Invoke-RestMethod -Method Post -Uri "$base/api/queue/pause" -Headers $mutationHeaders -TimeoutSec 10 | Out-Null
         # Three bounded sections of Blender's public Sintel video. The remote
         # keeps its production YouTube-only allowlist; the harness does not bypass it.
         foreach ($offset in @(0,2,4)) {
@@ -106,9 +110,9 @@ try {
                 quality='360'; container='Mkv'; rangeMode='custom'
                 from=([TimeSpan]::FromSeconds($offset).ToString('hh\:mm\:ss'))
                 to=([TimeSpan]::FromSeconds($offset+8).ToString('hh\:mm\:ss')) } | ConvertTo-Json
-            Invoke-RestMethod -Method Post -Uri "$base/api/queue/add" -ContentType 'application/json' -Body $body -TimeoutSec 40 | Out-Null
+            Invoke-RestMethod -Method Post -Uri "$base/api/queue/add" -Headers $mutationHeaders -ContentType 'application/json' -Body $body -TimeoutSec 40 | Out-Null
         }
-        Invoke-RestMethod -Method Post -Uri "$base/api/queue/resume" -TimeoutSec 10 | Out-Null
+        Invoke-RestMethod -Method Post -Uri "$base/api/queue/resume" -Headers $mutationHeaders -TimeoutSec 10 | Out-Null
         $parallelClock = [System.Diagnostics.Stopwatch]::StartNew()
         do {
             # Invoke-RestMethod writes a JSON array as one pipeline object;
@@ -185,7 +189,7 @@ try {
                 Start-Sleep -Seconds 1
             } while ($deadline.Elapsed.TotalSeconds -lt 20)
             if (-not $item -or $item.state -ne 'Interrupted') { throw 'Published LIVE was not resumable after restart.' }
-            Invoke-RestMethod -Method Post -Uri "$base/api/live/$queueId/resume" -TimeoutSec 10 | Out-Null
+            Invoke-RestMethod -Method Post -Uri "$base/api/live/$queueId/resume" -Headers $mutationHeaders -TimeoutSec 10 | Out-Null
         }
         $deadline.Restart()
         do {
@@ -202,7 +206,7 @@ try {
 
     if (-not $NoRetryAfterInterruption) {
         Start-Sleep -Seconds $CaptureSeconds
-        Invoke-RestMethod -Method Post -Uri "$base/api/live/$queueId/stop" -TimeoutSec 10 | Out-Null
+        Invoke-RestMethod -Method Post -Uri "$base/api/live/$queueId/stop" -Headers $mutationHeaders -TimeoutSec 10 | Out-Null
         $deadline.Restart()
         do {
             $items = @(Invoke-RestMethod -Uri "$base/api/live" -TimeoutSec 3)
@@ -213,8 +217,8 @@ try {
         if ($item.state -ne 'Completed') { throw "Published LIVE ended as $($item.state)." }
     }
 
-    $saved = @(Get-Content -LiteralPath (Join-Path $root 'live-sessions.json') -Raw | ConvertFrom-Json)[0]
-    $allHistory = @(Get-Content -LiteralPath (Join-Path $root 'history.json') -Raw | ConvertFrom-Json)
+    $saved = (Get-Content -LiteralPath (Join-Path $root 'live-sessions.json') -Raw | ConvertFrom-Json)[0]
+    $allHistory = Get-Content -LiteralPath (Join-Path $root 'history.json') -Raw | ConvertFrom-Json
     $history = @($allHistory | Where-Object wasLiveRecording -eq $true)
     $expectedParts = if ($RestartDuringCapture -or
         ($InterruptDownloader -and -not $NoRetryAfterInterruption)) { 2 } else { 1 }
@@ -224,7 +228,7 @@ try {
         ((1..$expectedParts) -join ',')) {
         throw 'Published LIVE has no verified output or History part.'
     }
-    $vodPersistence = @(Get-Content -LiteralPath (Join-Path $root 'queue.json') -Raw | ConvertFrom-Json)
+    $vodPersistence = Get-Content -LiteralPath (Join-Path $root 'queue.json') -Raw | ConvertFrom-Json
     if (@($vodPersistence | Where-Object { $_.liveSession }).Count) { throw 'LIVE leaked into normal queue persistence.' }
     $probe = $null
     foreach ($entry in $history) {
