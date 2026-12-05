@@ -155,6 +155,7 @@ public sealed partial class ExperiencePresentationTests
         Assert.Equal(userContinue ? StartupUpdateOutcome.Deferred : StartupUpdateOutcome.TimedOut, startup.Outcome);
         Assert.False(services.Updates.InstallationPending);
         Assert.Null(services.Updates.State.LastStartupAttemptVersion);
+        await services.ShutdownAsync();
 
         async Task RunAsync()
         {
@@ -233,6 +234,7 @@ public sealed partial class ExperiencePresentationTests
             Ui(host, () => panel.LayoutForWidth(width));
             Assert.Equal(settled, panel.Height);
         }
+        await services.ShutdownAsync();
     }
 
     [Theory]
