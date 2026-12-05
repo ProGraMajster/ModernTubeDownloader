@@ -151,7 +151,9 @@ public sealed partial class ApplicationUpdateTests
 public sealed partial class ExperiencePresentationTests
 {
     [Theory]
+    [InlineData("en", 80, true)]
     [InlineData("pl", 100, true)]
+    [InlineData("fr-FR", 150, false)]
     [InlineData("de-DE", 200, false)]
     public async Task StartupUpdateChoiceShowsVersionAndOnlyEnablesEligibleInstall(string language, int scale, bool canInstall)
     {
@@ -174,6 +176,14 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(canInstall, install.Enabled);
             Assert.True(install.Visible && skip.Visible && skip.Enabled);
             Assert.True(skip.Right <= root.Width);
+            Assert.True(skip.Parent!.Top + skip.Bottom <= root.Height);
+            Assert.True(Find<Button>(root, "StartupUpdateContinue").Enabled);
+            if (Environment.GetEnvironmentVariable("MTD_STAGE6B_EVIDENCE") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                using var capture = window.CaptureRenderedSnapshot();
+                File.WriteAllBytes(Path.Combine(directory, $"startup-{language}-{scale}.png"), capture.EncodePng());
+            }
             Click(host, root, canInstall ? "StartupUpdateInstallNow" : "StartupUpdateSkip");
             Pump(host, () => decision!.IsCompleted);
             Assert.Equal(canInstall ? StartupUpdateChoice.UpdateNow : StartupUpdateChoice.Skip, await decision!);

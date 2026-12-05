@@ -14,6 +14,7 @@
 <body>
   <main class="shell">
     <header><div class="brand"><span class="mark">▶↓</span><div><strong>ModernTubeDownloader</strong><small id="subtitle">Local network remote</small></div></div><div class="remoteControls"><label for="language" id="languageLabel">Language</label><select id="language"><option value="app">Z aplikacji / Follow app</option><option value="pl">Polski</option><option value="en">English (United States)</option><option value="browser">Przeglądarka / Browser</option></select><span class="pill" id="connection">—</span><button type="button" id="logout" class="secondary" hidden>Disconnect</button></div></header>
+    <p id="connectionNotice" role="status" hidden></p>
     <p id="authDisabled" role="status" hidden></p>
     <section class="panel" id="loginPanel">
       <h1 id="loginTitle">Połącz z aplikacją</h1>
@@ -23,7 +24,7 @@
     <div id="dashboard" hidden>
       <section id="readinessPanel" class="panel" hidden>
         <h2 id="readinessHeading">Download readiness</h2>
-        <p id="readinessEngine"></p>
+        <p id="readinessEngine" class="readinessSummary"></p>
         <p id="readinessTools"></p>
         <p id="readinessStorage"></p>
       </section>

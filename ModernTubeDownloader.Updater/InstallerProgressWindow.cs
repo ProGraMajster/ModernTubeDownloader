@@ -50,7 +50,7 @@ internal static class InstallerProgressWindow
 
             SendText(window, SetElement, MainInstruction, text[(int)frame.Phase]);
             var detail = frame.Total > 0
-                ? string.Create(culture, $"[{frame.Done:N0} / {frame.Total:N0}]")
+                ? string.Create(culture, $"{frame.Done:N0} / {frame.Total:N0}   ·   {(100m * frame.Done / frame.Total):N0}%")
                 : frame.Terminal ? "" : text[0];
             SendText(window, SetElement, Content, detail);
             var marquee = frame.Total == 0 && !frame.Terminal;
@@ -73,7 +73,7 @@ internal static class InstallerProgressWindow
             MainInstruction = text[(int)InstallerPhase.Wait],
             Content = text[0],
             Callback = Marshal.GetFunctionPointerForDelegate(callback),
-            Width = 225
+            Width = 270
         };
         var result = ShowDialog(ref config, out _, out _, out _);
         GC.KeepAlive(callback);

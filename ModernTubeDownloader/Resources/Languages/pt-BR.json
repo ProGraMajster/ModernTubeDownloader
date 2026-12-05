@@ -1827,5 +1827,7 @@
   "Preset.Explicit": "Definido na predefinição",
   "HistoryLocationAudit.Candidates": "Candidatos",
   "Tools.Storage.LegacyReview": "Instalação antiga de origem não confirmada. Verifique a pasta manualmente. A limpeza automática não a inclui.",
-  "Organizer.PrepareMissingAction": "Preparar ausentes em lote"
+  "Organizer.PrepareMissingAction": "Preparar ausentes em lote",
+  "Startup.CurrentVersion": "Versão instalada",
+  "Startup.TargetVersion": "Versão da atualização"
 }

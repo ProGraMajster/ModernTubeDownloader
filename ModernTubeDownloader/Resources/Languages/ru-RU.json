@@ -1827,5 +1827,7 @@
   "Preset.Explicit": "Задано в пресете",
   "HistoryLocationAudit.Candidates": "Кандидаты",
   "Tools.Storage.LegacyReview": "Старая установка с неподтверждённым происхождением. Проверьте папку вручную. Автоматическая очистка её пропустит.",
-  "Organizer.PrepareMissingAction": "Подготовить недостающее в Batch"
+  "Organizer.PrepareMissingAction": "Подготовить недостающее в Batch",
+  "Startup.CurrentVersion": "Установленная версия",
+  "Startup.TargetVersion": "Версия обновления"
 }

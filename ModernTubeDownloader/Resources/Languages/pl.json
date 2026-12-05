@@ -1827,5 +1827,7 @@
   "Preset.Explicit": "Ustawione w presecie",
   "HistoryLocationAudit.Candidates": "Kandydaci",
   "Tools.Storage.LegacyReview": "Starsza instalacja bez potwierdzonego pochodzenia. Sprawdź folder ręcznie. Automatyczne czyszczenie go pomija.",
-  "Organizer.PrepareMissingAction": "Przygotuj brakujące w Batch"
+  "Organizer.PrepareMissingAction": "Przygotuj brakujące w Batch",
+  "Startup.CurrentVersion": "Zainstalowana wersja",
+  "Startup.TargetVersion": "Wersja aktualizacji"
 }

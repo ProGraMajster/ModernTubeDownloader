@@ -12,7 +12,9 @@ const assetTypes = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'tex
 const allowed = new Set(['/index.html', '/app.js', '/app.css', '/time-input.js', '/time-input.css', '/i18n.js', '/remote-queue.css']);
 const job = { id: 'test-job', position: 31, title: 'Synthetic transfer with a long title',
     status: 'Queued', statusText: 'Queued', priority: 'Normal', priorityText: 'Normal', progress: 0 };
-const live = { id: 'live-fixture', title: 'Synthetic LIVE', state: 'Recording', stateText: 'Recording', isActive: true };
+const live = { id: 'live-fixture', title: 'Studio session · synthetic LIVE', state: 'Recording', stateText: 'Recording', isActive: true,
+    recordedSeconds: 127, bytes: 42 * 1048576, quality: '720p', partsCount: 2 };
+const captures = process.env.MTD_STAGE6B_EVIDENCE;
 let disconnected = false, paired = true, eligible = true, posts = 0, pairs = 0;
 const pageRequests = [];
 
@@ -43,10 +45,15 @@ const server = http.createServer(async (request, response) => {
         pageRequests.push(url.searchParams.toString());
         const page = Number(url.searchParams.get('page'));
         const item = eligible ? job : { ...job, status: 'DownloadingVideo', statusText: 'Downloading', progress: 40 };
-        return respond(response, 200, { page, pageSize: 30, total: 62, items: [item] });
+        return respond(response, 200, { page, pageSize: 30, total: 62, items: page === 0 ? [item,
+            { ...job, id: 'completed-fixture', title: 'Archive session', status: 'Completed', statusText: 'Completed', progress: 100 },
+            { ...job, id: 'scheduled-fixture', title: 'Scheduled interview', status: 'Scheduled', statusText: 'Scheduled', priority: 'High', priorityText: 'High' }
+        ] : [item] });
     }
-    if (route === '/api/live/page') return respond(response, 200, { page: 0, pageSize: 30, total: 1, items: [live] });
-    if (route === '/api/queue/presets') return respond(response, 200, []);
+    if (route === '/api/live/page') return respond(response, 200, {
+        page: Number(url.searchParams.get('page')), pageSize: 30, total: 31, items: [live]
+    });
+    if (route === '/api/queue/presets') return respond(response, 200, [{ id: 'mtd-fixture-archive', name: 'Archive · subtitles and metadata' }]);
     if (route.endsWith('/priority') && request.method === 'POST') {
         posts++;
         if (!eligible) return respond(response, 409, {});
@@ -104,6 +111,10 @@ async function main() {
             return response.result.value;
         };
         const visible = id => `!document.getElementById(${JSON.stringify(id)}).hidden`;
+        async function capture(name) {
+            const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+            await fs.writeFile(path.join(captures, name), Buffer.from(data, 'base64'));
+        }
         const widthResults = [];
         await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
         await eventually(() => run(`document.getElementById('readinessPanel') && ${visible('dashboard')} && ${visible('readinessPanel')}`));
@@ -115,8 +126,23 @@ async function main() {
                   .every(control => { const bounds = control.getBoundingClientRect(); return bounds.left >= 0 && bounds.right <= innerWidth && bounds.width > 0; })
             })))`);
             assert.deepEqual(geometry, { viewport: width, document: width, controls: true });
+            if (captures && [320, 430].includes(width)) {
+                await fs.mkdir(captures, { recursive: true });
+                await run('window.scrollTo(0,0)');
+                await capture("remote-" + width + ".png");
+                if (width === 430) {
+                    await eventually(() => run("!!document.querySelector('[data-priority-editor] select')"));
+                    await run("document.getElementById('queueHeading').scrollIntoView()");
+                    await capture("remote-430-queue.png");
+                    await run('window.scrollTo(0,0)');
+                }
+            }
             widthResults.push(geometry);
         }
+        await eventually(() => run("Array.from($('namedPreset').options).some(option => option.value === 'mtd-fixture-archive')"));
+        await run(`$('url').value='https://www.youtube.com/watch?v=fixture'; $('namedPreset').value='mtd-fixture-archive'; $('quality').value='720'`);
+        await run(`$('liveNext').click()`);
+        await eventually(() => run(`$('livePage').textContent.startsWith('2 /')`));
         await run(`$('queueSearch').value = 'synthetic'; $('queueStatus').value = 'queued'; $('queueFilters').requestSubmit()`);
         await eventually(() => run(`$('queueNext').disabled === false`));
         await run(`$('queueNext').click()`);
@@ -126,6 +152,11 @@ async function main() {
         await run('poll()');
         assert.equal(await run(`${visible('dashboard')} && !$('readinessPanel').hidden`), false);
         assert.equal(await run(visible('dashboard')), true);
+        assert.equal(await run("!$('connectionNotice').hidden && $('connection').dataset.state === 'offline'"), true);
+        if (captures) {
+            await run('window.scrollTo(0,0)');
+            await capture("remote-430-offline.png");
+        }
         assert.equal(await run(`document.querySelector('[data-priority-editor] select').value`), 'High');
         disconnected = false;
         paired = false;
@@ -134,6 +165,9 @@ async function main() {
         await run(`$('pairingCode').value='fixture'; $('loginForm').requestSubmit()`);
         await eventually(() => run(visible('dashboard')));
         assert.equal(pairs, 1);
+        assert.equal(await run("$('connectionNotice').hidden && $('connection').dataset.state === 'online'"), true);
+        assert.equal(await run(`$('livePage').textContent.startsWith('2 /')`), true);
+        assert.equal(await run(`$('url').value.endsWith('fixture') && $('namedPreset').value==='mtd-fixture-archive' && $('quality').value==='720'`), true);
         assert.equal(await run(`$('queuePage').textContent.startsWith('2 /') && $('queueSearch').value==='synthetic' && $('queueStatus').value==='queued'`), true);
         assert.equal(await run(`document.querySelector('[data-priority-editor] select').value`), 'High');
         eligible = false;

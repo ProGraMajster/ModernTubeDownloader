@@ -1827,5 +1827,7 @@
   "Preset.Explicit": "In Vorlage festgelegt",
   "HistoryLocationAudit.Candidates": "Kandidaten",
   "Tools.Storage.LegacyReview": "Ältere Installation ohne bestätigte Herkunft. Prüfen Sie den Ordner manuell. Die automatische Bereinigung überspringt ihn.",
-  "Organizer.PrepareMissingAction": "Fehlende im Batch vorbereiten"
+  "Organizer.PrepareMissingAction": "Fehlende im Batch vorbereiten",
+  "Startup.CurrentVersion": "Installierte Version",
+  "Startup.TargetVersion": "Update-Version"
 }

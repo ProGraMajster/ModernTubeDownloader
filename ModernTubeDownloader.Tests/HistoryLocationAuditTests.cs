@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernFormsNext.Testing;
+using ModernFormsNext.WindowKit.Platform.Storage.FileIO;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
@@ -68,27 +69,53 @@ public sealed partial class ExperiencePresentationTests
     {
         using var fixture = new Fixture();
         using var services = await fixture.Services(AppThemeMode.Dark);
-        var sample = TestRow(Path.Combine(services.Paths.RootDirectory, "missing.mp4"));
-        await services.History.AddAsync(sample);
-        using (var host = ModernFormsTestHost.Create())
+        var evidence = Environment.GetEnvironmentVariable("MTD_STAGE6B_EVIDENCE");
+        var root = string.IsNullOrEmpty(evidence) ? services.Paths.RootDirectory
+            : Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), "MTD-History-" + Guid.NewGuid().ToString("N"))).FullName;
+        var sample = TestRow(Path.Combine(root, "Archive", "interview.mp4")) with { Title = "Interview archive" };
+        var search = Directory.CreateDirectory(Path.Combine(root, "Candidates"));
+        await File.WriteAllBytesAsync(Path.Combine(root, "existing.mp4"), [1, 2, 3]);
+        await File.WriteAllBytesAsync(Path.Combine(search.FullName, "interview.mp4"), [1, 2, 3]);
+        var existing = TestRow(Path.Combine(root, "existing.mp4")) with { Title = "Studio session" };
+        var missing = TestRow(Path.Combine(root, "field.mp4")) with { Title = "Field recording" };
+        DownloadHistoryEntry[] entries = [sample, existing, missing];
+        foreach (var row in entries) await services.History.AddAsync(row);
+        try
         {
-            services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
-            services.Appearance.Initialize();
-            using var owner = new Form();
-            using var history = new HistoryView(services, modern) { Visible = false };
-            owner.Controls.Add(history);
-            var parent = host.Show(owner, 1280, 900);
-            Ui(host, () => history.Visible = true);
-            Pump(host, () => Find<Button>(history, "HistoryAuditLocations").Enabled);
-            using var form = new HistoryLocationAuditForm(services, sample, [sample], [sample]);
-            var modal = host.ShowDialog(form, parent, new TestViewport(950, 720));
-            var surface = form.Controls.OfType<Panel>().Single();
-            Click(host, surface, "HistoryAuditStart");
-            Pump(host, () => Find<DataGridView>(surface, "HistoryAuditResults").Rows.Count == 1);
-            Assert.Contains(services.Localization["MediaVerification.FileMissing"], Find<TextBox>(surface, "HistoryAuditDetails").Text);
-            Ui(host, form.Close);
-            Pump(host, () => modal.IsClosed);
-            host.Dispatcher.ThrowUnhandledExceptions();
+            using (var host = ModernFormsTestHost.Create())
+            {
+                services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
+                services.Appearance.Initialize();
+                using var owner = new Form();
+                using var history = new HistoryView(services, modern) { Visible = false };
+                owner.Controls.Add(history);
+                var parent = host.Show(owner, 1280, 900);
+                Ui(host, () => history.Visible = true);
+                Pump(host, () => Find<Button>(history, "HistoryAuditLocations").Enabled);
+                using var form = new HistoryLocationAuditForm(services, null, entries, entries);
+                var modal = host.ShowDialog(form, parent, new TestViewport(950, 720));
+                var surface = form.Controls.OfType<Panel>().Single();
+                host.Services.Storage.Folders = [new BclStorageFolder(search)];
+                Click(host, surface, "HistoryAuditAddRoot");
+                Pump(host, () => Find<ComboBox>(surface, "HistoryAuditRoots").Items.Count == 1);
+                Click(host, surface, "HistoryAuditStart");
+                Pump(host, () => Find<DataGridView>(surface, "HistoryAuditResults").Rows.Count == 3);
+                Assert.Contains(services.Localization["MediaVerification.FileMissing"], Find<TextBox>(surface, "HistoryAuditDetails").Text);
+                Assert.Contains("interview.mp4", Find<TextBox>(surface, "HistoryAuditDetails").Text);
+                if (!string.IsNullOrEmpty(evidence))
+                {
+                    Directory.CreateDirectory(evidence);
+                    using var capture = modal.CaptureRenderedSnapshot();
+                    File.WriteAllBytes(Path.Combine(evidence, modern ? "history-modern.png" : "history-classic.png"), capture.EncodePng());
+                }
+                Ui(host, form.Close);
+                Pump(host, () => modal.IsClosed);
+                host.Dispatcher.ThrowUnhandledExceptions();
+            }
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(evidence)) Directory.Delete(root, true);
         }
         await services.ShutdownAsync();
     }

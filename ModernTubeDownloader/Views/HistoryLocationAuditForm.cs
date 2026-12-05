@@ -19,7 +19,7 @@ internal sealed class HistoryLocationAuditForm : Form
     private readonly ReviewTable listing;
     private readonly TextBox details = new AppThemeTextBox
     {
-        MultiLine = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, AccessibleAutomationId = "HistoryAuditDetails"
+        MultiLine = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, TextAlign = ContentAlignment.TopLeft, AccessibleAutomationId = "HistoryAuditDetails"
     };
     private readonly Label summary = AppUi.Muted(), heading = AppUi.Muted();
     private readonly Button add = new(), remove = new(), run = new(), cancel = new(),

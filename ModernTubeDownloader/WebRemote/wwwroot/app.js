@@ -22,12 +22,12 @@ function applyLanguage(){
   $("rangeMode").options[0].textContent=t("full");$("rangeMode").options[1].textContent=t("custom");
   $("footer").textContent=t(location.protocol==="https:"?"footerHttps":"footerHttp");
   $("logout").hidden=!authenticationRequired||$("dashboard").hidden;$("authDisabled").hidden=authenticationRequired;
-  setText($("connection"),t(connected?"online":"offline"));
+  renderConnection();
   renderReadiness(readiness);
   $("pauseButton").textContent=t(paused?"resume":"pause");
   $("language").value=i18n.preference;
   for(const option of $("language").options){if(option.value==="app")option.textContent=t("followApp");if(option.value==="browser")option.textContent=t("browserLanguage")}
-  $("message").textContent=messageKey?t(messageKey):"";
+  renderMessage();
   updateRangePreview();updateCountdown();
 }
 function timeParts(bound){return {hours:$(`${bound}Hours`).value,minutes:$(`${bound}Minutes`).value,seconds:$(`${bound}Seconds`).value}}
@@ -44,7 +44,10 @@ function updateRangeMode(){
   for(const bound of ["from","to"])for(const unit of ["Hours","Minutes","Seconds"])$(`${bound}${unit}`).disabled=!custom;
   updateRangePreview();
 }
-function message(key){messageKey=key;$("message").textContent=key?t(key):""}
+function renderMessage(){
+  setText($("message"),messageKey && (messageKey!=="connectionFailed" || $("connectionNotice").hidden)?t(messageKey):"");
+}
+function message(key){messageKey=key;renderMessage()}
 async function api(path, method="GET", body){
   const headers = {"X-MTD-Request":"1","X-MTD-Language":language,...(body?{"Content-Type":"application/json"}:{})};
   const response = await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"same-origin"});
@@ -57,7 +60,18 @@ async function api(path, method="GET", body){
   }
   return response.status===204?null:response.headers.get("content-type")?.includes("application/json")?response.json():null;
 }
-function setConnected(value){connected=value;setText($("connection"),t(value?"online":"offline"));if(!value)renderReadiness(null)}
+function renderConnection(){
+  const connection=$("connection");
+  connection.dataset.state=connected?"online":"offline";
+  setText(connection,t(connected?"online":"offline"));
+  $("connectionNotice").hidden=connected||$("dashboard").hidden;
+  setText($("connectionNotice"),$("connectionNotice").hidden?"":t("connectionFailed"));
+}
+function setConnected(value){
+  connected=value;
+  renderConnection();renderMessage();
+  if(!value)renderReadiness(null);
+}
 function showLogin(){sessionRevision++;queueSignature=null;liveSignature=null;nextPresetRefresh=0;$("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;setConnected(false);retainThumbnails([])}
 function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true)}
 function renderReadiness(snapshot){

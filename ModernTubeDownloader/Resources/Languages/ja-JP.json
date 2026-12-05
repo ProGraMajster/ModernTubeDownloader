@@ -1827,5 +1827,7 @@
   "Preset.Explicit": "プリセットで指定",
   "HistoryLocationAudit.Candidates": "候補",
   "Tools.Storage.LegacyReview": "出所が確認できない旧インストールです。フォルダーを手動で確認してください。自動クリーンアップの対象外です。",
-  "Organizer.PrepareMissingAction": "不足分をバッチで準備"
+  "Organizer.PrepareMissingAction": "不足分をバッチで準備",
+  "Startup.CurrentVersion": "インストール済みのバージョン",
+  "Startup.TargetVersion": "更新バージョン"
 }

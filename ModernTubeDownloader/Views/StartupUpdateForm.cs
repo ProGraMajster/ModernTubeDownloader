@@ -12,10 +12,11 @@ internal sealed class StartupUpdateForm : Form
     private StartupPhase bootstrapPhase;
     private readonly TaskCompletionSource firstPaint = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task FirstPaint => firstPaint.Task;
-    private readonly Panel surface = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Panel surface = new() { Dock = DockStyle.Fill }, footer = new();
+    private readonly AppScrollPanel body = new() { AutoScroll = true };
     private readonly PictureBox logo = new() { Image = AppBranding.Icon, SizeMode = PictureBoxSizeMode.Zoom };
-    private readonly Label title = AppUi.Heading("ModernTubeDownloader", 21);
-    private readonly Label version = AppUi.Muted(), status = AppUi.Heading("", 14), detail = AppUi.Muted();
+    private readonly Label title = AppUi.Heading("ModernTubeDownloader", 13);
+    private readonly Label version = AppUi.Muted(), status = AppUi.Heading("", 12), detail = AppUi.Muted();
     private readonly DashboardProgress progress = new() { Minimum = 0, Maximum = 100, IsIndeterminate = true };
     private readonly Button installButton = new DashboardButton(), continueButton = new DashboardButton(), skipButton = new DashboardButton();
     private readonly ModernFormsNext.Timer animation = new() { Interval = 40 };
@@ -40,10 +41,14 @@ internal sealed class StartupUpdateForm : Form
         AccessibilityObject.AutomationId = "StartupUpdateWindow";
         AppBranding.Apply(this);
         ExperienceVisual.Surface(surface);
+        ExperienceVisual.Surface(body);
+        ExperienceVisual.Surface(footer);
         AppTypography.SetDashboardPresentation(surface, true);
+        version.AccessibleAutomationId = "StartupUpdateVersions";
         status.AccessibleAutomationId = "StartupUpdateStatus";
         progress.AccessibleAutomationId = "StartupUpdateProgress";
-        title.Multiline = version.Multiline = status.Multiline = detail.Multiline = true;
+        title.AutoEllipsis = true;
+        version.Multiline = status.Multiline = detail.Multiline = true;
         continueButton.Text = text["Startup.Continue"];
         continueButton.AccessibleAutomationId = "StartupUpdateContinue";
         installButton.AccessibleAutomationId = "StartupUpdateInstallNow";
@@ -57,7 +62,9 @@ internal sealed class StartupUpdateForm : Form
         foreach (var button in new[] { installButton, continueButton, skipButton })
             button.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) ContinueWithoutUpdating(); };
         Controls.Add(surface);
-        surface.Controls.AddRange([logo, title, version, status, detail, progress, installButton, continueButton, skipButton]);
+        surface.Controls.AddRange([body, footer]);
+        body.Controls.AddRange([logo, title, version, status, detail, progress]);
+        footer.Controls.AddRange([installButton, continueButton, skipButton]);
         surface.SizeChanged += (_, _) => LayoutContent();
         AppTypography.RegisterLayout(surface, LayoutContent);
         Shown += (_, _) => { if (AppearancePresentation.Current.Global.Animations) animation.Start(); };
@@ -134,9 +141,10 @@ internal sealed class StartupUpdateForm : Form
 
     private void RefreshState()
     {
-        version.Text = (offer?.Version ?? startup?.TargetVersion) is { } target
-            ? text.Get("Updates.Versions", AppBranding.Version, target) : $"v{AppBranding.Version}";
-        var phase = startup?.Phase ?? bootstrapPhase;
+        var target = offer?.Version ?? startup?.TargetVersion;
+        version.Text = $"{text["Startup.CurrentVersion"]}  {AppBranding.Version}";
+        if (target is not null) version.Text += Environment.NewLine + $"{text["Startup.TargetVersion"]}  {target}";
+        var phase = offer is not null ? StartupPhase.Available : startup?.Phase ?? bootstrapPhase;
         status.Text = text[phase switch
         {
             StartupPhase.LoadSettings => "Startup.LoadSettings",
@@ -188,18 +196,12 @@ internal sealed class StartupUpdateForm : Form
 
     private void LayoutContent()
     {
-        const int inset = 24;
-        var width = Math.Max(1, surface.Width - 2 * inset);
-        logo.SetBounds(inset, 20, 44, 44);
-        title.SetBounds(inset + 56, 19, Math.Max(1, width - 56), DashboardVisual.LabelHeight(title, Math.Max(1, width - 56), 4));
-        version.SetBounds(title.Left, title.Bottom + 1, Math.Max(1, width - 56),
-            DashboardVisual.LabelHeight(version, Math.Max(1, width - 56), 3));
-        status.SetBounds(inset, Math.Max(logo.Bottom, version.Bottom) + 20, width, DashboardVisual.LabelHeight(status, width, 6));
-        detail.SetBounds(inset, status.Bottom + 6, width, DashboardVisual.LabelHeight(detail, width, 6));
-        progress.SetBounds(inset, detail.Bottom + 13, width, 7);
+        const int inset = 20;
+        var width = Math.Max(1, surface.ClientSize.Width - 2 * inset);
         var x = inset;
-        var y = (progress.Visible ? progress.Bottom : detail.Bottom) + 17;
+        var y = 10;
         var height = AppTypography.TextHeight(42);
+        var hasActions = false;
         foreach (var button in new[] { installButton, continueButton, skipButton })
         {
             if (!button.Visible) continue;
@@ -207,7 +209,23 @@ internal sealed class StartupUpdateForm : Form
             if (x != inset && x + buttonWidth > inset + width) { x = inset; y += height + 6; }
             button.SetBounds(x, y, buttonWidth, height);
             x += buttonWidth + 8;
+            hasActions = true;
         }
+        var footerHeight = hasActions ? y + height + 12 : 0;
+        var bodyHeight = Math.Max(1, surface.ClientSize.Height - footerHeight);
+        footer.SetBounds(0, bodyHeight, surface.ClientSize.Width, footerHeight);
+        body.SetBounds(0, 0, surface.ClientSize.Width, bodyHeight);
+
+        var origin = body.DisplayRectangle.Location;
+        var left = origin.X + inset;
+        width = Math.Max(1, width - 16);
+        logo.SetBounds(left, origin.Y + 14, 36, 36);
+        var headlineWidth = Math.Max(1, width - 46);
+        title.SetBounds(left + 46, origin.Y + 13, headlineWidth, DashboardVisual.LabelHeight(title, headlineWidth, 1));
+        version.SetBounds(left, Math.Max(logo.Bottom, title.Bottom) + 4, width, DashboardVisual.LabelHeight(version, width, 4));
+        status.SetBounds(left, version.Bottom + 10, width, DashboardVisual.LabelHeight(status, width, 5));
+        detail.SetBounds(left, status.Bottom + 4, width, DashboardVisual.LabelHeight(detail, width, 6));
+        progress.SetBounds(left, detail.Bottom + 8, width, 7);
     }
 
     protected override void Dispose(bool disposing)

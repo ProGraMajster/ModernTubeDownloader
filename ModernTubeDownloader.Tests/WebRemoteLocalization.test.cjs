@@ -47,7 +47,7 @@ test('Both resources cover static controls, actions, failures and time units',()
 function remotePage(preference,desktop='pl'){
   const elements=new Map(),values=new Map(preference?[['mtdRemoteLanguage',preference]]:[]);
   const element=id=>{
-    if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,options:Array.from({length:8},()=>({})),listeners:{},replacements:0,
+    if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,dataset:{},options:Array.from({length:8},()=>({})),listeners:{},replacements:0,
       append(){},replaceChildren(){this.replacements++},closest(){return null},addEventListener(name,handler){this.listeners[name]=handler}});
     return elements.get(id);
   };
