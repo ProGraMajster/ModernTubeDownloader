@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Effectieve instellingen bekijken",
   "Preset.UseSaved": "Opgeslagen preset gebruiken",
   "Preset.Explicit": "In preset ingesteld",
-  "HistoryLocationAudit.Candidates": "Kandidaten"
+  "HistoryLocationAudit.Candidates": "Kandidaten",
+  "Tools.Storage.LegacyReview": "Oudere installatie met onbevestigde herkomst. Controleer de map handmatig. Automatische opschoning slaat deze over.",
+  "Organizer.PrepareMissingAction": "Ontbrekende in batch klaarzetten"
 }

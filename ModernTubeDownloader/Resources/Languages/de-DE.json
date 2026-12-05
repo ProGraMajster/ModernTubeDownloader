@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Wirksame Einstellungen ansehen",
   "Preset.UseSaved": "Gespeicherte Vorlage verwenden",
   "Preset.Explicit": "In Vorlage festgelegt",
-  "HistoryLocationAudit.Candidates": "Kandidaten"
+  "HistoryLocationAudit.Candidates": "Kandidaten",
+  "Tools.Storage.LegacyReview": "Ältere Installation ohne bestätigte Herkunft. Prüfen Sie den Ordner manuell. Die automatische Bereinigung überspringt ihn.",
+  "Organizer.PrepareMissingAction": "Fehlende im Batch vorbereiten"
 }

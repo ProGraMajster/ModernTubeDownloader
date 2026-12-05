@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Aperçu des réglages effectifs",
   "Preset.UseSaved": "Utiliser le préréglage enregistré",
   "Preset.Explicit": "Défini dans le préréglage",
-  "HistoryLocationAudit.Candidates": "Candidats"
+  "HistoryLocationAudit.Candidates": "Candidats",
+  "Tools.Storage.LegacyReview": "Ancienne installation d’origine non confirmée. Vérifiez le dossier manuellement. Le nettoyage automatique l’exclut.",
+  "Organizer.PrepareMissingAction": "Préparer les manquants par lot"
 }

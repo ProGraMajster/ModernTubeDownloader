@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "실제 적용될 설정 미리 보기",
   "Preset.UseSaved": "저장된 프리셋 사용",
   "Preset.Explicit": "프리셋에 지정됨",
-  "HistoryLocationAudit.Candidates": "후보"
+  "HistoryLocationAudit.Candidates": "후보",
+  "Tools.Storage.LegacyReview": "출처가 확인되지 않은 이전 설치입니다. 폴더를 직접 확인하세요. 자동 정리에서 제외됩니다.",
+  "Organizer.PrepareMissingAction": "누락 항목을 일괄 준비"
 }

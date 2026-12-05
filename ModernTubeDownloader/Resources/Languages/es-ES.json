@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Ver configuración efectiva",
   "Preset.UseSaved": "Usar el preajuste guardado",
   "Preset.Explicit": "Definido en el preajuste",
-  "HistoryLocationAudit.Candidates": "Candidatos"
+  "HistoryLocationAudit.Candidates": "Candidatos",
+  "Tools.Storage.LegacyReview": "Instalación antigua de origen sin confirmar. Revisa la carpeta manualmente. Queda fuera de la limpieza automática.",
+  "Organizer.PrepareMissingAction": "Preparar faltantes en lote"
 }

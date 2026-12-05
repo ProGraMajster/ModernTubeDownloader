@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Anteprima delle impostazioni effettive",
   "Preset.UseSaved": "Usa il preset salvato",
   "Preset.Explicit": "Definito nel preset",
-  "HistoryLocationAudit.Candidates": "Candidati"
+  "HistoryLocationAudit.Candidates": "Candidati",
+  "Tools.Storage.LegacyReview": "Installazione precedente di origine non confermata. Controlla la cartella manualmente. La pulizia automatica la esclude.",
+  "Organizer.PrepareMissingAction": "Prepara i mancanti in Batch"
 }

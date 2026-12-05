@@ -39,6 +39,13 @@ public sealed partial class BatchDashboardPresentationTests
                 await File.WriteAllTextAsync(Path.Combine(source, name + ".json"),
                     System.Text.Json.JsonSerializer.Serialize(new { id = "clip-" + index, webpage_url = url, title = name }));
             }
+            ModernTubeDownloader.Organizer.MissingMediaReview? captureReview = null;
+            if (!string.IsNullOrEmpty(evidence))
+            {
+                var capturePlan = await services.Organizer.BuildPlanAsync(
+                    [new(session.FileName, session.OutputDirectory, Entries: session.Snapshot())], source, true, true);
+                captureReview = await services.Organizer.ReviewMissingAsync(capturePlan, Guid.NewGuid(), default);
+            }
             using (var host = ModernFormsTestHost.Create())
             {
                 services.Appearance.Initialize();
@@ -63,6 +70,12 @@ public sealed partial class BatchDashboardPresentationTests
                     Directory.CreateDirectory(evidence);
                     using var frame = shown.CaptureRenderedSnapshot();
                     File.WriteAllBytes(Path.Combine(evidence, modern ? "organizer-modern.png" : "organizer-classic.png"), frame.EncodePng());
+                    using var reviewForCapture = new OrganizerReviewForm(services, captureReview!);
+                    var reviewWindow = host.ShowDialog(reviewForCapture, shown, new TestViewport(840, 640));
+                    using var reviewFrame = reviewWindow.CaptureRenderedSnapshot();
+                    File.WriteAllBytes(Path.Combine(evidence, modern ? "missing-modern.png" : "missing-classic.png"), reviewFrame.EncodePng());
+                    reviewWindow.Close();
+                    host.ProcessPendingWork();
                 }
                 host.Dispatcher.Post(() => Find<Button>(surface, "OrganizerMoveAllVerified").PerformClick());
                 Pump(() => modal is not null);

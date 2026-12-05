@@ -15,6 +15,21 @@ public sealed partial class ToolManager
     internal Task<ToolStorageInventory> InspectStorageAsync(CancellationToken token)
         => RunRetentionAsync(clean: false, expected: null, token);
 
+    internal string? GetStorageReviewDirectory(ToolStorageRow row)
+    {
+        if (row.Reason != ToolRetentionReason.Unrecognized || row.Key is not { Length: > 0 } key) return null;
+        try
+        {
+            var versions = ToolPackageInstaller.VersionsDirectory(paths, row.Kind);
+            var candidate = OrganizerPathSafety.LocalPath(Path.Combine(paths.ToolsDirectory, key));
+            if (!OrganizerPathSafety.Comparer.Equals(Path.GetDirectoryName(candidate), versions) ||
+                !OrganizerPathSafety.Comparer.Equals(Path.GetRelativePath(paths.ToolsDirectory, candidate), key))
+                return null;
+            return OrganizerPathSafety.CheckAncestors(candidate, directoriesOnly: true) is not null ? candidate : null;
+        }
+        catch (Exception error) when (IsInventoryError(error)) { return null; }
+    }
+
     internal Task<ToolStorageInventory> CleanStorageAsync(ToolStorageInventory reviewed, CancellationToken token)
         => RunRetentionAsync(clean: true, reviewed.Rows.Where(row => row.Reason == ToolRetentionReason.Eligible)
             .Select(row => row.Key!).ToHashSet(StringComparer.OrdinalIgnoreCase), token);

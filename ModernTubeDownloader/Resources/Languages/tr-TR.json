@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Geçerli ayarları önizle",
   "Preset.UseSaved": "Kayıtlı önayarı kullan",
   "Preset.Explicit": "Önayarda ayarlandı",
-  "HistoryLocationAudit.Candidates": "Adaylar"
+  "HistoryLocationAudit.Candidates": "Adaylar",
+  "Tools.Storage.LegacyReview": "Sahipliği doğrulanmamış eski kurulum. Klasörü elle inceleyin. Otomatik temizleme bu kurulumu atlar.",
+  "Organizer.PrepareMissingAction": "Eksikleri toplu içe aktarmaya hazırla"
 }

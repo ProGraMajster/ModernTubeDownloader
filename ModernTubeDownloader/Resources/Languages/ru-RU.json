@@ -1825,5 +1825,7 @@
   "Preset.EffectivePreview": "Предпросмотр итоговых настроек",
   "Preset.UseSaved": "Использовать сохранённый пресет",
   "Preset.Explicit": "Задано в пресете",
-  "HistoryLocationAudit.Candidates": "Кандидаты"
+  "HistoryLocationAudit.Candidates": "Кандидаты",
+  "Tools.Storage.LegacyReview": "Старая установка с неподтверждённым происхождением. Проверьте папку вручную. Автоматическая очистка её пропустит.",
+  "Organizer.PrepareMissingAction": "Подготовить недостающее в Batch"
 }
