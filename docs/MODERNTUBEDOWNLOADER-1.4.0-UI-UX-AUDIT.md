@@ -2,6 +2,18 @@
 
 Zadania wynikają z makiety tabeli dostarczonej przez właściciela projektu oraz ze zrzutów testowych etapu 4 i 5. Zrzuty przedstawiają próbki syntetyczne renderowane na stanowisku testowym. W etapie 6A pozostawiono kompozycję natywnych ekranów do osobnej realizacji i kwalifikacji. [Bieżące dzienniki](diagnostics-center/logs.png) · [Wydajność](diagnostics-center/performance.png) · [Odzyskiwanie Batch](batch-recovery/modern-dark.png)
 
+## Stage 6B review
+
+| View | Qualified in headless testing | Remaining acceptance |
+| --- | --- | --- |
+| Diagnostics and Batch recovery | Bounded tables, labelled events and session facts, real chart samples, filtered follow, correlated evidence, safe export and session actions | Screen-reader semantics, physical DPI and real recovery outcomes |
+| Queue, named presets and History | Labelled selection scopes, separate queue columns, saved preset versus effective preview, candidate and identity evidence | Native task-specific settings and relink in a restarted process |
+| Command palette | Keyboard selection, alternate shortcut, Settings search and focus restoration in both shells | Native IME and focus interaction |
+| Organizer and tools | Fixed Batch preparation action, scoped handoff and a guarded manual folder review for unproven legacy packages | Native offline drives, approved tools and file integrity on deployment |
+| Startup and remote | Installed and update versions, fixed action footer and native installer count formatting. Chromium layout at 320–430 px and synthetic reconnection | Native installer captures, real restart, device and LAN acceptance |
+
+The prior criteria below remain as the baseline audit. The report links the before-and-after captures, targeted test coverage and the exact CI checks. The auto-hidden taskbar incident under #8 was observed on stable v1.3.2 and is deferred. [Stage 6B report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6B-UI-UX-REPORT.md)
+
 ## Centrum diagnostyczne
 
 | Priorytet | Obserwacja | Kryterium odbioru 6B |

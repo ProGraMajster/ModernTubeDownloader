@@ -38,6 +38,19 @@ The primary table reflects the Stage 6A.3 implementation and qualification evide
 | [#29](https://github.com/ProGraMajster/ModernTubeDownloader/issues/29) · Niezależność GUI od DLL aktualizatora, naprawa bez utraty profilu. | IMPLEMENTED | Wspólny bezpieczny protokół kompilowany do GUI zamiast załadowania helpera, paczka z dedykowanym runnerem, `StableReleaseMigrationTests`. [#30](https://github.com/ProGraMajster/ModernTubeDownloader/pull/30) · [Projekt](../ModernTubeDownloader/ModernTubeDownloader.csproj) | Stan loadera na regresyjnym komputerze nie jest znany. Odtworzono błąd na pomieszanych oficjalnych binariach. Obie ścieżki aktualizatora nadal kwalifikowane osobno. |
 | [#31](https://github.com/ProGraMajster/ModernTubeDownloader/issues/31) · Ograniczony logger, bezpieczne logi i eksport w 1.3.2. | IMPLEMENTED | `64079f6`, `2f18123`, [#30](https://github.com/ProGraMajster/ModernTubeDownloader/pull/30), [#33](https://github.com/ProGraMajster/ModernTubeDownloader/pull/33). `DiagnosticLoggingTests` i rozszerzenia #32. | Jawne pokrycie eksportu i obsługa presji w #42. Brak alarmu utraty nie dowodzi kompletności historycznych plików. |
 
+## Stage 6B status update
+
+| Issues | Development evidence | Qualification |
+| --- | --- | --- |
+| #28, #32 | Bounded recovery sessions and event table, diagnosis states and timelines | Native and real-profile scenarios pending |
+| #10, #11, #12, #13, #15 | Shared UX changes and selected TestHost workflows | Native accessibility, actual media and durable-data acceptance pending |
+| #63 | Active v1.3.2-layout installation reopened from historical state with no download. Unproven folders remain inspectable | Production ownership and free-space delta remain unknown |
+| #64, #65, #66 | Target revalidation and reviewed cross-page moves retained. Batch preparation is visible without scrolling | Native scope, physical volumes and real provider acceptance pending |
+| #17, #18, #22 | Startup action layout, 16 catalog contracts and browser layout at 320–430 px | Native installer, phone/LAN and accessibility pending |
+| #8, #23 | Automatic taskbar hiding remains deferred. Initial journal access denial remains undiagnosed | Both issues stay open |
+
+The report lists the full current milestone issue set and remaining scenarios. The earlier tables retain the original audit, acceptance boundaries and evidence. [Stage 6B report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6B-UI-UX-REPORT.md)
+
 ## Polityka startu i instalacji
 
 | Obszar | Sprawdzone przepływy i granice |

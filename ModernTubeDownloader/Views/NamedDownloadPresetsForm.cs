@@ -150,10 +150,14 @@ internal sealed class NamedDownloadPresetsForm : Form
         return string.Join(Environment.NewLine, lines);
     }
 
-    internal static async Task<bool> ConfirmAsync(AppServices services, Form owner, EffectiveDownloadPreset preset)
+    internal static async Task<bool> ConfirmAsync(AppServices services, Form owner, EffectiveDownloadPreset preset,
+        IReadOnlyList<string>? taskOverrides = null)
     {
         var text = services.Localization;
-        using var confirm = AppMessageBox.Confirmation(text["Preset.Title"], Describe(services, preset),
+        var body = Describe(services, preset);
+        if (taskOverrides is { Count: > 0 })
+            body = text["Preset.TaskOverrides"] + " · " + string.Join(" · ", taskOverrides) + Environment.NewLine + Environment.NewLine + body;
+        using var confirm = AppMessageBox.Confirmation(text["Preset.Title"], body,
             text["Preset.Use"], text["Common.Cancel"], "NamedPresetConfirm");
         confirm.Size = new(Math.Max(620, confirm.Size.Width), AppTypography.TextHeight(430));
         return await confirm.ShowDialog(owner) == DialogResult.Yes;

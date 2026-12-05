@@ -1827,5 +1827,8 @@
   "Preset.Explicit": "프리셋에 지정됨",
   "HistoryLocationAudit.Candidates": "후보",
   "Tools.Storage.LegacyReview": "출처가 확인되지 않은 이전 설치입니다. 폴더를 직접 확인하세요. 자동 정리에서 제외됩니다.",
-  "Organizer.PrepareMissingAction": "누락 항목을 일괄 준비"
+  "Organizer.PrepareMissingAction": "누락 항목을 일괄 준비",
+  "Startup.CurrentVersion": "설치된 버전",
+  "Startup.TargetVersion": "업데이트 버전",
+  "Preset.TaskOverrides": "이 작업에 지정됨"
 }

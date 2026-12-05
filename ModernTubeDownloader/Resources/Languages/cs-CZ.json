@@ -1827,5 +1827,8 @@
   "Preset.Explicit": "Z předvolby",
   "HistoryLocationAudit.Candidates": "Kandidáti",
   "Tools.Storage.LegacyReview": "Starší instalace bez potvrzeného původu. Složku zkontrolujte ručně. Automatické čištění ji vynechá.",
-  "Organizer.PrepareMissingAction": "Připravit chybějící v dávce"
+  "Organizer.PrepareMissingAction": "Připravit chybějící v dávce",
+  "Startup.CurrentVersion": "Nainstalovaná verze",
+  "Startup.TargetVersion": "Verze aktualizace",
+  "Preset.TaskOverrides": "Nastaveno pro tuto úlohu"
 }

@@ -34,6 +34,12 @@ public sealed partial class ExperiencePresentationTests
             Assert.DoesNotContain(services.Localization["CommandPalette.FindHistory"], list.Items.Cast<object>().Select(item => item.ToString()));
             first.Input.PressKey(Keys.Down);
             Assert.Equal(1, list.SelectedIndex);
+            if (Environment.GetEnvironmentVariable("MTD_STAGE6B_EVIDENCE") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                using var capture = first.CaptureRenderedSnapshot();
+                File.WriteAllBytes(System.IO.Path.Combine(directory, modern ? "palette-modern.png" : "palette-classic.png"), capture.EncodePng());
+            }
             var selector = Find<ComboBox>(root, "CommandPaletteShortcut");
             Ui(host, () => selector.SelectedIndex = (int)CommandPaletteShortcut.ControlShiftK);
             Pump(host, () => selector.Enabled);

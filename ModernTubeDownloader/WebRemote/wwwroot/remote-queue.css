@@ -12,3 +12,20 @@
 #queueFilters{align-items:end;margin-bottom:12px}
 #queueFilterApply{justify-self:start;margin-top:8px}
 @media(prefers-color-scheme:light){.countdown{color:#155caa}.completedSection{border-color:#e2e9f2}.completedSection summary{color:#526783}}
+#connection[data-state=offline],#connectionNotice{color:#ffd39e;background:#392a26}
+#connectionNotice{margin:12px 0 0;padding:10px 12px;border:1px solid #9a643a;border-radius:10px;font-size:.88rem}
+#readinessPanel p{margin:6px 0}
+#readinessPanel .readinessSummary{font-weight:680}
+#liveFilters{align-items:end;margin-bottom:16px}
+#liveFilters button{justify-self:start;margin-top:8px}
+.queuePagination output{font-variant-numeric:tabular-nums;font-weight:650}
+@media(max-width:430px){
+  .remoteControls{gap:6px 8px}
+  .remoteControls select{max-width:100%;min-width:0}
+  .panel{padding:14px}
+  .queuePagination button{flex:1;padding-inline:8px;overflow-wrap:anywhere}
+  .queuePagination output{white-space:nowrap;font-size:.85rem}
+}
+@media(prefers-color-scheme:light){
+  #connection[data-state=offline],#connectionNotice{color:#753c12;background:#fff0dd}
+}

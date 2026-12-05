@@ -49,19 +49,16 @@ internal static class InstallerProgressWindow
             if (frame.Phase == InstallerPhase.Complete) successAt = elapsed + 5000;
 
             SendText(window, SetElement, MainInstruction, text[(int)frame.Phase]);
+            var percent = frame.Total > 0 ? (int)(100L * frame.Done / frame.Total) :
+                frame.Phase is InstallerPhase.Complete or InstallerPhase.RestartFailed ? 100 : 0;
             var detail = frame.Total > 0
-                ? string.Create(culture, $"[{frame.Done:N0} / {frame.Total:N0}]")
+                ? string.Create(culture, $"{frame.Done:N0} / {frame.Total:N0}   ·   {percent:N0}%")
                 : frame.Terminal ? "" : text[0];
             SendText(window, SetElement, Content, detail);
             var marquee = frame.Total == 0 && !frame.Terminal;
             SendMessage(window, SetMarqueeMode, marquee ? 1 : 0, 0);
             SendMessage(window, AnimateMarquee, marquee ? 1 : 0, 45);
-            if (!marquee)
-            {
-                var percent = frame.Total > 0 ? (int)(100L * frame.Done / frame.Total) :
-                    frame.Phase is InstallerPhase.Complete or InstallerPhase.RestartFailed ? 100 : 0;
-                SendMessage(window, SetPosition, percent, 0);
-            }
+            if (!marquee) SendMessage(window, SetPosition, percent, 0);
             return 0;
         };
         var config = new TaskDialogConfig
@@ -73,7 +70,7 @@ internal static class InstallerProgressWindow
             MainInstruction = text[(int)InstallerPhase.Wait],
             Content = text[0],
             Callback = Marshal.GetFunctionPointerForDelegate(callback),
-            Width = 225
+            Width = 270
         };
         var result = ShowDialog(ref config, out _, out _, out _);
         GC.KeepAlive(callback);

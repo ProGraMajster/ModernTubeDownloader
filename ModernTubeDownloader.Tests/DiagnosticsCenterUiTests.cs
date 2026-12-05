@@ -27,6 +27,15 @@ public sealed partial class ExperiencePresentationTests
         var updater = Guid.NewGuid();
         var logger = Assert.IsType<FileAppLogger>(services.Logger);
         var before = logger.Status.Written;
+        var evidenceDirectory = Environment.GetEnvironmentVariable("MTD_STAGE5_EVIDENCE");
+        if (!string.IsNullOrEmpty(evidenceDirectory))
+        {
+            logger.SetDetail(advanced: true, trace: true);
+            logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Controls, DiagnosticOutcome.Progress, DiagnosticLevel.Trace));
+            logger.Event(new(DiagnosticModule.History, DiagnosticStage.Load, DiagnosticOutcome.Completed, DiagnosticLevel.Debug));
+            logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Failed, DiagnosticLevel.Error));
+            logger.Event(new(DiagnosticModule.Storage, DiagnosticStage.Commit, DiagnosticOutcome.Failed, DiagnosticLevel.Fatal));
+        }
         logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Plan, DiagnosticOutcome.Started, OperationId: operation));
         logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Scan, DiagnosticOutcome.Started, OperationId: operation));
         logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Scan, DiagnosticOutcome.Progress, OperationId: operation, Counts: new(Files: 1234)));
@@ -55,6 +64,8 @@ public sealed partial class ExperiencePresentationTests
             var modal = host.ShowDialog(center, start, new TestViewport(1120, 890));
             var control = center.Controls.OfType<Panel>().Single();
             Pump(host, () => services.Diagnostics.Performance.Latest?.Counters.CpuPercent is not null);
+            if (!string.IsNullOrEmpty(evidenceDirectory))
+                Pump(host, () => services.Diagnostics.Performance.Read(TimeSpan.FromMinutes(1), DateTimeOffset.UtcNow).Count >= 5);
             host.Clock.Advance(TimeSpan.FromSeconds(2));
             Assert.Contains("MiB", Find<Label>(control, "DiagnosticsCenterMetricPrivate").Text);
             Save("Overview");

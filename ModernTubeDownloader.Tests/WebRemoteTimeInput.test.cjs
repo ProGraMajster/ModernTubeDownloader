@@ -51,7 +51,7 @@ function createPage() {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      value: '', textContent: '', disabled: false, hidden: false, checked: false,
+      value: '', textContent: '', disabled: false, hidden: false, checked: false, dataset: {},
       options: Array.from({ length: 8 }, () => ({ textContent: '' })), listeners: {},
       addEventListener(name, handler) { this.listeners[name] = handler; }
     });
