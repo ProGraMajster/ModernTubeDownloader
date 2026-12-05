@@ -73,3 +73,7 @@ Stage 6B retains the visual and interaction acceptance work for Diagnostics Cent
 The production feedback work covers verified tool retention, Organizer destination revalidation, reviewed cross-page moves and scoped missing-media preparation in Batch Import. The report links the four issues, implementation PRs and isolated results. Unknown legacy tool ownership, native accessibility, isolated offline volumes and real media/provider qualification remain recorded. [Production feedback report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6A4-PRODUCTION-FEEDBACK-REPORT.md)
 
 The automatic taskbar hiding problem was reported again on stable v1.3.2. The existing native window qualification under #8 retains this open limitation. [Observation](https://github.com/ProGraMajster/ModernTubeDownloader/issues/8#issuecomment-7391190285)
+
+## Stage 6B
+
+The development scope for 1.4.0 is frozen. Stage 6B covers Diagnostics and Batch recovery, queue and named presets, History and the command palette, Organizer and managed tools, and startup and mobile Web Remote. The report records tested layouts, legacy tool limits and exact CI. Final native accessibility, isolated-device and package qualification remain in Stage 7. The original taskbar #8 and updater #23 findings remain open. [Stage 6B report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6B-UI-UX-REPORT.md) · [Release checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md)
