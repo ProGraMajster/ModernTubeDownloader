@@ -53,7 +53,7 @@ public sealed partial class MainForm
 
     private IReadOnlyList<PaletteItem> BuildCommands()
     {
-        PaletteItem NavigateTo(string label, AppPageId page, string alias) => new(text[label], text[alias], () => Navigate(page));
+        PaletteItem NavigateTo(string label, AppPageId page, string alias, AppIconKind icon) => new(text[label], text[alias], () => Navigate(page), Icon: icon);
         SettingsView OpenSettings(string category)
         {
             Navigate(AppPageId.Settings);
@@ -63,18 +63,18 @@ public sealed partial class MainForm
         }
         return
         [
-            NavigateTo("Nav.Downloads", AppPageId.Downloads, "Downloads.UrlPlaceholder"),
-            NavigateTo("Nav.Live", AppPageId.Live, "Live.Scheduled"),
-            NavigateTo("Nav.History", AppPageId.History, "History.Title"),
+            NavigateTo("Nav.Downloads", AppPageId.Downloads, "Downloads.UrlPlaceholder", AppIconKind.Download),
+            NavigateTo("Nav.Live", AppPageId.Live, "Live.Scheduled", AppIconKind.Live),
+            NavigateTo("Nav.History", AppPageId.History, "History.Title", AppIconKind.History),
             new(text["Other.Batch.Title"], text["Batch.Path"], () => _ = OpenBatchAsync()),
             new(text["Organizer.Title"], text["Organizer.Source"], () => _ = OpenOrganizerAsync(), () => !organizerOpen),
-            NavigateTo("Nav.Settings", AppPageId.Settings, "Dashboard.InterfaceStyle"),
+            NavigateTo("Nav.Settings", AppPageId.Settings, "Dashboard.InterfaceStyle", AppIconKind.Settings),
             new(text["Dashboard.SettingsSearch"], text["Nav.Settings"], () =>
             {
                 Navigate(AppPageId.Settings);
                 _ = settingsPage.Value.ShowSettingsSearchPaletteAsync(PresentCommandPalette);
             }),
-            NavigateTo("Nav.Help", AppPageId.Help, "Sources.Title"),
+            NavigateTo("Nav.Help", AppPageId.Help, "Sources.Title", AppIconKind.Help),
             new(text["Sources.Title"], text["Sources.GenericHint"], () => OpenSupportedSources(this, EventArgs.Empty)),
             new(text["Diagnostics.Center.Title"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticsCenterAsync()),
             new(text["Settings.OpenLogs"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticLogsAsync(),

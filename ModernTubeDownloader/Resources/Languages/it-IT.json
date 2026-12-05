@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Monitoraggio attivo",
   "Batch.Recovery.Available": "Leggibili",
   "Batch.Recovery.Recoverable": "Recuperabili",
-  "Batch.Recovery.ReviewCount": "Da verificare"
+  "Batch.Recovery.ReviewCount": "Da verificare",
+  "Queue.Batch.SelectFiltered": "Seleziona risultati filtrati",
+  "Preset.Destination": "Cartella di destinazione",
+  "Preset.EffectivePreview": "Anteprima delle impostazioni effettive",
+  "Preset.UseSaved": "Usa il preset salvato",
+  "Preset.Explicit": "Definito nel preset",
+  "HistoryLocationAudit.Candidates": "Candidati"
 }

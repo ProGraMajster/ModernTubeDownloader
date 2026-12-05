@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "Mérés aktív",
   "Batch.Recovery.Available": "Olvasható",
   "Batch.Recovery.Recoverable": "Helyreállítható",
-  "Batch.Recovery.ReviewCount": "Ellenőrzendő"
+  "Batch.Recovery.ReviewCount": "Ellenőrzendő",
+  "Queue.Batch.SelectFiltered": "Szűrt találatok kijelölése",
+  "Preset.Destination": "Célmappa",
+  "Preset.EffectivePreview": "Tényleges beállítások előnézete",
+  "Preset.UseSaved": "Mentett profil használata",
+  "Preset.Explicit": "Profilban megadva",
+  "HistoryLocationAudit.Candidates": "Találatok"
 }

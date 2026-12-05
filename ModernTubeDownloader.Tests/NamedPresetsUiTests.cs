@@ -21,7 +21,9 @@ public sealed partial class ExperiencePresentationTests
         await services.DownloadPresets.SaveAsync(null, "Materiały do montażu",
             new("720", PreferredVideoContainer.Mkv, IncludeThumbnail: false));
         await services.DownloadPresets.SaveAsync(null, "Materiały archiwalne", new("best"));
-        services.Queue.Add(new DownloadQueueItem { VideoId = "synthetic-av", Title = "Materiał testowy", Priority = DownloadPriority.High });
+        for (var index = 0; index < 6; index++)
+            services.Queue.Add(new DownloadQueueItem { VideoId = $"synthetic-av-{index}", Title = $"Materiał testowy {index + 1}",
+                Priority = (DownloadPriority)(index % 3) });
         using (var host = ModernFormsTestHost.Create())
         {
             services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
@@ -43,6 +45,8 @@ public sealed partial class ExperiencePresentationTests
                 Assert.Equal("Materiały archiwalne", name.Text);
                 Ui(host, () => picker.SelectedIndex = 0);
                 Assert.Equal("Materiały do montażu", name.Text);
+                Assert.Equal("Folder docelowy", Find<TextBox>(panel, "NamedPresetDirectory").AccessibleName);
+                Assert.Equal("Użyj zapisanego presetu", Find<Button>(panel, "PresetUse").Text);
                 if (Environment.GetEnvironmentVariable("MTD_STAGE6A2_EVIDENCE") is { Length: > 0 } directory)
                 {
                     using var snapshot = modal.CaptureRenderedSnapshot();
@@ -57,6 +61,7 @@ public sealed partial class ExperiencePresentationTests
                 var panel = queue.Controls.OfType<Control>().Single();
                 var button = Find<Button>(panel, "QueueBatchSelectPage");
                 Assert.True(button.Enabled);
+                Assert.Equal("Zaznacz wyniki filtra", Find<Button>(panel, "QueueBatchSelectAll").Text);
                 Click(host, panel, "QueueBatchSelectPage");
                 Assert.True(Find<Button>(panel, "QueueBatchReview").Enabled);
                 if (Environment.GetEnvironmentVariable("MTD_STAGE6A2_EVIDENCE") is { Length: > 0 } directory)

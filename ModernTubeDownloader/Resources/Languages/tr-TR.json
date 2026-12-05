@@ -1819,5 +1819,11 @@
   "Diagnostics.Center.Monitor.Active": "İzleniyor",
   "Batch.Recovery.Available": "Okunabilir",
   "Batch.Recovery.Recoverable": "Kurtarılabilir",
-  "Batch.Recovery.ReviewCount": "İncelenecek"
+  "Batch.Recovery.ReviewCount": "İncelenecek",
+  "Queue.Batch.SelectFiltered": "Filtrelenen sonuçları seç",
+  "Preset.Destination": "Hedef klasör",
+  "Preset.EffectivePreview": "Geçerli ayarları önizle",
+  "Preset.UseSaved": "Kayıtlı önayarı kullan",
+  "Preset.Explicit": "Önayarda ayarlandı",
+  "HistoryLocationAudit.Candidates": "Adaylar"
 }

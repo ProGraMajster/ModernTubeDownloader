@@ -16,7 +16,7 @@ internal sealed class HistoryLocationAuditForm : Form
     private readonly Panel surface = new() { Dock = DockStyle.Fill };
     private readonly ComboBox scope = new() { AccessibleAutomationId = "HistoryAuditScope" };
     private readonly ComboBox folders = new() { AccessibleAutomationId = "HistoryAuditRoots" };
-    private readonly ListBox listing = new() { AccessibleAutomationId = "HistoryAuditResults" };
+    private readonly ReviewTable listing;
     private readonly TextBox details = new AppThemeTextBox
     {
         MultiLine = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, AccessibleAutomationId = "HistoryAuditDetails"
@@ -43,7 +43,10 @@ internal sealed class HistoryLocationAuditForm : Form
         AppBranding.Apply(this);
         ExperienceVisual.ApplyWindow(this);
         AppUi.BindBackground(surface);
-        foreach (var control in new Control[] { scope, folders, listing, details }) AppUi.Input(control);
+        listing = new("HistoryAuditResults", T("Title"), services.Localization["Organizer.Column.Title"],
+            services.Localization["Organizer.Column.Status"], T("Candidates"));
+        listing.SizeChanged += (_, _) => listing.FitColumns(0, 0, 210, 128);
+        foreach (var control in new Control[] { scope, folders, details }) AppUi.Input(control);
         if (selected is not null) scope.Items.Add(services.Localization.Get("HistoryLocationAudit.Selection", selected.Title));
         scope.Items.Add(services.Localization.Get("HistoryLocationAudit.Page", visible.Count));
         scope.Items.Add(services.Localization.Get("HistoryLocationAudit.Filter", Math.Min(filtered.Count, HistoryLocationAudit.MaximumRecords), filtered.Count));
@@ -79,7 +82,7 @@ internal sealed class HistoryLocationAuditForm : Form
             RefreshFolders();
         };
         folders.SelectedIndexChanged += (_, _) => UpdateControls();
-        listing.SelectedIndexChanged += (_, _) => { PresentSelection(); UpdateControls(); };
+        listing.SelectionChanged += (_, _) => { PresentSelection(); UpdateControls(); };
         previous.Click += (_, _) => { page--; PresentPage(); };
         next.Click += (_, _) => { page++; PresentPage(); };
         run.Click += async (_, _) => await RunAsync();
@@ -152,20 +155,20 @@ internal sealed class HistoryLocationAuditForm : Form
 
     private void PresentPage()
     {
-        listing.Items.Clear();
+        listing.Rows.Clear();
         foreach (var row in results.Skip(page * HistoryPage.Size).Take(HistoryPage.Size))
-            listing.Items.Add($"{Status(row.Status)} · {row.Entry.Title}");
-        listing.SelectedIndex = listing.Items.Count == 0 ? -1 : 0;
+            listing.Rows.Add(row.Entry.Title, Status(row.Status), row.Candidates.Count.ToString("N0", services.Localization.Culture));
+        listing.SelectedRowIndex = listing.Rows.Count == 0 ? -1 : 0;
         PresentSelection();
         UpdateControls();
     }
 
     private void PresentSelection()
     {
-        var index = page * HistoryPage.Size + listing.SelectedIndex;
-        if (listing.SelectedIndex < 0 || index >= results.Count) { details.Text = ""; return; }
+        var index = page * HistoryPage.Size + listing.SelectedRowIndex;
+        if (listing.SelectedRowIndex < 0 || index >= results.Count) { details.Text = ""; return; }
         var row = results[index];
-        var lines = new List<string> { Status(row.Status), row.Entry.FinalPath };
+        var lines = new List<string> { row.Entry.Title, Status(row.Status), row.Entry.FinalPath };
         if (row.Candidates.Count > 0)
         {
             lines.Add(T(row.Candidates.Count > 1 ? "Multiple" : "Unconfirmed"));
@@ -175,9 +178,9 @@ internal sealed class HistoryLocationAuditForm : Form
         details.Text = string.Join(Environment.NewLine, lines);
     }
 
-    private HistoryLocationResult? SelectedResult => listing.SelectedIndex >= 0 &&
-        page * HistoryPage.Size + listing.SelectedIndex < results.Count
-            ? results[page * HistoryPage.Size + listing.SelectedIndex] : null;
+    private HistoryLocationResult? SelectedResult => listing.SelectedRowIndex >= 0 &&
+        page * HistoryPage.Size + listing.SelectedRowIndex < results.Count
+            ? results[page * HistoryPage.Size + listing.SelectedRowIndex] : null;
 
     private async Task ReviewRelinkAsync()
     {
@@ -185,7 +188,7 @@ internal sealed class HistoryLocationAuditForm : Form
         using var request = new CancellationTokenSource();
         active = request;
         UpdateControls();
-        var index = page * HistoryPage.Size + listing.SelectedIndex;
+        var index = page * HistoryPage.Size + listing.SelectedRowIndex;
         var search = roots.ToArray();
         try
         {

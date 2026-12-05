@@ -6,7 +6,7 @@ using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Views;
 
-internal sealed record PaletteItem(string Name, string Aliases, Action Execute, Func<bool>? Available = null)
+internal sealed record PaletteItem(string Name, string Aliases, Action Execute, Func<bool>? Available = null, AppIconKind Icon = AppIconKind.ChevronRight)
 {
     internal bool IsAvailable => Available?.Invoke() != false;
 }
@@ -20,6 +20,8 @@ internal sealed class CommandPaletteForm : Form
     private readonly ListBox results = new() { AccessibleAutomationId = "CommandPaletteResults" };
     private readonly ComboBox shortcuts = new() { AccessibleAutomationId = "CommandPaletteShortcut" };
     private readonly Label status = AppUi.Muted();
+    private readonly AppVectorIcon selectedIcon = new(AppIconKind.ChevronRight, 20, AppThemeTokens.Accent)
+        { AccessibilityView = ModernFormsNext.Accessibility.AccessibilityView.Hidden };
     private readonly Button action = new() { AccessibleAutomationId = "CommandPaletteOpen" };
     private readonly Button close = new() { AccessibleAutomationId = "CommandPaletteClose" };
     private readonly bool shortcutEditor;
@@ -57,13 +59,15 @@ internal sealed class CommandPaletteForm : Form
         status.Multiline = true;
         foreach (var control in new Control[] { search, results, shortcuts }) AppUi.Input(control);
         AppUi.Primary(action); AppUi.Secondary(close);
-        content.Controls.AddRange([search, results, status, shortcuts, action, close]);
+        AppTypography.Bind(results, 11);
+        results.ItemHeight = AppTypography.TextHeight(34);
+        content.Controls.AddRange([search, results, selectedIcon, status, shortcuts, action, close]);
         Controls.Add(content);
         content.SizeChanged += (_, _) => Arrange();
         Shown += (_, _) => search.Select();
         search.TextChanged += (_, _) => RefreshResults();
         shortcuts.SelectedIndexChanged += async (_, _) => await SaveShortcutAsync();
-        results.SelectedIndexChanged += (_, _) => action.Enabled = results.SelectedIndex >= 0;
+        results.SelectedIndexChanged += (_, _) => PresentSelection();
         action.Click += (_, _) => ChooseCommand();
         close.Click += (_, _) => Close();
         InputBindings.Add(new KeyBinding(new DelegateCommand(() => Move(-1), () => !shortcuts.Focused), new KeyGesture(Keys.Up)));
@@ -79,8 +83,16 @@ internal sealed class CommandPaletteForm : Form
         results.Items.Clear();
         foreach (var item in shown) results.Items.Add(item.Name);
         results.SelectedIndex = shown.Count > 0 ? 0 : -1;
-        action.Enabled = shown.Count > 0;
-        status.Text = shown.Count == 0 ? services.Localization["CommandPalette.Empty"] : "";
+        PresentSelection();
+    }
+
+    private void PresentSelection()
+    {
+        var index = results.SelectedIndex;
+        var item = index >= 0 && index < shown.Count ? shown[index] : null;
+        action.Enabled = selectedIcon.Visible = item is not null;
+        if (item is not null) selectedIcon.SetKind(item.Icon);
+        status.Text = item is null ? services.Localization["CommandPalette.Empty"] : $"{item.Name}  ·  {item.Aliases}";
     }
 
     private void Move(int direction)
@@ -130,7 +142,8 @@ internal sealed class CommandPaletteForm : Form
         var footer = Math.Max(search.Bottom + 3 * line, content.Height - line - 14);
         var resultHeight = Math.Max(1, footer - search.Bottom - line - 16);
         results.SetBounds(16, search.Bottom + 8, width, resultHeight);
-        status.SetBounds(16, results.Bottom + 6, width, line);
+        status.SetBounds(46, results.Bottom + 6, Math.Max(1, width - 30), line);
+        selectedIcon.SetBounds(18, status.Top + (line - 20) / 2, 20, 20);
         var buttonWidth = Math.Max(1, width / 4);
         action.SetBounds(16, footer, buttonWidth, line);
         close.SetBounds(action.Right + 8, footer, buttonWidth, line);
