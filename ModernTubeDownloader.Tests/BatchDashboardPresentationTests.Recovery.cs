@@ -47,11 +47,16 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.True(open.Enabled && open.Visible && open.Width > 0);
                 host.Dispatcher.Post(() => open.PerformClick());
                 WaitFor(() => dialog?.Controls.OfType<Panel>().Any(panel =>
-                    Find<ComboBox>(panel, "BatchRecoverySessions").Items.Count == 2) == true);
+                    Find<DataGridView>(panel, "BatchRecoverySessions").Rows.Count == 2) == true);
                 var pane = dialog!.Controls.OfType<Panel>().Single();
-                var sessions = Find<ComboBox>(pane, "BatchRecoverySessions");
+                var sessions = Find<DataGridView>(pane, "BatchRecoverySessions");
                 var details = Find<TextBox>(pane, "BatchRecoveryDetails");
-                Assert.Contains("Częściowo odzyskiwalna", details.Text);
+                Assert.Contains("Częściowo odzyskiwalna", sessions.Rows[0].Cells[1].Value);
+                Assert.False(details.Visible);
+                host.Dispatcher.Post(() => Find<Button>(pane, "BatchRecoveryTechnical").PerformClick());
+                host.ProcessPendingWork();
+                Assert.True(details.Visible);
+                Assert.Contains(incomplete.Id.ToString("N"), details.Text);
                 Assert.False(Find<Button>(pane, "BatchRecoveryRepair").Visible);
                 Assert.False(Find<Button>(pane, "BatchRecoveryContinue").Visible);
                 Assert.True(Find<Button>(pane, "BatchRecoveryExport").Enabled);
@@ -61,7 +66,7 @@ public sealed partial class BatchDashboardPresentationTests
                     Find<Button>(pane, "BatchRecoveryClose").PerformClick();
                 });
                 WaitFor(() => Find<Label>(pane, "BatchRecoveryStatus").Text == services.Localization["Batch.Recovery.Cancelled"]);
-                host.Dispatcher.Post(() => sessions.SelectedIndex = 1);
+                host.Dispatcher.Post(() => sessions.SelectedRowIndex = 1);
                 host.ProcessPendingWork();
                 Assert.False(Find<Button>(pane, "BatchRecoveryExport").Visible);
                 var resume = Find<Button>(pane, "BatchRecoveryContinue");
@@ -76,7 +81,7 @@ public sealed partial class BatchDashboardPresentationTests
                     using var preview = new BatchRecoveryForm(services);
                     var previewWindow = host.ShowDialog(preview, ownerWindow, new TestViewport(840, 518));
                     var previewPanel = preview.Controls.OfType<Panel>().Single();
-                    WaitFor(() => Find<ComboBox>(previewPanel, "BatchRecoverySessions").Items.Count == 2);
+                    WaitFor(() => Find<DataGridView>(previewPanel, "BatchRecoverySessions").Rows.Count == 2);
                     using var image = previewWindow.CaptureRenderedSnapshot();
                     File.WriteAllBytes(Path.Combine(artifactRoot, $"recovery-{(modern ? "modern" : "classic")}-{theme}.png"), image.EncodePng());
                     preview.Close();

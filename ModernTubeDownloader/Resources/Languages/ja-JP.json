@@ -1811,5 +1811,13 @@
   "Startup.Offline": "更新サービスに接続できませんでした。オフラインで起動します。",
   "Startup.UpdateFailed": "更新を準備できませんでした。アプリの起動を続けます。",
   "Startup.Transfer": "{0} / {1} · {2}/秒",
-  "Startup.Recovery": "このインストールには未完了の更新または読み取れないログがあります。復旧用ファイルを保存し、アプリを開く前に完全なパッケージを新しいフォルダーに展開してください。"
+  "Startup.Recovery": "このインストールには未完了の更新または読み取れないログがあります。復旧用ファイルを保存し、アプリを開く前に完全なパッケージを新しいフォルダーに展開してください。",
+  "Diagnostics.Center.SampleStale": "古いサンプル（{0}）",
+  "Diagnostics.Center.Monitor.Off": "無効",
+  "Diagnostics.Center.Monitor.Paused": "一時停止中",
+  "Diagnostics.Center.Monitor.Waiting": "サンプル待ち",
+  "Diagnostics.Center.Monitor.Active": "測定中",
+  "Batch.Recovery.Available": "読み取り可",
+  "Batch.Recovery.Recoverable": "復元可能",
+  "Batch.Recovery.ReviewCount": "要確認"
 }

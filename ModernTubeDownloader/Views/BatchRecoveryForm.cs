@@ -11,7 +11,11 @@ namespace ModernTubeDownloader.Views;
 internal sealed class BatchRecoveryForm : Form
 {
     private readonly AppServices services;
-    private readonly ComboBox sessions = new() { AccessibleAutomationId = "BatchRecoverySessions" };
+    private const int PageSize = 25;
+    private readonly ReviewTable sessions;
+    private readonly Label page = AppUi.Muted(), problem = AppUi.Heading("", 11);
+    private readonly Button previous = ActionButton("Previous"), next = ActionButton("Next"), technical = ActionButton("Technical");
+    private int pageIndex;
     private readonly Label summary = AppUi.Muted(), status = AppUi.Muted();
     private readonly TextBox details = new AppThemeTextBox
     {
@@ -36,12 +40,27 @@ internal sealed class BatchRecoveryForm : Form
         Text = TextFor("Recovery");
         Size = new(840, 518);
         MinimumSize = new(680, 500);
+        surface.AutoScroll = true;
         AccessibilityObject.AutomationId = "BatchRecoveryWindow";
         AppBranding.Apply(this);
         ExperienceVisual.ApplyWindow(this);
         AppUi.BindBackground(surface);
         AppUi.BindBackground(actions);
-        AppUi.Input(sessions);
+        sessions = new ReviewTable("BatchRecoverySessions", TextFor("Recovery"), TextFor("Recovery"),
+            services.Localization["Organizer.Column.Status"], Message("Available"), Message("Recoverable"), Message("ReviewCount"));
+        sessions.SizeChanged += (_, _) => sessions.FitColumns(0, 0, 180, 90, 110, 110);
+        problem.Multiline = true;
+        problem.AutoEllipsis = true;
+        details.Visible = false;
+        foreach (var (button, label) in new[] { (previous, "Batch.Previous"), (next, "Batch.Next"), (technical, "Common.Details") })
+        {
+            button.Text = services.Localization[label];
+            AppUi.Secondary(button);
+        }
+        page.TextAlign = ContentAlignment.MiddleCenter;
+        previous.Click += (_, _) => { pageIndex--; PresentPage(); };
+        next.Click += (_, _) => { pageIndex++; PresentPage(); };
+        technical.Click += (_, _) => { details.Visible = !details.Visible; Arrange(); };
         AppUi.Input(details);
         AppTypography.Bind(details, 11f);
         AppTypography.Bind(summary, 11f);
@@ -59,10 +78,10 @@ internal sealed class BatchRecoveryForm : Form
         AppUi.Secondary(inspect);
         inspect.Text = services.Localization["Diagnostics.Center.Title"];
         actions.Controls.AddRange([inspect, close]);
-        surface.Controls.AddRange([summary, sessions, details, status, actions]);
+        surface.Controls.AddRange([summary, sessions, previous, page, next, problem, technical, details, status, actions]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
-        sessions.SelectedIndexChanged += (_, _) => UpdateSelection();
+        sessions.SelectionChanged += (_, _) => UpdateSelection();
         refresh.Click += async (_, _) => await ScanAsync();
         repair.Click += async (_, _) =>
         {
@@ -117,7 +136,8 @@ internal sealed class BatchRecoveryForm : Form
     private string TextFor(string key) => services.Localization["Batch." + key];
     private string Message(string key) => TextFor("Recovery." + key);
     private bool Allows(BatchRecoveryActions action) => Current?.Actions.HasFlag(action) == true;
-    private BatchRecoveryResult? Current => sessions.SelectedIndex is var index && index >= 0 && index < results.Length ? results[index] : null;
+    private BatchRecoveryResult? Current => sessions.SelectedRowIndex >= 0 &&
+        pageIndex * PageSize + sessions.SelectedRowIndex is var index && index < results.Length ? results[index] : null;
 
     private Task ScanAsync() => RunAsync(async token =>
     {
@@ -155,31 +175,41 @@ internal sealed class BatchRecoveryForm : Form
     {
         results = found.OrderBy(value => value.State == BatchRecoveryState.Healthy)
             .ThenBy(value => value.SessionId).ToArray();
-        sessions.Items.Clear();
-        foreach (var result in results)
-        {
-            var name = string.IsNullOrWhiteSpace(result.DisplayName) ? "" : result.DisplayName + " · ";
-            sessions.Items.Add($"{name}{result.SessionId?.ToString("N")[..12] ?? "—"} · {Message("State." + result.State)}");
-        }
         var matching = selected is { } id ? Array.FindIndex(results, value => value.SessionId == id) : -1;
-        if (results.Length > 0) sessions.SelectedIndex = Math.Max(0, matching);
+        pageIndex = matching < 0 ? 0 : matching / PageSize;
+        PresentPage(matching < 0 ? 0 : matching % PageSize);
         var healthy = results.Count(value => value.State == BatchRecoveryState.Healthy);
         summary.Text = services.Localization.Get("Batch.Recovery.Summary", healthy, results.Length - healthy);
+    }
+
+    private void PresentPage(int selected = 0)
+    {
+        sessions.Rows.Clear();
+        foreach (var result in results.Skip(pageIndex * PageSize).Take(PageSize))
+        {
+            var name = string.IsNullOrWhiteSpace(result.DisplayName) ? result.SessionId?.ToString("N")[..8] ?? "—" : result.DisplayName;
+            sessions.Rows.Add(name, Message("State." + result.State), Math.Max(result.ExportableRows, result.VerifiedRows).ToString("N0", services.Localization.Culture),
+                ((result.Actions & (BatchRecoveryActions.Repair | BatchRecoveryActions.Continue)) != 0 ? result.VerifiedRows : 0)
+                    .ToString("N0", services.Localization.Culture), result.RowsToReview?.ToString("N0", services.Localization.Culture) ?? "—");
+        }
+        sessions.SelectedRowIndex = sessions.Rows.Count == 0 ? -1 : selected;
+        page.Text = $"{pageIndex + 1} / {Math.Max(1, (results.Length + PageSize - 1) / PageSize)}";
         UpdateSelection();
     }
 
     private void UpdateSelection()
     {
-        details.Text = Current is { } result ? string.Join(Environment.NewLine,
-            Message("State." + result.State),
-            Message("Reason." + result.Reason),
-            services.Localization.Get("Batch.Recovery.Rows", result.VerifiedRows, result.ExportableRows, result.RowsToReview?.ToString() ?? "—"),
-            "",
-            services.Localization.Get("Batch.Recovery.Diagnostic", result.SessionId?.ToString("N") ?? "—",
-                result.SchemaVersion?.ToString() ?? "—", (int)result.Reason)) : "";
+        var selected = Current;
+        problem.Text = selected is { } result ? Message("Reason." + result.Reason) : "";
+        details.Text = selected is null ? "" : services.Localization.Get("Batch.Recovery.Diagnostic",
+            selected.SessionId?.ToString("N") ?? "—", selected.SchemaVersion?.ToString() ?? "—", (int)selected.Reason);
+        technical.Enabled = selected is not null;
+        if (selected is null) details.Visible = false;
         var idle = operation is null;
         refresh.Enabled = idle;
         sessions.Enabled = idle && results.Length > 0;
+        previous.Enabled = idle && pageIndex > 0;
+        next.Enabled = idle && (pageIndex + 1) * PageSize < results.Length;
         repair.Visible = Allows(BatchRecoveryActions.Repair);
         export.Visible = Allows(BatchRecoveryActions.Export);
         resume.Visible = Allows(BatchRecoveryActions.Continue);
@@ -232,11 +262,22 @@ internal sealed class BatchRecoveryForm : Form
             button.Size = new(buttonWidth, height);
             button.Margin = new Padding(0, 0, 8, 8);
         }
-        actions.SetBounds(20, surface.ClientSize.Height - actionHeight - 14, width, actionHeight);
+        var origin = surface.DisplayRectangle.Location;
+        var problemHeight = Math.Min(2 * height, DashboardVisual.LabelHeight(problem, width, 2));
+        var detailsHeight = details.Visible ? height * 2 : 0;
+        var footerTop = Math.Max(surface.ClientSize.Height - actionHeight - 14, height * 6 + problemHeight + detailsHeight + 50);
+        actions.SetBounds(20, origin.Y + footerTop, width, actionHeight);
         status.SetBounds(20, actions.Top - height - 6, width, height);
-        summary.SetBounds(20, 14, width, height);
-        sessions.SetBounds(20, summary.Bottom + 8, width, height);
-        details.SetBounds(20, sessions.Bottom + 8, width, Math.Max(48, status.Top - sessions.Bottom - 16));
+        summary.SetBounds(20, origin.Y + 14, width, height);
+        var gridHeight = Math.Max(height * 2, status.Top - summary.Bottom - height * 2 - problemHeight - detailsHeight - 24);
+        sessions.SetBounds(20, summary.Bottom + 4, width, gridHeight);
+        var pageWidth = Math.Min(width / 3, Math.Max(DashboardVisual.ActionWidth(previous), DashboardVisual.ActionWidth(next)));
+        previous.SetBounds(20, sessions.Bottom + 3, pageWidth, height);
+        next.SetBounds(20 + width - pageWidth, previous.Top, pageWidth, height);
+        page.SetBounds(previous.Right, previous.Top, Math.Max(1, next.Left - previous.Right), height);
+        problem.SetBounds(20, next.Bottom + 4, width, problemHeight);
+        technical.SetBounds(20, problem.Bottom + 4, Math.Min(width, DashboardVisual.ActionWidth(technical)), height);
+        details.SetBounds(20, technical.Bottom + 4, width, detailsHeight);
     }
 
     protected override void Dispose(bool disposing)

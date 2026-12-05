@@ -17,7 +17,12 @@ internal sealed partial class DiagnosticsCenterForm
     private void BuildPerformance(bool overview)
     {
         resources = null;
-        foreach (var key in new[] { "Cpu", "Private", "Heap", "Ui" }) AddMetric(key);
+        foreach (var key in new[] { "Cpu", "Private", "WorkingSet", "Heap", "Ui", "Monitor" }) AddMetric(key);
+        if (overview)
+        {
+            AddMetric("Logger");
+            AddMetric("Dropped");
+        }
         if (!overview)
         {
             var ranges = new ComboBox { AccessibleAutomationId = "DiagnosticsCenterRange", AccessibleName = T("Range") };
@@ -27,7 +32,7 @@ internal sealed partial class DiagnosticsCenterForm
             ranges.SelectedIndexChanged += (_, _) => { rangeIndex = Math.Max(0, ranges.SelectedIndex); RenderPerformance(); };
             Add(ranges, 33);
         }
-        AddChart("Memory", values => values.WorkingSet / 1048576d, values => values.PrivateMemory / 1048576d, "MiB", F("Legend", T("WorkingSet"), T("Private")));
+        AddChart("Memory", values => values.WorkingSet / 1048576d, values => values.PrivateMemory / 1048576d, "MiB", T("WorkingSet"), T("Private"));
         if (!overview)
         {
             AddChart("Cpu", values => values.CpuPercent, null, "%", null);
@@ -35,8 +40,8 @@ internal sealed partial class DiagnosticsCenterForm
             AddChart("Ui", values => values.UiDelayMs, null, "ms", null);
         }
         foreach (var key in overview
-            ? new[] { "Version", "Uptime", "WorkingSet", "Severity", "Logger", "LogSegments", "LastWriteError", "Active", "Dropped", "EventsCount", "Disk", "Queue", "History", "Tools", "Updates", "Batch" }
-            : new[] { "WorkingSet", "Peak", "Loh", "AllocationRate", "Allocated", "GcCounts", "Threads", "Handles", "Thumbnail", "ImageCopies", "Decoders", "Uptime" })
+            ? new[] { "Version", "Uptime", "Severity", "LogSegments", "LastWriteError", "Active", "EventsCount", "Disk", "Queue", "History", "Tools", "Updates", "Batch" }
+            : new[] { "Peak", "Loh", "AllocationRate", "Allocated", "GcCounts", "Threads", "Handles", "Thumbnail", "ImageCopies", "Decoders", "Uptime" })
             AddMetric(key);
         if (overview)
         {
@@ -58,23 +63,23 @@ internal sealed partial class DiagnosticsCenterForm
         var panel = new Panel();
         AppUi.Card(panel);
         var caption = AppUi.Muted(T(key));
-        var value = AppUi.Heading("—", 13);
+        var value = AppUi.Heading("—", 11.5f);
         value.AutoEllipsis = true;
         value.AccessibleAutomationId = "DiagnosticsCenterMetric" + key;
         panel.Controls.AddRange([caption, value]);
         panel.SizeChanged += (_, _) =>
         {
-            caption.SetBounds(10, 4, Math.Max(0, panel.Width - 20), AppTypography.TextHeight(22));
-            value.SetBounds(10, caption.Bottom, Math.Max(0, panel.Width - 20), AppTypography.TextHeight(26));
+            caption.SetBounds(10, 2, Math.Max(0, panel.Width - 20), AppTypography.TextHeight(19));
+            value.SetBounds(10, caption.Bottom, Math.Max(0, panel.Width - 20), AppTypography.TextHeight(23));
         };
         metrics[key] = value;
-        Add(panel, 56, true);
+        Add(panel, 48, true);
     }
 
     private void AddChart(string key, Func<DiagnosticCounters, double?> select, Func<DiagnosticCounters, double?>? secondary,
-        string unit, string? legend)
+        string unit, string? primaryLegend, string? secondaryLegend = null)
     {
-        var chart = new DiagnosticChart(select, secondary, unit, T("NoData"), legend)
+        var chart = new DiagnosticChart(select, secondary, unit, T("NoData"), primaryLegend ?? T(key), secondaryLegend, Culture)
         {
             AccessibleAutomationId = "DiagnosticsCenterChart" + key,
             AccessibleName = T(key)
@@ -98,12 +103,16 @@ internal sealed partial class DiagnosticsCenterForm
     private void RenderPerformance()
     {
         var latest = diagnostics.Performance.Latest;
+        var now = DateTimeOffset.UtcNow;
+        var stale = latest is { } sample && now - sample.Time > TimeSpan.FromSeconds(4);
         var values = latest?.Counters;
         var state = diagnostics.LoggerState;
         Set("Cpu", Decimal(values?.CpuPercent, "%"));
         Set("Private", Bytes(values?.PrivateMemory));
         Set("Heap", Bytes(values?.ManagedHeap));
-        Set("Ui", Decimal(diagnostics.ResponsivenessDelay, "ms"));
+        var monitor = diagnostics.ResponsivenessState;
+        Set("Ui", Decimal(monitor == "Active" ? diagnostics.ResponsivenessDelay : null, "ms"));
+        Set("Monitor", T("Monitor." + monitor));
         Set("Version", FileAppLogger.ApplicationVersion);
         Set("Uptime", diagnostics.Uptime.ToString(@"d\.hh\:mm\:ss", Culture));
         Set("Severity", state.Level.ToString().ToUpperInvariant());
@@ -135,11 +144,10 @@ internal sealed partial class DiagnosticsCenterForm
                 string.Join(Environment.NewLine, diagnostics.ChildProcesses.Take(6).Select(value =>
                     $"{value.Tool} · PID {value.Pid} · {Bytes(value.WorkingSet)} / {Bytes(value.PrivateBytes)} · CPU {value.Cpu.TotalSeconds:N1} s"));
         if (charts.Count == 0) return;
-        var now = DateTimeOffset.UtcNow;
         var window = TimeSpan.FromMinutes(section == Section.Overview ? 1 : Ranges[rangeIndex]);
         var samples = diagnostics.Performance.Read(window, now);
         foreach (var chart in charts) chart.Present(samples, now, window);
-        if (!busy && latest is not null) status.Text = F("Sample", latest.Time.ToLocalTime().ToString("T", Culture));
+        if (!busy) status.Text = latest is null ? T("NoData") : F(stale ? "SampleStale" : "Sample", latest.Time.ToLocalTime().ToString("T", Culture));
     }
 
     private string CurrentUpdate()

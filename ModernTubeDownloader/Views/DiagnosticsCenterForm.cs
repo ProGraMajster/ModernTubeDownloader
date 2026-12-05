@@ -103,6 +103,11 @@ internal sealed partial class DiagnosticsCenterForm : Form
         metrics.Clear();
         selectedOperation = null;
         results = null;
+        logRows = null;
+        logInspector = null;
+        logProperties = null;
+        logHeading = activeFilters = null;
+        copyEvent = null;
         detail = null;
         openRelated = null;
         lastRows = [];
@@ -136,7 +141,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
         if (disposed) return;
         if (section is Section.Overview or Section.Performance) RenderPerformance();
         else if (++elapsedTicks % 3 == 0 && section == Section.Logs && follow?.Checked == true &&
-            offset == 0 && results?.SelectedIndex is -1 && results.FirstVisibleIndex <= 0 && !busy &&
+            offset == 0 && logRows?.SelectedRowIndex is -1 && logRows.FirstDisplayedScrollingRowIndex <= 0 && !busy &&
             FilterFromFields() == filter)
             _ = LoadLogsAsync(renewAnchor: true, polling: true);
     }

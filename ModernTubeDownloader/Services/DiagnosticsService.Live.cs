@@ -20,6 +20,9 @@ internal sealed partial class DiagnosticsService
     internal TimeSpan Uptime => uptime.Elapsed + TimeSpan.FromMilliseconds(startupMs);
     internal IReadOnlyList<ProcessActivity.Resource> ChildProcesses => Volatile.Read(ref childProcesses);
     internal double? ResponsivenessDelay => responsiveness?.DelayMs;
+    internal string ResponsivenessState => !services.Settings.Current.Diagnostics.MonitorResponsiveness ? "Off"
+        : minimized || locked || suspended ? "Paused"
+        : ResponsivenessDelay is null ? "Waiting" : "Active";
 
     internal IDisposable Observe()
     {

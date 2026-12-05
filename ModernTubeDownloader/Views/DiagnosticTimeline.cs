@@ -10,6 +10,7 @@ internal sealed class DiagnosticTimeline : Control
     private readonly string empty;
     private Span[] spans = [];
     private DateTimeOffset start, end;
+    private Guid? selectedOperation;
     internal DiagnosticTimeline(string empty)
     {
         this.empty = empty;
@@ -17,8 +18,9 @@ internal sealed class DiagnosticTimeline : Control
         AppTypography.Bind(this, 9);
     }
 
-    internal void Present(IReadOnlyList<DiagnosticRecord> chronological)
+    internal void Present(IReadOnlyList<DiagnosticRecord> chronological, Guid? selected = null)
     {
+        selectedOperation = selected;
         var open = new Dictionary<(Guid?, DiagnosticStage), DiagnosticRecord>();
         var rows = new List<Span>();
         foreach (var row in chronological)
@@ -51,7 +53,7 @@ internal sealed class DiagnosticTimeline : Control
         {
             if (spans.Length == 0) { Text(empty, 10, 8, Width - 20, Height - 16); return; }
             var rowHeight = Math.Max(24, AppTypography.TextHeight(25));
-            var label = Math.Min(Width / 3, 190);
+            var label = Math.Min(Width * 44 / 100, AppTypography.TextHeight(235));
             var area = Math.Max(1, Width - label - 26);
             var total = Math.Max(1, (end - start).TotalMilliseconds);
             using var track = new SKPaint { Color = AppUi.GetColor(AppThemeTokens.Border).WithAlpha(135), StrokeWidth = 4 };
@@ -60,12 +62,13 @@ internal sealed class DiagnosticTimeline : Control
             {
                 var span = spans[i];
                 var y = 8 + i * rowHeight;
-                Text(span.End.Stage.ToString(), 10, y, label - 15, rowHeight);
+                var indent = span.End.ParentOperationId == selectedOperation && selectedOperation.HasValue ? 17 : 10;
+                Text($"{span.End.Module} · {span.End.Stage}", indent, y, label - indent - 4, rowHeight);
                 var from = label + area * (float)((span.Start - start).TotalMilliseconds / total);
                 var to = label + area * (float)((span.End.Timestamp - start).TotalMilliseconds / total);
                 var middle = y + rowHeight / 2f;
                 canvas.DrawLine(label, middle, label + area, middle, track);
-                fill.Color = span.End.LogLevel >= DiagnosticLevel.Warn ? new SKColor(211, 133, 46) : AppUi.GetColor(AppThemeTokens.Accent);
+                fill.Color = span.End.LogLevel >= DiagnosticLevel.Warn ? AppUi.GetColor(AppThemeTokens.Warning) : AppUi.GetColor(AppThemeTokens.Accent);
                 if (to - from < 2) canvas.DrawCircle(from, middle, 3, fill);
                 else canvas.DrawLine(from, middle, to, middle, fill);
             }

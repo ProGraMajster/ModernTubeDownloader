@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Il servizio di aggiornamento non è raggiungibile. L’applicazione continuerà offline.",
   "Startup.UpdateFailed": "Impossibile preparare l’aggiornamento. L’applicazione continuerà.",
   "Startup.Transfer": "{0} di {1} · {2}/s",
-  "Startup.Recovery": "Questa installazione presenta un aggiornamento incompleto o un registro illeggibile. Conserva i file di ripristino ed estrai il pacchetto completo in una nuova cartella prima di aprire l’applicazione."
+  "Startup.Recovery": "Questa installazione presenta un aggiornamento incompleto o un registro illeggibile. Conserva i file di ripristino ed estrai il pacchetto completo in una nuova cartella prima di aprire l’applicazione.",
+  "Diagnostics.Center.SampleStale": "Campione obsoleto delle {0}",
+  "Diagnostics.Center.Monitor.Off": "Disattivato",
+  "Diagnostics.Center.Monitor.Paused": "In pausa",
+  "Diagnostics.Center.Monitor.Waiting": "In attesa di un campione",
+  "Diagnostics.Center.Monitor.Active": "Monitoraggio attivo",
+  "Batch.Recovery.Available": "Leggibili",
+  "Batch.Recovery.Recoverable": "Recuperabili",
+  "Batch.Recovery.ReviewCount": "Da verificare"
 }

@@ -42,9 +42,9 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(services.Localization["Error.Download.RateLimited"], Find<Label>(surface, "DiagnosticsCenterFailureReason").Text);
             Assert.Contains(item.Id.ToString("D"), Find<Label>(surface, "DiagnosticsCenterFailureFacts").Text);
             Click(host, surface, "DiagnosticsCenterFailureLogs");
-            var results = Find<ListBox>(surface, "DiagnosticsCenterResults");
-            Pump(host, () => results.Items.Count == 2);
-            Assert.DoesNotContain(results.Items.Cast<object>(), row => row.ToString()!.Contains("Organizer", StringComparison.Ordinal));
+            var results = Find<DataGridView>(surface, "DiagnosticsCenterResults");
+            Pump(host, () => results.Rows.Count == 2);
+            Assert.DoesNotContain(results.Rows, row => row.Cells[2].Value == "Organizer");
 
             Click(host, surface, "DiagnosticsCenterTabOperations");
             Click(host, surface, "DiagnosticsCenterFailureExport");

@@ -1811,5 +1811,13 @@
   "Startup.Offline": "업데이트 서비스에 연결할 수 없습니다. 오프라인으로 시작합니다.",
   "Startup.UpdateFailed": "업데이트를 준비할 수 없습니다. 앱 시작을 계속합니다.",
   "Startup.Transfer": "{0} / {1} · {2}/초",
-  "Startup.Recovery": "이 설치에 완료되지 않은 업데이트 또는 읽을 수 없는 로그가 있습니다. 복구 파일을 보관하고 앱을 열기 전에 전체 패키지를 새 폴더에 압축 해제하세요."
+  "Startup.Recovery": "이 설치에 완료되지 않은 업데이트 또는 읽을 수 없는 로그가 있습니다. 복구 파일을 보관하고 앱을 열기 전에 전체 패키지를 새 폴더에 압축 해제하세요.",
+  "Diagnostics.Center.SampleStale": "오래된 샘플 ({0})",
+  "Diagnostics.Center.Monitor.Off": "꺼짐",
+  "Diagnostics.Center.Monitor.Paused": "일시 중지됨",
+  "Diagnostics.Center.Monitor.Waiting": "샘플을 기다리는 중",
+  "Diagnostics.Center.Monitor.Active": "모니터링 중",
+  "Batch.Recovery.Available": "읽기 가능",
+  "Batch.Recovery.Recoverable": "복구 가능",
+  "Batch.Recovery.ReviewCount": "확인 필요"
 }
