@@ -2,6 +2,8 @@
 
 Kwalifikacja etapu 7 jest oddzielna od macierzy testów CI i lokalnego Release `1.4.0-dev.1`. Zrealizowane próby ze starszych etapów zapisano jako dowód częściowy z własnymi rewizjami. Przed kwalifikacją utrwalić SHA commitu, SHA-256 paczki i konfigurację każdej maszyny. Testy natywne prowadzić w dedykowanej sesji Windows z izolowanymi profilami. [Milestone](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1) · [#20](https://github.com/ProGraMajster/ModernTubeDownloader/issues/20) · [Zasady testowania](../AUTOMATION_TESTING.md)
 
+## Pre-Stage 7A planning snapshot
+
 | Stan etapu 7 | Próba | Potwierdzenie wymagane do zaliczenia |
 | --- | --- | --- |
 | NOT EXECUTED | Windows bez globalnego .NET | Otworzyć samodzielny ZIP po sprawdzeniu braku nowoczesnego .NET systemowego i per-user. Ustalić rzeczywiste pochodzenie CoreCLR GUI, NativeHost i Updatera. Pakiet zawiera .NET 11. |
@@ -37,3 +39,25 @@ Kwalifikacja etapu 7 jest oddzielna od macierzy testów CI i lokalnego Release `
 [Przygotowanie maszyn etapu 2](QUALIFY-1.4.0-STAGE-2.md) · [Pomiary 3/3B](large-history-performance.md) · [Etap 4](MODERNTUBEDOWNLOADER-1.4.0-STAGE-4-BATCH-RECOVERY-REPORT.md) · [Etap 5](MODERNTUBEDOWNLOADER-1.4.0-STAGE-5-DIAGNOSTICS-CENTER-REPORT.md).
 
 Stage 6B adds selected TestHost evidence at 80%, 100%, 150% and 200% in Classic and Modern layouts. Chromium added isolated 320–430 px reconnection and draft-state evidence. The legacy tool test uses the v1.3.2 state schema with no physical free-space attribution. Native installer captures, real media and volumes, OS screen reading, monitor transitions, phone/LAN and the isolated soak keep their existing acceptance status. [Stage 6B report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6B-UI-UX-REPORT.md)
+
+## Stage 7A evidence and remaining release acceptance
+
+The verdict is **MANUAL QUALIFICATION REQUIRED** for Windows x64 Release `1.4.0-dev.1`, source `2b7c8fda72e436ca31009f6c87e0b13787dd245c`, ZIP SHA-256 `792ea8e87f4453ab869bc0c15e4fc1932c0c273cd920b3c77262b0ff4f0ee2fe`. The table records the latest execution status of the Stage 7 scenarios. P and H are the physical Windows 11 build 26300 isolated-desktop or headless lanes described in the report. [Detailed evidence](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md) · [Manual QA](MODERNTUBEDOWNLOADER-1.4.0-MANUAL-QA.md)
+
+| Status | Scenario | Environment, method and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| PASS | Exact-source CI and private package | Hosted Debug 1,818, Release 1,818, JS 97, package validation. P built and hashed 823 files. | Recheck when selecting the public release revision and runtime patch. |
+| PASS | Packaged runtime and loopback | P observed packaged CoreCLR and hostpolicy in GUI, NativeHost, updater and presentation plus ASP.NET Core HTTP 200. | Separate clean-OS requirements below. |
+| MANUAL REQUIRED | Clean Windows and processor support | Microsoft compatibility reviewed. P has several installed runtimes and a filtered administrator token. | None/only .NET 10/only .NET 11, non-admin, offline, supported reference OS, 17763, historical 22631, v2-only and optional Windows App Runtime. |
+| PASS | Archived installs and private next update | P used verified v1.2.1, 1.3.0, 1.3.1, 1.3.2 and dev.1 workers. Five commits and real process restarts. All 823 candidate paths matched after each stable upgrade. | Complete migrated user journeys separately. |
+| PARTIAL | Startup choices, migration semantics and rollback | P/H worker fault/terminal scenarios, fixture bytes and semantic settings, version/policy tests, #4 second-check, eight native installer captures. | Real archived user journeys, interactive choices, disk-full, interrupted replacement, all installer states and visible restart. |
+| BLOCKED | Original intermittent access denial | #23 original trigger and lock owner remain unknown. Controlled recovery evidence retained. | Preserve source incident evidence if it recurs. |
+| PASS | Short controlled VOD, LIVE and FFmpeg | P completed owned HLS VOD and LIVE with real tools, including a verified Partial and a completed two-part retry after downloader termination. H completed transport/postprocessing. | Provider-specific media and sustained workloads have separate rows. |
+| MANUAL REQUIRED | Provider media, tool integration and long LIVE | P/H own-source and upstream-tool evidence. | Source-authorized VOD, playlist and Shorts, actual network drop/retry, long LIVE/FFmpeg and native Settings tool update with active downloads. |
+| PASS | Genuine package retention | H real managed versions and FFmpeg/FFprobe leases, lock then retry, unknown/prior/custom preservation. | Physical user disk reclaim remains unmeasured. |
+| PARTIAL | Organizer, Batch, History, queue, presets and schedules | H real same-volume Organizer media and separate-process reconciliation after interrupted write, plus focused durable store tests. P restarted migrated fixture. | Native and cross-volume flows, actual source acceptance, scheduling/DST, synchronized recovery and full Batch user journeys. |
+| PARTIAL | Startup and History performance | P 40 startup observations, H 0/1k/10k/50k/100k both shells and resources. | Native first visible window, native search/filter and input latency, evaluate 100k Modern search. |
+| MANUAL REQUIRED | 60-minute native soak | Historical November 27 run remains FAIL at 1,914.26 s, interrupted by the user. | Complete 3,600 continuous seconds in a dedicated Windows session. Keep historic memory case open. |
+| PARTIAL | Native UI, localization and Diagnostics Center | P native installer captures, H 16-catalog contracts, scoped exports/redaction and actual TRACE from Organizer. | Both shells with physical DPI/screens, keyboard/IME/UIA/screen reader, minimize, lock/sleep, context routes and repeated logging cost. |
+| PARTIAL | Web Remote | P packaged loopback, H Chromium 320–430 px browser contracts. | Physical phone on private LAN, actual pairing/revocation/VOD/LIVE, network drop and retained draft. |
+| DEFERRED | Auto-hide taskbar issue | The newer report is open within #8. The earlier framework #534 for the pinned taskbar is closed. | Owner decision. Qualify independent window commands and DPI. |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 — Unreleased
+
+[Draft changelog](docs/releases/v1.4.0-draft.md) · [Stage 7A qualification](docs/MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md)
+
 ## 1.3.1
 
 ### Fixed

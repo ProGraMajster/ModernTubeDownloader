@@ -52,7 +52,7 @@ not qualify a later binary or an untested physical environment.
 
 ## Installation
 
-Use Windows 10/11 **x64** and internet access for initial tool setup. The published 1.3.2 ZIP includes the .NET 10 runtime. Development packages for 1.4.0-dev.1 include .NET 11 in the ZIP and can launch without a global .NET 11 installation. See the [Windows qualification matrix](docs/QUALIFY-1.4.0-STAGE-2.md) for environments awaiting verification.
+Use Windows 10/11 **x64** and internet access for initial tool setup. The published v1.3.2 ZIP includes .NET 10. The private v1.4.0 development ZIP bundles .NET 11 for the GUI, NativeHost and updater, and ASP.NET Core for Web Remote. Its .NET runtime requires an x86-64-v2 CPU. Clean Windows and minimum hardware verification remain in the release qualification matrix. [Stage 7A qualification](docs/MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md)
 
 1. Download `ModernTubeDownloader-1.3.2-win-x64.zip` and its `.sha256` from [the official release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2), and compare SHA-256.
 2. Extract it to a writable folder. Do not run it from inside the ZIP.
@@ -132,7 +132,8 @@ SponsorBlock is off by default. **Mark requires explicit MKV** and is the suppor
 
 - **Confirmed, accepted for 1.3.0:** [ModernFormsNext #534](https://github.com/ProGraMajster/ModernFormsNext/issues/534)
   can make a maximized window cover the persistently visible Windows taskbar or show
-  an incorrect strip. Use a restored, non-maximized window; taskbar auto-hide may help.
+  an incorrect strip. Use a restored, non-maximized window. A separate auto-hide
+  report stays open under [ModernTubeDownloader #8](https://github.com/ProGraMajster/ModernTubeDownloader/issues/8).
 - Some independent popup/tooltip/focus scenarios and physical 5K at Windows 225% DPI
   remain **NOT QUALIFIED**. A long-duration memory/leak soak was **NOT EXECUTED**.
   These qualification gaps are distinct from the confirmed maximization issue.

@@ -77,3 +77,7 @@ The automatic taskbar hiding problem was reported again on stable v1.3.2. The ex
 ## Stage 6B
 
 The development scope for 1.4.0 is frozen. Stage 6B covers Diagnostics and Batch recovery, queue and named presets, History and the command palette, Organizer and managed tools, and startup and mobile Web Remote. The report records tested layouts, legacy tool limits and exact CI. Final native accessibility, isolated-device and package qualification remain in Stage 7. The original taskbar #8 and updater #23 findings remain open. [Stage 6B report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-6B-UI-UX-REPORT.md) · [Release checklist](MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md)
+
+## Stage 7A
+
+The private Release package passed four archived upgrades and one private next-version transaction, packaged CoreCLR and hostpolicy checks, short controlled real-tool VOD/LIVE, service-level tool retention and same-volume Organizer recovery. The result is **MANUAL QUALIFICATION REQUIRED** pending the clean Windows matrix, physical native and LAN checks, real provider coverage and isolated sustained workload. The November 27 soak retains its original FAIL and partial measurements. The integration PR remains draft. [Stage 7A report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md) · [Manual QA](MODERNTUBEDOWNLOADER-1.4.0-MANUAL-QA.md)

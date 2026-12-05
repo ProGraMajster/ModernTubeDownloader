@@ -38,6 +38,10 @@ The primary table reflects the Stage 6A.3 implementation and qualification evide
 | [#29](https://github.com/ProGraMajster/ModernTubeDownloader/issues/29) · Niezależność GUI od DLL aktualizatora, naprawa bez utraty profilu. | IMPLEMENTED | Wspólny bezpieczny protokół kompilowany do GUI zamiast załadowania helpera, paczka z dedykowanym runnerem, `StableReleaseMigrationTests`. [#30](https://github.com/ProGraMajster/ModernTubeDownloader/pull/30) · [Projekt](../ModernTubeDownloader/ModernTubeDownloader.csproj) | Stan loadera na regresyjnym komputerze nie jest znany. Odtworzono błąd na pomieszanych oficjalnych binariach. Obie ścieżki aktualizatora nadal kwalifikowane osobno. |
 | [#31](https://github.com/ProGraMajster/ModernTubeDownloader/issues/31) · Ograniczony logger, bezpieczne logi i eksport w 1.3.2. | IMPLEMENTED | `64079f6`, `2f18123`, [#30](https://github.com/ProGraMajster/ModernTubeDownloader/pull/30), [#33](https://github.com/ProGraMajster/ModernTubeDownloader/pull/33). `DiagnosticLoggingTests` i rozszerzenia #32. | Jawne pokrycie eksportu i obsługa presji w #42. Brak alarmu utraty nie dowodzi kompletności historycznych plików. |
 
+## Stage 7A status update
+
+The current milestone has 23 open issues. #4 has exact-source CI and a targeted pass for the second-check regression and is eligible for owner closure review. The development ZIP passed archived installer transitions, short real VOD/LIVE, service-level tool retention and same-volume Organizer recovery. The [Stage 7A report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md) lists the evidence and closure boundary for each issue. #23 remains blocked on the original incident evidence. #8 retains the deferred auto-hide report.
+
 ## Stage 6B status update
 
 | Issues | Development evidence | Qualification |
