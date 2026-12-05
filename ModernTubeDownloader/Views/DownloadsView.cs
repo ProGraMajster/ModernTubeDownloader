@@ -1344,7 +1344,15 @@ internal sealed partial class DownloadsView : UserControl
                 if (effectiveQuality is null) { SetFeedback(text["Preset.Invalid"]); return; }
                 preset = preset with { Quality = effectiveQuality };
             }
-            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, preset) || disposed || !PreviewIsCurrent()) return;
+            var taskOverrides = new List<string>(4);
+            if (explicitQuality is not null) taskOverrides.Add(text["Downloads.Quality"]);
+            if (explicitContainer is not null) taskOverrides.Add(text["Downloads.Container"]);
+            if (explicitEnhancements)
+            {
+                taskOverrides.Add(text["Settings.Subtitles"]);
+                taskOverrides.Add(text["Settings.SponsorBlock"]);
+            }
+            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, preset, taskOverrides) || disposed || !PreviewIsCurrent()) return;
             preparedPreset = preset;
             currentSubtitles = preset.Subtitles;
             currentSponsorBlock = preset.SponsorBlock;

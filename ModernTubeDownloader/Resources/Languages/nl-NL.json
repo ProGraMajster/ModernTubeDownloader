@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "Oudere installatie met onbevestigde herkomst. Controleer de map handmatig. Automatische opschoning slaat deze over.",
   "Organizer.PrepareMissingAction": "Ontbrekende in batch klaarzetten",
   "Startup.CurrentVersion": "Geïnstalleerde versie",
-  "Startup.TargetVersion": "Updateversie"
+  "Startup.TargetVersion": "Updateversie",
+  "Preset.TaskOverrides": "Voor deze taak ingesteld"
 }

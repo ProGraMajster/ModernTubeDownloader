@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "Nem igazolt eredetű régi telepítés. Ellenőrizze kézzel a mappát. Az automatikus takarítás kihagyja.",
   "Organizer.PrepareMissingAction": "Hiányzók előkészítése kötegben",
   "Startup.CurrentVersion": "Telepített verzió",
-  "Startup.TargetVersion": "Frissítési verzió"
+  "Startup.TargetVersion": "Frissítési verzió",
+  "Preset.TaskOverrides": "Ehhez a feladathoz megadva"
 }

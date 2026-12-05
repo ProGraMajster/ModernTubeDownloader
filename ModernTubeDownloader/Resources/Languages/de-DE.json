@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "Ältere Installation ohne bestätigte Herkunft. Prüfen Sie den Ordner manuell. Die automatische Bereinigung überspringt ihn.",
   "Organizer.PrepareMissingAction": "Fehlende im Batch vorbereiten",
   "Startup.CurrentVersion": "Installierte Version",
-  "Startup.TargetVersion": "Update-Version"
+  "Startup.TargetVersion": "Update-Version",
+  "Preset.TaskOverrides": "Für diesen Auftrag festgelegt"
 }

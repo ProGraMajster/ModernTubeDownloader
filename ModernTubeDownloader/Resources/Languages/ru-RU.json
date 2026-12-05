@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "Старая установка с неподтверждённым происхождением. Проверьте папку вручную. Автоматическая очистка её пропустит.",
   "Organizer.PrepareMissingAction": "Подготовить недостающее в Batch",
   "Startup.CurrentVersion": "Установленная версия",
-  "Startup.TargetVersion": "Версия обновления"
+  "Startup.TargetVersion": "Версия обновления",
+  "Preset.TaskOverrides": "Задано для этой задачи"
 }

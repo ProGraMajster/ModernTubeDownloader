@@ -111,7 +111,9 @@ internal sealed partial class BatchImportView
         try
         {
             var prepared = services.Batch.PreviewNamedPreset(current, choice);
-            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, prepared) || disposed ||
+            IReadOnlyList<string> taskOverrides = current.DestinationExplicitlySelected == true &&
+                !string.IsNullOrWhiteSpace(current.OutputDirectory) ? [services.Localization["Preset.Destination"]] : [];
+            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, prepared, taskOverrides) || disposed ||
                 !ReferenceEquals(current, session)) return;
             await services.Batch.SetNamedPresetAsync(current, choice, prepared, OperationToken);
             if (!disposed) RememberSession(current);

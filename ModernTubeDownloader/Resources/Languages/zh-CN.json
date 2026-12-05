@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "来源未经确认的旧安装。请手动检查文件夹。自动清理会跳过此安装。",
   "Organizer.PrepareMissingAction": "将缺失项准备到批量导入",
   "Startup.CurrentVersion": "已安装版本",
-  "Startup.TargetVersion": "更新版本"
+  "Startup.TargetVersion": "更新版本",
+  "Preset.TaskOverrides": "为此任务指定"
 }

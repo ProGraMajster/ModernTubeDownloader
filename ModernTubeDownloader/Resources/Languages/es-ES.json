@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "Instalación antigua de origen sin confirmar. Revisa la carpeta manualmente. Queda fuera de la limpieza automática.",
   "Organizer.PrepareMissingAction": "Preparar faltantes en lote",
   "Startup.CurrentVersion": "Versión instalada",
-  "Startup.TargetVersion": "Versión de la actualización"
+  "Startup.TargetVersion": "Versión de la actualización",
+  "Preset.TaskOverrides": "Definido para esta tarea"
 }

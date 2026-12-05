@@ -1829,5 +1829,6 @@
   "Tools.Storage.LegacyReview": "Staršia inštalácia bez potvrdeného pôvodu. Priečinok skontrolujte ručne. Automatické čistenie ju vynechá.",
   "Organizer.PrepareMissingAction": "Pripraviť chýbajúce v dávke",
   "Startup.CurrentVersion": "Nainštalovaná verzia",
-  "Startup.TargetVersion": "Verzia aktualizácie"
+  "Startup.TargetVersion": "Verzia aktualizácie",
+  "Preset.TaskOverrides": "Nastavené pre túto úlohu"
 }

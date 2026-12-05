@@ -10,7 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const assets = path.resolve(__dirname, '../ModernTubeDownloader/WebRemote/wwwroot');
 const assetTypes = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
 const allowed = new Set(['/index.html', '/app.js', '/app.css', '/time-input.js', '/time-input.css', '/i18n.js', '/remote-queue.css']);
-const job = { id: 'test-job', position: 31, title: 'Synthetic transfer with a long title',
+const job = { id: 'test-job', position: 1, title: 'Synthetic transfer with a long title',
     status: 'Queued', statusText: 'Queued', priority: 'Normal', priorityText: 'Normal', progress: 0 };
 const live = { id: 'live-fixture', title: 'Studio session · synthetic LIVE', state: 'Recording', stateText: 'Recording', isActive: true,
     recordedSeconds: 127, bytes: 42 * 1048576, quality: '720p', partsCount: 2 };
@@ -46,9 +46,9 @@ const server = http.createServer(async (request, response) => {
         const page = Number(url.searchParams.get('page'));
         const item = eligible ? job : { ...job, status: 'DownloadingVideo', statusText: 'Downloading', progress: 40 };
         return respond(response, 200, { page, pageSize: 30, total: 62, items: page === 0 ? [item,
-            { ...job, id: 'completed-fixture', title: 'Archive session', status: 'Completed', statusText: 'Completed', progress: 100 },
-            { ...job, id: 'scheduled-fixture', title: 'Scheduled interview', status: 'Scheduled', statusText: 'Scheduled', priority: 'High', priorityText: 'High' }
-        ] : [item] });
+            { ...job, id: 'completed-fixture', position: 2, title: 'Archive session', status: 'Completed', statusText: 'Completed', progress: 100 },
+            { ...job, id: 'scheduled-fixture', position: 3, title: 'Scheduled interview', status: 'Scheduled', statusText: 'Scheduled', priority: 'High', priorityText: 'High' }
+        ] : [{ ...item, position: page * 30 + 1 }] });
     }
     if (route === '/api/live/page') return respond(response, 200, {
         page: Number(url.searchParams.get('page')), pageSize: 30, total: 31, items: [live]
