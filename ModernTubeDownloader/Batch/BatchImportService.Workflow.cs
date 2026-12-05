@@ -59,6 +59,11 @@ public sealed partial class BatchImportService
             : prepared;
     }
 
+    internal static (string Quality, PreferredVideoContainer Container) ResolveEntryOptions(BatchImportEntry entry,
+        string defaultQuality, PreferredVideoContainer defaultContainer, EffectiveDownloadPreset? preset)
+        => (preset is not null && !entry.HasExplicitQuality && entry.Quality == defaultQuality ? preset.Quality.Id : entry.Quality,
+            preset is not null && !entry.HasExplicitContainer && entry.Container == defaultContainer ? preset.Container : entry.Container);
+
     internal async Task SetNamedPresetAsync(BatchImportSession session, DownloadPreset preset, EffectiveDownloadPreset reviewed,
         CancellationToken token)
     {

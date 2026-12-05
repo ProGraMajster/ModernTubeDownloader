@@ -27,6 +27,8 @@ public sealed class BatchImportEntry
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal FailureEvidence? FailureEvidence { get; set; }
     public Guid? QueueItemId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OrganizerSourceEntryId { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AdmissionPending { get; set; }
     public bool HasMetadata { get; set; }

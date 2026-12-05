@@ -1,0 +1,9 @@
+# Stage 6A.4-D — Missing media and Batch preparation
+
+The original Organizer classified Missing. Batch Import parsed source lists and admitted reviewed tasks durably. Stage 6A.3 added an advisory with History and queue evidence. The missing-media action uses those services to prepare Batch only after a scoped review.
+
+The scope is the selected folder and its included descendants. An incomplete scan, a skipped relevant path, unknown media identity or unreadable canonical storage prevents positive absence claims. The input snapshots record each source list and row. History and queue checks consider the requested container, quality and time range. A confirmed different variant does not block the requested one. Ambiguous matches, unavailable recorded paths and candidates without enough variant evidence remain excluded.
+
+Review shows the scope, eligible counts, destination per list and effective option groups. It retains any imported Batch preset snapshot. Before creating sessions the Organizer checks the scoped source and the current eligible options again. If evidence changes, it requires another review. The handoff writes paused sessions through the existing Batch store and reconciliation. It never analyzes or admits jobs on its own. A different finished file can still appear after the scope is checked, and canonical Batch duplicate guidance runs at the existing admission actions.
+
+Each derived entry keeps its original source entry ID as provenance and receives a deterministic Batch identity based on the accepted list and its ordinal. Repeating a partially completed handoff reopens the already committed lists. Per-list destinations, row order, ranges and effective options survive reopening. Distinct from proven absence, inaccessible records remain in the Organizer review and are excluded from the new Batch sessions.

@@ -17,19 +17,19 @@ internal sealed partial class OrganizerForm
     private readonly Label listLabel = AppUi.Muted(), resultHeading = AppUi.Heading("", 15), scopeLabel = AppUi.Muted();
     private readonly ComboBox scopeChoice = new() { AccessibleAutomationId = "OrganizerSelectionScope" };
     private readonly Button applyScope = Button("OrganizerApplyScope"), clearSelection = Button("OrganizerClearSelection"),
-        moveAll = Button("OrganizerMoveAllVerified");
+        moveAll = Button("OrganizerMoveAllVerified"), missingMedia = Button("OrganizerMissingMedia");
     private readonly Button[] indicators = Enumerable.Range(0, 8).Select(i => Button("OrganizerIndicator" + i)).ToArray();
     private readonly Label[] columns = Enumerable.Range(0, 6).Select(_ => ResultLabel("")).ToArray();
 
     private void InitializeWorkspace()
     {
-        setup.Controls.Add(listLabel);
+        setup.Controls.AddRange([listLabel, missingMedia]);
         results.Controls.AddRange([resultHeading, metrics, scopeLabel, scopeChoice, applyScope, clearSelection, tableHeader]);
         DashboardVisual.Flat(metrics);
         DashboardVisual.Flat(tableHeader);
         footer.Controls.Add(moveAll);
         AppUi.Input(scopeChoice);
-        foreach (var button in indicators.Concat([applyScope, clearSelection, moveAll])) ExperienceVisual.Action(button);
+        foreach (var button in indicators.Concat([applyScope, clearSelection, moveAll, missingMedia])) ExperienceVisual.Action(button);
         foreach (var button in indicators) metrics.Controls.Add(button);
         foreach (var label in columns) tableHeader.Controls.Add(label);
         for (var index = 0; index <= SummaryStatuses.Length; index++)
@@ -46,6 +46,7 @@ internal sealed partial class OrganizerForm
         };
         scopeChoice.SelectedIndexChanged += (_, _) => RefreshWorkspace(operation is null);
         moveAll.Click += async (_, _) => await MoveAsync(all: true);
+        missingMedia.Click += async (_, _) => await OpenMissingReviewAsync();
     }
 
     private static Label ResultLabel(string value)
@@ -99,6 +100,7 @@ internal sealed partial class OrganizerForm
         scopeChoice.Enabled = ready;
         applyScope.Enabled = ready && (scopeChoice.SelectedIndex != (int)OrganizerBulkScope.List || selectedList >= 0);
         clearSelection.Enabled = idle && selection.Count > 0;
+        missingMedia.Enabled = idle && plan is { DestinationsCurrent: true } currentPlan && currentPlan.Matches.Count > 0;
     }
 
     private void LocalizeWorkspace()
@@ -110,6 +112,7 @@ internal sealed partial class OrganizerForm
         applyScope.Text = text["Organizer.SelectScope"];
         clearSelection.Text = text["Batch.ClearSelection"];
         moveAll.Text = text["Organizer.MoveAll"];
+        missingMedia.Text = text["Organizer.MissingAction"];
         var selectedScope = scopeChoice.SelectedIndex;
         scopeChoice.Items.Clear();
         foreach (var scope in Enum.GetValues<OrganizerBulkScope>()) scopeChoice.Items.Add(text["Organizer.Scope." + scope]);
@@ -154,8 +157,12 @@ internal sealed partial class OrganizerForm
             browseDestination.SetBounds(destination.Right + 6, destination.Top, smallButton, line);
             recursive.SetBounds(14, destination.Bottom + 8, half, line);
             requireJson.SetBounds(targetX, narrow ? recursive.Bottom + 2 : recursive.Top, half, line);
-            planButton.SetBounds(14, requireJson.Bottom + 5, Math.Min(inner, DashboardVisual.ActionWidth(planButton)), line);
-            setup.Height = planButton.Bottom + 12;
+            var analyzeWidth = Math.Min(inner, DashboardVisual.ActionWidth(planButton));
+            planButton.SetBounds(14, requireJson.Bottom + 5, analyzeWidth, line);
+            var missingWidth = Math.Min(inner, DashboardVisual.ActionWidth(missingMedia));
+            var actionsInline = analyzeWidth + missingWidth + 8 <= inner;
+            missingMedia.SetBounds(actionsInline ? planButton.Right + 8 : 14, actionsInline ? planButton.Top : planButton.Bottom + 6, missingWidth, line);
+            setup.Height = missingMedia.Bottom + 12;
 
             var split = width >= AppTypography.TextHeight(1470);
             var leftWidth = split ? (int)(width * .71) : width;

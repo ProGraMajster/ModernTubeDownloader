@@ -76,6 +76,20 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Equal(present * 2, Directory.GetFiles(source).Length);
                 Assert.False(Directory.Exists(session.OutputDirectory));
                 Assert.Empty(services.Queue.Snapshot());
+                modal = null;
+                host.Dispatcher.Post(() => Find<Button>(surface, "OrganizerMissingMedia").PerformClick());
+                Pump(() => modal?.AccessibilityObject.AutomationId == "OrganizerConfirmMissing");
+                var absence = Find<TextBox>(Assert.Single(modal!.Controls), "OrganizerMissingReviewFacts");
+                Assert.Contains((count - present).ToString(), absence.Text);
+                host.Dispatcher.Post(() => Find<Button>(Assert.Single(modal.Controls), "OrganizerConfirmMissingAction").PerformClick());
+                Pump(() => modal is BatchImportForm);
+                var batch = Assert.IsType<BatchImportForm>(modal);
+                var prepared = Assert.IsType<BatchImportSession>(batch.CurrentSession);
+                Assert.Equal(count - present, prepared.Snapshot().Count);
+                Assert.All(prepared.Snapshot(), row => Assert.Equal(BatchEntryStatus.Pending, row.Status));
+                Assert.Empty(services.Queue.Snapshot());
+                host.Dispatcher.Post(batch.Close);
+                host.ProcessPendingWork();
 
                 void Pump(Func<bool> ready)
                 {

@@ -11,6 +11,9 @@ public sealed record OrganizerSourceList(string Name, string DestinationDirector
     IReadOnlyList<BatchImportEntry>? Entries = null)
 {
     internal bool RetryDestinationSuggestion { get; init; }
+    internal EffectiveDownloadPreset? PreparedPreset { get; init; }
+    internal string DefaultQuality { get; init; } = "best";
+    internal PreferredVideoContainer DefaultContainer { get; init; }
 }
 
 public sealed class OrganizerFile
@@ -52,6 +55,9 @@ public sealed class OrganizerMatch
     public long Bytes => Files.Sum(file => file.Length);
     internal int ListIndex { get; set; }
     internal Guid SourceEntryId { get; set; }
+    internal BatchImportEntry? InputEntry { get; set; }
+    internal string[] IdentityCandidates { get; set; } = [];
+    internal PreferredVideoContainer RequestedContainer { get; set; }
     internal (OrganizerMatchStatus Status, string Reason)? SourceOutcome { get; set; }
 
     internal OrganizerMatch Retarget(string directory)
@@ -74,6 +80,8 @@ public sealed class OrganizerPlan
     public bool RequireJson { get; set; } = true;
     public List<OrganizerMatch> Matches { get; set; } = [];
     internal List<string> ResolvedDestinations { get; } = [];
+    internal List<OrganizerSourceList> SourceLists { get; } = [];
+    internal bool IncompleteSourceCoverage { get; set; }
     internal bool DestinationsCurrent => Volatile.Read(ref destinationsRevoked) == 0;
     internal void RevokeDestinations() => Interlocked.Exchange(ref destinationsRevoked, 1);
     public int ScannedFiles { get; set; }
@@ -90,9 +98,12 @@ public sealed class OrganizerPlan
         {
             Id = operation, ScanRoot = ScanRoot, Recursive = Recursive, RequireJson = RequireJson,
             ScannedFiles = ScannedFiles, SkippedFiles = SkippedFiles, ScannedMediaFiles = ScannedMediaFiles,
-            IdentifiedMediaFiles = IdentifiedMediaFiles, UnmatchedIdentifiedMediaFiles = UnmatchedIdentifiedMediaFiles
+            IdentifiedMediaFiles = IdentifiedMediaFiles, UnmatchedIdentifiedMediaFiles = UnmatchedIdentifiedMediaFiles,
+            IncompleteSourceCoverage = IncompleteSourceCoverage
         };
         copy.ResolvedDestinations.AddRange(directories);
+        for (var index = 0; index < SourceLists.Count; index++)
+            copy.SourceLists.Add(SourceLists[index] with { DestinationDirectory = directories[index] });
         return copy;
     }
 }
