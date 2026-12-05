@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Could not reach the update service. Continuing offline.",
   "Startup.UpdateFailed": "The update could not be prepared. The app will continue.",
   "Startup.Transfer": "{0} of {1} · {2}/s",
-  "Startup.Recovery": "This installation has an unfinished or unreadable update. Keep its recovery files and extract the full package into a new folder before opening the app."
+  "Startup.Recovery": "This installation has an unfinished or unreadable update. Keep its recovery files and extract the full package into a new folder before opening the app.",
+  "Diagnostics.Center.SampleStale": "Stale sample from {0}",
+  "Diagnostics.Center.Monitor.Off": "Disabled",
+  "Diagnostics.Center.Monitor.Paused": "Paused",
+  "Diagnostics.Center.Monitor.Waiting": "Waiting for a sample",
+  "Diagnostics.Center.Monitor.Active": "Monitoring",
+  "Batch.Recovery.Available": "Readable",
+  "Batch.Recovery.Recoverable": "Recoverable",
+  "Batch.Recovery.ReviewCount": "To review"
 }

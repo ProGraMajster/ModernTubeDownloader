@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Güncelleme hizmetine ulaşılamadı. Uygulama çevrimdışı başlatılacak.",
   "Startup.UpdateFailed": "Güncelleme hazırlanamadı. Uygulamanın başlatılması devam edecek.",
   "Startup.Transfer": "{0} / {1} · {2}/sn",
-  "Startup.Recovery": "Bu kurulumda tamamlanmamış bir güncelleme veya okunamayan bir günlük var. Kurtarma dosyalarını saklayın ve uygulamayı açmadan önce tam paketi yeni bir klasöre çıkarın."
+  "Startup.Recovery": "Bu kurulumda tamamlanmamış bir güncelleme veya okunamayan bir günlük var. Kurtarma dosyalarını saklayın ve uygulamayı açmadan önce tam paketi yeni bir klasöre çıkarın.",
+  "Diagnostics.Center.SampleStale": "Eski örnek ({0})",
+  "Diagnostics.Center.Monitor.Off": "Kapalı",
+  "Diagnostics.Center.Monitor.Paused": "Duraklatıldı",
+  "Diagnostics.Center.Monitor.Waiting": "Örnek bekleniyor",
+  "Diagnostics.Center.Monitor.Active": "İzleniyor",
+  "Batch.Recovery.Available": "Okunabilir",
+  "Batch.Recovery.Recoverable": "Kurtarılabilir",
+  "Batch.Recovery.ReviewCount": "İncelenecek"
 }

@@ -61,11 +61,19 @@ public sealed partial class ExperiencePresentationTests
             foreach (var section in new[] { "Performance", "Logs", "Operations", "Errors", "Environment", "Updates", "Export" })
             {
                 Click(host, control, "DiagnosticsCenterTab" + section);
-                if (section is "Logs" or "Operations" or "Errors" or "Environment" or "Updates")
+                if (section == "Logs")
+                {
+                    var table = Find<DataGridView>(control, "DiagnosticsCenterResults");
+                    Pump(host, () => table.Rows.Count > 0);
+                    Assert.Equal(5, table.Columns.Count);
+                    Ui(host, () => table.SelectedRowIndex = 0);
+                    Assert.True(Find<Button>(control, "DiagnosticsCenterCopyEvent").Enabled);
+                }
+                if (section is "Operations" or "Errors" or "Environment" or "Updates")
                 {
                     var list = Find<ListBox>(control, "DiagnosticsCenterResults");
                     Pump(host, () => list.Items.Count > 0);
-                    if (section is "Logs" or "Operations" or "Updates")
+                    if (section is "Operations" or "Updates")
                     {
                         Ui(host, () => list.SelectedIndex = section == "Operations"
                             ? Enumerable.Range(0, list.Items.Count).First(index => list.Items[index].ToString()!.Contains("Organizer", StringComparison.Ordinal))
@@ -98,6 +106,7 @@ public sealed partial class ExperiencePresentationTests
     }
 
     [Theory]
+    [InlineData(1, 80)]
     [InlineData(1, 100)]
     [InlineData(1.25, 100)]
     [InlineData(1.5, 150)]
@@ -252,24 +261,24 @@ public sealed partial class ExperiencePresentationTests
             var window = host.ShowDialog(form, parent, new TestViewport(1120, 900));
             var surface = form.Controls.OfType<Panel>().Single();
             Click(host, surface, "DiagnosticsCenterTabLogs");
-            var results = Find<ListBox>(surface, "DiagnosticsCenterResults");
+            var results = Find<DataGridView>(surface, "DiagnosticsCenterResults");
             var search = Find<TextBox>(surface, "DiagnosticsCenterFilterSearch");
             Ui(host, () => search.Text = "Organizer");
             var next = Find<Button>(surface, "DiagnosticsCenterNext");
             var previous = Find<Button>(surface, "DiagnosticsCenterPrevious");
             var status = Find<Label>(surface, "DiagnosticsCenterStatus");
             var working = services.Localization["Diagnostics.Working"];
-            Pump(host, () => results.Items.Count == 40 && next.Enabled && status.Text != working);
+            Pump(host, () => results.Rows.Count == 40 && next.Enabled && status.Text != working);
             Ui(host, () => Find<CheckBox>(surface, "DiagnosticsCenterFollow").Checked = true);
             Pump(host, () => status.Text != working);
             Click(host, surface, "DiagnosticsCenterNext");
-            Pump(host, () => previous.Enabled && results.Items.Count == 10);
+            Pump(host, () => previous.Enabled && results.Rows.Count == 10);
 
             var added = DiagnosticRecord.Create(new(DiagnosticModule.Organizer, DiagnosticStage.Scan, DiagnosticOutcome.Completed),
                 session, "1.4.0-dev.1");
             File.AppendAllLines(path, [JsonSerializer.Serialize(added, DiagnosticRecord.Json)]);
             Click(host, surface, "DiagnosticsCenterPrevious");
-            Pump(host, () => !previous.Enabled && results.Items.Count == 40);
+            Pump(host, () => !previous.Enabled && results.Rows.Count == 40);
             Assert.False(HasNewEvent());
             for (var tick = 0; tick < 4; tick++)
             {
@@ -280,8 +289,7 @@ public sealed partial class ExperiencePresentationTests
             Ui(host, form.Close);
             Pump(host, () => window.IsClosed);
 
-            bool HasNewEvent() => results.Items.Cast<object>().Any(item =>
-                item.ToString()!.Contains("Organizer.Scan.Completed", StringComparison.Ordinal));
+            bool HasNewEvent() => results.Rows.Any(item => item.Cells[3].Value == "Organizer.Scan.Completed");
         }
         await services.ShutdownAsync();
     }

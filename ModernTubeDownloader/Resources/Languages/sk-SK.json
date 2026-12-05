@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Služba aktualizácií je nedostupná. Aplikácia bude pokračovať offline.",
   "Startup.UpdateFailed": "Aktualizáciu sa nepodarilo pripraviť. Aplikácia bude pokračovať.",
   "Startup.Transfer": "{0} z {1} · {2}/s",
-  "Startup.Recovery": "Táto inštalácia obsahuje nedokončenú aktualizáciu alebo nečitateľný denník. Zachovajte súbory obnovy a pred otvorením aplikácie rozbaľte úplný balík do nového priečinka."
+  "Startup.Recovery": "Táto inštalácia obsahuje nedokončenú aktualizáciu alebo nečitateľný denník. Zachovajte súbory obnovy a pred otvorením aplikácie rozbaľte úplný balík do nového priečinka.",
+  "Diagnostics.Center.SampleStale": "Zastaraná vzorka z {0}",
+  "Diagnostics.Center.Monitor.Off": "Vypnuté",
+  "Diagnostics.Center.Monitor.Paused": "Pozastavené",
+  "Diagnostics.Center.Monitor.Waiting": "Čaká na vzorku",
+  "Diagnostics.Center.Monitor.Active": "Prebieha meranie",
+  "Batch.Recovery.Available": "Čitateľné",
+  "Batch.Recovery.Recoverable": "Obnoviteľné",
+  "Batch.Recovery.ReviewCount": "Na kontrolu"
 }

@@ -1811,5 +1811,13 @@
   "Startup.Offline": "A frissítési szolgáltatás nem érhető el. Az alkalmazás offline indul.",
   "Startup.UpdateFailed": "A frissítés előkészítése sikertelen. Az alkalmazás elindul.",
   "Startup.Transfer": "{0} / {1} · {2}/mp",
-  "Startup.Recovery": "Ez a telepítés befejezetlen frissítést vagy olvashatatlan naplót tartalmaz. Őrizze meg a helyreállítási fájlokat, és az alkalmazás megnyitása előtt bontsa ki a teljes csomagot egy új mappába."
+  "Startup.Recovery": "Ez a telepítés befejezetlen frissítést vagy olvashatatlan naplót tartalmaz. Őrizze meg a helyreállítási fájlokat, és az alkalmazás megnyitása előtt bontsa ki a teljes csomagot egy új mappába.",
+  "Diagnostics.Center.SampleStale": "Elavult minta ({0})",
+  "Diagnostics.Center.Monitor.Off": "Kikapcsolva",
+  "Diagnostics.Center.Monitor.Paused": "Szünetel",
+  "Diagnostics.Center.Monitor.Waiting": "Mintára vár",
+  "Diagnostics.Center.Monitor.Active": "Mérés aktív",
+  "Batch.Recovery.Available": "Olvasható",
+  "Batch.Recovery.Recoverable": "Helyreállítható",
+  "Batch.Recovery.ReviewCount": "Ellenőrzendő"
 }

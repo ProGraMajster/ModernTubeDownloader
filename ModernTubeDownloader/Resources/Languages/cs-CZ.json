@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Služba aktualizací je nedostupná. Aplikace bude pokračovat offline.",
   "Startup.UpdateFailed": "Aktualizaci se nepodařilo připravit. Aplikace bude pokračovat.",
   "Startup.Transfer": "{0} z {1} · {2}/s",
-  "Startup.Recovery": "Tato instalace má nedokončenou aktualizaci nebo nečitelný protokol. Zachovejte soubory pro obnovení a před spuštěním aplikace rozbalte úplný balíček do nové složky."
+  "Startup.Recovery": "Tato instalace má nedokončenou aktualizaci nebo nečitelný protokol. Zachovejte soubory pro obnovení a před spuštěním aplikace rozbalte úplný balíček do nové složky.",
+  "Diagnostics.Center.SampleStale": "Zastaralý vzorek z {0}",
+  "Diagnostics.Center.Monitor.Off": "Vypnuto",
+  "Diagnostics.Center.Monitor.Paused": "Pozastaveno",
+  "Diagnostics.Center.Monitor.Waiting": "Čeká na vzorek",
+  "Diagnostics.Center.Monitor.Active": "Měření probíhá",
+  "Batch.Recovery.Available": "Čitelné",
+  "Batch.Recovery.Recoverable": "Obnovitelné",
+  "Batch.Recovery.ReviewCount": "Ke kontrole"
 }

@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Usługa aktualizacji jest niedostępna. Aplikacja uruchomi się offline.",
   "Startup.UpdateFailed": "Nie udało się przygotować aktualizacji. Aplikacja uruchomi się dalej.",
   "Startup.Transfer": "{0} z {1} · {2}/s",
-  "Startup.Recovery": "Ta instalacja ma niedokończoną aktualizację lub nieczytelny dziennik. Zachowaj pliki odzyskiwania i rozpakuj pełną paczkę do nowego folderu przed uruchomieniem aplikacji."
+  "Startup.Recovery": "Ta instalacja ma niedokończoną aktualizację lub nieczytelny dziennik. Zachowaj pliki odzyskiwania i rozpakuj pełną paczkę do nowego folderu przed uruchomieniem aplikacji.",
+  "Diagnostics.Center.SampleStale": "Nieaktualna próbka z {0}",
+  "Diagnostics.Center.Monitor.Off": "Wyłączony",
+  "Diagnostics.Center.Monitor.Paused": "Wstrzymany",
+  "Diagnostics.Center.Monitor.Waiting": "Oczekuje na próbkę",
+  "Diagnostics.Center.Monitor.Active": "Pomiar aktywny",
+  "Batch.Recovery.Available": "Czytelne",
+  "Batch.Recovery.Recoverable": "Do odzyskania",
+  "Batch.Recovery.ReviewCount": "Do weryfikacji"
 }

@@ -1811,5 +1811,13 @@
   "Startup.Offline": "De updateservice is niet bereikbaar. De toepassing start offline.",
   "Startup.UpdateFailed": "De update kon niet worden voorbereid. De toepassing wordt gestart.",
   "Startup.Transfer": "{0} van {1} · {2}/s",
-  "Startup.Recovery": "Deze installatie heeft een onvoltooide update of een onleesbaar logboek. Bewaar de herstelbestanden en pak het volledige pakket uit in een nieuwe map voordat u de toepassing opent."
+  "Startup.Recovery": "Deze installatie heeft een onvoltooide update of een onleesbaar logboek. Bewaar de herstelbestanden en pak het volledige pakket uit in een nieuwe map voordat u de toepassing opent.",
+  "Diagnostics.Center.SampleStale": "Verouderde meting van {0}",
+  "Diagnostics.Center.Monitor.Off": "Uitgeschakeld",
+  "Diagnostics.Center.Monitor.Paused": "Gepauzeerd",
+  "Diagnostics.Center.Monitor.Waiting": "Wacht op een meting",
+  "Diagnostics.Center.Monitor.Active": "Meting actief",
+  "Batch.Recovery.Available": "Leesbaar",
+  "Batch.Recovery.Recoverable": "Herstelbaar",
+  "Batch.Recovery.ReviewCount": "Te beoordelen"
 }

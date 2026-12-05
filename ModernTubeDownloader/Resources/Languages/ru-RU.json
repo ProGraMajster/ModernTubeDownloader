@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Служба обновлений недоступна. Приложение запустится без сети.",
   "Startup.UpdateFailed": "Не удалось подготовить обновление. Запуск приложения продолжится.",
   "Startup.Transfer": "{0} из {1} · {2}/с",
-  "Startup.Recovery": "Для этой установки обнаружено незавершённое обновление или нечитаемый журнал. Сохраните файлы восстановления и распакуйте полный пакет в новую папку перед запуском приложения."
+  "Startup.Recovery": "Для этой установки обнаружено незавершённое обновление или нечитаемый журнал. Сохраните файлы восстановления и распакуйте полный пакет в новую папку перед запуском приложения.",
+  "Diagnostics.Center.SampleStale": "Устаревший замер от {0}",
+  "Diagnostics.Center.Monitor.Off": "Отключён",
+  "Diagnostics.Center.Monitor.Paused": "Приостановлен",
+  "Diagnostics.Center.Monitor.Waiting": "Ожидание замера",
+  "Diagnostics.Center.Monitor.Active": "Идёт измерение",
+  "Batch.Recovery.Available": "Читаемые",
+  "Batch.Recovery.Recoverable": "Восстановимые",
+  "Batch.Recovery.ReviewCount": "На проверку"
 }

@@ -10,6 +10,11 @@ internal sealed partial class DiagnosticsCenterForm
 {
     private const int PageSize = 40;
     private ListBox? results;
+    private ReviewTable? logRows;
+    private AppScrollPanel? logInspector;
+    private DashboardFields? logProperties;
+    private Label? logHeading, activeFilters;
+    private Button? copyEvent;
     private TextBox? detail;
     private DiagnosticTimeline? operationTimeline;
     private Button? previous, next, openRelated;
@@ -30,27 +35,12 @@ internal sealed partial class DiagnosticsCenterForm
         Add(TypedPicker("Severity", filter.Level, value => { filter = filter with { Level = value }; _ = ApplyFiltersAsync(false); }), 34, true);
         Add(TypedPicker("Module", filter.Module, value => { filter = filter with { Module = value }; _ = ApplyFiltersAsync(false); }), 34, true);
         Add(TypedPicker("Outcome", filter.Outcome, value => { filter = filter with { Outcome = value }; _ = ApplyFiltersAsync(false); }), 34, true);
-        AddField("From", FormatDate(filter.From), true);
-        AddField("Until", FormatDate(filter.Until), true);
         var extra = Button("Advanced", T("Filters"), () =>
         {
-            var expanded = fields.ContainsKey("EventId");
-            if (!expanded)
+            var keys = new[] { "From", "Until", "EventId", "EventName", "OperationId", "SessionId", "Exception", "HResult" };
+            if (fields.ContainsKey("EventId"))
             {
-                var insertion = content.FindIndex(entry => entry.Control.AccessibleAutomationId == "DiagnosticsCenterFollow");
-                AddField("EventId", filter.EventId?.ToString(Culture), true);
-                AddField("EventName", filter.EventName, true);
-                AddField("OperationId", filter.Operation?.ToString("D"), true);
-                AddField("SessionId", filter.Session?.ToString("D"), true);
-                AddField("Exception", filter.Exception?.ToString(), true);
-                AddField("HResult", filter.HResult is { } code ? $"0x{code:X8}" : null, true);
-                var additions = content.GetRange(content.Count - 6, 6);
-                content.RemoveRange(content.Count - 6, 6);
-                content.InsertRange(insertion, additions);
-            }
-            else
-            {
-                foreach (var key in new[] { "EventId", "EventName", "OperationId", "SessionId", "Exception", "HResult" })
+                foreach (var key in keys)
                 {
                     var input = fields[key];
                     content.RemoveAll(entry => entry.Control == input);
@@ -58,6 +48,17 @@ internal sealed partial class DiagnosticsCenterForm
                     body.Controls.Remove(input);
                     input.Dispose();
                 }
+            }
+            else
+            {
+                var insertion = content.FindIndex(entry => entry.Control == activeFilters);
+                var values = new[] { FormatDate(filter.From), FormatDate(filter.Until), filter.EventId?.ToString(Culture),
+                    filter.EventName, filter.Operation?.ToString("D"), filter.Session?.ToString("D"),
+                    filter.Exception?.ToString(), filter.HResult is { } code ? $"0x{code:X8}" : null };
+                for (var i = 0; i < keys.Length; i++) AddField(keys[i], values[i], true);
+                var additions = content.GetRange(content.Count - keys.Length, keys.Length);
+                content.RemoveRange(content.Count - keys.Length, keys.Length);
+                content.InsertRange(insertion, additions);
             }
             LayoutPage();
         });
@@ -69,7 +70,11 @@ internal sealed partial class DiagnosticsCenterForm
         follow.CheckedChanged += (_, _) => { if (follow.Checked && offset == 0) _ = LoadLogsAsync(renewAnchor: true); };
         Add(follow, 32, true);
         Add(Button("LogRefresh", T("Refresh"), () => _ = LoadLogsAsync(renewAnchor: offset == 0)), 36, true);
-        BuildResults();
+        activeFilters = AppUi.Muted();
+        activeFilters.AccessibleAutomationId = "DiagnosticsCenterActiveFilters";
+        activeFilters.AutoEllipsis = true;
+        Add(activeFilters, 24);
+        BuildLogTable();
         previous = Button("Previous", T("Previous"), () =>
         {
             offset = Math.Max(0, offset - PageSize);
@@ -89,7 +94,15 @@ internal sealed partial class DiagnosticsCenterForm
             SwitchTo(Section.Operations);
         });
         openRelated.Enabled = false;
-        Add(openRelated, 34);
+        copyEvent = Button("CopyEvent", services.Localization["Diagnostics.Copy"], () => _ = WorkAsync(async token =>
+        {
+            if (logRows?.SelectedRowIndex is not int index || index < 0 || index >= lastRows.Count) return;
+            token.ThrowIfCancellationRequested();
+            await Clipboard.SetTextAsync(EventDetail(lastRows[index]));
+        }));
+        copyEvent.Enabled = false;
+        Add(openRelated, 34, true);
+        Add(copyEvent, 34, true);
         _ = LoadLogsAsync(renewAnchor: true);
     }
 
@@ -194,6 +207,101 @@ internal sealed partial class DiagnosticsCenterForm
         Add(detail, 200);
     }
 
+    private void BuildLogTable()
+    {
+        logRows = new("DiagnosticsCenterResults", T("Logs"), services.Localization["Dashboard.Time"], T("Severity"), T("Module"), T("EventName"), T("Outcome"));
+        logRows.SizeChanged += (_, _) =>
+        {
+            logRows.Columns[4].Visible = logRows.Width >= AppTypography.TextHeight(770);
+            logRows.FitColumns(3, 92, 132, 126, 0, 115);
+        };
+        logRows.SelectionChanged += (_, _) => { if (!rebuilding) ShowLogSelection(); };
+        logInspector = new() { AutoScroll = true, AccessibleAutomationId = "DiagnosticsCenterDetails", AccessibleName = T("Details") };
+        AppUi.Card(logInspector, secondary: true);
+        logHeading = AppUi.Heading(T("Details"), 12);
+        logHeading.AutoEllipsis = true;
+        logProperties = new() { SingleLineValues = true };
+        logInspector.Controls.AddRange([logHeading, logProperties]);
+        logInspector.SizeChanged += (_, _) => LayoutLogInspector();
+        Add(logRows, 246);
+        Add(logInspector, 174);
+    }
+
+    private void LayoutLogInspector()
+    {
+        var offset = logInspector!.DisplayRectangle.Location;
+        var width = Math.Max(1, logInspector.Width - 42);
+        logHeading!.SetBounds(offset.X + 12, offset.Y + 6, width, AppTypography.TextHeight(26));
+        logProperties!.SetBounds(offset.X + 12, logHeading.Bottom + 3, width, logProperties.Height);
+    }
+
+    private void ShowLogSelection()
+    {
+        var index = logRows!.SelectedRowIndex;
+        var row = index >= 0 && index < lastRows.Count ? lastRows[index] : null;
+        selectedOperation = row?.OperationId;
+        if (openRelated is not null) openRelated.Enabled = selectedOperation is not null;
+        if (copyEvent is not null) copyEvent.Enabled = row is not null;
+        logHeading!.Text = row is null ? T("Details") : $"{row.EventName}  ·  {row.LogLevel.ToString().ToUpperInvariant()}";
+        logProperties!.SetRows(row is null ? [] :
+        [
+            (services.Localization["Dashboard.Time"], row.Timestamp.ToLocalTime().ToString("G", Culture)),
+            (T("Module"), row.Module.ToString()), (T("EventName"), row.EventName),
+            (T("Outcome"), row.Outcome.ToString()), ("OperationId", row.OperationId?.ToString("D") ?? "—"),
+            (T("EventId"), row.EventId.ToString(Culture)), ("ParentOperationId", row.ParentOperationId?.ToString("D")),
+            ("ApplicationSessionId", row.ApplicationSessionId.ToString("D")), (T("Duration"), Decimal(row.DurationMs, "ms")),
+            (T("Exception"), row.ExceptionType?.ToString()), ("HRESULT", row.HResult is { } code ? $"0x{code:X8}" : null),
+            (T("Version"), row.TargetVersion), (T("Related"), row.RelatedOperations is { Count: > 0 } related ? string.Join(", ", related) : null),
+            ("PID / TID", $"{row.ProcessId} / {row.ThreadId}"),
+            (T("EventsCount"), row.Counts is null ? null : JsonSerializer.Serialize(row.Counts, DiagnosticRecord.Json))
+        ]);
+        LayoutLogInspector();
+    }
+
+    private void ShowActiveFilters(DiagnosticFilter active)
+    {
+        var names = new List<string>();
+        foreach (var (key, enabled) in new (string, bool)[]
+        {
+            ("Search", !string.IsNullOrWhiteSpace(active.Search)), ("Severity", active.Level.HasValue),
+            ("Module", active.Module.HasValue), ("Outcome", active.Outcome.HasValue),
+            ("From", active.From.HasValue), ("Until", active.Until.HasValue), ("EventId", active.EventId.HasValue),
+            ("EventName", !string.IsNullOrWhiteSpace(active.EventName)), ("OperationId", active.Operation.HasValue),
+            ("SessionId", active.Session.HasValue), ("Exception", active.Exception.HasValue), ("HResult", active.HResult.HasValue)
+        })
+            if (enabled) names.Add(T(key));
+        activeFilters!.AccessibleName = activeFilters.Text = T("Filters") + " · " +
+            (names.Count == 0 ? T("All") : string.Join(" · ", names));
+    }
+
+    private void SetLogRows(IReadOnlyList<DiagnosticRecord> entries)
+    {
+        var oldSelection = logRows!.SelectedRowIndex;
+        var selected = oldSelection >= 0 && oldSelection < lastRows.Count ? lastRows[oldSelection] : null;
+        rebuilding = true;
+        try
+        {
+            logRows.Rows.Clear();
+            lastRows = entries;
+            foreach (var row in entries)
+            {
+                var displayed = logRows.Rows.Add(row.Timestamp.ToLocalTime().ToString("T", Culture),
+                    row.LogLevel.ToString().ToUpperInvariant(), row.Module.ToString(), row.EventName, row.Outcome.ToString());
+                var token = row.LogLevel switch
+                {
+                    DiagnosticLevel.Error or DiagnosticLevel.Fatal => AppThemeTokens.Error,
+                    DiagnosticLevel.Warn => AppThemeTokens.Warning,
+                    DiagnosticLevel.Info or DiagnosticLevel.Debug => AppThemeTokens.Info,
+                    _ => AppThemeTokens.TextSecondary
+                };
+                displayed.Cells[1].Style.ForegroundColor = AppUi.GetColor(token);
+            }
+            logRows.SelectedRowIndex = selected is null ? -1 : entries.ToList().IndexOf(selected);
+        }
+        finally { rebuilding = false; }
+        ShowLogSelection();
+    }
+
     private sealed record EvidenceItem(string Caption, string Detail, Guid? Operation)
     {
         public override string ToString() => Caption;
@@ -224,11 +332,8 @@ internal sealed partial class DiagnosticsCenterForm
             logSnapshot = snapshot;
             if (page is null) return;
             pageAnchor = anchor;
-            if (!page.Events.SequenceEqual(lastRows) || results!.Items.Count != page.Events.Count)
-            {
-                lastRows = page.Events;
-                SetRows(page.Events.Select(row => new EvidenceItem(EventTitle(row), EventDetail(row), row.OperationId)));
-            }
+            ShowActiveFilters(active);
+            if (!page.Events.SequenceEqual(lastRows) || logRows!.Rows.Count != page.Events.Count) SetLogRows(page.Events);
             previous!.Enabled = start > 0;
             next!.Enabled = page.HasMore;
             status.Text = F("LogPage", start / PageSize + 1, page.Events.Count,
@@ -333,8 +438,8 @@ internal sealed partial class DiagnosticsCenterForm
         var page = await Task.Run(() => diagnostics.Reader.PageAsync(new(Operation: id), 0, 120, token), token);
         token.ThrowIfCancellationRequested();
         var ordered = page.Events.OrderBy(row => row.Timestamp).ThenBy(row => row.ProcessId).ThenBy(row => row.ThreadId).ToArray();
-        operationTimeline?.Present(ordered);
-        var timeline = ordered.Select(row => $"{EventTitle(row)} · {Decimal(row.DurationMs, "ms")}" +
+        operationTimeline?.Present(ordered, id);
+        var timeline = ordered.Select(row => $"{(row.ParentOperationId == id ? "    ↳ " : "")}{EventTitle(row)} · {Decimal(row.DurationMs, "ms")}" +
                 (row.Counts?.Code is { } code ? $" · {T("Code")} {code}" : "") +
                 (row.OperationId == id || row.OperationId is null ? "" : $" · {row.OperationId:D}"));
         detail!.Text = summary + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, timeline);

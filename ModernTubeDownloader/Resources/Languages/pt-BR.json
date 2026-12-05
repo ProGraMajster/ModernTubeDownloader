@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Não foi possível acessar o serviço de atualizações. O aplicativo iniciará offline.",
   "Startup.UpdateFailed": "Não foi possível preparar a atualização. O aplicativo continuará.",
   "Startup.Transfer": "{0} de {1} · {2}/s",
-  "Startup.Recovery": "Esta instalação tem uma atualização incompleta ou um registro ilegível. Guarde os arquivos de recuperação e extraia o pacote completo para uma nova pasta antes de abrir o aplicativo."
+  "Startup.Recovery": "Esta instalação tem uma atualização incompleta ou um registro ilegível. Guarde os arquivos de recuperação e extraia o pacote completo para uma nova pasta antes de abrir o aplicativo.",
+  "Diagnostics.Center.SampleStale": "Amostra antiga de {0}",
+  "Diagnostics.Center.Monitor.Off": "Desativado",
+  "Diagnostics.Center.Monitor.Paused": "Pausado",
+  "Diagnostics.Center.Monitor.Waiting": "Aguardando uma amostra",
+  "Diagnostics.Center.Monitor.Active": "Monitoramento ativo",
+  "Batch.Recovery.Available": "Legíveis",
+  "Batch.Recovery.Recoverable": "Recuperáveis",
+  "Batch.Recovery.ReviewCount": "A revisar"
 }

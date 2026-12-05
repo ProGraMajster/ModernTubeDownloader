@@ -1811,5 +1811,13 @@
   "Startup.Offline": "Der Aktualisierungsdienst ist nicht erreichbar. Die Anwendung startet offline.",
   "Startup.UpdateFailed": "Die Aktualisierung konnte nicht vorbereitet werden. Die Anwendung wird gestartet.",
   "Startup.Transfer": "{0} von {1} · {2}/s",
-  "Startup.Recovery": "Diese Installation hat eine unvollständige Aktualisierung oder ein nicht lesbares Protokoll. Bewahren Sie die Wiederherstellungsdateien auf und entpacken Sie das vollständige Paket vor dem Start in einen neuen Ordner."
+  "Startup.Recovery": "Diese Installation hat eine unvollständige Aktualisierung oder ein nicht lesbares Protokoll. Bewahren Sie die Wiederherstellungsdateien auf und entpacken Sie das vollständige Paket vor dem Start in einen neuen Ordner.",
+  "Diagnostics.Center.SampleStale": "Veraltete Messung von {0}",
+  "Diagnostics.Center.Monitor.Off": "Deaktiviert",
+  "Diagnostics.Center.Monitor.Paused": "Angehalten",
+  "Diagnostics.Center.Monitor.Waiting": "Wartet auf eine Messung",
+  "Diagnostics.Center.Monitor.Active": "Messung läuft",
+  "Batch.Recovery.Available": "Lesbar",
+  "Batch.Recovery.Recoverable": "Wiederherstellbar",
+  "Batch.Recovery.ReviewCount": "Zu prüfen"
 }
