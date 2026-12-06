@@ -4,13 +4,23 @@
 
 A Windows desktop application for analyzing, downloading and recording media through [yt-dlp](https://github.com/yt-dlp/yt-dlp), with a native [ModernFormsNext](https://github.com/ProGraMajster/ModernFormsNext) interface.
 
-**[ModernTubeDownloader 1.3.2 for Windows x64](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2)** · [Changelog](CHANGELOG.md) · [1.4.0 development roadmap](docs/MODERNTUBEDOWNLOADER-1.4.0-ROADMAP.md)
+**[Download the latest stable version for Windows x64](https://github.com/ProGraMajster/ModernTubeDownloader/releases/latest)** · [Changelog](CHANGELOG.md) · [1.4.0 roadmap](docs/MODERNTUBEDOWNLOADER-1.4.0-ROADMAP.md)
 
 The official release page is authoritative for published assets and publication state.
 See [supported sources](SUPPORTED_SOURCES.md), [cookie synchronization](COOKIE_SYNC.md),
 and the [release checklist](RELEASE_CHECKLIST.md) for operational boundaries.
 
-## New in 1.3.0
+## What's in 1.4.0
+
+- Persistent queue priorities, reviewed bulk edits, named download presets and scheduled VOD.
+- Scoped History location checks, verified relinking and opt-in FFprobe verification.
+- Batch recovery, Organizer destination revalidation and reviewed cross-page moves. The Organizer can prepare verified missing items in Batch.
+- Diagnostics Center, correlated troubleshooting, a Ctrl+K command palette and a paged mobile Web Remote.
+- Independent installer progress and a self-contained .NET 11 runtime.
+
+See the [full 1.4.0 changelog](docs/releases/v1.4.0.md) and [release readiness report](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md) for scope and qualification.
+
+## Established desktop workflows
 
 - Optional **Modern Dashboard** across Downloads, LIVE, History, Batch Import, Other
   and Settings. Classic remains available; both interfaces share the same runtime,
@@ -52,9 +62,9 @@ not qualify a later binary or an untested physical environment.
 
 ## Installation
 
-Use Windows 10/11 **x64** and internet access for initial tool setup. The published v1.3.2 ZIP includes .NET 10. The private v1.4.0 development ZIP bundles .NET 11 for the GUI, NativeHost and updater, and ASP.NET Core for Web Remote. Its .NET runtime requires an x86-64-v2 CPU. Clean Windows and minimum hardware verification remain in the release qualification matrix. [Stage 7A qualification](docs/MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A-QUALIFICATION-REPORT.md)
+The 1.4.0 Windows x64 ZIP contains .NET 11 and ASP.NET Core. No separate .NET installation is needed for the app, NativeHost or updater. The runtime requires an x86-64-v2 CPU. See the [installation guide](docs/INSTALLATION-1.4.0.md) for Windows qualification and manual upgrade instructions.
 
-1. Download `ModernTubeDownloader-1.3.2-win-x64.zip` and its `.sha256` from [the official release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.3.2), and compare SHA-256.
+1. Download the Windows x64 ZIP and its matching `.sha256` from [the latest stable release](https://github.com/ProGraMajster/ModernTubeDownloader/releases/latest), and compare SHA-256.
 2. Extract it to a writable folder. Do not run it from inside the ZIP.
 3. Run `ModernTubeDownloader.exe`.
 
@@ -70,6 +80,10 @@ local data. New profiles default to Install on exit; existing disabled checks, c
 preferences, Skip and Later remain respected. Installation at manual foreground startup
 is independent and off by default. Verify published checksums; they are not code signing.
 See [UPDATES.md](UPDATES.md) and [setup/migration](ONBOARDING.md).
+
+## Diagnostics
+
+Open Settings → Diagnostics to inspect process samples, review correlated events and export reviewed, redacted evidence. See the [Diagnostics Center guide](docs/DIAGNOSTICS-1.4.0.md).
 
 ## Tray & startup
 

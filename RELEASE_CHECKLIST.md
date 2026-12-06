@@ -1,5 +1,9 @@
 # ModernTubeDownloader release checklist
 
+## Stable 1.4.0 publication gate
+
+Follow the [1.4.0 release qualification checklist](docs/MODERNTUBEDOWNLOADER-1.4.0-RELEASE-QUALIFICATION-CHECKLIST.md) and [final readiness report](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md). The annotated release tag triggers a workflow that builds and publishes the release. Owner approval is required before merging the integration PR to master or pushing that tag.
+
 ## Stable 1.3.0 publication gate
 
 The owner has authorized stable 1.3.0 publication after critical qualification,

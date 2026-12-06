@@ -1,4 +1,8 @@
-# Batch import (1.3.0)
+# Batch import and recovery
+
+Open Batch from Other in Classic or from the Modern Dashboard navigation. Both views work on the same saved sessions. The recovery workspace shows what can resume and what requires attention. Review the evidence before choosing Continue, Repair or Export. Repair uses a verified copy, and original entries and journal evidence are preserved. [Recovery design and evidence](docs/MODERNTUBEDOWNLOADER-1.4.0-STAGE-4-BATCH-RECOVERY-REPORT.md)
+
+Named presets provide session defaults. The list destination and accepted options shown in the review carry through to queue handoff. A paused session prepared by the Organizer's missing-media review still needs explicit Batch admission.
 
 ## One-click preparation and list destinations
 

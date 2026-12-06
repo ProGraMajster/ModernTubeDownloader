@@ -72,3 +72,31 @@ The Stage 7A ZIP and its evidence remain tied to the original hash. The subseque
 | MANUAL REQUIRED | Powered-off Windows 11 24H2 lab VM inspected read-only. | Obtain approval for a separate full clone and verify guest account, runtime, update level and CPU. Execute the clean, offline and native lanes there. |
 | MANUAL REQUIRED | Isolated 60-minute UI, long real LIVE/FFmpeg, two-volume operations, native rollback/restart and physical phone/accessibility. | Use the remaining steps in the report and existing manual QA. |
 | NOT EXECUTED | Final stable-metadata 1.4.0 package. | Promote version and bundled release notes after review. Qualify exact package hash, stable update selection and restart, user workflow and native acceptance. |
+
+## Final release decision
+
+The owner accepted the documented environmental risks on December 6, 2026 and ended the Stage 7A.5 test cycle. This leaves its FAIL, PARTIAL and MANUAL REQUIRED evidence intact. [Final readiness report](MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md)
+
+- [ ] Confirm standard GitHub CI on the exact PR #77 head before integration into development.
+- [ ] Verify the integrated development tree and exact-head checks in PR #21.
+- [ ] Obtain explicit owner approval for the master merge, signed-off version tag and publication.
+- [ ] Verify GitHub CI on the merged master revision and use that revision for the annotated release tag.
+- [ ] After publication, verify the release contents, ZIP and SHA-256, update feed and #20 disposition.
+
+## Stage 7A.5 stable candidate
+
+The private 1.4.0 ZIP is tied to `74c61e71e59e61ec56416febe9d7395311d2f2bd` and SHA-256 `cfebd8b6c29ff98386c15d024f606c2e1dded44d2d889a12c91055de38f75e6f`. Record any additional physical or provider evidence against this exact archive. [Stage 7A.5 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A5-FINAL-QUALIFICATION-REPORT.md)
+
+| Status | Gate | Witness or outstanding condition |
+| --- | --- | --- |
+| PASS | History correction and integration | Four native Classic and Modern searches at 50k and 100k on the exact PR #76 ZIP, active synthetic transfers at 100k, and both exact-head checks. |
+| PASS | Standard package and exact-source CI | Debug and Release 1,826 each, JavaScript 97, 823 archive entries, verified GUI, Updater, NativeHost and Authentication version metadata. |
+| PASS | Self-contained runtime and offline | Windows 11 24H2 guest with global .NET 8, 9 and 10 only. Local .NET 11 runtime modules, authenticated-mode loopback and startup while the guest network adapter was disconnected. |
+| PASS | Stable updater and rollback | Both older versions committed and restarted 1.4.0. Stable 1.4.0 staged and installed the private synthetic next version. Current-version suppression, checksum, metadata and post-replacement rollback recorded. |
+| PASS | Native workflows | History search control, Batch-to-queue completion, read-only Organizer preview and five Diagnostics Center tabs in the guest. |
+| PASS | Bundled What's New and Polish acknowledgement | The Polish native flow passed on an idle migrated copy. The exact packaged GUI DLL returned matching English content for `ja-JP`. Native Japanese presentation remains MANUAL REQUIRED. |
+| MANUAL REQUIRED | Continuous 60-minute UI | Keep the VM attempt as FAIL. Independent guest measurements exceeded the existing clock-continuity threshold even with the application closed. Repeat in a clock-stable dedicated session. |
+| MANUAL REQUIRED | Sustained LIVE and FFmpeg | The initial run stopped before Recording. The retry ended during tool preflight when the guest hit bug check `0xA` and reset. The existing short real-tool evidence applies to its earlier package. |
+| MANUAL REQUIRED | Windows and physical-device matrix | Clean Windows and non-administrator account, physical DPI/IME/screen reader, cross-volume Organizer recovery, physical phone and authorized provider workflows. |
+
+The original interrupted Stage 3 run remains FAIL. The earlier Batch reconciliation evidence and the open or deferred issues are retained in the report. Release approval is still required. [Manual QA](MODERNTUBEDOWNLOADER-1.4.0-MANUAL-QA.md)

@@ -1,6 +1,10 @@
 # Downloaded recording organizer
 
-This module organizes existing local recordings. It does not download media, create a second queue, or create another History store. `AppServices.Organizer` uses the canonical `HistoryService`, `DownloadQueueService`, settings and Batch URL parser. Both shells open the same native `OrganizerForm` from Other; Batch may pass the current canonical session.
+Both shells open the shared Organizer from Other, and Batch can open it with the current session. It uses the canonical History service, download queue, settings and Batch URL parser.
+
+In 1.4.0, destination edits retain the verified source evidence and revoke existing move approval until target validation completes. The review can cover selected rows across pages, a list, a filter or all eligible results. Verify the destination, file count and excluded states before confirming a move.
+
+For unavailable media, the missing-media review covers the selected scan area and requested variants. An incomplete scan, unreadable location or ambiguous identity can exclude items. Accepted rows prepare a paused Batch session. Downloads start only after explicit admission through Batch. [Destination validation](docs/development/organizer-destination-revalidation.md) · [Missing media review](docs/development/organizer-missing-media.md)
 
 ## Review and admission
 
