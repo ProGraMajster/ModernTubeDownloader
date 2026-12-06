@@ -2,6 +2,7 @@ using ModernFormsNext;
 using ModernFormsNext.Testing;
 using ModernTubeDownloader.Batch;
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
 using Path = System.IO.Path;
@@ -33,15 +34,30 @@ public sealed partial class BatchDashboardPresentationTests
                 var notifications = new System.Collections.Concurrent.ConcurrentQueue<BatchSessionChanged>();
                 services.Batch.SessionChanged += (_, change) => notifications.Enqueue(change);
                 var journal = Path.Combine(directory, "Batch", session.Id.ToString("N"), "updates.jsonl");
-                using (var locked = new FileStream(journal, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
+                FileStream? locked = null;
+                void BlockAfterAdmission(object? sender, QueueChangedEventArgs args)
+                {
+                    if (args.Kind == QueueChangeKind.Collection)
+                        locked ??= new FileStream(journal, FileMode.Open, FileAccess.Read, FileShare.Read);
+                }
+                services.Queue.Changed += BlockAfterAdmission;
+                try
                 {
                     var handoff = services.Batch.AddReadyAsync(session);
                     PumpBatchOperation(host, handoff);
                     await Assert.ThrowsAsync<IOException>(() => handoff);
+                    Assert.NotNull(locked);
+                    host.ProcessPendingWork(); host.Clock.Advance(TimeSpan.FromSeconds(1));
+                    Assert.True(session.PresentationRevision > revision);
+                    // The queued reconciliation can publish Rows after storage
+                    // reopens. Inspect the failed handoff while the journal is locked.
+                    Assert.All(notifications, change => Assert.Equal(BatchPresentationChange.State, change.Change));
                 }
-                host.ProcessPendingWork(); host.Clock.Advance(TimeSpan.FromSeconds(1));
-                Assert.True(session.PresentationRevision > revision);
-                Assert.All(notifications, change => Assert.Equal(BatchPresentationChange.State, change.Change));
+                finally
+                {
+                    services.Queue.Changed -= BlockAfterAdmission;
+                    locked?.Dispose();
+                }
                 var admitted = Assert.Single(session.Snapshot());
                 Assert.Equal(original.Id, admitted.Id); Assert.Equal(original.Id, admitted.QueueItemId);
                 Assert.Equal(original.Id, Assert.Single(services.Queue.Snapshot()).Id);

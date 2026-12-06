@@ -19,6 +19,44 @@
   let locales=[{code:"en",nativeName:"English (United States)",region:"neutral"},{code:"pl",nativeName:"Polski",region:"PL"}];
   resources.en.followApp="Follow app";resources.en.browserLanguage="Browser language";
   resources.pl.followApp="Z aplikacji";resources.pl.browserLanguage="Język przeglądarki";
+  Object.assign(resources.en, {
+    readinessHeading: "Download readiness",
+    readinessActive: "Active jobs",
+    readinessStorageClear: "No storage block reported",
+    readinessReady: "Download engine ready",
+    readinessPreparing: "Preparing download engine",
+    readinessDegraded: "Download engine ready with limitations",
+    readinessFailed: "Download engine needs attention",
+    readinessYes: "Ready",
+    readinessNo: "Unavailable",
+    readinessReadOnly: "Queue storage is blocked.",
+    readinessDiskFull: "The drive is full.",
+    readinessLowSpace: "Not enough free space for the estimated operation and reserve. Free space or change the output/temporary folder, then choose Resume queue.",
+    readinessDirectory: "Storage unavailable",
+    readinessPersistence: "Paused because storage is unavailable; recovery files were preserved.",
+    readinessPaused: "Queue paused",
+  });
+  Object.assign(resources.pl, {
+    readinessHeading: "Gotowość pobierania",
+    readinessActive: "Aktywne zadania",
+    readinessStorageClear: "Brak zgłoszonej blokady magazynu",
+    readinessReady: "Silnik pobierania gotowy",
+    readinessPreparing: "Przygotowywanie silnika pobierania",
+    readinessDegraded: "Silnik gotowy z ograniczeniami",
+    readinessFailed: "Silnik pobierania wymaga uwagi",
+    readinessYes: "Gotowe",
+    readinessNo: "Niedostępne",
+    readinessReadOnly: "Zapis kolejki jest zablokowany.",
+    readinessDiskFull: "Brak miejsca na dysku.",
+    readinessLowSpace: "Za mało miejsca na szacowany rozmiar operacji i rezerwę. Zwolnij miejsce lub zmień folder docelowy/tymczasowy, a następnie wybierz Wznów kolejkę.",
+    readinessDirectory: "Dysk niedostępny",
+    readinessPersistence: "Wstrzymano z powodu niedostępnego storage; pliki do wznowienia zostały zachowane.",
+    readinessPaused: "Kolejka wstrzymana",
+  });
+  Object.assign(resources.en,{queueSearchLabel:"Title",queueStatusLabel:"Status",queueAny:"All",queueQueued:"Queued",queueActive:"Downloading",queueFailed:"Failed",queueCompleted:"Completed",queueFilterApply:"Apply",queuePrevious:"Previous page",queueNext:"Next page",queueNoResults:"No matching downloads"});
+  Object.assign(resources.pl,{queueSearchLabel:"Tytuł",queueStatusLabel:"Status",queueAny:"Wszystkie",queueQueued:"W kolejce",queueActive:"Pobieranie",queueFailed:"Niepowodzenie",queueCompleted:"Ukończono",queueFilterApply:"Zastosuj",queuePrevious:"Poprzednia strona",queueNext:"Następna strona",queueNoResults:"Brak pasujących pobrań"});
+  Object.assign(resources.en,{priorityLabel:"Priority",priorityHigh:"High",priorityNormal:"Normal",priorityLow:"Low",presetLabel:"Named preset",presetInherit:"Default value",presetNone:"No preset",presetUnavailable:"This preset is unavailable. Select another one."});
+  Object.assign(resources.pl,{priorityLabel:"Priorytet",priorityHigh:"Wysoki",priorityNormal:"Normalny",priorityLow:"Niski",presetLabel:"Nazwany preset",presetInherit:"Wartość domyślna",presetNone:"Bez presetu",presetUnavailable:"Ten preset jest niedostępny. Wybierz inny."});
   function match(code){const lower=String(code||"").toLowerCase();return Object.keys(resources).find(key=>key.toLowerCase()===lower)||Object.keys(resources).find(key=>key.split('-')[0]===lower.split('-')[0])}
   function resolve(preference, languages, desktopLanguage="en"){
     if(preference!=="app"&&preference!=="browser"&&preference!=="auto")return match(preference)||"en";

@@ -1087,14 +1087,14 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
     {
         var paths = AppPaths.Create(Path.Combine(root, "live-restart-recovery"));
         await SaveCustomToolSettingsAsync(paths);
-        using var services = AppServices.Create(paths);
+        using var services = AppServices.Create(paths, deferWorkStart: true);
         services.Settings.Current.TemporaryDirectory = Path.Combine(paths.RootDirectory, "temp");
         services.Settings.Current.FinalOutputDirectory = Path.Combine(paths.RootDirectory, "output");
         await services.Settings.SaveAsync();
         await services.Tools.Initialization;
 
         var metadata = await services.Metadata.AnalyzeAsync("https://example.test/live/active?behavior=natural");
-        // Add a waiting intent so the existing executor cannot start before the raw recovery fixture exists.
+        // Build the interrupted state and raw part before admitting the LIVE monitor or executor.
         var session = services.Live.Add(metadata.WebpageUrl, metadata, "720", LiveStartPolicy.FromNow, waiting: true);
         services.Live.Update(session.Id, current => { current.State = LiveSessionState.Interrupted; current.RecordedDuration = TimeSpan.FromSeconds(7); });
         var firstPartDirectory = Path.Combine(paths.RootDirectory, "temp", "LiveSessions", session.SessionId.ToString("N"),
@@ -1103,6 +1103,7 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
         var firstPart = Path.Combine(firstPartDirectory, "capture.mkv.part");
         await File.WriteAllTextAsync(firstPart, "playable-old-live-fragments");
         Assert.True(services.Live.Resume(session.Id));
+        await services.StartWorkAsync();
 
         var completed = await WaitForLiveTerminalAsync(services.Live, session.Id, TimeSpan.FromSeconds(20));
         Assert.Equal(LiveSessionState.Completed, completed.State);

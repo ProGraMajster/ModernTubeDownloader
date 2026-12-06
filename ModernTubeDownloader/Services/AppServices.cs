@@ -52,6 +52,7 @@ public sealed class AppServices : IDisposable
     public DownloadQueueService Queue { get; }
     public QueueProcessor Processor { get; }
     public HistoryService History { get; }
+    internal MediaVerificationService MediaVerification { get; private set; } = null!;
     public ThumbnailCacheService Thumbnails { get; }
     public ThumbnailToolService ThumbnailTool { get; private set; } = null!;
     public SystemNotificationCoordinator? Notifications { get; private set; }
@@ -62,6 +63,7 @@ public sealed class AppServices : IDisposable
     public SourceCheckService SourceCheck { get; private set; } = null!;
     public ApplicationUpdateService Updates { get; private set; } = null!;
     public ModernTubeDownloader.Batch.BatchImportService Batch { get; private set; } = null!;
+    internal DownloadPresetLibrary DownloadPresets { get; private set; } = null!;
     public ModernTubeDownloader.Organizer.DownloadOrganizerService Organizer { get; private set; } = null!;
     internal UserExperienceService Experience { get; private set; } = null!;
     internal GitHubReleaseNotesService ReleaseNotes { get; private set; } = null!;
@@ -74,15 +76,27 @@ public sealed class AppServices : IDisposable
         ModernFormsNext.Notifications.ISystemNotificationService? notifications = null,
         bool deferWorkStart = false)
     {
+        return CreateCore(paths, httpClient, releaseSource, toolValidator, notifications, deferWorkStart, AppBranding.Version);
+    }
+
+    internal static AppServices CreateCore(AppPaths paths, HttpClient? httpClient,
+        IToolReleaseSource? releaseSource, IToolBinaryValidator? toolValidator,
+        ModernFormsNext.Notifications.ISystemNotificationService? notifications, bool deferWorkStart, string experienceVersion,
+        FileAppLogger? startupLogger = null, Guid? startupOperation = null, Action<StartupPhase>? report = null)
+    {
         using var createTiming = PerformanceDiagnostics.Measure("services.create");
         var startup = System.Diagnostics.Stopwatch.StartNew();
         paths.EnsureCreated();
-        var logger = new FileAppLogger(paths.LogDirectory);
-        logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Startup, DiagnosticOutcome.Started));
-        var experience = UserExperienceService.OpenAsync(paths, logger, AppBranding.Version).GetAwaiter().GetResult();
+        var logger = startupLogger ?? new FileAppLogger(paths.LogDirectory);
+        report?.Invoke(StartupPhase.LoadSettings);
+        logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Load, DiagnosticOutcome.Started, OperationId: startupOperation));
+        var experience = UserExperienceService.OpenAsync(paths, logger, experienceVersion).GetAwaiter().GetResult();
         var settings = new SettingsService(paths, logger);
         using (PerformanceDiagnostics.Measure("settings.load")) settings.LoadAsync().GetAwaiter().GetResult();
         logger.SetDetail(settings.Current.Diagnostics.Advanced, settings.Current.Diagnostics.IncludeTrace);
+        logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Load, DiagnosticOutcome.Completed, OperationId: startupOperation,
+            DurationMs: startup.ElapsedMilliseconds));
+        report?.Invoke(StartupPhase.CreateServices);
         if (experience.State.ExistingProfile && !experience.SettingsExisted) settings.PreserveLegacyUpdatePolicyWithoutSettings();
         else if (!experience.State.ExistingProfile && !experience.SettingsExisted) settings.Current.Updates.PolicyVersion = 1;
         var localization = new LocalizationService(settings.Current.Language);
@@ -94,18 +108,19 @@ public sealed class AppServices : IDisposable
         releaseSource ??= new GitHubToolReleaseSource(httpClient);
         toolValidator ??= new ProcessToolBinaryValidator(processRunner);
         var packageInstaller = new ToolPackageInstaller(paths, new ToolDownloadService(httpClient), toolValidator);
-        var tools = new ToolManager(paths, settings, releaseSource, packageInstaller, toolValidator, logger);
+        var tools = new ToolManager(paths, settings, releaseSource, packageInstaller, toolValidator, logger, startupOperation: startupOperation);
         ModernTubeDownloader.Authentication.CookieJarLease.CleanupAbandoned(Path.Combine(paths.AuthenticationDirectory, "tmp"));
         var authentication = new YtDlpAuthenticationProvider(paths, settings);
         var ytDlpRunner = new YtDlpProcessRunner(processRunner, tools, logger, authentication);
         var metadata = new YtDlpMetadataService(ytDlpRunner, settings, logger);
+        report?.Invoke(StartupPhase.LoadData);
         var history = new HistoryService(paths, logger);
         var stageClock = System.Diagnostics.Stopwatch.StartNew();
         using (PerformanceDiagnostics.Measure("history.load")) history.LoadAsync().GetAwaiter().GetResult();
         logger.Event(new(DiagnosticModule.History, DiagnosticStage.Load,
             history.LoadFailed ? DiagnosticOutcome.Failed : DiagnosticOutcome.Completed,
             history.LoadFailed ? DiagnosticLevel.Warn : DiagnosticLevel.Info,
-            DurationMs: stageClock.ElapsedMilliseconds, Counts: new(Items: history.Count)));
+            OperationId: startupOperation, DurationMs: stageClock.ElapsedMilliseconds, Counts: new(Items: history.Count)));
         var queueStore = new QueuePersistenceService(paths, logger);
         var liveStore = new LiveSessionPersistenceService(paths, logger);
         // A damaged shared History makes this a diagnostic runtime. Do not
@@ -138,6 +153,9 @@ public sealed class AppServices : IDisposable
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
         var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail);
         var services = new AppServices(paths, logger, settings, localization, appearance, tools, metadata, queue, processor, history, thumbnails, httpClient);
+        services.MediaVerification = new(history, settings, logger, (row, timeout, token) =>
+            ffmpeg.VerifyFinalizedFileAsync(row.FinalPath, row.FileSizeBytes, row.DurationSeconds, timeout, token));
+        services.DownloadPresets = new(paths);
         services.Experience = experience;
         services.ReleaseNotes = new(paths, httpClient, logger);
         services.ThumbnailTool = new(metadata.AnalyzeAsync, thumbnails, paths, logger);
@@ -153,7 +171,7 @@ public sealed class AppServices : IDisposable
         }
         if (PerformanceDiagnostics.Enabled)
         {
-            PerformanceDiagnostics.Set("history.records", history.Snapshot().Count);
+            PerformanceDiagnostics.Set("history.records", history.Count);
             PerformanceDiagnostics.Set("queue.records", queue.Snapshot().Count);
             PerformanceDiagnostics.BitmapBytes = () => thumbnails.DecodedBytes + Views.ThumbnailImageBinding.OwnedBytes;
             PerformanceDiagnostics.SampleSources = () =>
@@ -165,6 +183,7 @@ public sealed class AppServices : IDisposable
                 PerformanceDiagnostics.Set("thumbnail.displayCopiesBytes", Views.ThumbnailImageBinding.OwnedBytes);
             };
         }
+        report?.Invoke(StartupPhase.Tools);
         tools.Start();
         services.Sources = new SupportedSourcesService(tools, processRunner, logger);
         services.SourceCheck = new SourceCheckService(metadata, logger);
@@ -174,12 +193,14 @@ public sealed class AppServices : IDisposable
                 : history.Snapshot().Where(entry => !entry.WasLiveRecording && entry.Status == "Completed")
                     .Select(entry => entry.QueueItemId).ToHashSet());
         using (PerformanceDiagnostics.Measure("batch.initialize")) services.Batch.InitializeAsync().GetAwaiter().GetResult();
-        services.Organizer = new(paths, history, queue, settings, logger);
+        services.Organizer = new(paths, history, queue, settings, logger, probeRelinkMedia: (path, size, duration, token) =>
+            ffmpeg.VerifyFinalizedFileAsync(path, size, duration, TimeSpan.FromSeconds(8), token));
         services.Updates.UpdatePrepared += (_, version) => services.Notifications?.UpdateReady(version);
         services.Batch.AnalysisCompleted += (_, counts) => services.Notifications?.BatchCompleted(counts.Analyzed, counts.Total);
         services.WebRemote = new WebRemoteHost(services);
         services.Diagnostics = new(services, logger, startup.ElapsedMilliseconds);
-        logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Startup, DiagnosticOutcome.Completed, DurationMs: startup.ElapsedMilliseconds));
+        logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Initialize, DiagnosticOutcome.Completed,
+            OperationId: startupOperation, DurationMs: startup.ElapsedMilliseconds));
         if (!deferWorkStart) services.StartWorkAsync().GetAwaiter().GetResult();
         return services;
     }
@@ -217,6 +238,7 @@ public sealed class AppServices : IDisposable
         if (Notifications is not null) await Drain("notifications", () => Notifications.DisposeAsync().AsTask()).ConfigureAwait(false);
         await Drain("remote", WebRemote.StopAsync).ConfigureAwait(false);
         await Drain("workers", () => Task.WhenAll(Processor.StopAsync(), LiveScheduler.StopAsync())).ConfigureAwait(false);
+        await Drain("media verification", MediaVerification.StopAsync).ConfigureAwait(false);
         await Drain("tools", Tools.StopAsync).ConfigureAwait(false);
         if (!Queue.IsReadOnly) await Drain("queue checkpoint", () => Queue.SaveAsync()).ConfigureAwait(false);
         if (!Settings.LoadFailed) await Drain("settings checkpoint", () => Settings.SaveAsync()).ConfigureAwait(false);
@@ -239,6 +261,7 @@ public sealed class AppServices : IDisposable
         Updates.Dispose();
         Batch.Dispose();
         Organizer.Dispose();
+        MediaVerification.Dispose();
         Thumbnails.Dispose();
         Processor.Dispose();
         LiveScheduler.Dispose();

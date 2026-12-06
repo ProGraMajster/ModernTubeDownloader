@@ -18,6 +18,8 @@ public enum DownloadStatus
     Interrupted
 }
 
+public enum DownloadPriority { Normal, High, Low }
+
 public sealed class DownloadQueueItem
 {
     [System.Text.Json.Serialization.JsonExtensionData]
@@ -50,6 +52,8 @@ public sealed class DownloadQueueItem
     public string? ThumbnailUrl { get; set; }
     public double? DurationSeconds { get; set; }
     public string QualityPresetId { get; set; } = "best";
+    public DownloadPriority Priority { get; set; }
+    public VodSchedule? ScheduledStart { get; set; }
     public PreferredVideoContainer PreferredVideoContainer { get; set; } = PreferredVideoContainer.Auto;
     public MediaTimeRange RequestedRange { get; set; } = MediaTimeRange.Full;
     public SubtitleOptions SubtitleOptions { get; set; } = new();
@@ -70,6 +74,8 @@ public sealed class DownloadQueueItem
     public string? FinalFile { get; set; }
     /// <summary>Frozen destination for an explicitly prepared list. Null preserves legacy/global output behavior.</summary>
     public string? OutputDirectory { get; set; }
+    /// <summary>Finalized options for jobs explicitly prepared with a named preset. Legacy jobs inherit current defaults.</summary>
+    public DownloadOutputOptions? OutputOptions { get; set; }
     public string? ErrorMessage { get; set; }
     public string? FailureMessageKey { get; set; }
     public string? FailureTechnicalSummary { get; set; }
@@ -151,6 +157,10 @@ public sealed record DownloadHistoryEntry(
     double? DurationSeconds = null,
     long? FileSizeBytes = null)
 {
+    public string? FileSha256 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MediaVerification? Verification { get; init; }
+
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; init; }
 

@@ -84,6 +84,7 @@ internal sealed partial class SettingsView : UserControl
     private readonly Panel remoteCard;
     private readonly CheckBox remoteEnabled;
     private readonly CheckBox remoteRequireAuth;
+    private readonly CheckBox remoteShareReadiness;
     private readonly Label remoteAuthWarning;
     private readonly NumericUpDown remotePort;
     private readonly ComboBox remoteAddress;
@@ -131,7 +132,9 @@ internal sealed partial class SettingsView : UserControl
     private readonly Button checkUpdates;
     private readonly Button retrySetup;
     public event EventHandler? SupportedSourcesRequested;
-    private readonly Button supportedSources;
+    private readonly Button supportedSources, toolDiagnostics, toolStorage;
+    private readonly ComboBox failedTool = new() { AccessibleAutomationId = "SettingsFailedTool" };
+    private ToolInfo[] failedTools = [];
     private readonly TextBox filenameTemplate;
     private readonly CheckBox overwrite;
     private readonly ComboBox conflict;
@@ -243,6 +246,27 @@ internal sealed partial class SettingsView : UserControl
         supportedSources = CreateButton(toolsCard, "Sources.Title", primary: false);
         supportedSources.AccessibleAutomationId = "SettingsSupportedSourcesButton";
         supportedSources.Click += (_, _) => SupportedSourcesRequested?.Invoke(this, EventArgs.Empty);
+        toolDiagnostics = CreateButton(toolsCard, "Diagnostics.Center.Title", primary: false);
+        toolStorage = CreateButton(toolsCard, "Tools.Storage.Title", primary: false);
+        toolStorage.AccessibleAutomationId = "SettingsToolStorage";
+        toolStorage.Click += async (_, _) =>
+        {
+            if (FindForm() is not { } owner) return;
+            using var storageForm = new ToolStorageForm(services);
+            await storageForm.ShowDialog(owner);
+        };
+        toolDiagnostics.AccessibleAutomationId = "SettingsToolDiagnostics";
+        failedTool.AccessibleName = text["Settings.Tools"];
+        AppUi.Input(failedTool);
+        toolsCard.Controls.Add(failedTool);
+        toolDiagnostics.Click += async (_, _) =>
+        {
+            if (FindForm() is not { } owner || failedTool.SelectedIndex < 0 ||
+                failedTool.SelectedIndex >= failedTools.Length) return;
+            var tool = failedTools[failedTool.SelectedIndex];
+            await DiagnosticsCenterForm.OpenContextAsync(services, owner, tool.FailureEvidence ??
+                new(DiagnosticModule.Tools, DiagnosticStage.Initialize, null, MessageKey: "Provisioning.AttentionBody"));
+        };
         checkUpdates.Click += CheckForUpdates;
         retrySetup.Click += RetrySetup;
 
@@ -360,6 +384,8 @@ internal sealed partial class SettingsView : UserControl
         remoteEnabled.AccessibleAutomationId = "WebRemoteEnable";
         remoteRequireAuth = CreateCheck(remoteCard, "Settings.RemoteRequireAuth");
         remoteRequireAuth.AccessibleAutomationId = "WebRemoteRequireAuthentication";
+        remoteShareReadiness = CreateCheck(remoteCard, "Settings.RemoteShareReadiness");
+        remoteShareReadiness.AccessibleAutomationId = "WebRemoteShareReadiness";
         remoteRequireAuth.CheckedChanged += (_, _) => UpdateRemoteAuthPresentation();
         remoteAuthWarning = AppUi.Muted();
         remoteAuthWarning.AccessibleAutomationId = "WebRemoteAuthWarning";
@@ -509,6 +535,12 @@ internal sealed partial class SettingsView : UserControl
         foreach (var (name, button) in categoryButtons) AppUi.NavigationButton(button, name == category);
         UpdateLayout();
     }
+
+    internal Task CheckApplicationUpdatesAsync() => updatesCard.CheckAsync();
+    internal bool CanCheckApplicationUpdates => updatesCard.CanCheck;
+    internal Task OpenDiagnosticsCenterAsync() => diagnosticsCard.ShowCenterAsync();
+    internal Task OpenDiagnosticLogsAsync() => diagnosticsCard.OpenLogsAsync();
+    internal bool CanOpenDiagnosticLogs => diagnosticsCard.CanOpenLogs;
 
     private Panel CreateSection(int height, string titleKey, string descriptionKey)
     {
@@ -718,7 +750,7 @@ internal sealed partial class SettingsView : UserControl
         // ScrollableControl physically offsets child bounds while scrolling. Rebuild the
         // explicit card layout from its translated display origin, not from unscrolled Y=0.
         var displayOrigin = scroll.DisplayRectangle.Location;
-        remoteCard.Height = AppTypography.TextHeight((remoteRequireAuth.Checked ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0));
+        remoteCard.Height = AppTypography.TextHeight((remoteRequireAuth.Checked ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0) + 52);
         var top = displayOrigin.Y;
         foreach (var card in new[] { generalCard, toolsCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
                      cookiesCard, appearanceCard, interfaceCard, textScaleCard, personalizationCard, browserCard, remoteCard, updatesCard, startupCard, diagnosticsCard, advancedCard, actionsCard })
@@ -752,6 +784,7 @@ internal sealed partial class SettingsView : UserControl
         checkUpdates.SetBounds(24, 352, 174, 38);
         retrySetup.SetBounds(208, 352, 158, 38);
         supportedSources.SetBounds(376, 352, Math.Max(150, Math.Min(240, cardWidth - 400)), 38);
+        if (!dashboard) toolsCard.Height = LayoutToolActions(24, 400, Math.Max(220, cardWidth - 48), 38) + 14;
 
         filenameTemplate.SetBounds(fieldLeft, 94, Math.Max(280, fieldRight - fieldLeft), 36);
         overwrite.SetBounds(fieldLeft, 146, Math.Max(260, fieldRight - fieldLeft), 30);
@@ -825,6 +858,7 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateInfo.SetBounds(24, remoteActionsTop + 126, cardWidth - 48, 58);
         remoteTransportHint.SetBounds(24, remoteActionsTop + (remoteHttps.Checked ? 188 : 82), cardWidth - 48, 64);
         remoteQr.SetBounds(24, remoteTransportHint.Bottom + 12, 128, 128);
+        remoteShareReadiness.SetBounds(24, (remoteQr.Visible ? remoteQr.Bottom : remoteTransportHint.Bottom) + 8, cardWidth - 48, 36);
 
         customArguments.SetBounds(fieldLeft, 96, Math.Max(280, fieldRight - fieldLeft), 72);
         customArgumentsHint.SetBounds(fieldLeft, 174, Math.Max(280, fieldRight - fieldLeft), 42);
@@ -944,7 +978,8 @@ internal sealed partial class SettingsView : UserControl
             panel.Height = (progress.Visible ? progress.Bottom : status.Bottom) + 8; top = panel.Bottom + 6;
         }
         checkUpdates.SetBounds(16, top, (inner - 8) / 2, line); retrySetup.SetBounds(checkUpdates.Right + 8, top, (inner - 8) / 2, line);
-        supportedSources.SetBounds(16, checkUpdates.Bottom + 8, inner, line); toolsCard.Height = supportedSources.Bottom + 16;
+        supportedSources.SetBounds(16, checkUpdates.Bottom + 8, inner, line);
+        toolsCard.Height = LayoutToolActions(16, supportedSources.Bottom + 8, inner, line) + 16;
         save.SetBounds(16, 16, inner, line); logs.SetBounds(16, save.Bottom + 8, inner, line); feedback.SetBounds(16, logs.Bottom + 8, inner, labelHeight); actionsCard.Height = feedback.Bottom + 12;
     }
 
@@ -1046,6 +1081,7 @@ internal sealed partial class SettingsView : UserControl
             browserEnabled.Checked = value.BrowserIntegrationEnabled;
             remoteEnabled.Checked = value.EnableWebRemote;
             remoteRequireAuth.Checked = value.WebRemoteRequireAuthentication;
+            remoteShareReadiness.Checked = value.WebRemoteShareReadiness;
             remotePort.Value = value.WebRemotePort;
             remoteAddress.Items.Clear();
             foreach (var address in WebRemoteHost.AvailableAddresses().Append(value.WebRemoteBindAddress).Distinct(StringComparer.Ordinal))
@@ -1382,6 +1418,7 @@ internal sealed partial class SettingsView : UserControl
             value.BrowserIntegrationEnabled = browserEnabled.Checked;
             value.EnableWebRemote = remoteEnabled.Checked;
             value.WebRemoteRequireAuthentication = remoteRequireAuth.Checked;
+            value.WebRemoteShareReadiness = remoteShareReadiness.Checked;
             value.WebRemoteUseHttps = remoteHttps.Checked;
             value.WebRemotePort = (int)remotePort.Value;
             value.WebRemoteBindAddress = remoteAddress.SelectedItem?.ToString() ?? "127.0.0.1";
@@ -1442,6 +1479,30 @@ internal sealed partial class SettingsView : UserControl
         UpdateProgress(ytDlpProgress, services.Tools.YtDlp);
         UpdateProgress(ffmpegProgress, services.Tools.Ffmpeg);
         UpdateProgress(denoProgress, services.Tools.Deno);
+        var failures = new[] { services.Tools.YtDlp, services.Tools.Ffmpeg, services.Tools.Deno }
+            .Where(tool => tool.Status == ToolStatus.Failed).ToArray();
+        if (!failures.SequenceEqual(failedTools))
+        {
+            var index = failedTool.SelectedIndex;
+            ExternalToolKind? selected = index >= 0 && index < failedTools.Length ? failedTools[index].Kind : null;
+            failedTools = failures;
+            failedTool.Items.Clear();
+            foreach (var tool in failedTools) failedTool.Items.Add(tool.ToolName);
+            if (failedTools.Length > 0) failedTool.SelectedIndex = Math.Max(0, Array.FindIndex(failedTools, tool => tool.Kind == selected));
+        }
+        failedTool.Visible = toolDiagnostics.Visible = failedTools.Length > 0;
+        failedTool.AccessibleName = text["Settings.Tools"];
+    }
+
+    private int LayoutToolActions(int left, int top, int width, int height)
+    {
+        toolStorage.SetBounds(left, top, width, height);
+        if (failedTools.Length == 0) return toolStorage.Bottom;
+        top = toolStorage.Bottom + 8;
+        var pickerWidth = Math.Min(176, (width - 8) / 2);
+        failedTool.SetBounds(left, top, pickerWidth, height);
+        toolDiagnostics.SetBounds(failedTool.Right + 8, top, width - pickerWidth - 8, height);
+        return toolDiagnostics.Bottom + 4;
     }
 
     private static void UpdateProgress(ProgressBar progress, ToolInfo tool)
@@ -1639,7 +1700,6 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateExport.Visible = remoteHttps.Checked;
         remoteCertificateInfo.Visible = remoteHttps.Checked;
         remoteTransportHint.Text = text[remoteHttps.Checked ? "Settings.RemoteHttpsHint" : "Settings.RemoteHttpHint"];
-        remoteCard.Height = (required ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0);
         UpdateLayout();
     }
 

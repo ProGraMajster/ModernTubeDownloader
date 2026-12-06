@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>$(ModernTubeDownloaderTargetFramework)</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../ModernTubeDownloader/ModernTubeDownloader.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../ModernTubeDownloader/ModernTubeDownloader.csproj" />
+    <PackageReference Include="ModernFormsNext.Testing" Version="[$(ModernFormsNextVersion)]" />
+  </ItemGroup>
 </Project>

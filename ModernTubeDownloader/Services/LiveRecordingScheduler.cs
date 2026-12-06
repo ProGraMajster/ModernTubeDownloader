@@ -39,6 +39,7 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
         live.Changed += Changed; settings.Changed += Changed;
     }
     public IReadOnlyCollection<Guid> ActiveIds { get { lock (sync) return recordings.Keys.ToArray(); } }
+    internal int ActiveCount { get { lock (sync) return recordings.Count; } }
     public void Start() { if (live.IsReadOnly) return; loop ??= Task.Run(LoopAsync); Wake(); }
 
     public bool StopAndSave(Guid id) => CancelWorker(id, save: true);
@@ -125,10 +126,15 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
 
     private async Task PollAsync(LiveSession session, Worker worker)
     {
+        var operation = Guid.NewGuid();
+        using var correlation = ProcessLogContext.Begin(operation, 0, "live-check");
         try
         {
             logger.Info($"LIVE polling LiveSessionId={session.Id} LiveState=WaitingForLive NextLiveCheckAt={session.NextCheckAt:O}");
             var result = await probe.ProbeAsync(session.SourceUrl, worker.Cancellation.Token).ConfigureAwait(false);
+            var terminal = result.Kind is not (MediaAvailabilityKind.ActiveLive or MediaAvailabilityKind.Upcoming);
+            var evidence = terminal ? FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Check, operation,
+                session.Id, key: "Live.WaitEnded") : null;
             live.Update(session.Id, current =>
             {
                 if (current.State != LiveSessionState.WaitingForLive) return;
@@ -138,18 +144,19 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
                 else if (result.Kind == MediaAvailabilityKind.Upcoming)
                 { current.NextCheckAt = timing.UtcNow + NextCheckDelay(); }
                 else
-                { current.State = LiveSessionState.Failed; current.StatusMessageKey = "Live.WaitEnded"; current.NextCheckAt = null; }
+                { current.State = LiveSessionState.Failed; current.StatusMessageKey = "Live.WaitEnded"; current.NextCheckAt = null; current.LastFailureEvidence = evidence; }
             });
         }
         catch (OperationCanceledException) when (worker.Cancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             var failure = DownloadFailureClassifier.Classify(ex);
-            logger.Error($"LIVE polling failed LiveSessionId={session.Id} FailureCategory={failure.Category}", ex);
+            var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Check, operation, session.Id, ex, failure);
             live.Update(session.Id, current =>
             {
                 if (current.State != LiveSessionState.WaitingForLive) return;
                 current.FailureCategory = failure.Category.ToString(); current.FailureMessageKey = failure.UserMessageKey;
+                current.LastFailureEvidence = evidence;
                 if (failure.Retryable) current.NextCheckAt = timing.UtcNow + NextCheckDelay();
                 else { current.State = LiveSessionState.Failed; current.NextCheckAt = null; }
             });
@@ -166,6 +173,7 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
             var max = session.ResumeEnabled ? 1 + settings.Current.AdditionalRetryAttempts : 1;
             for (var attempt = 1; attempt <= max; attempt++)
             {
+                var operation = Guid.NewGuid();
                 worker.Cancellation.Token.ThrowIfCancellationRequested();
                 live.Update(session.Id, current =>
                 {
@@ -174,7 +182,7 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
                 });
                 try
                 {
-                    using var correlation = ProcessLogContext.Begin(session.Id, attempt, "live");
+                    using var correlation = ProcessLogContext.Begin(operation, attempt, "live");
                     await executor.ExecuteAsync(session, (change, persist) => live.Update(session.Id, change, persist),
                         worker.Cancellation.Token).ConfigureAwait(false);
                     return;
@@ -184,11 +192,12 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
                 {
                     var failure = DownloadFailureClassifier.Classify(ex, isLiveCapture: true);
                     var retry = failure.Retryable && attempt < max;
-                    logger.Error($"LIVE capture failed LiveSessionId={session.Id} LiveState={session.State} " +
-                        $"ReconnectAttempt={attempt} FailureCategory={failure.Category} ResumePossible={retry}", ex);
+                    var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Run, operation,
+                        session.Id, ex, failure, attempt: attempt, max: max);
                     live.Update(session.Id, current =>
                     {
                         current.FailureCategory = failure.Category.ToString(); current.FailureMessageKey = failure.UserMessageKey;
+                        current.LastFailureEvidence = evidence;
                         current.CurrentSpeed = null;
                         current.State = retry ? LiveSessionState.Reconnecting
                             : HasData(current) ? LiveSessionState.Partial : LiveSessionState.Failed;

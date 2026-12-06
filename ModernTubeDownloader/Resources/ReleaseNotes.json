@@ -2,6 +2,91 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.4.0",
+      "languages": {
+        "en": [
+          {
+            "category": "new",
+            "title": "New",
+            "items": [
+              "Manage durable queue priorities, reviewed bulk actions, named download presets and scheduled VOD downloads in Classic and Modern Dashboard.",
+              "Open the Diagnostics Center to inspect process and memory samples, filter events, follow operation timelines and export reviewed, redacted diagnostics.",
+              "Audit missing media, relink with identity verification, validate completed media with FFprobe and prepare verified missing items for Batch Import.",
+              "Use Ctrl+K to find supported actions and Settings search to find options in either interface."
+            ]
+          },
+          {
+            "category": "improved",
+            "title": "Improvements",
+            "items": [
+              "History caches result ordering, matches text using the selected language and cancels superseded queries. Results are paged and the thumbnail cache is limited to 32 MiB.",
+              "Batch recovery preserves original evidence, offers verified recovery copies and reconciles completed queue and History entries without duplicating handoffs.",
+              "The Organizer keeps verified analysis while you change the destination, revalidates the new target and offers reviewed moves, recovery and Undo.",
+              "Managed yt-dlp, Deno and FFmpeg updates defer activation while a tool is in use, keep FFmpeg and FFprobe together and protect files still needed for rollback.",
+              "The Web Remote adds paged queue and LIVE views, filtering, priority changes and named presets within its authorized LAN model."
+            ]
+          },
+          {
+            "category": "fixed",
+            "title": "Fixes",
+            "items": [
+              "The installer reports transfer and transaction progress, verifies rollback and distinguishes recovery from restart failure. The update worker continues if the progress window is closed.",
+              "Organizer analysis retries when a drive returns, clears stale preview results and reports success, failure or cancellation. Analyze without moving leaves media files in place.",
+              "Diagnostics event rows are published on the UI dispatcher, and the installer count and progress bar use the same reported position."
+            ]
+          },
+          {
+            "category": "limitations",
+            "title": "Known limitations",
+            "items": [
+              "Automatic taskbar hiding can still affect layout in issue #8. The original updater journal access denial in issue #23 is still under investigation.",
+              "The Windows x64 package carries .NET 11 and ASP.NET Core. Online tool provisioning and provider downloads still require network access."
+            ]
+          }
+        ],
+        "pl": [
+          {
+            "category": "new",
+            "title": "Nowości",
+            "items": [
+              "Zarządzaj zapisywanymi priorytetami kolejki, akcjami zbiorczymi z podglądem, nazwanymi zestawami pobierania i harmonogramem VOD w Classic oraz Modern Dashboard.",
+              "Otwórz Centrum diagnostyczne, aby sprawdzić próbki procesu i pamięci, filtrować zdarzenia, śledzić przebieg operacji i eksportować przejrzane dane z ukrytymi informacjami wrażliwymi.",
+              "Sprawdzaj braki w bibliotece, powiąż pliki ponownie po weryfikacji tożsamości, weryfikuj pobrane materiały za pomocą FFprobe i przygotowuj potwierdzone braki do importu wsadowego.",
+              "Użyj Ctrl+K, aby znaleźć dostępne działania. W obu interfejsach możesz też wyszukiwać opcje w ustawieniach."
+            ]
+          },
+          {
+            "category": "improved",
+            "title": "Ulepszenia",
+            "items": [
+              "Historia zapamiętuje kolejność wyników, dopasowuje tekst według wybranego języka i anuluje zastąpione zapytania. Wyniki są stronicowane, a pamięć podręczna miniaturek ma limit 32 MiB.",
+              "Odzyskiwanie importu wsadowego zachowuje oryginalne dane, udostępnia zweryfikowane kopie do wznowienia i uzgadnia ukończone pozycje z kolejką i Historią bez powielania zadań.",
+              "Organizator zachowuje zweryfikowaną analizę po zmianie folderu docelowego, ponownie sprawdza cel i umożliwia przejrzenie operacji przenoszenia, odzyskanie plików oraz cofnięcie zmian.",
+              "Aktualizacje yt-dlp, Deno i FFmpeg odkładają aktywację używanego narzędzia, zachowują zgodną parę FFmpeg i FFprobe oraz chronią pliki potrzebne do przywrócenia wersji.",
+              "Zdalny interfejs WWW dodaje stronicowanie kolejki i LIVE, filtry, zmianę priorytetów i nazwane zestawy w ramach autoryzowanego dostępu w sieci lokalnej."
+            ]
+          },
+          {
+            "category": "fixed",
+            "title": "Poprawki",
+            "items": [
+              "Instalator pokazuje postęp transferu i transakcji, sprawdza wynik wycofania zmian oraz rozróżnia odzyskanie instalacji i błąd restartu. Proces aktualizacji działa po zamknięciu okna postępu.",
+              "Organizator ponawia analizę po odzyskaniu dostępu do dysku, czyści nieaktualne wyniki podglądu i pokazuje sukces, błąd lub anulowanie. Analiza bez przenoszenia pozostawia pliki multimedialne na miejscu.",
+              "Wiersze zdarzeń diagnostycznych trafiają do interfejsu przez jego dyspozytor. Licznik i pasek instalatora pokazują tę samą fazę postępu."
+            ]
+          },
+          {
+            "category": "limitations",
+            "title": "Znane ograniczenia",
+            "items": [
+              "Automatyczne ukrywanie paska zadań może nadal wpływać na układ interfejsu. Dotyczy to zgłoszenia #8. Pierwotna odmowa dostępu do dziennika aktualizatora w zgłoszeniu #23 pozostaje przedmiotem analizy.",
+              "Paczka Windows x64 zawiera .NET 11 i ASP.NET Core. Pobieranie narzędzi i materiałów od dostawców wymaga połączenia z siecią."
+            ]
+          }
+        ]
+      }
+    },
+    {
       "version": "1.3.2",
       "languages": {
         "en": [

@@ -177,7 +177,8 @@ public sealed partial class ApplicationUpdateTests
         using var http = new HttpClient();
         var paths = AppPaths.Create(Path.Combine(fixture.Root, "data"));
         var root = Directory.CreateDirectory(Path.Combine(paths.RootDirectory, "Updates")).FullName;
-        var runner = Directory.CreateDirectory(Path.Combine(root, "runner-" + Guid.NewGuid().ToString("N"))).FullName;
+        var operation = Guid.NewGuid();
+        var runner = Directory.CreateDirectory(Path.Combine(root, "runner-" + operation.ToString("N"))).FullName;
         var request = Path.Combine(runner, "request.json");
         await File.WriteAllTextAsync(request + ".result.json", result);
         await AtomicJsonFile.WriteAsync(Path.Combine(root, "state.json"), new ApplicationUpdateState
@@ -195,11 +196,72 @@ public sealed partial class ApplicationUpdateTests
         Assert.Null(service.State.LastInstallerRequest);
         Assert.Equal(status, service.StatusKey);
         Assert.Equal(status, service.State.LastStartupResultKey);
+        Assert.Equal(operation, service.State.InstallerFailureEvidence?.Correlation);
+        Assert.Equal(status, service.State.InstallerFailureEvidence?.MessageKey);
         await service.CheckAsync();
         Assert.Equal(status, service.StatusKey);
         using var restarted = new ApplicationUpdateService(paths, settings, http, new NullAppLogger(), new Source(null), "1.1.0");
         await restarted.InitializeAsync();
         Assert.Equal(status, restarted.StatusKey);
+        Assert.Equal(service.State.InstallerFailureEvidence, restarted.State.InstallerFailureEvidence);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RealUpdaterLeavesUnverifiedInstallationClosedEvenWhenRestartWasRequested(bool validJournal)
+    {
+        using var fixture = new Fixture();
+        var installation = Directory.CreateDirectory(Path.Combine(fixture.Root, "installation")).FullName;
+        var backup = Path.Combine(installation, ".mtd-update-backup");
+        Directory.CreateDirectory(Path.Combine(backup, "files"));
+        Directory.CreateDirectory(Path.Combine(backup, "started"));
+        var executable = Path.Combine(installation, "ModernTubeDownloader.exe");
+        var blocked = Path.Combine(installation, "blocked.dll");
+        var added = Path.Combine(installation, "added.dll");
+        await File.WriteAllTextAsync(added, "verified addition");
+        await File.WriteAllTextAsync(executable, "unchanged executable");
+        await File.WriteAllTextAsync(blocked, "unverified");
+        await File.WriteAllTextAsync(Path.Combine(backup, "files", "blocked.dll"), "original");
+        await File.WriteAllTextAsync(Path.Combine(backup, "started", "0"), "1");
+        await File.WriteAllTextAsync(Path.Combine(backup, "started", "1"), "1");
+        var journal = validJournal
+            ? JsonSerializer.Serialize(new UpdateJournal(installation, [new("blocked.dll", true, Sha("original")),
+                new("added.dll", false, AddedSha256: Sha("verified addition"))], false, true))
+            : "{invalid";
+        await File.WriteAllTextAsync(JournalPath(installation), journal);
+        using var held = new FileStream(blocked, FileMode.Open, FileAccess.Read, FileShare.None);
+        var archive = fixture.Zip(("ModernTubeDownloader.exe", "new executable"));
+        var hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        using var parent = Process.Start(new ProcessStartInfo(CoreTests.FakeToolPath(), "--sleep-short")
+            { UseShellExecute = false, CreateNoWindow = true })!;
+        var requestFile = Path.Combine(fixture.Root, "request.json");
+        await File.WriteAllTextAsync(requestFile, JsonSerializer.Serialize(new UpdaterRequest(installation, archive, hash,
+            parent.Id, parent.StartTime.ToUniversalTime().Ticks, true)));
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "updater", "ModernTubeDownloader.Updater.exe"))
+            { UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add("--request");
+        start.ArgumentList.Add(requestFile);
+        using var process = Process.Start(start)!;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await process.WaitForExitAsync(timeout.Token);
+            Assert.Equal(1, process.ExitCode);
+            using var result = JsonDocument.Parse(await File.ReadAllTextAsync(requestFile + ".result.json"));
+            Assert.False(result.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal(validJournal ? "partial" : "unknown", result.RootElement.GetProperty("recovery").GetString());
+            Assert.Equal(!validJournal, File.Exists(added));
+            Assert.False(result.RootElement.TryGetProperty("restartPending", out _));
+            Assert.False(result.RootElement.TryGetProperty("restartError", out _));
+            Assert.Equal(journal, await File.ReadAllTextAsync(JournalPath(installation)));
+            Assert.Equal("unchanged executable", await File.ReadAllTextAsync(executable));
+        }
+        finally
+        {
+            if (!process.HasExited) { process.Kill(); await process.WaitForExitAsync(); }
+            if (!parent.HasExited) { parent.Kill(); await parent.WaitForExitAsync(); }
+        }
     }
 
     [Theory]
@@ -249,6 +311,57 @@ public sealed partial class ApplicationUpdateTests
             var diagnostics = await File.ReadAllLinesAsync(requestFile + ".diagnostics.jsonl");
             Assert.Contains(diagnostics, line => line.Contains("Updater.Commit.Completed") && line.Contains(id.ToString()));
             Assert.Contains(diagnostics, line => line.Contains("Updater.Restart.Failed") && line.Contains(id.ToString()));
+        }
+        finally
+        {
+            if (!updater.HasExited) { updater.Kill(); await updater.WaitForExitAsync(); }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RealUpdaterChecksDeclaredVersionBeforeWritingInstallation(bool matches)
+    {
+        using var fixture = new Fixture();
+        var installation = Directory.CreateDirectory(Path.Combine(fixture.Root, "installation")).FullName;
+        var executable = Path.Combine(installation, "ModernTubeDownloader.exe");
+        await File.WriteAllTextAsync(executable, "original executable");
+        var payload = CoreTests.FakeToolPath();
+        var productVersion = FileVersionInfo.GetVersionInfo(payload).ProductVersion;
+        Assert.False(string.IsNullOrWhiteSpace(productVersion));
+        var expectedVersion = matches ? productVersion : productVersion + ".different";
+        var archive = Path.Combine(fixture.Root, "versioned.zip");
+        using (var zip = System.IO.Compression.ZipFile.Open(archive, System.IO.Compression.ZipArchiveMode.Create))
+            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, payload, "ModernTubeDownloader.exe");
+        var hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var requestFile = Path.Combine(fixture.Root, "request.json");
+        await File.WriteAllTextAsync(requestFile, JsonSerializer.Serialize(new UpdaterRequest(
+            installation, archive, hash, int.MaxValue, 0, false, ExpectedProductVersion: expectedVersion)));
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "updater", "ModernTubeDownloader.Updater.exe"))
+            { UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add("--request");
+        start.ArgumentList.Add(requestFile);
+        using var updater = Process.Start(start)!;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await updater.WaitForExitAsync(timeout.Token);
+            using var result = JsonDocument.Parse(await File.ReadAllTextAsync(requestFile + ".result.json"));
+            Assert.Equal(matches ? 0 : 1, updater.ExitCode);
+            Assert.Equal(matches, result.RootElement.GetProperty("success").GetBoolean());
+            if (matches)
+            {
+                Assert.True(ReadJournal(installation).Completed);
+                Assert.Equal(await File.ReadAllBytesAsync(payload), await File.ReadAllBytesAsync(executable));
+            }
+            else
+            {
+                Assert.Equal("Validate", result.RootElement.GetProperty("stage").GetString());
+                Assert.Equal("Update package product version does not match the declared release.", result.RootElement.GetProperty("error").GetString());
+                Assert.False(Directory.Exists(Path.GetDirectoryName(JournalPath(installation))));
+                Assert.Equal("original executable", await File.ReadAllTextAsync(executable));
+            }
         }
         finally
         {

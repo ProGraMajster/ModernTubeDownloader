@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -302,24 +303,27 @@ public sealed class WebRemoteHost : IDisposable
         app.MapGet("/api/status", () => Results.Json(new
         {
             paused = services.Queue.IsPaused,
-            count = services.Queue.Snapshot().Count,
+            count = services.Queue.Count,
             language = services.Settings.Current.Language,
             authenticationRequired = services.Settings.Current.WebRemoteRequireAuthentication,
-            remainingAdmissionSeconds = services.Processor.RemainingAdmissionDelay?.TotalSeconds
+            remainingAdmissionSeconds = services.Processor.RemainingAdmissionDelay?.TotalSeconds,
+            readiness = services.Settings.Current.WebRemoteShareReadiness ? Readiness() : null
         }));
-        app.MapGet("/api/queue", (HttpContext context) => Results.Json(services.Queue.Snapshot().Select((item, index) => new
+        app.MapGet("/api/queue", (HttpContext context) => Results.Json(services.Queue.Snapshot()
+            .Select((item, index) => QueueRow(item, index + 1, Locale(context))).ToArray()));
+        app.MapGet("/api/queue/page", (HttpContext context, int page, string? status, string? q, CancellationToken token) =>
         {
-            id = item.Id, position = index + 1, title = item.Title, status = item.Status.ToString(),
-            statusText = Locale(context)[$"Status.{item.Status}"],
-            progress = item.ProgressPercent, speed = item.SpeedBytesPerSecond,
-            etaSeconds = item.Eta?.TotalSeconds,
-            quality = Locale(context)[$"Quality.{QualityPreset.Find(item.QualityPresetId).Id}"],
-            container = Locale(context)[$"Container.{item.PreferredVideoContainer}"],
-            range = item.RequestedRange?.DisplayText,
-            retryAttempt = item.AttemptCount, maximumAttempts = item.MaximumAttempts,
-            error = item.FailureMessageKey is { } key ? Locale(context)[key] : null,
-            hasThumbnail = !string.IsNullOrWhiteSpace(item.ThumbnailUrl)
-        }).ToArray()));
+            const int pageSize = 30;
+            if (page < 0 || page > int.MaxValue / pageSize || q is { Length: > 120 } ||
+                status is not (null or "" or "queued" or "active" or "failed" or "completed"))
+                return Results.BadRequest();
+            var query = q?.Trim();
+            var (items, total) = services.Queue.ReadPage(page * pageSize, pageSize,
+                item => MatchesStatus(item.Status, status) &&
+                    (string.IsNullOrEmpty(query) || item.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) == true), token);
+            var locale = Locale(context);
+            return Results.Json(new { page, pageSize, total, items = items.Select(entry => QueueRow(entry.Item, entry.Position, locale)).ToArray() });
+        });
         app.MapGet("/api/queue/{id:guid}/thumbnail", async (Guid id, CancellationToken cancellationToken) =>
         {
             var item = services.Queue.Find(id);
@@ -331,6 +335,8 @@ public sealed class WebRemoteHost : IDisposable
             return Results.File(data.ToArray(), "image/png");
         });
         app.MapPost("/api/queue/add", AddAsync).RequireRateLimiting("mutation");
+        app.MapGet("/api/queue/presets", ReadPresetsAsync);
+        app.MapPost("/api/queue/{id:guid}/priority", SetPriorityAsync).RequireRateLimiting("mutation");
         app.MapPost("/api/queue/{id:guid}/cancel", (Guid id, HttpContext context) => ActionResult("cancel", id,
             services.Processor.CancelActive(id), context)).RequireRateLimiting("mutation");
         app.MapPost("/api/queue/{id:guid}/retry", (Guid id, HttpContext context) => ActionResult("retry", id,
@@ -343,18 +349,21 @@ public sealed class WebRemoteHost : IDisposable
             services.Queue.MoveBy(id, 1), context)).RequireRateLimiting("mutation");
         app.MapPost("/api/queue/pause", (HttpContext context) => PauseResult(true, context)).RequireRateLimiting("mutation");
         app.MapPost("/api/queue/resume", (HttpContext context) => PauseResult(false, context)).RequireRateLimiting("mutation");
-        app.MapGet("/api/live", (HttpContext context) => Results.Json(services.Live.Snapshot().Select(session => new
+        app.MapGet("/api/live", (HttpContext context) => Results.Json(services.Live.Snapshot()
+            .Select(session => LiveRow(session, Locale(context))).ToArray()));
+        app.MapGet("/api/live/page", (HttpContext context, int page, string? status, string? q, CancellationToken token) =>
         {
-            id = session.Id, title = session.Title, state = session.State.ToString(),
-            stateText = Locale(context)[$"Live.State.{session.State}"],
-            recordedSeconds = session.RecordedDuration.TotalSeconds, bytes = session.BytesWritten,
-            speed = session.CurrentSpeed, nextCheckAt = session.NextCheckAt, retryAt = session.RetryAt,
-            scheduledStartAt = session.ScheduledStartAt, partsCount = session.Parts.Count,
-            startPolicy = session.StartPolicy.ToString(), canResume = session.CanResume,
-            isActive = session.IsActive, retryCount = session.ResumeCount,
-            quality = Locale(context)[$"Quality.{session.QualityPresetId}"], container = "MKV",
-            error = session.FailureMessageKey is { } key ? Locale(context)[key] : null
-        }).ToArray()));
+            const int pageSize = 30;
+            if (page < 0 || page > int.MaxValue / pageSize || q is { Length: > 120 } ||
+                status is not (null or "" or "active" or "scheduled" or "recent"))
+                return Results.BadRequest();
+            var query = q?.Trim();
+            var (items, total) = services.Live.ReadPage(page * pageSize, pageSize,
+                item => (string.IsNullOrEmpty(status) || LiveGroup(item) == status) &&
+                    (string.IsNullOrEmpty(query) || item.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) == true), token);
+            var locale = Locale(context);
+            return Results.Json(new { page, pageSize, total, items = items.Select(item => LiveRow(item, locale)).ToArray() });
+        });
         app.MapPost("/api/live/{id:guid}/stop", (Guid id, HttpContext context) => ActionResult("live-stop", id,
             services.Live.StopAndSave(id), context)).RequireRateLimiting("mutation");
         app.MapPost("/api/live/{id:guid}/cancel", (Guid id, HttpContext context) => ActionResult("live-cancel", id,
@@ -391,6 +400,98 @@ public sealed class WebRemoteHost : IDisposable
         return Results.Ok();
     }
 
+    private sealed record EngineReadiness(string Engine, bool YtDlp, bool Ffmpeg, bool Deno, bool StorageBlocked,
+        string? QueueBlock, int Active);
+
+    private EngineReadiness Readiness()
+    {
+        var storage = services.Queue.Storage.State;
+        var engine = services.Tools.EngineStatus;
+        var readOnly = services.Queue.IsReadOnly;
+        var block = readOnly ? "readOnly" : storage.Kind switch
+        {
+            StorageFailureKind.DiskFull => "diskFull",
+            StorageFailureKind.InsufficientSpace => "lowSpace",
+            StorageFailureKind.DirectoryUnavailable => "directory",
+            _ when storage.PersistenceDegraded => "persistence",
+            _ when services.Queue.IsPaused => "paused",
+            _ when engine is DownloadEngineStatus.Preparing or DownloadEngineStatus.Failed => "engine",
+            _ => null
+        };
+        return new(engine.ToString(), services.Tools.YtDlp.Installed, services.Tools.Ffmpeg.Installed, services.Tools.Deno.Installed,
+            storage.IsBlocked || readOnly, block, services.Processor.ActiveCount + services.LiveScheduler.ActiveCount);
+    }
+
+    private static bool MatchesStatus(DownloadStatus actual, string? filter) => filter switch
+    {
+        "queued" => actual is DownloadStatus.Queued or DownloadStatus.Waiting,
+        "active" => actual is DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or DownloadStatus.Merging or DownloadStatus.Finalizing,
+        "failed" => actual == DownloadStatus.Failed,
+        "completed" => actual == DownloadStatus.Completed,
+        _ => true
+    };
+
+    private static object QueueRow(DownloadQueueItem item, int position, LocalizationService locale) => new
+    {
+        id = item.Id, position, title = item.Title, status = item.Status.ToString(),
+        statusText = locale[$"Status.{item.Status}"],
+        progress = item.ProgressPercent, speed = item.SpeedBytesPerSecond,
+        etaSeconds = item.Eta?.TotalSeconds,
+        quality = locale[$"Quality.{QualityPreset.Find(item.QualityPresetId).Id}"],
+        container = locale[$"Container.{item.PreferredVideoContainer}"],
+        range = item.RequestedRange?.DisplayText,
+        retryAttempt = item.AttemptCount, maximumAttempts = item.MaximumAttempts,
+        priority = item.Priority.ToString(), priorityText = locale[$"Queue.Batch.{item.Priority}"],
+        error = item.FailureMessageKey is { } key ? locale[key] : null,
+        hasThumbnail = !string.IsNullOrWhiteSpace(item.ThumbnailUrl)
+    };
+
+    private static string LiveGroup(LiveSession item) => item.IsActive || item.State == LiveSessionState.Pending ? "active" :
+        item.State == LiveSessionState.WaitingForLive ? "scheduled" : "recent";
+
+    private static object LiveRow(LiveSession session, LocalizationService locale) => new
+    {
+        id = session.Id, title = session.Title, state = session.State.ToString(),
+        stateText = locale[$"Live.State.{session.State}"],
+        recordedSeconds = session.RecordedDuration.TotalSeconds, bytes = session.BytesWritten,
+        speed = session.CurrentSpeed, nextCheckAt = session.NextCheckAt, retryAt = session.RetryAt,
+        scheduledStartAt = session.ScheduledStartAt, partsCount = session.Parts.Count,
+        startPolicy = session.StartPolicy.ToString(), canResume = session.CanResume,
+        isActive = session.IsActive, retryCount = session.ResumeCount,
+        quality = locale[$"Quality.{session.QualityPresetId}"], container = "MKV",
+        error = session.FailureMessageKey is { } key ? locale[key] : null
+    };
+
+    private async Task<IResult> ReadPresetsAsync(CancellationToken token)
+    {
+        try { return Results.Json((await services.DownloadPresets.ReadAsync(token)).Select(preset => new { preset.Id, preset.Name }).ToArray()); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        {
+            services.Logger.Error("Web Remote could not read the named presets.", error);
+            return Results.Conflict(new { error = "presetUnavailable" });
+        }
+    }
+
+    private async Task<IResult> SetPriorityAsync(Guid id, PriorityRequest request, HttpContext context, CancellationToken token)
+    {
+        if (request.Priority is not ("High" or "Normal" or "Low"))
+            return Results.BadRequest(new { error = "invalid-input" });
+        var value = Enum.Parse<DownloadPriority>(request.Priority);
+        var preview = services.Queue.PreviewBatch(QueueBatchAction.Priority, value, new HashSet<Guid> { id });
+        if (preview.Entries[0].Skip == QueueBatchSkip.NoChange && !services.Queue.IsReadOnly && !services.Queue.Storage.State.IsBlocked)
+            return ActionResult("priority", id, true, context);
+        try
+        {
+            var result = await services.Queue.CommitBatchAsync(preview, token);
+            return ActionResult("priority", id, result == QueueBatchResult.Committed, context);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            services.Logger.Error("Web Remote could not save the selected queue priority.", error);
+            return Results.Conflict();
+        }
+    }
+
     private LocalizationService Locale(HttpContext context) => context.Request.Headers["X-MTD-Language"].ToString() switch
     {
         "pl" => polish, "en" => english, _ => services.Localization
@@ -414,19 +515,50 @@ public sealed class WebRemoteHost : IDisposable
             !YtDlpMetadataService.TryValidateSourceUrl(request.Url, out var url, out _) ||
             new Uri(url).Scheme != Uri.UriSchemeHttps ||
             !IsAllowedMediaHost(new Uri(url).Host) ||
-            !QualityPreset.All.Any(preset => preset.Id == request.Quality) ||
-            !Enum.TryParse<PreferredVideoContainer>(request.Container, true, out var container) ||
-            !Enum.IsDefined(container) || !TryRange(request, out var range))
+            !TryRange(request, out var range))
+            return Results.BadRequest(new { error = "invalid-input" });
+        PreferredVideoContainer? explicitContainer = null;
+        if (request.Container is { } requestedContainer)
+        {
+            if (!Enum.TryParse<PreferredVideoContainer>(requestedContainer, true, out var parsed) || !Enum.IsDefined(parsed))
+                return Results.BadRequest(new { error = "invalid-input" });
+            explicitContainer = parsed;
+        }
+        if ((request.PresetId is null && (request.Quality is null || explicitContainer is null)) ||
+            (request.Quality is not null && !QualityPreset.All.Any(preset => preset.Id == request.Quality)))
             return Results.BadRequest(new { error = "invalid-input" });
         if (!await addGate.WaitAsync(0, cancellationToken)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         try
         {
             QueueBatchAddResult result;
             var preset = QualityPreset.Find(request.Quality);
+            var container = explicitContainer ?? services.Settings.Current.PreferredVideoContainer;
             var subtitles = request.UseSubtitleDefaults == true
                 ? services.Settings.Current.SubtitleDefaults.Copy() : new SubtitleOptions();
             var sponsorBlock = request.UseSponsorBlockDefaults == true
                 ? services.Settings.Current.SponsorBlockDefaults.Copy() : new SponsorBlockOptions();
+            EffectiveDownloadPreset? resolved = null;
+            if (request.PresetId is { } id)
+            {
+                try
+                {
+                    var named = (await services.DownloadPresets.ReadAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id);
+                    if (named is null) return Results.Conflict(new { error = "presetUnavailable" });
+                    resolved = DownloadPresetLibrary.Resolve(services.Settings.Current, named, range, request.Quality, explicitContainer,
+                        request.UseSubtitleDefaults.HasValue ? subtitles : null, request.UseSponsorBlockDefaults.HasValue ? sponsorBlock : null);
+                }
+                catch (DownloadOptionException error)
+                { return Results.BadRequest(new { error = DownloadOptionCompatibilityValidator.WebRemoteCode(error.Issue) }); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or JsonException)
+                {
+                    services.Logger.Error("Web Remote could not apply the named preset.", error);
+                    return Results.Conflict(new { error = "presetUnavailable" });
+                }
+                preset = resolved.Quality;
+                container = resolved.Container;
+                subtitles = resolved.Subtitles;
+                sponsorBlock = resolved.SponsorBlock;
+            }
             var compatibility = DownloadOptionCompatibilityValidator.Check(range, subtitles, sponsorBlock, container);
             if (compatibility != DownloadOptionIssue.None)
                 return Results.BadRequest(new { error = DownloadOptionCompatibilityValidator.WebRemoteCode(compatibility) });
@@ -436,8 +568,10 @@ public sealed class WebRemoteHost : IDisposable
             {
                 var playlist = await services.Metadata.AnalyzePlaylistAsync(url, timeout.Token);
                 var selection = new PlaylistSelection(playlist);
-                result = services.Queue.AddRangeSkippingDuplicates(selection.CreateQueueItems(preset, container, range,
-                    subtitles, sponsorBlock));
+                var candidates = selection.CreateQueueItems(preset, container, range, subtitles, sponsorBlock);
+                if (resolved is not null)
+                    foreach (var candidate in candidates) resolved.ApplyOutput(candidate);
+                result = services.Queue.AddRangeSkippingDuplicates(candidates);
             }
             else
             {
@@ -447,8 +581,9 @@ public sealed class WebRemoteHost : IDisposable
                 if (range.Validate(metadata.DurationSeconds, MediaAvailabilityPolicy.Classify(metadata) == MediaAvailabilityKind.ActiveLive) is not null)
                     return Results.BadRequest(new { error = "invalid-range" });
                 var formats = FormatSelector.Select(metadata, preset, container);
-                result = services.Queue.AddRangeSkippingDuplicates(
-                    [DownloadQueueItem.FromMetadata(metadata, preset, formats, container, range, subtitles, sponsorBlock)]);
+                var item = DownloadQueueItem.FromMetadata(metadata, preset, formats, container, range, subtitles, sponsorBlock);
+                resolved?.ApplyOutput(item);
+                result = services.Queue.AddRangeSkippingDuplicates([item]);
             }
             services.Logger.Event(new(DiagnosticModule.WebRemote, DiagnosticStage.Import, DiagnosticOutcome.Completed,
                 Counts: new(Items: result.Added, Duplicates: result.DuplicatesSkipped)));
@@ -549,7 +684,9 @@ public sealed class WebRemoteHost : IDisposable
     }
 
     public sealed record AddRequest(string? Url, string? Quality, string? Container, string? RangeMode, string? From, string? To,
-        bool? UseSubtitleDefaults = null, bool? UseSponsorBlockDefaults = null);
+        bool? UseSubtitleDefaults = null, bool? UseSponsorBlockDefaults = null, Guid? PresetId = null);
+    [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+    public sealed record PriorityRequest(string? Priority);
     public sealed record LiveAnalyzeRequest(string? Url);
     public sealed record PairRequest(string? Code);
 }

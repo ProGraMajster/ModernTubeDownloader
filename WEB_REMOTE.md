@@ -1,6 +1,8 @@
-# Local network remote (1.1.0 candidate)
+# Local network remote
 
 The web remote runs **inside** ModernTubeDownloader and uses the same queue, worker, metadata analysis, settings, and history services as the desktop UI. It is disabled by default; no HTTP listener exists until it is enabled in Settings.
+
+In 1.4.0, use the queue and LIVE filters to page through larger collections. Priority changes require Apply and only affect eligible queued jobs. The add form can select an existing named preset, and each required override is reviewed before submission. The app keeps the preset's destination on the desktop. Connection readiness and retained drafts help after a dropped link. [Workflow and connection evidence](docs/development/web-remote-completion.md)
 
 ## Enable and connect
 

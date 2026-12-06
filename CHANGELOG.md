@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-06
+
+[Full release notes](docs/releases/v1.4.0.md) · [Final release readiness](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md)
+
+## 1.3.2
+
+The stable hotfix added local diagnostics, restored Organizer retry after an unavailable drive returned, isolated the updater and verified recovery before reporting a rollback. [Release notes](docs/releases/v1.3.2.md) · [Polish release notes](docs/releases/v1.3.2.pl.md)
+
 ## 1.3.1
 
 ### Fixed

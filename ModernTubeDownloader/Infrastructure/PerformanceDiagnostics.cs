@@ -79,18 +79,20 @@ internal static class PerformanceDiagnostics
         try
         {
             using var process = Process.GetCurrentProcess();
-            var gc = GC.GetGCMemoryInfo();
-            Set("workingSet", process.WorkingSet64); Set("privateBytes", process.PrivateMemorySize64);
-            Set("managedBytes", GC.GetTotalMemory(false)); Set("gcHeapBytes", gc.HeapSizeBytes);
-            Set("lohBytes", gc.GenerationInfo.Length > 3 ? gc.GenerationInfo[3].SizeAfterBytes : 0);
-            Set("allocatedTotalBytes", GC.GetTotalAllocatedBytes()); Set("handles", process.HandleCount);
-            Set("gc0", GC.CollectionCount(0)); Set("gc1", GC.CollectionCount(1)); Set("gc2", GC.CollectionCount(2));
+            var metrics = DiagnosticProcessSampler.Read(process);
+            Set("workingSet", metrics.WorkingSet); Set("privateBytes", metrics.PrivateBytes);
+            Set("managedBytes", metrics.ManagedHeap); Set("gcHeapBytes", GC.GetGCMemoryInfo().HeapSizeBytes);
+            if (metrics.Loh is { } loh) Set("lohBytes", loh);
+            Set("allocatedTotalBytes", metrics.Allocated); Set("handles", metrics.Handles);
+            Set("gcPauseTotalMs", metrics.GcPause.TotalMilliseconds);
+            Set("cpuTotalMs", metrics.Cpu.TotalMilliseconds); Set("threads", metrics.Threads);
+            Set("gc0", metrics.Gen0); Set("gc1", metrics.Gen1); Set("gc2", metrics.Gen2);
             Set("nativeBitmapBytes", BitmapBytes?.Invoke() ?? 0);
             SampleSources?.Invoke();
             if (Interlocked.Read(ref uiTick) is var tick && tick != 0) Set("uiHeartbeatAgeMs", Stopwatch.GetElapsedTime(tick).TotalMilliseconds);
             Emit("sample");
         }
-        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException) { }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception) { }
     }
     internal static void Stop()
     {

@@ -26,6 +26,19 @@ internal sealed partial class SettingsView
     internal int SettingsSearchMatchCount => searchMatches.Count;
     internal Control? SettingsSearchHighlightedTarget => highlightedSearchEntry?.Target;
 
+    internal async Task ShowSettingsSearchPaletteAsync(Func<CommandPaletteForm, Task<DialogResult>>? present = null)
+    {
+        if (FindForm() is not { } owner) return;
+        var entries = BuildSettingsSearchEntries().ToArray();
+        using var picker = new CommandPaletteForm(services, text["Dashboard.SettingsSearch"], query =>
+            (query.Length == 0 ? entries.Where(entry => entry.CaptionControl == entry.Card) :
+                SettingsSearchIndex.Find(entries, query, text.Culture))
+                .Select(entry => new PaletteItem($"{entry.Caption} · {entry.CategoryCaption}", entry.Description,
+                    () => ActivateSettingsSearchResult(entry))).ToArray());
+        await (present?.Invoke(picker) ?? picker.ShowDialog(owner));
+        picker.Chosen?.Execute();
+    }
+
     private void InitializeSettingsSearch()
     {
         AppUi.Input(categorySearch); AppUi.Card(searchResults);
@@ -217,7 +230,7 @@ internal sealed partial class SettingsView
 
     private void ActivateSettingsSearchResult(SettingsSearchEntry entry)
     {
-        if (!dashboard || !SettingsSearchIndex.IsWithin(entry.Card, this) || !SettingsSearchIndex.IsWithin(entry.Target, entry.Card)) return;
+        if (!SettingsSearchIndex.IsWithin(entry.Card, this) || !SettingsSearchIndex.IsWithin(entry.Target, entry.Card)) return;
         ShowCategory(entry.Category);
         if (entry.Personalization is { } option)
         {

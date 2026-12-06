@@ -51,7 +51,7 @@ function createPage() {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      value: '', textContent: '', disabled: false, hidden: false, checked: false,
+      value: '', textContent: '', disabled: false, hidden: false, checked: false, dataset: {},
       options: Array.from({ length: 8 }, () => ({ textContent: '' })), listeners: {},
       addEventListener(name, handler) { this.listeners[name] = handler; }
     });
@@ -62,7 +62,7 @@ function createPage() {
   element('container').value = 'Auto';
   const requests = [];
   const context = vm.createContext({
-    MTDTimeInput: time, document: { hidden: true, documentElement:{}, getElementById: element },
+    MTDTimeInput: time, document: { hidden: true, documentElement:{}, getElementById: element, querySelectorAll: () => [] },
     navigator:{languages:['pl-PL']},location:{protocol:'http:'},
     localStorage:{getItem(){return 'browser'},setItem(){}},
     sessionStorage: { getItem() { return null; }, removeItem() {} },
@@ -115,6 +115,29 @@ test('page submits full media without stale hidden values', async () => {
   await page.submit();
   assert.equal(page.requests[0].body.from, '');
   assert.equal(page.requests[0].body.to, '');
+});
+test('named preset submits its ID and leaves inherited values to the server', async () => {
+  const page = createPage();
+  page.element('namedPreset').value = '00000000-0000-0000-0000-000000000001';
+  page.element('quality').value = '';
+  page.element('container').value = '';
+  await page.submit();
+  const body = page.requests[0].body;
+  assert.equal(body.presetId, '00000000-0000-0000-0000-000000000001');
+  assert.equal(body.quality, null);
+  assert.equal(body.container, null);
+  assert.equal(body.useSubtitleDefaults, null);
+  assert.equal('outputDirectory' in body, false);
+});
+test('LIVE filtering updates its own page and retains the VOD and add editors', () => {
+  const page = createPage();
+  page.element('url').value = 'https://www.youtube.com/watch?v=test';
+  page.element('liveSearch').value = ' current ';
+  page.element('liveStatus').value = 'scheduled';
+  page.element('liveFilters').listeners.submit({ preventDefault() {} });
+  assert.equal(vm.runInContext('JSON.stringify(liveView)', page.context), '{"page":0,"status":"scheduled","q":"current"}');
+  assert.equal(vm.runInContext('JSON.stringify(queueView)', page.context), '{"page":0,"status":"","q":""}');
+  assert.equal(page.element('url').value, 'https://www.youtube.com/watch?v=test');
 });
 test('invalid range never sends an add request and leaves the form editable', async () => {
   const page = createPage();

@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
@@ -31,6 +32,7 @@ internal sealed partial class BatchImportView : UserControl
     private bool busy, disposed;
     private string signature = "";
     private string? lastErrorKey;
+    private FailureEvidence? lastActionFailure;
     private volatile BatchOperationProgress? operation;
     private int operationRevision;
     private CancellationTokenSource? operationCancellation;
@@ -51,16 +53,19 @@ internal sealed partial class BatchImportView : UserControl
         foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(value.ToString()); container.SelectedIndex = 0;
         foreach (var value in Enum.GetValues<BatchFilter>()) filter.Items.Add(services.Localization["Batch.Filter." + value]); filter.SelectedIndex = 0;
         void Add(string key, Action action) { var button = new DashboardButton { Width = 160, Height = 38, Margin = new Padding(0, 0, 8, 8), AccessibleAutomationId = "Batch" + key }; AppUi.Secondary(button); button.Click += (_, _) => action(); toolbar.Controls.Add(button); buttons.Add(key, button); }
-        Add("Browse", () => _ = RunAsync(BrowseAsync)); Add("Import", () => _ = RunAsync(async () => { await ImportAsync(); if (workflowMode.SelectedIndex == 1) BeginAutomatic([session!]); }));
+        Add("Browse", () => _ = RunAsync(BrowseAsync)); Add("Import", () => _ = RunAsync(async () => { await ImportAsync(); if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync([session!]); }));
         Add("Paste", () => _ = RunAsync(async () => await ImportClipboardTextAsync(await Clipboard.GetTextAsync() ?? "")));
         buttons["Paste"].Visible = false;
         Add("Examples", () => _ = RunAsync(ShowExamplesAsync));
+        Add("Recovery", () => _ = RunAsync(ShowRecoveryAsync));
+        Add("InspectEvidence", () => _ = InspectFailureAsync());
         Add("Automatic", () => _ = RunAsync(ImportAndDownloadAsync));
         Add("ResumeQueue", () => _ = RunAsync(ResumeQueueAsync));
         Add("Organize", () => OrganizeRequested?.Invoke(this, EventArgs.Empty));
         Add("Analyze", () => _ = RunAsync(AnalyzeAsync)); Add("Pause", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.SetPausedAsync(s, !s.Paused); }));
         Add("Cancel", () => { if (busy) operationCancellation?.Cancel(); else _ = RunAsync(services.Batch.CancelAsync); });
-        Add("Add", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.AddReadyAsync(s, ActionSelection(s), OperationToken, OperationProgress()); }));
+        Add("Add", () => _ = RunAsync(async () => { if (this.session is { } s) await AddReadyWithGuidanceAsync(s, ActionSelection(s)); }));
+        Add("NamedPreset", () => _ = RunAsync(ShowBatchPresetAsync));
         Add("Export", () => _ = RunAsync(ExportAsync)); Add("SelectPage", () => { if (this.session is { } s) foreach (var entry in CurrentPage(s).Entries) selection.Add(entry.Id); signature = ""; Render(); });
         Add("ClearSelection", () => { selection.Clear(); signature = ""; Render(); });
         Add("Apply", () => _ = RunAsync(async () => { if (this.session is { } s) { if (!range.TryGetRange(null, false, out var value, out var error)) throw new InvalidDataException(error); await services.Batch.EditAsync(s, ActionSelection(s).Intersect(selection).ToHashSet(), QualityPreset.All[quality.SelectedIndex].Id, (PreferredVideoContainer)container.SelectedIndex, value); } }));
@@ -102,7 +107,13 @@ internal sealed partial class BatchImportView : UserControl
         Text = heading.Text = services.Localization["Other.Batch.Title"]; path.Placeholder = services.Localization["Batch.Path"];
         overallTip.SetToolTip(overall, services.Localization["Batch.Estimates.Help"]);
         search.Placeholder = services.Localization["Batch.Search"];
-        foreach (var (key, button) in buttons) button.Text = services.Localization["Batch." + key];
+        foreach (var (key, button) in buttons)
+            button.Text = services.Localization[key switch
+            {
+                "NamedPreset" => "Preset.Title",
+                "InspectEvidence" => "Diagnostics.Center.Title",
+                _ => "Batch." + key
+            }];
         ApplyWorkflowText();
         var qualityIndex = quality.SelectedIndex; quality.Items.Clear(); foreach (var preset in QualityPreset.All) quality.Items.Add(services.Localization["Quality." + preset.Id]); quality.SelectedIndex = Math.Max(0, qualityIndex);
         var containerIndex = container.SelectedIndex; container.Items.Clear(); foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(services.Localization["Container." + value]); container.SelectedIndex = Math.Max(0, containerIndex);
@@ -114,7 +125,7 @@ internal sealed partial class BatchImportView : UserControl
         TraceBatchEvent(showError ? "RunAsync.action.begin" : "RunAsync.observe.begin");
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         operationCancellation = cancellation; Render();
-        try { await action(); if (showError) { signature = ""; lastErrorKey = null; } }
+        try { await action(); if (showError) { signature = ""; lastErrorKey = null; lastActionFailure = null; } }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
@@ -122,11 +133,23 @@ internal sealed partial class BatchImportView : UserControl
             if (!disposed && showError)
             {
                 lastErrorKey = ex is BatchJsonFormatException ? "Batch.Error.JsonFormat" :
-                    ex is InvalidDataException && ex.Message.StartsWith("Batch.") ? ex.Message : "Batch.Error.Analysis";
+                    ex is InvalidDataException && (ex.Message.StartsWith("Batch.", StringComparison.Ordinal) ||
+                        ex.Message is "Preset.Invalid" or "Preset.Changed" || ex.InnerException is Services.DownloadOptionException)
+                        ? ex.Message : "Batch.Error.Analysis";
+                lastActionFailure = FailureEvidence.Record(services.Logger, DiagnosticModule.Batch, DiagnosticStage.Run,
+                    Guid.NewGuid(), error: ex, key: lastErrorKey);
                 signature = "";
             }
         }
         finally { Interlocked.Increment(ref operationRevision); busy = false; operation = null; operationCancellation = null; TraceBatchEvent(showError ? "RunAsync.action.end" : "RunAsync.observe.end"); if (!disposed) { Render(); } }
+    }
+
+    private async Task InspectFailureAsync()
+    {
+        if (busy || lastActionFailure is not { } failure || FindForm() is not { } owner) return;
+        using var form = new DiagnosticsCenterForm(services, failure);
+        using var registration = RegisterDialog?.Invoke(form);
+        await form.ShowDialog(owner);
     }
     private async Task BrowseAsync()
     {
@@ -134,6 +157,15 @@ internal sealed partial class BatchImportView : UserControl
         if (await dialog.ShowDialog(FindForm()!) == DialogResult.OK)
             await ImportFilesAsync(dialog.FileNames);
     }
+    private async Task ShowRecoveryAsync()
+    {
+        using var dialog = new BatchRecoveryForm(services);
+        using var registration = RegisterDialog?.Invoke(dialog);
+        await dialog.ShowDialog(FindForm()!);
+        if (dialog.SelectedSession is { } id)
+            Present(await services.Batch.OpenAsync(id, OperationToken));
+    }
+
     private async Task ShowExamplesAsync()
     {
         using var dialog = new Form { Text = services.Localization["Batch.Examples"], Size = new System.Drawing.Size(700, 570), MinimumSize = new System.Drawing.Size(520, 400) };
@@ -165,7 +197,7 @@ internal sealed partial class BatchImportView : UserControl
             (PreferredVideoContainer)container.SelectedIndex, (int)workers.Value, OperationToken, OperationProgress());
         path.Text = ""; selection.Clear(); page = 0; signature = ""; Render();
         RememberSession(session);
-        if (workflowMode.SelectedIndex == 1) BeginAutomatic([session]);
+        if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync([session]);
     }
     private async Task AnalyzeAsync()
     {
@@ -195,6 +227,7 @@ internal sealed partial class BatchImportView : UserControl
         signature = "current";
         RefreshDashboardCounters();
         var operating = services.Batch.IsOperating;
+        buttons["InspectEvidence"].Visible = lastActionFailure is not null;
         foreach (var (key, button) in buttons)
         {
             if (key is "Previous" or "Next" or "ResumeQueue") continue;
@@ -202,9 +235,11 @@ internal sealed partial class BatchImportView : UserControl
             {
                 "Close" => true,
                 "Automatic" => !busy && !operating,
-                "Organize" => !busy,
+                "Organize" or "Recovery" => !busy,
+                "InspectEvidence" => !busy && lastActionFailure is not null,
                 "Cancel" => busy || operating,
                 "Analyze" or "Add" => !busy && session is not null && !operating,
+                "NamedPreset" => !busy && !operating,
                 "Pause" => !busy && session is not null && services.Batch.IsAnalyzing,
                 _ => !busy && (session is not null || key is "Browse" or "Import" or "Paste" or "Examples")
             };
@@ -320,12 +355,13 @@ internal sealed class BatchImportForm : Form
     public Func<Form, IDisposable?>? RegisterDialog { get => view.RegisterDialog; set => view.RegisterDialog = value; }
     public BatchImportSession? CurrentSession => view.CurrentSession;
     public event EventHandler? OrganizeRequested { add => view.OrganizeRequested += value; remove => view.OrganizeRequested -= value; }
-    public BatchImportForm(AppServices services, BatchImportSession? session = null)
+    public BatchImportForm(AppServices services, BatchImportSession? session = null, bool dashboard = false)
     {
         AccessibilityObject.AutomationId = "BatchWindow"; AppBranding.Apply(this);
         Text = services.Localization["Other.Batch.Title"];
         Size = new System.Drawing.Size(1420, 950); MinimumSize = new System.Drawing.Size(1050, 740);
         view = new BatchImportView(services, session); Controls.Add(view);
+        if (dashboard) view.SetDashboard(true);
         view.CloseRequested += (_, _) => Close();
     }
 }

@@ -1,12 +1,15 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Updates;
 
 internal static class Program
 {
+    [STAThread]
     private static async Task<int> Main(string[] args)
     {
+        if (args is ["--progress", ..]) return InstallerProgressWindow.Run(args);
         if (args.Length != 2 || args[0] != "--request" || !Path.IsPathFullyQualified(args[1])) return 2;
         var requestPath = args[1];
         var session = Guid.NewGuid();
@@ -15,7 +18,12 @@ internal static class Program
             Guid.TryParseExact(parentFolder[7..], "N", out var parsed) ? parsed : session;
         var stage = DiagnosticStage.Load;
         var elapsed = Stopwatch.StartNew();
-        var version = typeof(Program).Assembly.GetName().Version!.ToString();
+        var logGate = new object();
+        InstallerProgressChannel? progress = null;
+        var version = DiagnosticRecord.ExecutingVersion;
+        string? targetVersion = null;
+        var progressBuckets = new Dictionary<DiagnosticStage, int>();
+        int omittedProgress = 0;
 
         void Record(DiagnosticStage current, DiagnosticOutcome outcome, DiagnosticCounters? counts = null, Exception? error = null)
         {
@@ -24,11 +32,20 @@ internal static class Program
                 var level = error is not null ? DiagnosticLevel.Error :
                     outcome == DiagnosticOutcome.Failed ? DiagnosticLevel.Warn : DiagnosticLevel.Info;
                 var entry = DiagnosticRecord.Create(new(DiagnosticModule.Updater, current, outcome, level, id,
-                    DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts), session, version);
+                    DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts) { TargetVersion = targetVersion }, session, version);
                 var file = requestPath + ".diagnostics.jsonl";
                 UpdatePackageSecurity.EnsureNoReparsePoints(file);
-                if (File.Exists(file) && new FileInfo(file).Length >= 64 * 1024) return;
-                File.AppendAllText(file, JsonSerializer.Serialize(entry, DiagnosticRecord.Json) + "\n");
+                lock (logGate)
+                {
+                    var line = JsonSerializer.Serialize(entry, DiagnosticRecord.Json) + "\n";
+                    var length = File.Exists(file) ? new FileInfo(file).Length : 0;
+                    if (!InstallerLogBudget.CanAppend(length, Encoding.UTF8.GetByteCount(line), outcome))
+                    {
+                        if (outcome == DiagnosticOutcome.Progress) Interlocked.Increment(ref omittedProgress);
+                        return;
+                    }
+                    File.AppendAllText(file, line);
+                }
             }
             catch (Exception logError) when (logError is IOException or UnauthorizedAccessException or InvalidDataException)
             { /* Installation and recovery are independent of diagnostics. */ }
@@ -59,10 +76,19 @@ internal static class Program
             request = JsonSerializer.Deserialize<UpdaterRequest>(await File.ReadAllTextAsync(requestPath))
                 ?? throw new InvalidDataException("Empty updater request.");
             id = request.OperationId ?? id;
+            targetVersion = request.ExpectedProductVersion;
             Record(stage, DiagnosticOutcome.Completed);
+            if (request.ProgressLanguage is { Length: > 0 and <= 16 } language && id != Guid.Empty && Environment.UserInteractive)
+            {
+                Record(DiagnosticStage.Presentation, DiagnosticOutcome.Started);
+                progress = new(id, language, outcome => Record(DiagnosticStage.Presentation, outcome));
+                progress.Report(InstallerPhase.Wait);
+                progress.Start();
+            }
             Record(stage = DiagnosticStage.WaitForParent, DiagnosticOutcome.Started);
             await WaitForParentAsync(request);
             Record(stage, DiagnosticOutcome.Completed);
+            progress?.Report(InstallerPhase.Check);
             Record(stage = DiagnosticStage.Validate, DiagnosticOutcome.Started);
             StartupUpdateAdmission.Validate(requestPath, request);
             Record(stage, DiagnosticOutcome.Completed);
@@ -71,10 +97,19 @@ internal static class Program
             Record(stage, DiagnosticOutcome.Completed);
             var extracted = Path.Combine(Path.GetDirectoryName(requestPath)!, "extracted-" + Guid.NewGuid().ToString("N"));
             Record(stage = DiagnosticStage.Extract, DiagnosticOutcome.Started);
-            var files = await UpdatePackageSecurity.ExtractAsync(request.Archive, extracted);
+            progress?.Report(InstallerPhase.Extract);
+            var files = await UpdatePackageSecurity.ExtractAsync(request.Archive, extracted,
+                progress: progress is null ? null : (done, total) => progress.Report(InstallerPhase.Extract, done, total));
             Record(stage, DiagnosticOutcome.Completed, new(Files: files.Count));
+            if (request.ExpectedProductVersion is { } expectedVersion)
+            {
+                Record(stage = DiagnosticStage.Validate, DiagnosticOutcome.Started);
+                UpdatePackageSecurity.VerifyProductVersion(extracted, expectedVersion);
+                Record(stage, DiagnosticOutcome.Completed);
+            }
             stage = DiagnosticStage.Commit;
-            UpdateTransaction.Install(request.Installation, extracted, files, beforeCopy: null, observe: Record);
+            UpdateTransaction.Install(request.Installation, extracted, files, beforeCopy: null, observe: ObserveTransaction);
+            Record(DiagnosticStage.Installation, DiagnosticOutcome.Completed, new(Files: files.Count, Dropped: Volatile.Read(ref omittedProgress)));
         }
         catch (Exception error)
         {
@@ -83,6 +118,7 @@ internal static class Program
             var recovery = transaction?.Recovery ?? UpdateRecoveryStatus.Unknown;
             var secondary = transaction?.RecoveryFailures ?? [];
             var original = primary?.Error ?? error;
+            Record(DiagnosticStage.Installation, DiagnosticOutcome.Failed, new(Context: (int)recovery, Dropped: Volatile.Read(ref omittedProgress)), original);
             Record(FailureStage(primary?.Operation, stage), DiagnosticOutcome.Failed,
                 new(Code: primary is null ? null : (int)primary.Operation, Context: (int)recovery, Errors: secondary.Count), original);
             foreach (var failure in secondary.Take(16))
@@ -91,11 +127,12 @@ internal static class Program
             var detail = (stage, error.Message) switch
             {
                 (DiagnosticStage.Checksum, "Update checksum mismatch.") => "Update checksum mismatch.",
+                (DiagnosticStage.Validate, UpdatePackageSecurity.ProductVersionMismatch) => UpdatePackageSecurity.ProductVersionMismatch,
                 (DiagnosticStage.Validate, "The parent did not commit this startup installation; existing application files remain unchanged.")
                     => "The parent did not commit this startup installation.",
                 _ => "Update failed. Refer to the structured installer journal."
             };
-            PublishResult(new
+            var published = PublishResult(new
             {
                 success = false, operationId = id, stage = stage.ToString(),
                 recovery = recovery.ToString().ToLowerInvariant(), exceptionType = original.GetType().Name,
@@ -103,19 +140,34 @@ internal static class Program
                 failure = SafeFailure(primary), recoveryFailureCount = secondary.Count,
                 recoveryFailures = secondary.Take(16).Select(SafeFailure).ToArray()
             });
+            var recoveryRequired = recovery == UpdateRecoveryStatus.Partial ||
+                primary?.Operation is UpdateOperation.ReadJournal or UpdateOperation.RecoverPreviousTransaction ||
+                secondary.Count > 0 && primary?.Operation is UpdateOperation.InstallFile or UpdateOperation.VerifyInstalledFile or UpdateOperation.ReplaceJournal;
+            await Finish(published ? recovery == UpdateRecoveryStatus.Restored ? InstallerPhase.Restored
+                : recoveryRequired ? InstallerPhase.RecoveryRequired : InstallerPhase.Failed : InstallerPhase.Disconnected);
             return 1;
         }
 
         // Record the committed payload before attempting any launch. An old GUI still
         // understands the success flag. A new GUI can observe the terminal restart status.
-        if (!PublishResult(new { success = true, operationId = id, restartPending = request.Restart })) return 1;
-        if (!request.Restart) return 0;
+        if (!PublishResult(new { success = true, operationId = id, restartPending = request.Restart }))
+        {
+            await Finish(InstallerPhase.Disconnected);
+            return 1;
+        }
+        if (!request.Restart)
+        {
+            await Finish(InstallerPhase.Complete);
+            return 0;
+        }
+        progress?.Report(InstallerPhase.Restart);
         Record(DiagnosticStage.Restart, DiagnosticOutcome.Started);
         int? restartExitCode = null;
         try
         {
             var start = new ProcessStartInfo(Path.Combine(request.Installation, "ModernTubeDownloader.exe"))
             { UseShellExecute = false, WorkingDirectory = request.Installation };
+            start.Environment[UpdaterRequest.RestartEnvironmentKey] = id.ToString("N");
             using var restarted = Process.Start(start) ?? throw new IOException("The installed application process could not be started.");
             using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             try { await restarted.WaitForExitAsync(grace.Token); }
@@ -132,10 +184,50 @@ internal static class Program
             Record(DiagnosticStage.Restart, DiagnosticOutcome.Failed,
                 new(Code: (int)UpdateOperation.Restart, ExitCode: restartExitCode,
                     Context: error is System.ComponentModel.Win32Exception native ? native.NativeErrorCode : null), error);
-            PublishResult(new { success = true, operationId = id, restartError = SafeFailure(new(UpdateOperation.Restart, error)), restartExitCode });
+            var published = PublishResult(new { success = true, operationId = id,
+                restartError = SafeFailure(new(UpdateOperation.Restart, error)), restartExitCode });
+            await Finish(published ? InstallerPhase.RestartFailed : InstallerPhase.Disconnected);
             return 3;
         }
-        return PublishResult(new { success = true, operationId = id, restartPending = false }) ? 0 : 3;
+        var restartedSuccessfully = PublishResult(new { success = true, operationId = id, restartPending = false });
+        await Finish(restartedSuccessfully ? InstallerPhase.Complete : InstallerPhase.Disconnected);
+        return restartedSuccessfully ? 0 : 3;
+
+        Task Finish(InstallerPhase phase) => progress?.FinishAsync(phase) ?? Task.CompletedTask;
+
+        void ObserveTransaction(DiagnosticStage current, DiagnosticOutcome outcome, DiagnosticCounters? counts, Exception? error)
+        {
+            if (outcome != DiagnosticOutcome.Progress) Record(current, outcome, counts, error);
+            else
+            {
+                // Preserve phase transitions and sample file counts in ten-percent buckets.
+                // Every notification still reaches the independent installer progress window.
+                var bucket = counts is { Files: { } done, Total: > 0 } ? (int)(done * 10 / counts.Total.Value) : 0;
+                if (progressBuckets.GetValueOrDefault(current, -1) < bucket)
+                {
+                    progressBuckets[current] = bucket;
+                    Record(current, outcome, counts, error);
+                }
+                else Interlocked.Increment(ref omittedProgress);
+            }
+            if (outcome == DiagnosticOutcome.Failed) return;
+            var phase = current switch
+            {
+                DiagnosticStage.Backup => InstallerPhase.Backup,
+                DiagnosticStage.VerifyBackup => InstallerPhase.VerifyBackup,
+                DiagnosticStage.Replace => InstallerPhase.Replace,
+                DiagnosticStage.VerifyInstallation => InstallerPhase.VerifyInstallation,
+                DiagnosticStage.Commit => InstallerPhase.Commit,
+                DiagnosticStage.Rollback or DiagnosticStage.Recover => InstallerPhase.Rollback,
+                _ => (InstallerPhase)0
+            };
+            if (phase != 0 && progress is not null)
+            {
+                var total = (int)(counts?.Total ?? 0);
+                var done = total == 0 || outcome == DiagnosticOutcome.Started ? 0 : (int)(counts?.Files ?? 0);
+                progress.Report(phase, done, total);
+            }
+        }
     }
 
     private static object? SafeFailure(UpdateFailure? failure) => failure is null ? null : new
@@ -147,6 +239,7 @@ internal static class Program
 
     private static DiagnosticStage FailureStage(UpdateOperation? operation, DiagnosticStage fallback) => operation switch
     {
+        UpdateOperation.VerifyInstalledFile => DiagnosticStage.VerifyInstallation,
         UpdateOperation.InstallFile => DiagnosticStage.Replace,
         UpdateOperation.ReadJournal or UpdateOperation.RecoverPreviousTransaction => DiagnosticStage.Recover,
         UpdateOperation.InitializeJournal or UpdateOperation.WriteJournal or UpdateOperation.ReplaceJournal or

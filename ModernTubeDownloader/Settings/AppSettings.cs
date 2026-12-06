@@ -20,6 +20,7 @@ public enum AppThemeMode
 
 public sealed class AppSettings
 {
+    public CommandPaletteShortcut PaletteShortcut { get; set; }
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalSettings { get; set; }
     public StartupSettings Startup { get; set; } = new();
@@ -42,6 +43,7 @@ public sealed class AppSettings
     public bool BrowserIntegrationEnabled { get; set; } = true;
     public bool EnableWebRemote { get; set; }
     public bool WebRemoteRequireAuthentication { get; set; } = true;
+    public bool WebRemoteShareReadiness { get; set; }
     public bool WebRemoteUseHttps { get; set; }
     public int WebRemotePort { get; set; } = 18765;
     // Explicit address selection prevents accidentally binding VPN, public or wildcard interfaces.
@@ -66,10 +68,12 @@ public sealed class AppSettings
     public bool QueuePaused { get; set; }
     public bool ShowQueuePositionNumbers { get; set; } = true;
     public bool UseCustomYtDlp { get; set; }
+    public bool AutoCleanManagedTools { get; set; } = true;
     public string? CustomYtDlpPath { get; set; }
     public bool UseCustomFfmpeg { get; set; }
     public string? CustomFfmpegPath { get; set; }
     public string? CustomFfprobePath { get; set; }
+    public bool AutoVerifyCompletedMedia { get; set; }
     public bool UseCustomDeno { get; set; }
     public string? CustomDenoPath { get; set; }
 

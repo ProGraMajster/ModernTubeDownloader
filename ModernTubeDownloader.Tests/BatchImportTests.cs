@@ -50,6 +50,48 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
     };
 
     [Fact]
+    public async Task NamedPresetSurvivesReopeningAndPreservesExplicitBatchOptions()
+    {
+        await using var f = new Fixture();
+        using var service = f.Service();
+        f.Settings.Current.FinalOutputDirectory = f.Root;
+        var file = await f.File(".csv", "url,quality,container\nhttps://example.test/a,360,mp4\nhttps://example.test/b,,");
+        var session = await service.ImportAsync(file);
+        var library = new DownloadPresetLibrary(f.Paths);
+        var named = await library.SaveAsync(null, "Synthetic", new("480", PreferredVideoContainer.Mkv,
+            StoreMetadata: true, IncludeThumbnail: false, Directory: Path.Combine(f.Root, "preset")));
+        var initialPreview = service.PreviewNamedPreset(session, named);
+        Assert.StartsWith(named.Options.Directory!, initialPreview.Directory, StringComparison.OrdinalIgnoreCase);
+        var explicitFolder = Path.Combine(f.Root, "list");
+        await service.SetDestinationAsync(session, explicitFolder, "list", false);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.SetNamedPresetAsync(session, named, initialPreview, default));
+        var preview = service.PreviewNamedPreset(session, named);
+        Assert.Equal(explicitFolder, preview.Directory);
+        await service.SetNamedPresetAsync(session, named, preview, default);
+        await library.RemoveAsync(named.Id);
+        await service.StopAsync();
+
+        using var restoredService = f.Service();
+        var restored = await restoredService.OpenAsync(session.Id);
+        Assert.Equal("Synthetic", restored.PreparedPreset?.Name);
+        Assert.Equal(explicitFolder, restored.OutputDirectory);
+        await restoredService.StartAsync(restored);
+        Assert.Equal(2, await restoredService.AddReadyAsync(restored));
+        var queued = f.Queue.Snapshot();
+        Assert.Equal("360", queued.Single(job => job.VideoId == "a").QualityPresetId);
+        Assert.Equal(PreferredVideoContainer.Mp4, queued.Single(job => job.VideoId == "a").PreferredVideoContainer);
+        Assert.Equal("480", queued.Single(job => job.VideoId == "b").QualityPresetId);
+        Assert.Equal(PreferredVideoContainer.Mkv, queued.Single(job => job.VideoId == "b").PreferredVideoContainer);
+        Assert.All(queued, job =>
+        {
+            Assert.Equal(explicitFolder, job.OutputDirectory);
+            Assert.False(job.OutputOptions!.IncludeThumbnail);
+            Assert.True(job.OutputOptions.StoreMetadata);
+        });
+    }
+
+    [Fact]
     public async Task ThirteenHundredRowsHandoffDoesNotCaptureUiContextAndFiltersConstrainActions()
     {
         await using var f = new Fixture(); using var service = f.Service();
@@ -104,7 +146,7 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
         f.Queue.Remove(f.Queue.Snapshot().Single().Id);
         await service.RefreshQueueAsync(session);
         var row = Assert.Single(session.Snapshot());
-        Assert.Null(row.QueueItemId); Assert.Equal(BatchEntryStatus.Failed, row.Status);
+        Assert.Equal(row.Id, row.QueueItemId); Assert.True(row.AdmissionPending); Assert.Equal(BatchEntryStatus.Failed, row.Status);
         Assert.Equal("Batch.Error.QueueMissing", row.ErrorKey);
     }
 

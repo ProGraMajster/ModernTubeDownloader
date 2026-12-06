@@ -192,6 +192,10 @@ public sealed class LiveSubsystemTests
         var failed = h.Live.Find(item.Id)!;
         Assert.Equal(kind.ToString(), failed.FailureCategory);
         Assert.NotNull(failed.FailureMessageKey);
+        var evidence = Assert.IsType<FailureEvidence>(failed.LastFailureEvidence);
+        Assert.NotNull(evidence.Correlation);
+        Assert.NotEqual(item.Id, evidence.Correlation);
+        Assert.Equal(DiagnosticStage.Check, evidence.Stage);
         Assert.Null(failed.NextCheckAt);
         Assert.Empty(h.Capture.Started);
         Assert.Equal(1, h.Probe.Calls);

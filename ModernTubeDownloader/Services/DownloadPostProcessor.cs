@@ -25,7 +25,7 @@ internal static class DownloadPostProcessor
         var warnings = new List<string>();
         string? sidecarPath = null;
 
-        if (settings.SaveMetadataJsonSidecar && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+        if ((item.OutputOptions?.WriteSidecar ?? settings.SaveMetadataJsonSidecar) && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
         {
             sidecarPath = Path.ChangeExtension(finalPath, ".json");
             try
@@ -41,7 +41,7 @@ internal static class DownloadPostProcessor
             }
         }
 
-        if (settings.SetFileCreationTimeFromMediaPublishDate &&
+        if ((item.OutputOptions?.UsePublishDate ?? settings.SetFileCreationTimeFromMediaPublishDate) &&
             MediaPublishTimeResolver.TryResolve(item.RawMetadataJson, out var publishTime))
         {
             try

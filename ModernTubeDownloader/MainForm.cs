@@ -18,8 +18,8 @@ public sealed partial class MainForm : Form
     private readonly LocalizationService text;
     private readonly DownloadsView downloadsView;
     private readonly LiveView liveView;
-    private readonly HistoryView historyView;
-    private readonly SettingsView settingsView;
+    private readonly Lazy<HistoryView> historyPage;
+    private readonly Lazy<SettingsView> settingsPage;
     private readonly OtherView otherView;
     private readonly AppShellHost shellHost;
     private readonly CaptionLabel caption = new();
@@ -29,21 +29,21 @@ public sealed partial class MainForm : Form
     private WindowsFileDrop? fileDrop;
     private bool fallbackNotice;
     private readonly Panel content;
-    private readonly BatchImportView batchView;
-    private readonly InformationView helpView;
-    private readonly InformationView aboutView;
+    private readonly Lazy<BatchImportView> batchPage;
+    private readonly Lazy<InformationView> helpPage;
+    private readonly Lazy<InformationView> aboutPage;
     private readonly Panel preparationOverlay;
     private readonly Panel preparationCard;
     private readonly Label preparationTitle;
     private readonly Label preparationDetails;
     private readonly Label ytDlpPreparation;
     private readonly Label ffmpegPreparation;
+    private readonly Label ffprobePreparation;
     private readonly Label denoPreparation;
     private readonly Button preparationRetry;
-    private readonly ProgressBar preparationProgress;
+    private readonly DashboardProgress preparationProgress;
     private readonly Dictionary<Control, AppPageId> pages = [];
     private Control? currentView;
-    private bool readyPresentationShown;
     private bool uiLoopReady;
     private bool shutdownStarted;
     private bool shutdownCompleted;
@@ -59,12 +59,12 @@ public sealed partial class MainForm : Form
     private readonly DevelopmentAutomationHost? automation;
 #endif
 
-    public MainForm(AppServices services, bool enableAutomation = false, ExternalMediaRequest? initialExternalRequest = null, bool classicUi = false, bool backgroundActivation = false)
+    public MainForm(AppServices services, bool enableAutomation = false, ExternalMediaRequest? initialExternalRequest = null, bool classicUi = false, bool backgroundActivation = false, bool updaterRestart = false)
     {
         using var constructionTiming = PerformanceDiagnostics.Measure("main.constructor");
         this.services = services;
         suppressExperience = classicUi || backgroundActivation || initialExternalRequest is not null;
-        startupUpdateEligible = !classicUi && !backgroundActivation && initialExternalRequest is null && !enableAutomation;
+        startupUpdateEligible = !updaterRestart && !classicUi && !backgroundActivation && initialExternalRequest is null && !enableAutomation;
         if (classicUi) services.Appearance.ForceClassicForSession();
         this.initialExternalRequest = initialExternalRequest;
         text = services.Localization;
@@ -98,13 +98,11 @@ public sealed partial class MainForm : Form
             downloadsView.RegisterAdvancedForAutomation = automation.RegisterWindow;
         }
 #endif
-        historyView = CreatePage(modern => new HistoryView(services, modern)); historyView.Visible = false;
-        historyView.RetryRequested += async (_, url) =>
-        {
-            ShowView(downloadsView);
-            try { await downloadsView.AcceptExternalRequestAsync(new(url, true, true, Source: "history", Intent: ExternalMediaIntent.QuickQueue)); }
-            catch (Exception error) { downloadsView.ShowExternalRequestError(error); }
-        };
+        historyPage = new(CreateHistoryPage);
+        settingsPage = new(CreateSettingsPage);
+        batchPage = new(CreateBatchPage);
+        helpPage = new(() => CreateInformationPage(about: false));
+        aboutPage = new(() => CreateInformationPage(about: true));
         liveView = new LiveView(services) { Visible = false };
 #if DEBUG
         if (automation is not null) liveView.RegisterDetailsForAutomation = automation.RegisterWindow;
@@ -112,42 +110,23 @@ public sealed partial class MainForm : Form
         downloadsView.LiveRequested += (_, request) => { ShowView(liveView); liveView.Present(request); };
         liveView.OpenDownloadsRequested += async (_, url) =>
         { ShowView(downloadsView); await downloadsView.AcceptDesktopUrlAsync(url); };
-        settingsView = new SettingsView(services) { Visible = false };
-#if DEBUG
-        if (automation is not null) settingsView.RegisterDialog = automation.RegisterWindow;
-#endif
         otherView = new OtherView(services) { Visible = false };
         otherView.RegisterTool("Batch", () => _ = OpenBatchAsync());
         otherView.RegisterTool("Organizer", () => _ = OpenOrganizerAsync());
         otherView.RegisterTool("Thumbnails", () => _ = OpenThumbnailToolAsync());
         otherView.ResumeBatch += (_, session) => _ = OpenBatchAsync(session);
-        settingsView.InstallUpdateRequested += (_, _) => _ = RequestUpdateInstallationAsync();
         downloadsView.SupportedSourcesRequested += OpenSupportedSources;
-        settingsView.SupportedSourcesRequested += OpenSupportedSources;
         liveView.SupportedSourcesRequested += OpenSupportedSources;
         otherView.NavigateRequested += (_, page) => Navigate(page);
-        batchView = new BatchImportView(services) { Visible = false };
-        batchView.OrganizeRequested += (_, _) => _ = OpenOrganizerAsync(batchView.CurrentSession);
-        otherView.PickBatchFileRequested += async (_, _) => { Navigate(AppPageId.Batch); await batchView.BrowseSourceAsync(); };
-#if DEBUG
-        if (automation is not null) batchView.RegisterDialog = automation.RegisterWindow;
-#endif
-        helpView = new InformationView(services, false) { Visible = false };
-        aboutView = new InformationView(services, true) { Visible = false };
-        WireExperienceActions();
-        helpView.NavigateRequested += (_, page) => Navigate(page);
-        helpView.SettingsRequested += (_, category) => { Navigate(AppPageId.Settings); settingsView.ShowCategory(category); };
-        helpView.BatchRequested += (_, _) => _ = OpenBatchAsync();
-        helpView.OrganizerRequested += (_, _) => _ = OpenOrganizerAsync();
-        content.Controls.AddRange([downloadsView, liveView, historyView, otherView, settingsView, batchView, helpView, aboutView]);
-        pages[downloadsView] = AppPageId.Downloads; pages[liveView] = AppPageId.Live;
-        pages[historyView] = AppPageId.History; pages[otherView] = AppPageId.Other;
-        pages[settingsView] = AppPageId.Settings; pages[batchView] = AppPageId.Batch;
-        pages[helpView] = AppPageId.Help; pages[aboutView] = AppPageId.About;
+        otherView.PickBatchFileRequested += async (_, _) => { Navigate(AppPageId.Batch); await batchPage.Value.BrowseSourceAsync(); };
+        content.Controls.AddRange([downloadsView, liveView, otherView]);
+        pages[downloadsView] = AppPageId.Downloads;
+        pages[liveView] = AppPageId.Live;
+        pages[otherView] = AppPageId.Other;
 
         preparationOverlay = new Panel { Dock = DockStyle.Fill, Visible = true };
         AppUi.BindBackground(preparationOverlay, AppThemeTokens.Background);
-        preparationCard = new Panel { Width = 660, Height = 358, Padding = new Padding(32) };
+        preparationCard = new Panel { Width = 660, Height = 388, Padding = new Padding(32) };
         AppUi.Card(preparationCard);
         preparationTitle = AppUi.Heading(text["Provisioning.Title"], 23f);
         preparationTitle.Left = 32;
@@ -164,9 +143,10 @@ public sealed partial class MainForm : Form
         preparationDetails.TextAlign = ContentAlignment.TopCenter;
         ytDlpPreparation = CreatePreparationRow(148);
         ffmpegPreparation = CreatePreparationRow(190);
-        denoPreparation = CreatePreparationRow(232);
-        preparationProgress = new ProgressBar { Left = 54, Top = 286, Width = 552, Height = 8, Minimum = 0, Maximum = 100 };
-        preparationRetry = new Button { Left = 244, Top = 308, Width = 172, Height = 42, Visible = false };
+        ffprobePreparation = CreatePreparationRow(226);
+        denoPreparation = CreatePreparationRow(262);
+        preparationProgress = new DashboardProgress { Left = 54, Top = 305, Width = 552, Height = 8, IsIndeterminate = true };
+        preparationRetry = new Button { Left = 244, Top = 326, Width = 172, Height = 42, Visible = false };
         AppUi.Primary(preparationRetry);
         preparationRetry.Click += RetryPreparation;
         preparationCard.Controls.AddRange([
@@ -174,6 +154,7 @@ public sealed partial class MainForm : Form
             preparationDetails,
             ytDlpPreparation,
             ffmpegPreparation,
+            ffprobePreparation,
             denoPreparation,
             preparationProgress,
             preparationRetry]);
@@ -185,13 +166,14 @@ public sealed partial class MainForm : Form
         shellHost.Navigate += (_, page) => Navigate(page);
         shellHost.ThemeRequested += async (_, _) => await services.Appearance.SetModeAsync(
             services.Appearance.EffectiveVariant == ThemeVariant.Dark ? Settings.AppThemeMode.Light : Settings.AppThemeMode.Dark);
-        shellHost.UpdateRequested += (_, _) => { Navigate(AppPageId.Settings); settingsView.ShowCategory("Updates"); };
+        shellHost.UpdateRequested += (_, _) => { Navigate(AppPageId.Settings); settingsPage.Value.ShowCategory("Updates"); };
         shellHost.Fallback += (_, _) =>
         {
             services.Appearance.ForceClassicForSession();
             fallbackNotice = true;
         };
         Controls.Add(shellHost);
+        InitializeCommandPalette();
         shellHost.Apply(services.Appearance.InterfaceMode);
         ApplyInterface();
         services.Appearance.ModeChanged += AppearanceChanged;
@@ -270,7 +252,7 @@ public sealed partial class MainForm : Form
         {
             if (shellHost.Mode == AppInterfaceMode.ModernDashboard)
             {
-                if (session is not null) batchView.Present(session);
+                if (session is not null) batchPage.Value.Present(session);
                 Navigate(AppPageId.Batch); return;
             }
             using var window = new BatchImportForm(services, session);
@@ -307,10 +289,25 @@ public sealed partial class MainForm : Form
     public void Navigate(AppPageId page)
     {
         if (page == AppPageId.Batch && shellHost.Mode == AppInterfaceMode.Classic) { ShowView(otherView); _ = OpenBatchAsync(); return; }
-        if (pages.FirstOrDefault(pair => pair.Value == page).Key is { } view) ShowView(view);
+        var view = page switch
+        {
+            AppPageId.History => historyPage.Value,
+            AppPageId.Settings => settingsPage.Value,
+            AppPageId.Batch => batchPage.Value,
+            AppPageId.Help => helpPage.Value,
+            AppPageId.About => aboutPage.Value,
+            _ => pages.FirstOrDefault(pair => pair.Value == page).Key
+        };
+        if (view is not null) ShowView(view);
     }
 
-    private void AppearanceChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyInterface);
+    private void AppearanceChanged(object? sender, EventArgs e)
+    {
+        services.Diagnostics.PresentationChanged();
+        Application.RunOnUIThread(ApplyInterface);
+    }
+    private void DiagnosticsWindowStateChanged(object? sender, WindowStateChangedEventArgs e) =>
+        services.Diagnostics.WindowVisibility(WindowState == FormWindowState.Minimized);
     private void ApplyInterface()
     {
         try { ApplyInterfaceCore(); if (uiLoopReady) ShowFallbackNotice(); }
@@ -336,8 +333,11 @@ public sealed partial class MainForm : Form
             var modern = mode == AppInterfaceMode.ModernDashboard;
             if (!modern) foreach (var view in pages.Keys) DashboardVisual.RestoreTree(view);
             downloadsView.SetDashboard(modern); liveView.SetDashboard(modern);
-            historyView.SetDashboard(modern); otherView.SetDashboard(modern); settingsView.SetDashboard(modern); batchView.SetDashboard(modern);
-            helpView.SetDashboard(modern);
+            otherView.SetDashboard(modern);
+            if (historyPage.IsValueCreated) historyPage.Value.SetDashboard(modern);
+            if (settingsPage.IsValueCreated) settingsPage.Value.SetDashboard(modern);
+            if (batchPage.IsValueCreated) batchPage.Value.SetDashboard(modern);
+            if (helpPage.IsValueCreated) helpPage.Value.SetDashboard(modern);
             Text = modern ? "ModernTubeDownloader   v" + AppBranding.Version : text["App.Title"];
             AppTypography.SetDashboardPresentation(TitleBar, modern);
             AppTypography.Bind(caption, modern ? 10.5f : 12, FontStyle.Bold);
@@ -345,7 +345,7 @@ public sealed partial class MainForm : Form
             TitleBar.Height = modern ? AppTypography.TextHeight(48) : 34;
             AppUi.BindBackground(TitleBar, modern ? AppThemeTokens.Background : AppThemeTokens.Surface);
             foreach (var view in pages.Keys) AppTypography.SetDashboardPresentation(view, modern);
-            if (!modern && currentView == batchView) ShowView(otherView);
+            if (!modern && batchPage.IsValueCreated && currentView == batchPage.Value) ShowView(otherView);
             LayoutCaption();
             UpdateLayout(); UpdateStatus();
         });
@@ -356,6 +356,13 @@ public sealed partial class MainForm : Form
         if (shellHost is null) return;
         var modern = shellHost.Mode == AppInterfaceMode.ModernDashboard;
         caption.Visible = captionVersion.Visible = captionTheme.Visible = modern;
+        captionPalette.Text = "";
+        captionPalette.AccessibleName = text["CommandPalette.Title"];
+        captionTips.SetToolTip(captionPalette, captionPalette.AccessibleName);
+        var paletteLeft = Math.Max(10, TitleBar.Width - (modern ? 244 : 202));
+        captionPalette.SetBounds(paletteLeft, (TitleBar.Height - 34) / 2, 36, 34);
+        DashboardVisual.Button(captionPalette);
+        DashboardVisual.Icon(captionPalette, AppIconKind.Search, iconOnly: true);
         TitleBar.Image = AppBranding.CaptionIcon(modern);
         if (modern)
         {
@@ -366,7 +373,7 @@ public sealed partial class MainForm : Form
             DashboardVisual.Button(captionTheme); DashboardVisual.Icon(captionTheme, AppIconKind.Sun, iconOnly: true);
             var captionLeft = TitleBar.Height + 8;
             caption.SetBounds(captionLeft, 0, Math.Min(DashboardVisual.TextWidth(caption, caption.Text) + 4, Math.Max(0, captionTheme.Left - captionLeft - 14)), TitleBar.Height);
-            captionVersion.SetBounds(caption.Right + 14, 0, Math.Max(0, captionTheme.Left - caption.Right - 28), TitleBar.Height);
+            captionVersion.SetBounds(caption.Right + 14, 0, Math.Max(0, captionPalette.Left - caption.Right - 20), TitleBar.Height);
         }
         else TitleBar.Text = Text;
     }
@@ -394,7 +401,7 @@ public sealed partial class MainForm : Form
         view.TranslationY = 8f;
         view.BringToFront();
         UiCrashDiagnostics.Record("view.show", "content", content.Controls.Count);
-        preparationOverlay.BringToFront();
+        UpdateToolPreparation();
         UpdateNavigationState();
         if (!AppearancePresentation.Current.Global.Animations)
         {
@@ -421,7 +428,7 @@ public sealed partial class MainForm : Form
     private void UpdateNavigationState()
     {
         if (currentView is not null) shellHost.Select(pages[currentView]);
-        if (fileDrop is not null) fileDrop.Enabled = shellHost.Mode == AppInterfaceMode.ModernDashboard && (currentView == batchView || currentView == otherView);
+        if (fileDrop is not null) fileDrop.Enabled = shellHost.Mode == AppInterfaceMode.ModernDashboard && shellHost.CurrentPage is AppPageId.Batch or AppPageId.Other;
     }
 
     private async Task InitializeAsync()
@@ -462,83 +469,37 @@ public sealed partial class MainForm : Form
 
     private void UpdateStatus()
     {
-        var items = services.Queue.Snapshot();
-        var queued = items.Count(item => item.Status is DownloadStatus.Queued or DownloadStatus.Waiting);
-        var active = items.Count(item =>
-            item.Status is (DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or DownloadStatus.Merging or DownloadStatus.Finalizing));
-        var completed = items.Count(item => item.Status == DownloadStatus.Completed);
-        var segments = new List<string>
-        {
-            text.Get("Footer.Queue", queued),
-            text.Get("Footer.Downloading", active),
-            text.Get("Footer.Completed", completed)
-        };
-        shellHost.SetStatus(string.Join("  •  ", segments) +
+        var (waiting, active, completed) = services.Queue.StatusCounts();
+        var generalStatus = DashboardStatus.Read(services, active);
+        if (shellHost.Mode == AppInterfaceMode.ModernDashboard) shellHost.SetStatus(generalStatus.Text, generalStatus.Token);
+        else shellHost.SetStatus(string.Join("  •  ", text.Get("Footer.Queue", waiting),
+            text.Get("Footer.Downloading", active), text.Get("Footer.Completed", completed)) +
             (services.Queue.IsPaused ? $"  •  {text["Footer.Paused"]}" : string.Empty));
 
-        var generalStatus = DashboardStatus.Read(services);
-        if (shellHost.Mode == AppInterfaceMode.ModernDashboard) shellHost.SetStatus(generalStatus.Text, generalStatus.Token);
         downloadsView.SetDashboardStatus(generalStatus.Text, generalStatus.Token);
-        var engine = services.Tools.EngineStatus;
-
-        if (services.Tools.CanAnalyze)
-        {
-            if (engine == DownloadEngineStatus.Ready && !readyPresentationShown && uiLoopReady)
-                _ = ShowReadyThenDismissAsync();
-            else if (engine == DownloadEngineStatus.Degraded)
-            {
-                preparationOverlay.Visible = false;
-                currentView?.BringToFront();
-                TryStartExperience();
-            }
-            return;
-        }
-
-        readyPresentationShown = false;
-        preparationOverlay.Visible = true;
-        preparationOverlay.Opacity = 1f;
-        preparationCard.Opacity = 1f;
-        preparationRetry.Visible = engine == DownloadEngineStatus.Failed;
-        preparationTitle.Text = engine == DownloadEngineStatus.Failed
-            ? text["Provisioning.AttentionTitle"]
-            : text["Provisioning.Title"];
-        preparationDetails.Text = engine == DownloadEngineStatus.Failed
-            ? text["Provisioning.AttentionBody"]
-            : text["Provisioning.Body"];
-        ytDlpPreparation.Text = $"yt-dlp     {FormatPreparationStatus(services.Tools.YtDlp)}";
-        ffmpegPreparation.Text = $"FFmpeg     {FormatPreparationStatus(services.Tools.Ffmpeg)}";
-        denoPreparation.Text = $"Deno     {FormatPreparationStatus(services.Tools.Deno)}";
-        var percentages = new[] { services.Tools.YtDlp.ProgressPercent, services.Tools.Ffmpeg.ProgressPercent, services.Tools.Deno.ProgressPercent }
-            .Where(value => value.HasValue)
-            .Select(value => value!.Value)
-            .ToArray();
-        preparationProgress.Value = percentages.Length == 0 ? 0 : (int)Math.Clamp(percentages.Average(), 0, 100);
-        preparationProgress.Visible = engine == DownloadEngineStatus.Preparing;
-        preparationOverlay.BringToFront();
+        UpdateToolPreparation();
     }
 
-    private async Task ShowReadyThenDismissAsync()
+    private void UpdateToolPreparation()
     {
-        readyPresentationShown = true;
-        preparationOverlay.Visible = true;
-        preparationOverlay.Opacity = 1f;
-        preparationCard.Opacity = 1f;
-        preparationRetry.Visible = false;
-        preparationProgress.Visible = false;
-        preparationTitle.Text = text["Provisioning.ReadyTitle"];
-        preparationDetails.Text = text["Provisioning.ReadyBody"];
-        ytDlpPreparation.Text = $"yt-dlp     {FormatPreparationStatus(services.Tools.YtDlp)}";
-        ffmpegPreparation.Text = $"FFmpeg     {FormatPreparationStatus(services.Tools.Ffmpeg)}";
-        denoPreparation.Text = $"Deno     {FormatPreparationStatus(services.Tools.Deno)}";
-        preparationOverlay.BringToFront();
-        await Task.Delay(650);
-        await preparationCard.FadeToAsync(0f, 200, Easings.CubicOut);
-        if (services.Tools.CanAnalyze)
+        var engine = services.Tools.EngineStatus;
+        preparationOverlay.Visible = currentView == downloadsView && !services.Tools.CanAnalyze;
+        if (!preparationOverlay.Visible)
         {
-            preparationOverlay.Visible = false;
-            currentView?.BringToFront();
             TryStartExperience();
+            return;
         }
+        preparationRetry.Visible = engine == DownloadEngineStatus.Failed;
+        preparationTitle.Text = text[engine == DownloadEngineStatus.Failed ? "Provisioning.AttentionTitle" : "Provisioning.Title"];
+        preparationDetails.Text = text[engine == DownloadEngineStatus.Failed ? "Provisioning.AttentionBody" : "Provisioning.Body"];
+        var ffmpeg = services.Tools.Ffmpeg;
+        ytDlpPreparation.Text = $"yt-dlp     {FormatPreparationStatus(services.Tools.YtDlp)}";
+        ffmpegPreparation.Text = $"FFmpeg     {FormatPreparationStatus(ffmpeg)}";
+        ffprobePreparation.Text = $"FFprobe     {FormatPreparationStatus(ffmpeg.Status == ToolStatus.Ready && ffmpeg.FfprobePath is null
+            ? ffmpeg with { Status = ToolStatus.Failed } : ffmpeg)}";
+        denoPreparation.Text = $"Deno     {FormatPreparationStatus(services.Tools.Deno)}";
+        preparationProgress.Visible = engine == DownloadEngineStatus.Preparing;
+        preparationOverlay.BringToFront();
     }
 
     private string FormatPreparationStatus(ToolInfo tool)
@@ -559,7 +520,11 @@ public sealed partial class MainForm : Form
 
     private void LanguageChanged(object? sender, EventArgs e) => Application.RunOnUIThread(ApplyLocalization);
 
-    private void ThemeChanged(object? sender, ThemeChangedEventArgs e) => Application.RunOnUIThread(UpdateNavigationState);
+    private void ThemeChanged(object? sender, ThemeChangedEventArgs e)
+    {
+        services.Diagnostics.PresentationChanged();
+        Application.RunOnUIThread(UpdateNavigationState);
+    }
 
     private void FormShown(object? sender, EventArgs e)
     {
@@ -571,7 +536,7 @@ public sealed partial class MainForm : Form
                 fileDrop = new WindowsFileDrop(PlatformHandle.Handle, files =>
                 {
                     if (shutdownStarted || shellHost.Mode != AppInterfaceMode.ModernDashboard) return;
-                    Navigate(AppPageId.Batch); _ = batchView.ImportDroppedFilesAsync(files);
+                    Navigate(AppPageId.Batch); _ = batchPage.Value.ImportDroppedFilesAsync(files);
                 }, services.Logger);
                 UpdateNavigationState();
             }
@@ -579,19 +544,26 @@ public sealed partial class MainForm : Form
         }
     }
 
-    public void StartRuntime(bool autostart, bool hiddenArgument)
+    public void StartRuntime(bool autostart, bool hiddenArgument) => _ = StartRuntimeAsync(autostart, hiddenArgument);
+
+    internal Task StartRuntimeAsync(bool autostart, bool hiddenArgument, StartupUpdateForm? window = null, Guid? operationId = null)
     {
         suppressExperience |= autostart || hiddenArgument;
         InitializeRuntime();
-        tray.Start(autostart, hiddenArgument);
         if (!runtimeAdmissionStarted)
         {
             runtimeAdmissionStarted = true;
-            _ = StartApplicationWorkAsync(autostart || hiddenArgument);
+            return StartApplicationWorkAsync(autostart, hiddenArgument, window, operationId);
         }
+        return Task.CompletedTask;
     }
 
-    public void RestoreWindow() { if (!shutdownStarted) tray.Restore(); }
+    public void RestoreWindow()
+    {
+        if (shutdownStarted) return;
+        if (startupUpdateCancellation is not null) InterruptStartupUpdate();
+        else tray.Restore();
+    }
 
     private bool measuredFirstPaint;
     protected override void OnPaint(PaintEventArgs e)
@@ -607,6 +579,8 @@ public sealed partial class MainForm : Form
         // Do not start the asynchronous ready transition until its continuations can return to it.
         uiLoopReady = true;
         PerformanceDiagnostics.UiReady();
+        services.Diagnostics.AttachDispatcher();
+        WindowStateChanged += DiagnosticsWindowStateChanged;
         UiCrashDiagnostics.RegisterStateProvider(onUiThread =>
         {
             var items = services.Queue.Snapshot();
@@ -728,6 +702,7 @@ public sealed partial class MainForm : Form
         preparationDetails.Width = innerWidth;
         ytDlpPreparation.Width = innerWidth;
         ffmpegPreparation.Width = innerWidth;
+        ffprobePreparation.Width = innerWidth;
         denoPreparation.Width = innerWidth;
         preparationProgress.Width = innerWidth;
         preparationRetry.Left = (preparationCard.Width - preparationRetry.Width) / 2;
@@ -789,7 +764,7 @@ public sealed partial class MainForm : Form
             await services.ShutdownAsync();
             if (experienceSuspended && !startupInstallerLaunched && services.Updates.Ready && (updateInstallRequested || services.Updates.ShouldInstallOnExit))
             {
-                try { await services.Updates.LaunchInstallerAsync(restart: updateInstallRequested, startup: startupInstallRequested); }
+                try { await services.Updates.LaunchInstallerAsync(restart: updateInstallRequested, startup: startupInstallRequested, showProgress: true); }
                 catch (Exception error) { services.Logger.Error("The staged updater could not be started; the installation was left unchanged.", error); }
             }
         }
@@ -823,6 +798,8 @@ public sealed partial class MainForm : Form
             text.LanguageChanged -= LanguageChanged;
             ThemeManager.Current.ThemeChanged -= ThemeChanged;
             Closing -= FormClosing;
+            WindowStateChanged -= DiagnosticsWindowStateChanged;
+            services.Diagnostics.DetachDispatcher();
             Shown -= FormShown;
             content.SizeChanged -= LayoutChanged;
             services.Appearance.ModeChanged -= AppearanceChanged;

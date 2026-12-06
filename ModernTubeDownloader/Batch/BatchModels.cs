@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Batch;
@@ -10,18 +11,26 @@ public sealed class BatchImportEntry
 {
     [JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; set; }
-    public Guid Id { get; set; } = Guid.NewGuid();
-    public int Ordinal { get; set; }
-    public string Url { get; set; } = "";
+    [JsonRequired] public Guid Id { get; set; } = Guid.NewGuid();
+    [JsonRequired] public int Ordinal { get; set; }
+    [JsonRequired] public string Url { get; set; } = "";
     public string Identity { get; set; } = "";
     public string Source { get; set; } = "";
     public string Title { get; set; } = "";
     public string Quality { get; set; } = "best";
     public PreferredVideoContainer Container { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool HasExplicitQuality { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool HasExplicitContainer { get; set; }
     public MediaTimeRange Range { get; set; } = MediaTimeRange.Full;
     public BatchEntryStatus Status { get; set; }
     public string? ErrorKey { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal FailureEvidence? FailureEvidence { get; set; }
     public Guid? QueueItemId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OrganizerSourceEntryId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AdmissionPending { get; set; }
     public bool HasMetadata { get; set; }
     public long? EstimatedSizeBytes { get; set; }
     public double? DurationSeconds { get; set; }
@@ -39,26 +48,30 @@ public sealed class BatchImportSession
 {
     [JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; set; }
-    public int SchemaVersion { get; set; } = 1;
-    public Guid Id { get; set; } = Guid.NewGuid();
+    [JsonRequired] public int SchemaVersion { get; set; } = 1;
+    [JsonRequired] public Guid Id { get; set; } = Guid.NewGuid();
     public string FileName { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public string DefaultQuality { get; set; } = "best";
     public PreferredVideoContainer DefaultContainer { get; set; }
     public int AnalysisWorkers { get; set; } = 1;
     public bool Paused { get; set; } = true;
-    public int ImportedCount { get; set; }
+    [JsonRequired] public int ImportedCount { get; set; }
     public string? SourceFingerprint { get; set; }
     public string? OutputDirectory { get; set; }
     public string? OutputRoot { get; set; }
     public string? ListName { get; set; }
     public bool CreateListSubfolder { get; set; }
     public bool DestinationConfirmed { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DestinationExplicitlySelected { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal EffectiveDownloadPreset? PreparedPreset { get; set; }
     public bool AutomaticRequested { get; set; }
     public BatchWorkflowPhase WorkflowPhase { get; set; }
     [JsonIgnore] internal object Sync { get; } = new();
     [JsonIgnore] internal SemaphoreSlim ReconciliationGate { get; } = new(1, 1);
     [JsonIgnore] internal SemaphoreSlim MetadataWriteGate { get; } = new(1, 1);
+    [JsonIgnore] internal bool LegacyAdmissionIds { get; set; }
     [JsonIgnore] internal bool PendingPhaseCommit { get; set; }
     [JsonIgnore] internal long PresentationRevision;
     internal BatchImportSession MetadataSnapshot()

@@ -2,6 +2,7 @@ using ModernFormsNext;
 using ModernFormsNext.Testing;
 using ModernFormsNext.WindowKit.Platform.Storage.FileIO;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
 using Path = System.IO.Path;
@@ -10,6 +11,117 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed partial class BatchDashboardPresentationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OrganizerMoveAllVerifiedReviewsAcrossPagesAndCancelLeavesFilesUntouched(bool modern)
+    {
+        var evidence = Environment.GetEnvironmentVariable("MTD_STAGE6A4_EVIDENCE");
+        var dataRoot = string.IsNullOrEmpty(evidence) ? Path.GetTempPath() : Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments);
+        var root = Path.Combine(dataRoot, "MTD-Organizer-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var services = await CreateServicesAsync(Path.Combine(root, "profile"));
+            services.Localization.SetLanguage("pl");
+            services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
+            services.Settings.Current.ThemeMode = modern ? AppThemeMode.Dark : AppThemeMode.Light;
+            var source = Directory.CreateDirectory(Path.Combine(root, "Nagrania")).FullName;
+            var session = new BatchImportSession { FileName = "Materiały archiwalne.txt", OutputDirectory = Path.Combine(root, "Biblioteka") };
+            const int count = 100;
+            const int present = 84;
+            for (var index = 0; index < count; index++)
+            {
+                var name = $"Nagranie {index + 1:D3}";
+                var url = "https://example.test/recording/" + index;
+                session.Entries.Add(new() { Url = url });
+                if (index >= present) continue;
+                await File.WriteAllBytesAsync(Path.Combine(source, name + ".mp4"), [1, 2, 3]);
+                await File.WriteAllTextAsync(Path.Combine(source, name + ".json"),
+                    System.Text.Json.JsonSerializer.Serialize(new { id = "clip-" + index, webpage_url = url, title = name }));
+            }
+            ModernTubeDownloader.Organizer.MissingMediaReview? captureReview = null;
+            if (!string.IsNullOrEmpty(evidence))
+            {
+                var capturePlan = await services.Organizer.BuildPlanAsync(
+                    [new(session.FileName, session.OutputDirectory, Entries: session.Snapshot())], source, true, true);
+                captureReview = await services.Organizer.ReviewMissingAsync(capturePlan, Guid.NewGuid(), default);
+            }
+            using (var host = ModernFormsTestHost.Create())
+            {
+                services.Appearance.Initialize();
+                AppTypography.SetScale(100);
+                using var form = new OrganizerForm(services, session);
+                Form? modal = null;
+                form.RegisterDialog = dialog => { modal = dialog; return null; };
+                var shown = host.Show(form, 1450, 1000);
+                var surface = Assert.Single(form.Controls);
+                Pump(() => Find<Button>(surface, "OrganizerPlan").Enabled);
+                host.Dispatcher.Post(() =>
+                {
+                    Find<TextBox>(surface, "OrganizerSource").Text = source;
+                    Find<Button>(surface, "OrganizerPlan").PerformClick();
+                });
+                Pump(() => Find<Button>(surface, "OrganizerMoveAllVerified").Enabled);
+                var rows = Find<ExperienceScrollPanel>(surface, "OrganizerRows");
+                Assert.Equal(40, rows.Controls.Count);
+                Assert.False(Find<Button>(surface, "OrganizerMove").Enabled);
+                if (!string.IsNullOrEmpty(evidence))
+                {
+                    Directory.CreateDirectory(evidence);
+                    using var frame = shown.CaptureRenderedSnapshot();
+                    File.WriteAllBytes(Path.Combine(evidence, modern ? "organizer-modern.png" : "organizer-classic.png"), frame.EncodePng());
+                    using var reviewForCapture = new OrganizerReviewForm(services, captureReview!);
+                    var reviewWindow = host.ShowDialog(reviewForCapture, shown, new TestViewport(840, 640));
+                    using var reviewFrame = reviewWindow.CaptureRenderedSnapshot();
+                    File.WriteAllBytes(Path.Combine(evidence, modern ? "missing-modern.png" : "missing-classic.png"), reviewFrame.EncodePng());
+                    reviewWindow.Close();
+                    host.ProcessPendingWork();
+                }
+                host.Dispatcher.Post(() => Find<Button>(surface, "OrganizerMoveAllVerified").PerformClick());
+                Pump(() => modal is not null);
+                var review = Find<TextBox>(Assert.Single(modal!.Controls), "OrganizerMoveReviewFacts");
+                Assert.Contains(present.ToString(), review.Text);
+                Assert.Contains((present * 2).ToString(), review.Text);
+                Assert.Contains(session.OutputDirectory, review.Text);
+                Assert.Contains((count - present).ToString(), review.Text);
+                host.Dispatcher.Post(() => Find<Button>(Assert.Single(modal.Controls), "OrganizerCancelAction").PerformClick());
+                host.ProcessPendingWork();
+                Assert.Equal(present * 2, Directory.GetFiles(source).Length);
+                Assert.False(Directory.Exists(session.OutputDirectory));
+                Assert.Empty(services.Queue.Snapshot());
+                modal = null;
+                host.Dispatcher.Post(() => Find<Button>(surface, "OrganizerMissingMedia").PerformClick());
+                Pump(() => modal?.AccessibilityObject.AutomationId == "OrganizerConfirmMissing");
+                var absence = Find<TextBox>(Assert.Single(modal!.Controls), "OrganizerMissingReviewFacts");
+                Assert.Contains((count - present).ToString(), absence.Text);
+                host.Dispatcher.Post(() => Find<Button>(Assert.Single(modal.Controls), "OrganizerConfirmMissingAction").PerformClick());
+                Pump(() => modal is BatchImportForm);
+                var batch = Assert.IsType<BatchImportForm>(modal);
+                var prepared = Assert.IsType<BatchImportSession>(batch.CurrentSession);
+                Assert.Equal(count - present, prepared.Snapshot().Count);
+                Assert.All(prepared.Snapshot(), row => Assert.Equal(BatchEntryStatus.Pending, row.Status));
+                Assert.Empty(services.Queue.Snapshot());
+                host.Dispatcher.Post(batch.Close);
+                host.ProcessPendingWork();
+
+                void Pump(Func<bool> ready)
+                {
+                    var end = DateTime.UtcNow.AddSeconds(10);
+                    while (!ready() && DateTime.UtcNow < end) { host.ProcessPendingWork(); Thread.Sleep(5); }
+                    host.ProcessPendingWork();
+                    Assert.True(ready());
+                }
+            }
+            await services.ShutdownAsync();
+        }
+        finally
+        {
+            AppTypography.SetScale(100);
+            AppearancePresentation.Current = new();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public async Task OrganizerShowsSourceBeforeLongListNameAndKeepsInspectorOnVisibleResults()
     {
@@ -66,6 +178,27 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Single(rows.Controls); Assert.Equal("matched.mp4", rows.Controls[0].Controls.OfType<Label>().First().Text);
                 Assert.StartsWith(services.Localization["Organizer.Status.Found"] + " · ", details.Text);
                 Assert.Contains(matchedUrl, details.Text);
+                host.Dispatcher.Post(() => Find<Button>(surface, "OrganizerSelectPage").PerformClick()); host.ProcessPendingWork();
+                var move = Find<Button>(surface, "OrganizerMove");
+                Assert.True(move.Enabled);
+                var destination = Find<TextBox>(surface, "OrganizerDestination");
+                var status = Find<Label>(surface, "OrganizerStatus");
+                host.Dispatcher.Post(() => destination.Text = "relative"); host.ProcessPendingWork();
+                Assert.False(move.Enabled);
+                host.Clock.Advance(TimeSpan.FromMilliseconds(350));
+                WaitFor(() => status.Text.Contains(services.Localization["Organizer.Error.PathType"]));
+                Assert.Single(rows.Controls);
+                Assert.Contains(matchedUrl, details.Text);
+                var nextDestination = Path.Combine(root, "new-target");
+                host.Dispatcher.Post(() => destination.Text = nextDestination); host.ProcessPendingWork();
+                host.Clock.Advance(TimeSpan.FromMilliseconds(350));
+                WaitFor(() => move.Enabled);
+                Assert.Single(rows.Controls);
+                Assert.Contains(nextDestination, details.Text);
+                Assert.False(Directory.Exists(nextDestination));
+                var retained = rows.Controls[0].Controls.OfType<CheckBox>().Single();
+                Assert.True(retained.Checked);
+                host.Dispatcher.Post(() => retained.Checked = false); host.ProcessPendingWork();
                 var filter = Find<ComboBox>(surface, "OrganizerFilter");
                 host.Dispatcher.Post(() => filter.SelectedIndex = (int)ModernTubeDownloader.Organizer.OrganizerMatchStatus.Missing + 1); host.ProcessPendingWork();
                 Assert.Equal(40, rows.Controls.Count); Assert.DoesNotContain(matchedUrl, details.Text);
@@ -74,6 +207,13 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Empty(rows.Controls); Assert.Equal("", details.Text); Assert.Equal(-1, Find<ComboBox>(surface, "OrganizerCandidates").SelectedIndex);
                 Assert.False(Find<Button>(surface, "OrganizerMove").Enabled);
                 Assert.False(Directory.Exists(session.OutputDirectory)); Assert.Empty(services.Queue.Snapshot());
+
+                void WaitFor(Func<bool> ready)
+                {
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (!ready() && DateTime.UtcNow < deadline) { host.ProcessPendingWork(); Thread.Sleep(5); }
+                    Assert.True(ready(), status.Text);
+                }
             }
             await services.ShutdownAsync();
         }

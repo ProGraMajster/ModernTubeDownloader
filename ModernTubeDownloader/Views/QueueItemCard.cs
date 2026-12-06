@@ -157,6 +157,11 @@ internal sealed partial class QueueItemCard : UserControl
             : text[$"Status.{item.Status}"];
         if (item.Status == DownloadStatus.Completed && item.HasPostProcessingWarnings)
             localizedStatus = $"{localizedStatus}  •  {text["Queue.CompletedWithWarnings"]}";
+        if (item.Status == DownloadStatus.Queued && item.ScheduledStart is { IsValid: true } scheduled)
+            localizedStatus = text.Get("Live.ScheduledStart", scheduled.OriginalTime.ToString("g", text.Culture) +
+                " " + scheduled.OriginalTime.ToString("zzz", System.Globalization.CultureInfo.InvariantCulture));
+        if (item.Priority != DownloadPriority.Normal)
+            localizedStatus = $"{localizedStatus}  •  {text["Queue.Batch.Priority"]} · {text[$"Queue.Batch.{item.Priority}"]}";
         status.Text = isSelected
             ? $"{text["Queue.Selected"]}  •  {localizedStatus}"
             : localizedStatus;

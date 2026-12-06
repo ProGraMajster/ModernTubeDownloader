@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Theming;
 using Path = System.IO.Path;
@@ -98,6 +99,35 @@ internal sealed partial class BatchImportView
         }
     }
 
+    private async Task ShowBatchPresetAsync()
+    {
+        if (FindForm() is not { } owner) return;
+        var current = session;
+        using var form = new NamedDownloadPresetsForm(services, current is not null);
+        using var registration = RegisterDialog?.Invoke(form);
+        await form.ShowDialog(owner);
+        if (disposed || current is null || !ReferenceEquals(current, session) || form.SelectedPreset is not { } choice)
+            return;
+        try
+        {
+            var prepared = services.Batch.PreviewNamedPreset(current, choice);
+            IReadOnlyList<string> taskOverrides = current.DestinationExplicitlySelected == true &&
+                !string.IsNullOrWhiteSpace(current.OutputDirectory) ? [services.Localization["Preset.Destination"]] : [];
+            if (!await NamedDownloadPresetsForm.ConfirmAsync(services, owner, prepared, taskOverrides) || disposed ||
+                !ReferenceEquals(current, session)) return;
+            await services.Batch.SetNamedPresetAsync(current, choice, prepared, OperationToken);
+            if (!disposed) RememberSession(current);
+        }
+        catch (Services.DownloadOptionException error)
+        {
+            throw new InvalidDataException(Services.DownloadOptionCompatibilityValidator.MessageKey(error.Issue), error);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            throw new InvalidDataException("Preset.Invalid", error);
+        }
+    }
+
     private async Task ImportFilesAsync(IReadOnlyList<string> files)
     {
         var imported = await services.Batch.ImportFilesAsync(files, QualityPreset.All[quality.SelectedIndex].Id,
@@ -107,7 +137,7 @@ internal sealed partial class BatchImportView
             session = value; RememberSession(value);
         }
         path.Text = files.Last(); selection.Clear(); page = 0;
-        if (workflowMode.SelectedIndex == 1) BeginAutomatic(imported);
+        if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync(imported);
     }
 
     private async Task ImportAndDownloadAsync()
@@ -119,14 +149,34 @@ internal sealed partial class BatchImportView
         }
         if (session is null || !string.IsNullOrWhiteSpace(path.Text) && Path.GetFileName(path.Text) != session.FileName)
             await ImportAsync();
-        if (session is { } current) BeginAutomatic([current]);
+        if (session is { } current) await BeginAutomaticAsync([current]);
     }
 
-    private void BeginAutomatic(IReadOnlyList<BatchImportSession> values)
+    private async Task BeginAutomaticAsync(IReadOnlyList<BatchImportSession> values)
     {
         if (values.Any(value => !value.DestinationConfirmed)) throw new InvalidDataException("Batch.Error.DestinationConflict");
+        var sources = values.SelectMany(value => DuplicateSources(value, null)).Take(HistoryDuplicateGuidance.MaximumSources + 1);
+        if (!await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, services.Localization["Batch.Automatic"],
+            OperationToken, RegisterDialog) || disposed) return;
         // The service owns preparation after this view is closed. Existing QueueProcessor owns every download.
         _ = ObserveAutomaticAsync(services.Batch.RunAutomaticAsync(values));
+    }
+
+    private async Task AddReadyWithGuidanceAsync(BatchImportSession value, IReadOnlySet<Guid> selected)
+    {
+        var sources = DuplicateSources(value, selected);
+        if (await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, services.Localization["Batch.Add"],
+            OperationToken, RegisterDialog) && !disposed)
+            await services.Batch.AddReadyAsync(value, selected, OperationToken, OperationProgress());
+    }
+
+    private static string[] DuplicateSources(BatchImportSession value, IReadOnlySet<Guid>? selected)
+    {
+        lock (value.Sync)
+            return value.Entries.Where(row => !row.Removed && row.Identity.Length > 0 &&
+                (selected is null ? row.Status is BatchEntryStatus.Pending or BatchEntryStatus.Ready or BatchEntryStatus.Cancelled
+                    : selected.Contains(row.Id) && row.Status == BatchEntryStatus.Ready))
+                .Take(HistoryDuplicateGuidance.MaximumSources + 1).Select(row => row.Url).ToArray();
     }
 
     private async Task ObserveAutomaticAsync(Task pending)
