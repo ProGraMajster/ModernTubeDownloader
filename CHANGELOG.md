@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.4.0 — Unreleased
+## 1.4.0 — 2026-12-06
 
-[Full changelog and prepared GitHub Release body](docs/releases/v1.4.0.md) · [Final release readiness](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md)
+[Full release notes](docs/releases/v1.4.0.md) · [Final release readiness](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md)
 
 ## 1.3.2
 
