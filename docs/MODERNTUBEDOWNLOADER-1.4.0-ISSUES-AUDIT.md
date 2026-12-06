@@ -106,7 +106,7 @@ The product decisions now define three persistent priority lanes, explicit prese
 
 ## December 6, 2026 final functional audit
 
-The closing review maps all 23 issues to the source, acceptance evidence and remaining scenarios. It recommends completion for #4, #6, #11, #28, #32, #64 and #65. The other issues retain their pending acceptance in milestone 1.4.0. #20 remains open through actual publication and asset verification. [Final readiness report](MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md) · [Live milestone](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1)
+The closing review maps all 23 issues to the source, acceptance evidence and remaining scenarios. #4, #6, #11, #28, #32, #64 and #65 closed as completed. The other sixteen issues remain in milestone 1.4.0. #20 remains open through actual publication and asset verification. [Final readiness report](MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md) · [Live milestone](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1)
 
 ## Stage 7A.5 milestone status
 
