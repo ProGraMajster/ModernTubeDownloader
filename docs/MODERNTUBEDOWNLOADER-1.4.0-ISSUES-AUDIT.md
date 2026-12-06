@@ -103,3 +103,11 @@ The product decisions now define three persistent priority lanes, explicit prese
 #6 retains the current Windows Job Object runner. Explicit reader disposal removes the measured per-launch handle growth. The technical decision is documented, with long-transfer output retention still open. [Process API decision and evidence](development/process-api-evaluation.md)
 
 #16 routes failed VOD details to the existing correlated operation. The context shows a typed, copyable summary and a reviewable, operation-scoped export. LIVE, Batch, tool preparation and updater checks still need the same workflow. #22 has explicit foreground choices and version-bound consent through the existing guarded handoff. Native startup, installer and real-restart qualification remains open.
+
+## December 6, 2026 final functional audit
+
+The closing review maps all 23 issues to the source, acceptance evidence and remaining scenarios. #4, #6, #11, #28, #32, #64 and #65 closed as completed. The other sixteen issues remain in milestone 1.4.0. #20 remains open through actual publication and asset verification. [Final readiness report](MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md) · [Live milestone](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1)
+
+## Stage 7A.5 milestone status
+
+GitHub still lists all 23 milestone issues as open. The stable package, native History integration, native workflows, local runtime, restart and rollback evidence are recorded against their exact archive identities. #20 remains open for release qualification. #8 retains the deferred auto-hide taskbar scope, #23 retains the undiagnosed original access denial, and #9 retains the unreproduced production memory case and outstanding clock-stable UI run. The report lists each issue's evidence and outstanding acceptance. [Stage 7A.5 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A5-FINAL-QUALIFICATION-REPORT.md) · [GitHub milestone](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1)

@@ -233,6 +233,43 @@ public sealed class StableReleaseMigrationTests
         Assert.False(service.ShouldInstallOnExit);
     }
 
+    [Theory]
+    [InlineData("1.3.2", "1.4.0", true)]
+    [InlineData("1.4.0-dev.1", "1.4.0", true)]
+    [InlineData("1.4.0", "1.4.0", false)]
+    [InlineData("1.4.0", "1.4.1", true)]
+    public async Task ControlledStableFeedOffersOnlyNewerStableVersions(string installed, string published, bool offered)
+    {
+        using var fixture = new Fixture();
+        var hashes = await fixture.SeedLegacyProfile();
+        var settings = new SettingsService(fixture.Paths, new NullAppLogger());
+        await settings.LoadAsync();
+        using var handler = new StableFeedHandler(published);
+        using var http = new HttpClient(handler);
+        using var service = new ApplicationUpdateService(fixture.Paths, settings, http, new NullAppLogger(),
+            new GitHubApplicationReleaseSource(http), installed);
+
+        await service.CheckAsync();
+
+        Assert.Equal(offered ? published : null, service.State.Available?.Version);
+        if (offered)
+        {
+            var release = service.State.Available!;
+            var expected = $"{GitHubApplicationReleaseSource.Repository}/releases/download/v{published}/ModernTubeDownloader-{published}-win-x64.zip";
+            Assert.Equal(expected, release.Archive.AbsoluteUri);
+            Assert.Equal(expected + ".sha256", release.Checksum.AbsoluteUri);
+        }
+        else
+        {
+            Assert.Equal("Updates.Current", service.StatusKey);
+        }
+
+        Assert.Null(service.State.StagedArchive);
+        Assert.False(service.ShouldInstallOnExit);
+        Assert.Single(handler.Requests);
+        AssertPreserved(hashes);
+    }
+
     [Fact]
     public async Task AutomaticStableHotfixStagesOnlyForEligibleInstallationsAndKeepsCollections()
     {

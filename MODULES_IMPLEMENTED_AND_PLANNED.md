@@ -1,5 +1,7 @@
 # Modern Dashboard: implemented modules and next stages
 
+For 1.4.0, the current audit follows desktop and remote entry points into their shared services and stores. See the [final module and milestone audit](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md). The sections below preserve the earlier Dashboard record.
+
 Working evidence, 20 October 2026. This document does not mark the Draft PR ready or constitute visual acceptance. All QA media and histories described below belong to temporary `mtd-automation-smoke-*` profiles.
 
 ## Implemented

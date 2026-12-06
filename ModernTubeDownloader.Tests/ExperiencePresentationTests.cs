@@ -136,35 +136,38 @@ public sealed partial class ExperiencePresentationTests
     {
         using var fixture = new Fixture(); using var services = await fixture.Services(AppThemeMode.Dark);
         services.Localization.SetLanguage(language);
-        using var host = ModernFormsTestHost.Create();
-        services.Appearance.Initialize(); AppTypography.SetScale(scale);
-        using var startup = new StartupCoordinator(services.Updates, services.Logger, Guid.NewGuid(),
-            userContinue ? TimeSpan.FromSeconds(8) : TimeSpan.FromMilliseconds(500));
-        using var form = new StartupUpdateForm(services, startup);
-        TestWindowHost? window = null;
-        Ui(host, () => window = host.Show(form, 510, 300));
-        var root = Root(form);
-        var button = Find<Button>(root, "StartupUpdateContinue");
-        Assert.True(button.Enabled && button.Width > 0 && button.Height >= AppTypography.TextHeight(42));
-        Assert.True(button.Left >= 0 && button.Right <= button.Parent!.Width);
-        Task? preparation = null;
-        Ui(host, () => preparation = RunAsync());
-        if (userContinue) Ui(host, button.PerformClick);
-        Pump(host, () => window!.IsClosed);
-        await preparation!;
-        Assert.Equal(userContinue ? StartupUpdateOutcome.Deferred : StartupUpdateOutcome.TimedOut, startup.Outcome);
-        Assert.False(services.Updates.InstallationPending);
-        Assert.Null(services.Updates.State.LastStartupAttemptVersion);
-
-        async Task RunAsync()
+        using (var host = ModernFormsTestHost.Create())
         {
-            await startup.PrepareAsync(true, async token =>
+            services.Appearance.Initialize(); AppTypography.SetScale(scale);
+            using var startup = new StartupCoordinator(services.Updates, services.Logger, Guid.NewGuid(),
+                userContinue ? TimeSpan.FromSeconds(8) : TimeSpan.FromMilliseconds(500));
+            using var form = new StartupUpdateForm(services, startup);
+            TestWindowHost? window = null;
+            Ui(host, () => window = host.Show(form, 510, 300));
+            var root = Root(form);
+            var button = Find<Button>(root, "StartupUpdateContinue");
+            Assert.True(button.Enabled && button.Width > 0 && button.Height >= AppTypography.TextHeight(42));
+            Assert.True(button.Left >= 0 && button.Right <= button.Parent!.Width);
+            Task? preparation = null;
+            Ui(host, () => preparation = RunAsync());
+            if (userContinue) Ui(host, button.PerformClick);
+            Pump(host, () => window!.IsClosed && preparation!.IsCompleted);
+            await preparation!;
+            Assert.Equal(userContinue ? StartupUpdateOutcome.Deferred : StartupUpdateOutcome.TimedOut, startup.Outcome);
+            Assert.False(services.Updates.InstallationPending);
+            Assert.Null(services.Updates.State.LastStartupAttemptVersion);
+
+            async Task RunAsync()
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
-                return false;
-            }, () => false);
-            form.Finish();
+                await startup.PrepareAsync(true, async token =>
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    return false;
+                }, () => false);
+                form.Finish();
+            }
         }
+        await services.ShutdownAsync();
     }
 
     [Fact]
@@ -214,25 +217,28 @@ public sealed partial class ExperiencePresentationTests
     public async Task StartupUpdateSettingsCommitOneStableHeightAcrossNativeLayout(bool modern, int scale)
     {
         using var fixture = new Fixture(); using var services = await fixture.Services(AppThemeMode.Dark);
-        using var host = ModernFormsTestHost.Create();
-        services.Appearance.Initialize(); AppTypography.SetScale(scale);
-        using var form = new Form(); using var panel = new UpdateSettingsPanel(services);
-        AppTypography.SetDashboardPresentation(panel, modern); form.Controls.Add(panel);
-        var window = host.Show(form, 1100, 900); host.ProcessPendingWork();
-        foreach (var width in new[] { 1050, 640, 960 })
+        using (var host = ModernFormsTestHost.Create())
         {
-            var heightChanges = 0;
-            void Changed(object? sender, EventArgs args) => heightChanges++;
-            panel.SizeChanged += Changed;
-            Ui(host, () => { panel.Width = width; panel.LayoutForWidth(width); });
-            panel.SizeChanged -= Changed;
-            Assert.InRange(heightChanges, 0, 4);
-            var result = panel.Controls.Single(control => control.AccessibleAutomationId == "ApplicationUpdateStartupResult");
-            Assert.True(result.Bottom <= panel.Height);
-            var settled = panel.Height;
-            Ui(host, () => panel.LayoutForWidth(width));
-            Assert.Equal(settled, panel.Height);
+            services.Appearance.Initialize(); AppTypography.SetScale(scale);
+            using var form = new Form(); using var panel = new UpdateSettingsPanel(services);
+            AppTypography.SetDashboardPresentation(panel, modern); form.Controls.Add(panel);
+            var window = host.Show(form, 1100, 900); host.ProcessPendingWork();
+            foreach (var width in new[] { 1050, 640, 960 })
+            {
+                var heightChanges = 0;
+                void Changed(object? sender, EventArgs args) => heightChanges++;
+                panel.SizeChanged += Changed;
+                Ui(host, () => { panel.Width = width; panel.LayoutForWidth(width); });
+                panel.SizeChanged -= Changed;
+                Assert.InRange(heightChanges, 0, 4);
+                var result = panel.Controls.Single(control => control.AccessibleAutomationId == "ApplicationUpdateStartupResult");
+                Assert.True(result.Bottom <= panel.Height);
+                var settled = panel.Height;
+                Ui(host, () => panel.LayoutForWidth(width));
+                Assert.Equal(settled, panel.Height);
+            }
         }
+        await services.ShutdownAsync();
     }
 
     [Theory]

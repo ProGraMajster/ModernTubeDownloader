@@ -22,14 +22,33 @@ public sealed class ReleaseNotesCatalogTests
     [Theory]
     [InlineData("1.3.0-candidate.2")]
     [InlineData("1.2.1")]
-    [InlineData("1.4.0")]
+    [InlineData("1.4.1")]
     public void AnotherTagOrAvailableUpdateCannotBorrowInstalledCandidateContent(string otherVersion)
     {
         Assert.False(ReleaseNotesCatalog.Supports(otherVersion));
         Assert.Null(ReleaseNotesCatalog.ForInstalled(otherVersion, "en"));
         Assert.Equal("https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v" + otherVersion,
             ReleaseNotesCatalog.OfficialReleaseUrl(otherVersion)!.AbsoluteUri);
-        Assert.Equal(new[] { "1.3.0", "1.3.0-candidate.1", "1.3.1", "1.3.2" }, ReleaseNotesCatalog.AvailableVersions.OrderBy(version => version, StringComparer.Ordinal));
+        Assert.Equal(new[] { "1.3.0", "1.3.0-candidate.1", "1.3.1", "1.3.2", "1.4.0" },
+            ReleaseNotesCatalog.AvailableVersions.OrderBy(version => version, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("pl", "pl", false)]
+    [InlineData("en", "en", false)]
+    [InlineData("ja-JP", "en", true)]
+    public void Stable140NotesUseInstalledVersionAndReviewedLanguage(string requested, string expected, bool fallback)
+    {
+        var notes = Assert.IsType<InstalledReleaseNotes>(ReleaseNotesCatalog.ForInstalled("1.4.0", requested));
+        Assert.Equal("1.4.0", notes.Version);
+        Assert.False(notes.IsPrerelease);
+        Assert.Equal(expected, notes.Language);
+        Assert.Equal(fallback, notes.IsLanguageFallback);
+        Assert.Equal(new[] { "new", "improved", "fixed", "limitations" }, notes.Sections.Select(section => section.Category));
+        Assert.Equal(new[] { 4, 5, 3, 2 }, notes.Sections.Select(section => section.Items.Count));
+        Assert.Equal(expected == "pl" ? "Nowości" : "New", notes.Sections[0].Title);
+        Assert.Contains(notes.Sections[3].Items, item => item.Contains("#8", StringComparison.Ordinal) && item.Contains("#23", StringComparison.Ordinal));
+        Assert.Equal("https://github.com/ProGraMajster/ModernTubeDownloader/releases/tag/v1.4.0", notes.OfficialUrl.AbsoluteUri);
     }
 
     [Theory]

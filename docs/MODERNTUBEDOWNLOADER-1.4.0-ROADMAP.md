@@ -85,3 +85,11 @@ The private Release package passed four archived upgrades and one private next-v
 ## Stage 7A.4
 
 The History probe now tracks elapsed time and separates the real text search cost from the TestHost timer artifact. Bounded worker comparisons shorten large unscoped queries while preserving the original locale, order and cancellation behavior. Native acceptance remains on the release path. The Windows 11 24H2 VirtualBox machine was audited powered off. Dedicated guest qualification, physical device acceptance and the exact stable-metadata package precede Stage 7B review. [Stage 7A.4 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A4-REPORT.md)
+
+## Final functional audit and release preparation
+
+The final audit found the agreed 1.4.0 scope implemented. The owner ended the qualification cycle and accepted the documented environment and device risks. The historical UI and LIVE results retain their original status. PR #77 integrates the stable candidate and publication materials into development. PR #21 is the final review against master. Track the open acceptance criteria in the 1.4.0 milestone. The remaining release work is standard CI, owner approval and publication from the approved master revision. [Final readiness report](MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md) · [PR #21](https://github.com/ProGraMajster/ModernTubeDownloader/pull/21)
+
+## Stage 7A.5
+
+PR #76 merged into the development branch after four successful Classic and Modern History trials at 50k and 100k in VirtualBox and two successful CI runs. The stable Windows x64 candidate from `74c61e7` passed standard packaging and exact-source CI. The guest verified the local .NET components, offline startup, three update and restart transactions, post-replacement rollback and the reviewed native workflow. The 60-minute native UI and sustained LIVE/FFmpeg gates require a stable dedicated Windows session. Keep Stage 7B at release review pending the remaining manual acceptance and owner approval. [Stage 7A.5 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A5-FINAL-QUALIFICATION-REPORT.md) · [Draft PR #77](https://github.com/ProGraMajster/ModernTubeDownloader/pull/77)

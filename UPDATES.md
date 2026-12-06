@@ -1,5 +1,13 @@
 # Application updates
 
+## 1.4.0 distribution
+
+The Windows x64 ZIP carries .NET 11 for the GUI and the separate updater. During an eligible startup check, Install now, Later and Skip use the existing queue, profile and update policy. The observer can close while the worker stays responsible for validation, file replacement, rollback and restart.
+
+The isolated stable candidate migrated official 1.3.2 and development profiles, restarted the installed program and restored every original file in a forced rollback. Recovery may still be partial or unknown on a particular installation. Preserve its journal and use a complete verified extraction in that case. [Installation and recovery guide](docs/INSTALLATION-1.4.0.md) · [Exact qualification](docs/MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A5-FINAL-QUALIFICATION-REPORT.md)
+
+## Update policy
+
 The optional **Install at manual startup** preference is off for all new and old
 profiles unless explicitly selected. It is independent of InstallOnExit. A bounded
 foreground preparation runs before queue/LIVE worker admission, respects pending
