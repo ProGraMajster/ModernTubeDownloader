@@ -111,3 +111,7 @@ The closing review maps all 23 issues to the source, acceptance evidence and rem
 ## Stage 7A.5 milestone status
 
 GitHub still lists all 23 milestone issues as open. The stable package, native History integration, native workflows, local runtime, restart and rollback evidence are recorded against their exact archive identities. #20 remains open for release qualification. #8 retains the deferred auto-hide taskbar scope, #23 retains the undiagnosed original access denial, and #9 retains the unreproduced production memory case and outstanding clock-stable UI run. The report lists each issue's evidence and outstanding acceptance. [Stage 7A.5 report](MODERNTUBEDOWNLOADER-1.4.0-STAGE-7A5-FINAL-QUALIFICATION-REPORT.md) · [GitHub milestone](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1)
+
+## Publication milestone disposition
+
+The publication review retained nineteen completed implementation issues in milestone 1.4.0. #20 remains open through public artifact verification. The issue checklists mark only criteria with evidence. Environment and device cases and remaining isolated regressions moved to open follow-ups. #8, #9 and #23 remain open outside the milestone, with their original evidence. [Milestone 1.4.0](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1) · [Native and physical QA #78](https://github.com/ProGraMajster/ModernTubeDownloader/issues/78) · [Isolated regressions #79](https://github.com/ProGraMajster/ModernTubeDownloader/issues/79)

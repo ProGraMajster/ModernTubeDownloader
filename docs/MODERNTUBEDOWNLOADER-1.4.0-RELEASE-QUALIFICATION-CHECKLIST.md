@@ -100,3 +100,7 @@ The private 1.4.0 ZIP is tied to `74c61e71e59e61ec56416febe9d7395311d2f2bd` and 
 | MANUAL REQUIRED | Windows and physical-device matrix | Clean Windows and non-administrator account, physical DPI/IME/screen reader, cross-volume Organizer recovery, physical phone and authorized provider workflows. |
 
 The original interrupted Stage 3 run remains FAIL. The earlier Batch reconciliation evidence and the open or deferred issues are retained in the report. Release approval is still required. [Manual QA](MODERNTUBEDOWNLOADER-1.4.0-MANUAL-QA.md)
+
+## Disposition of pending acceptance
+
+The owner accepted deferral of the outstanding environment and regression cases. Earlier FAIL, PARTIAL and MANUAL REQUIRED records remain the evidence for their respective trials. Close #20 and milestone 1.4.0 after the official package and release feed pass public verification. The open follow-ups have no assigned milestone. [Native and physical QA #78](https://github.com/ProGraMajster/ModernTubeDownloader/issues/78) · [Isolated regressions #79](https://github.com/ProGraMajster/ModernTubeDownloader/issues/79) · [Milestone 1.4.0](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/1)
