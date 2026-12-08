@@ -6,7 +6,8 @@ namespace ModernTubeDownloader.Infrastructure;
 internal sealed record DiagnosticFilter(DiagnosticLevel? Level = null, DiagnosticModule? Module = null,
     DateTimeOffset? From = null, DateTimeOffset? Until = null, ushort? EventId = null, string? EventName = null,
     Guid? Operation = null, Guid? Session = null, DiagnosticOutcome? Outcome = null, DiagnosticError? Exception = null,
-    int? HResult = null, string? Search = null, DiagnosticLevel? MinimumLevel = null)
+    int? HResult = null, string? Search = null, DiagnosticLevel? MinimumLevel = null, DiagnosticReason? Reason = null,
+    int? Process = null, string? ApplicationVersion = null)
 {
     internal bool Matches(DiagnosticRecord row)
     {
@@ -16,12 +17,15 @@ internal sealed record DiagnosticFilter(DiagnosticLevel? Level = null, Diagnosti
             EventName is { Length: > 0 } name && !row.EventName.Equals(name, StringComparison.OrdinalIgnoreCase) ||
             Operation is { } operation && row.OperationId != operation && row.ParentOperationId != operation ||
             Session is { } session && row.ApplicationSessionId != session || Outcome is { } outcome && row.Outcome != outcome ||
-            Exception is { } error && row.ExceptionType != error || HResult is { } hr && row.HResult != hr)
+            Exception is { } error && row.ExceptionType != error || HResult is { } hr && row.HResult != hr ||
+            Reason is { } reason && row.Reason != reason || Process is { } pid && row.ProcessId != pid ||
+            ApplicationVersion is { Length: > 0 } version && row.ApplicationVersion != version)
             return false;
         if (string.IsNullOrWhiteSpace(Search)) return true;
         return row.EventName.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
             row.EventId.ToString(CultureInfo.InvariantCulture).Equals(Search, StringComparison.Ordinal) ||
             (row.ExceptionType?.ToString().Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (row.Reason?.ToString().Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false) ||
             (row.HResult is { } result && $"0x{result:X8}".Contains(Search, StringComparison.OrdinalIgnoreCase)) ||
             (row.OperationId?.ToString("D").Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false) ||
             row.ApplicationSessionId.ToString("D").Contains(Search, StringComparison.OrdinalIgnoreCase);

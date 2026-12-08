@@ -1,4 +1,5 @@
 using ModernFormsNext;
+using System.Diagnostics;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
@@ -23,6 +24,11 @@ internal sealed class CommandPaletteForm : Form
     private readonly Button action = new() { AccessibleAutomationId = "CommandPaletteOpen" };
     private readonly Button close = new() { AccessibleAutomationId = "CommandPaletteClose" };
     private IReadOnlyList<PaletteItem> shown = [];
+    private readonly Guid operation = Guid.NewGuid();
+    private double layoutMs;
+    private int layoutPasses;
+    private long lastLayoutReport;
+    private bool shownOnce;
 
     internal PaletteItem? Chosen { get; private set; }
 
@@ -57,7 +63,19 @@ internal sealed class CommandPaletteForm : Form
         Controls.Add(content);
         AppTypography.RegisterLayout(content, Arrange);
         Arrange();
-        Shown += (_, _) => search.Select();
+        Shown += (_, _) =>
+        {
+            shownOnce = true;
+            search.Select();
+            ReportLayout();
+        };
+        DpiChanged += (_, _) =>
+        {
+            if (shownOnce && Stopwatch.GetElapsedTime(lastLayoutReport) >= TimeSpan.FromSeconds(1))
+                ReportLayout();
+        };
+        Closed += (_, _) => services.Logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Controls,
+            DiagnosticOutcome.Completed, DiagnosticLevel.Debug, operation));
         search.TextChanged += (_, _) => RefreshResults();
         results.SelectedIndexChanged += (_, _) => PresentSelection();
         action.Click += (_, _) => ChooseCommand();
@@ -81,7 +99,36 @@ internal sealed class CommandPaletteForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        services.Logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Controls, DiagnosticOutcome.Started,
+            DiagnosticLevel.Debug, operation));
         Arrange();
+    }
+
+    private void ReportLayout()
+    {
+        lastLayoutReport = Stopwatch.GetTimestamp();
+        // The palette places these controls explicitly in the client area.
+        // Hidden controls and controls with intentional overflow elsewhere are outside this check.
+        var invalid = results.Width <= 1 || results.Height <= results.ItemHeight ||
+            results.Right > content.Width || results.Bottom > action.Top || close.Right > content.Width;
+        var detailed = services.Logger.IsEnabled(DiagnosticLevel.Debug) ||
+            services.Logger is FileAppLogger logger && logger.IsSupportEnabled(DiagnosticModule.Application);
+        if (!detailed && !invalid) return;
+        var device = content.ClientRectangle.Size;
+        var layout = new DiagnosticLayout(DiagnosticLayoutWindow.CommandPalette, content.DeviceDpi,
+            new(Size.Width, Size.Height), new(ClientSize.Width, ClientSize.Height), new(device.Width, device.Height),
+            layoutPasses, layoutMs,
+            [Capture(DiagnosticLayoutPart.Container, content), Capture(DiagnosticLayoutPart.Search, search),
+             Capture(DiagnosticLayoutPart.Results, results), Capture(DiagnosticLayoutPart.Status, status),
+             Capture(DiagnosticLayoutPart.SelectedIcon, selectedIcon), Capture(DiagnosticLayoutPart.Run, action),
+             Capture(DiagnosticLayoutPart.Close, close)]);
+        services.Logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Layout,
+            invalid ? DiagnosticOutcome.Failed : DiagnosticOutcome.Completed,
+            invalid ? DiagnosticLevel.Warn : DiagnosticLevel.Debug, operation)
+            { Layout = layout, Reason = invalid ? DiagnosticReason.UI_INITIAL_LAYOUT_INVALID : null });
+
+        static DiagnosticLayoutControl Capture(DiagnosticLayoutPart part, Control control) =>
+            new(part, control.Left, control.Top, control.Width, control.Height, control.Visible, (int)control.Dock, (int)control.Anchor);
     }
 
     private void RefreshResults()
@@ -119,6 +166,7 @@ internal sealed class CommandPaletteForm : Form
 
     private void Arrange()
     {
+        var started = Stopwatch.GetTimestamp();
         var width = Math.Max(1, content.Width - 32);
         var line = AppTypography.TextHeight(36);
         results.ItemHeight = AppTypography.TextHeight(34);
@@ -131,5 +179,7 @@ internal sealed class CommandPaletteForm : Form
         var buttonWidth = Math.Max(1, width / 4);
         action.SetBounds(16, footer, buttonWidth, line);
         close.SetBounds(action.Right + 8, footer, buttonWidth, line);
+        layoutPasses++;
+        layoutMs += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 }

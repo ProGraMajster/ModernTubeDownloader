@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ModernTubeDownloader.Infrastructure;
 
 namespace ModernTubeDownloader.Updates;
 
@@ -63,6 +64,15 @@ public static class UpdatePackageSecurity
 
     internal enum StartupJournalState { Unknown, InstallationLocked, Unreadable, Incomplete, Invalid, InstallationMismatch }
     internal const string StartupJournalStateKey = "UpdateStartupJournalState";
+    private const string ReasonKey = "UpdateDiagnosticReason";
+
+    internal static T WithReason<T>(T error, DiagnosticReason reason) where T : Exception
+    {
+        error.Data[ReasonKey] = reason;
+        return error;
+    }
+
+    internal static DiagnosticReason? Reason(Exception? error) => error?.Data[ReasonKey] is DiagnosticReason reason ? reason : null;
 
     internal static void VerifyStartupInstallation(string installation)
     {
@@ -121,7 +131,8 @@ public static class UpdatePackageSecurity
         await using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is <= 0 or > MaximumArchiveBytes) throw new InvalidDataException("Archive size exceeds the update limit.");
         var hash = await SHA256.HashDataAsync(stream, token);
-        if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(expectedHash))) throw new InvalidDataException("Update checksum mismatch.");
+        if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(expectedHash)))
+            throw WithReason(new InvalidDataException("Update checksum mismatch."), DiagnosticReason.UPDATE_PACKAGE_CHECKSUM_MISMATCH);
     }
 
     internal const string ProductVersionMismatch = "Update package product version does not match the declared release.";
@@ -134,7 +145,7 @@ public static class UpdatePackageSecurity
         observe?.Invoke(detectedVersion);
         if (!string.Equals(detectedVersion, expectedVersion, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(expectedVersion))
-            throw new InvalidDataException(ProductVersionMismatch);
+            throw WithReason(new InvalidDataException(ProductVersionMismatch), DiagnosticReason.UPDATE_PACKAGE_VERSION_MISMATCH);
     }
 
     public static string ValidateRelativePath(string value)

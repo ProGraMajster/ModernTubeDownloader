@@ -268,7 +268,8 @@ public static class UpdateTransaction
         // A legacy incomplete journal cannot authenticate its originals. Preserve it for manual recovery.
         if (!journal.UsesWriteMarkers)
             return (UpdateRecoveryStatus.Unknown, [new(UpdateOperation.UnverifiedLegacyJournal,
-                new InvalidDataException("The legacy journal does not contain original file checksums."))]);
+                UpdatePackageSecurity.WithReason(new InvalidDataException("The legacy journal does not contain original file checksums."),
+                    DiagnosticReason.UPDATE_JOURNAL_SCHEMA_UNSUPPORTED))]);
 
         var verifiedFiles = 0;
         for (var index = journal.Files.Count - 1; index >= 0; index--)
@@ -284,7 +285,8 @@ public static class UpdateTransaction
                 if (markerAttributes is null)
                 {
                     var unchanged = file.Existed ? Matches(destination, file.OriginalSha256!) : ReadAttributes(destination) is null;
-                    if (!unchanged) throw new InvalidDataException("An unmarked application file changed outside the recorded update.");
+                    if (!unchanged) throw UpdatePackageSecurity.WithReason(
+                        new InvalidDataException("An unmarked application file changed outside the recorded update."), DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                     verifiedFiles++;
                     continue;
                 }
@@ -298,10 +300,12 @@ public static class UpdateTransaction
                         var saved = FilePath(Path.Combine(backup, "files"), file.RelativePath);
                         UpdatePackageSecurity.EnsureNoReparsePoints(saved);
                         using var original = OpenRead(saved);
-                        if (!Matches(original, hash)) throw new InvalidDataException("The backup no longer matches the original checksum.");
+                        if (!Matches(original, hash)) throw UpdatePackageSecurity.WithReason(
+                            new InvalidDataException("The backup no longer matches the original checksum."), DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                         original.Position = 0;
                         WriteDurably(original, destination, overwrite: true);
-                        if (!Matches(destination, hash)) throw new IOException("The restored file did not match the original checksum.");
+                        if (!Matches(destination, hash)) throw UpdatePackageSecurity.WithReason(
+                            new IOException("The restored file did not match the original checksum."), DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                     }
                 }
                 else
@@ -309,7 +313,8 @@ public static class UpdateTransaction
                     if (ReadAttributes(destination).HasValue)
                     {
                         if (!Matches(destination, file.AddedSha256!))
-                            throw new InvalidDataException("The added file no longer matches the update package.");
+                            throw UpdatePackageSecurity.WithReason(new InvalidDataException("The added file no longer matches the update package."),
+                                DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                         File.Delete(destination);
                         if (ReadAttributes(destination).HasValue)
                             throw new IOException("The newly installed file could not be removed.");

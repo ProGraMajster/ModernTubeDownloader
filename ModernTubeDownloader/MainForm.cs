@@ -396,6 +396,8 @@ public sealed partial class MainForm : Form
         var previous = currentView;
         currentView = view;
         UiCrashDiagnostics.SetActiveView(pages[view].ToString());
+        services.Logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Presentation, DiagnosticOutcome.Completed, DiagnosticLevel.Debug)
+            { ActiveModule = UiCrashDiagnostics.ActiveModule });
         view.Visible = true;
         view.Opacity = 0f;
         view.TranslationY = 8f;

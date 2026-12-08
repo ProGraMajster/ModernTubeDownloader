@@ -64,6 +64,13 @@ internal static class DiagnosticHardware
         return GlobalMemoryStatusEx(ref info) ? new { totalBytes = info.TotalPhysical, availableBytes = info.AvailablePhysical } : null;
     }
 
+    internal static long? AvailablePhysicalMemory()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var info = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        return GlobalMemoryStatusEx(ref info) && info.AvailablePhysical <= long.MaxValue ? (long)info.AvailablePhysical : null;
+    }
+
     private static int? ReadCores()
     {
         uint length = 0;

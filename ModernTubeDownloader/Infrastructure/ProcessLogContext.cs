@@ -11,6 +11,7 @@ internal static class ProcessLogContext
         return new Scope(() => current.Value = previous);
     }
     internal static Guid? ParentOperationId => current.Value?.JobId;
+    internal static int? Attempt => current.Value?.Attempt is > 0 and var attempt ? attempt : null;
 
     internal static string Describe(ProcessRunRequest request)
     {

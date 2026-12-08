@@ -20,7 +20,9 @@ internal sealed partial class DiagnosticsService
     internal TimeSpan Uptime => uptime.Elapsed + TimeSpan.FromMilliseconds(startupMs);
     internal IReadOnlyList<ProcessActivity.Resource> ChildProcesses => Volatile.Read(ref childProcesses);
     internal double? ResponsivenessDelay => responsiveness?.DelayMs;
-    internal string ResponsivenessState => !services.Settings.Current.Diagnostics.MonitorResponsiveness ? "Off"
+    private bool MonitorEnabled => services.Settings.Current.Diagnostics.MonitorResponsiveness ||
+        logger.IsSupportEnabled(DiagnosticModule.Application) || logger.IsSupportEnabled(DiagnosticModule.Performance);
+    internal string ResponsivenessState => !MonitorEnabled ? "Off"
         : minimized || locked || suspended ? "Paused"
         : ResponsivenessDelay is null ? "Waiting" : "Active";
 
@@ -101,10 +103,12 @@ internal sealed partial class DiagnosticsService
         {
             while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false))
             {
-                var monitor = services.Settings.Current.Diagnostics.MonitorResponsiveness;
+                logger.EndExpiredSupport();
+                var monitor = MonitorEnabled;
+                logger.CaptureOperationContext(monitor);
                 responsiveness?.Poll(monitor && !locked && !suspended && !minimized);
                 var now = Stopwatch.GetTimestamp();
-                var canWrite = logger.IsEnabled(DiagnosticLevel.Debug);
+                var canWrite = logger.IsEnabled(DiagnosticLevel.Debug) || logger.IsSupportEnabled(DiagnosticModule.Performance);
                 var write = canWrite && (lastWritten == 0 || Stopwatch.GetElapsedTime(lastWritten, now) >= TimeSpan.FromSeconds(10));
                 var active = Volatile.Read(ref observers) > 0;
                 var watchSample = monitor && (previous is null || Stopwatch.GetElapsedTime(tick, now) >= TimeSpan.FromSeconds(10) ||
@@ -125,7 +129,8 @@ internal sealed partial class DiagnosticsService
                         Gc0 = current.Gen0, Gc1 = current.Gen1, Gc2 = current.Gen2, Threads = current.Threads, Handles = current.Handles,
                         UiDelayMs = monitor ? ResponsivenessDelay : null, ThumbnailBytes = services.Thumbnails.CachedBytes,
                         ThumbnailBudget = services.Thumbnails.MemoryBudget,
-                        GdiObjects = current.GdiObjects, UserObjects = current.UserObjects, ChildProcesses = ProcessActivity.Count
+                        GdiObjects = current.GdiObjects, UserObjects = current.UserObjects, ChildProcesses = ProcessActivity.Count,
+                        GcCommitted = current.GcCommitted, Poh = current.Poh, AvailablePhysicalMemory = current.AvailablePhysicalMemory
                     };
                     tick = now;
                     previous = current;

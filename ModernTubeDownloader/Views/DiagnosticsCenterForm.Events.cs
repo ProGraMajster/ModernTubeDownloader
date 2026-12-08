@@ -38,7 +38,8 @@ internal sealed partial class DiagnosticsCenterForm
         Add(TypedPicker("Outcome", filter.Outcome, value => { filter = filter with { Outcome = value }; _ = ApplyFiltersAsync(false); }), 34, true);
         var extra = Button("Advanced", T("Filters"), () =>
         {
-            var keys = new[] { "From", "Until", "EventId", "EventName", "OperationId", "SessionId", "Exception", "HResult" };
+            var keys = new[] { "From", "Until", "EventId", "EventName", "OperationId", "SessionId", "Exception", "HResult",
+                "Reason", "ProcessId", "ApplicationVersion" };
             if (fields.ContainsKey("EventId"))
             {
                 foreach (var key in keys)
@@ -55,7 +56,8 @@ internal sealed partial class DiagnosticsCenterForm
                 var insertion = content.FindIndex(entry => entry.Control == activeFilters);
                 var values = new[] { FormatDate(filter.From), FormatDate(filter.Until), filter.EventId?.ToString(Culture),
                     filter.EventName, filter.Operation?.ToString("D"), filter.Session?.ToString("D"),
-                    filter.Exception?.ToString(), filter.HResult is { } code ? $"0x{code:X8}" : null };
+                    filter.Exception?.ToString(), filter.HResult is { } code ? $"0x{code:X8}" : null,
+                    filter.Reason?.ToString(), filter.Process?.ToString(Culture), filter.ApplicationVersion };
                 for (var i = 0; i < keys.Length; i++) AddField(keys[i], values[i], true);
                 var additions = content.GetRange(content.Count - keys.Length, keys.Length);
                 content.RemoveRange(content.Count - keys.Length, keys.Length);
@@ -171,7 +173,11 @@ internal sealed partial class DiagnosticsCenterForm
                 Session = Parse("SessionId", Guid.TryParse, filter.Session),
                 Exception = Parse("Exception", (string s, out DiagnosticError value) =>
                     Enum.TryParse(s, true, out value) && Enum.IsDefined(value), filter.Exception),
-                HResult = Parse("HResult", ReadHResult, filter.HResult)
+                HResult = Parse("HResult", ReadHResult, filter.HResult),
+                Reason = Parse("Reason", (string s, out DiagnosticReason value) =>
+                    Enum.TryParse(s, true, out value) && Enum.IsDefined(value), filter.Reason),
+                Process = Parse("ProcessId", int.TryParse, filter.Process),
+                ApplicationVersion = Value("ApplicationVersion") ?? filter.ApplicationVersion
             };
         }
         catch (FormatException) { return null; }
@@ -249,6 +255,7 @@ internal sealed partial class DiagnosticsCenterForm
             (services.Localization["Dashboard.Time"], row.Timestamp.ToLocalTime().ToString("G", Culture)),
             (T("Module"), row.Module.ToString()), (T("EventName"), row.EventName),
             (T("Outcome"), row.Outcome.ToString()), ("OperationId", row.OperationId?.ToString("D") ?? "—"),
+            (T("Reason"), row.Reason?.ToString()), (T("ApplicationVersion"), row.ApplicationVersion),
             (T("EventId"), row.EventId.ToString(Culture)), ("ParentOperationId", row.ParentOperationId?.ToString("D")),
             ("ApplicationSessionId", row.ApplicationSessionId.ToString("D")), (T("Duration"), Decimal(row.DurationMs, "ms")),
             (T("Exception"), row.ExceptionType?.ToString()), ("HRESULT", row.HResult is { } code ? $"0x{code:X8}" : null),
@@ -268,7 +275,9 @@ internal sealed partial class DiagnosticsCenterForm
             ("Module", active.Module.HasValue), ("Outcome", active.Outcome.HasValue),
             ("From", active.From.HasValue), ("Until", active.Until.HasValue), ("EventId", active.EventId.HasValue),
             ("EventName", !string.IsNullOrWhiteSpace(active.EventName)), ("OperationId", active.Operation.HasValue),
-            ("SessionId", active.Session.HasValue), ("Exception", active.Exception.HasValue), ("HResult", active.HResult.HasValue)
+            ("SessionId", active.Session.HasValue), ("Exception", active.Exception.HasValue), ("HResult", active.HResult.HasValue),
+            ("Reason", active.Reason.HasValue), ("ProcessId", active.Process.HasValue),
+            ("ApplicationVersion", !string.IsNullOrEmpty(active.ApplicationVersion))
         })
             if (enabled) names.Add(T(key));
         activeFilters!.AccessibleName = activeFilters.Text = T("Filters") + " · " +
@@ -369,11 +378,14 @@ internal sealed partial class DiagnosticsCenterForm
         $"{T("Severity")}  {row.LogLevel} · {T("Outcome")}  {row.Outcome}", $"PID  {row.ProcessId} · TID  {row.ThreadId}",
         $"OperationId  {row.OperationId?.ToString("D") ?? "—"}", $"ParentOperationId  {row.ParentOperationId?.ToString("D") ?? "—"}",
         $"ApplicationSessionId  {row.ApplicationSessionId:D}",
+        row.Reason is { } reason ? $"{T("Reason")}  {reason}" : "",
+        $"{T("ApplicationVersion")}  {row.ApplicationVersion} · {row.SourceCommit} · {row.BuildId:D} · #{row.Sequence}",
         $"{T("Duration")}  {Decimal(row.DurationMs, "ms")} · {T("Exception")}  {row.ExceptionType?.ToString() ?? "—"}",
         $"HRESULT  {(row.HResult is { } value ? $"0x{value:X8}" : "—")}",
         row.RelatedOperations is { Count: > 0 } related ? T("Related") + " · " + string.Join(", ", related) : "",
         row.TargetVersion is null ? "" : $"{T("Version")}  {row.TargetVersion}",
-        row.Counts is null ? "" : JsonSerializer.Serialize(row.Counts, DiagnosticRecord.Json));
+        row.Counts is null ? "" : JsonSerializer.Serialize(row.Counts, DiagnosticRecord.Json),
+        row.Exceptions is null ? "" : JsonSerializer.Serialize(row.Exceptions, DiagnosticRecord.Json));
 
     private void BuildAnalysis(Section next)
     {
@@ -410,12 +422,12 @@ internal sealed partial class DiagnosticsCenterForm
             var groups = await Task.Run(() => diagnostics.Analysis.ErrorsAsync(scope, token), token);
             token.ThrowIfCancellationRequested();
             SetRows(groups.Select(row => new EvidenceItem(
-                $"{row.Level.ToString().ToUpperInvariant()} · {row.EventName} · {FormatNumber(row.Count)}",
+                $"{row.Level.ToString().ToUpperInvariant()} · {row.Reason?.ToString() ?? row.EventName} · {FormatNumber(row.Count)}",
                 string.Join(Environment.NewLine, row.EventName, F("Occurrences", FormatNumber(row.Count)),
                     F("FirstLast", row.First.ToLocalTime().ToString("g", Culture), row.Last.ToLocalTime().ToString("g", Culture)),
                     $"EventId  {row.EventId} · ApplicationSessionId  {row.Session:D}", $"OperationId  {row.Operation?.ToString("D") ?? "—"}",
                     $"{T("Exception")}  {row.Exception?.ToString() ?? "—"} · HRESULT  {(row.HResult is { } code ? $"0x{code:X8}" : "—")}",
-                    $"{T("Code")}  {FormatNumber(row.Code)}"), row.Operation)));
+                    $"{T("Code")}  {FormatNumber(row.Code)}", $"{T("Reason")}  {row.Reason}"), row.Operation)));
             status.Text = F("LogPage", 1, groups.Count, 0, 0);
             return;
         }

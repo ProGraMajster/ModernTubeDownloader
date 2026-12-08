@@ -6,10 +6,10 @@
 - The Command Palette opens as a centered, compact dialog without window chrome. It lays out its controls before display, restores keyboard focus when dismissed and avoids allocating an unused native icon. Its shortcut is configurable in Settings → Personalization.
 - Batch Import reports completed, waiting, active and failed analyses with an estimated time remaining. It distinguishes analysis deadlines from user cancellation and malformed CSV headers from interrupted imports. CSV and JSON exports publish complete results without overwriting existing files.
 - Organizer verifies Batch media using the effective named-preset quality, including explicit row overrides.
-- Performance diagnostics count GDI and USER objects and tracked child processes.
+- Diagnostics adds temporary Support Mode, structured reason codes, build-linked exception frames, memory and palette measurements, and local ZIP review. The event reader also accepts Schema v1 logs.
 - Release-note cache publication retries transient Windows sharing errors and finishes admitted writes before application shutdown completes.
 
-[Stabilization report](docs/development/1.4.1/MODERNTUBEDOWNLOADER-1.4.1-STABILIZATION-REPORT.md) · [Update recovery](docs/development/1.4.1/UPDATE-RECOVERY.md)
+[Stabilization report](docs/development/1.4.1/MODERNTUBEDOWNLOADER-1.4.1-STABILIZATION-REPORT.md) · [Diagnostics 2.0](docs/development/1.4.1/MODERNTUBEDOWNLOADER-DIAGNOSTICS-2.0-REPORT.md) · [Update recovery](docs/development/1.4.1/UPDATE-RECOVERY.md)
 
 ## 1.4.0 — 2026-12-06
 

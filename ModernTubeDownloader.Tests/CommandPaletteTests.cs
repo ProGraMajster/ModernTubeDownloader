@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernFormsNext.Testing;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
@@ -100,6 +101,7 @@ public sealed partial class ExperiencePresentationTests
     {
         using var fixture = new Fixture();
         using var services = await fixture.Services(AppThemeMode.Dark);
+        services.Diagnostics.StartSupport(DiagnosticModule.Application, TimeSpan.FromMinutes(15));
         using (var host = ModernFormsTestHost.Create())
         using (var owner = new Form())
         using (var form = new CommandPaletteForm(services, "Test commands", _ =>
@@ -127,6 +129,13 @@ public sealed partial class ExperiencePresentationTests
             Pump(host, () => window.IsClosed);
         }
         await services.ShutdownAsync();
+        services.Dispose();
+        var records = await services.Diagnostics.Reader.PageAsync(new(Module: DiagnosticModule.Application, EventName: "Application.Layout.Completed"),
+            0, 20, default);
+        var layout = Assert.IsType<DiagnosticLayout>(Assert.Single(records.Events).Layout);
+        Assert.Equal((int)(scale * 96), layout.Dpi);
+        Assert.True(layout.Passes > 0);
+        Assert.Contains(layout.Controls, part => part.Part == DiagnosticLayoutPart.Results && part.Width > 0 && part.Height > 0);
     }
 
     [Fact]

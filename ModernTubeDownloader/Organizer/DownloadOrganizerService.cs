@@ -94,7 +94,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
 
     internal void LogFailure(string operation, Exception error, Guid? operationId = null)
     {
-        var code = SafeError(error) switch
+        var cause = SafeError(error);
+        var code = cause switch
         {
             "Organizer.Error.DriveUnavailable" => 1, "Organizer.Error.FolderMissing" => 2,
             "Organizer.Error.Permission" => 3, "Organizer.Error.PathType" => 4, "Organizer.Error.NotDirectory" => 5,
@@ -106,7 +107,17 @@ public sealed partial class DownloadOrganizerService : IDisposable
             "Organizer.Error.ListFolder" => 4, "Organizer.Error.InputList" => 5, _ => 0
         };
         logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Validate, DiagnosticOutcome.Failed,
-            DiagnosticLevel.Warn, operationId, Exception: error, Counts: new(Code: code, Context: context)));
+            DiagnosticLevel.Warn, operationId, Exception: error, Counts: new(Code: code, Context: context))
+        {
+            Reason = (context, cause) switch
+            {
+                (1, "Organizer.Error.DriveUnavailable") => DiagnosticReason.ORGANIZER_SOURCE_DRIVE_UNAVAILABLE,
+                (1, "Organizer.Error.FolderMissing") => DiagnosticReason.ORGANIZER_SOURCE_DIRECTORY_MISSING,
+                (_, "Organizer.Reason.Collision") when operation is "MoveSelectedAsync" or "RevalidateDestinationsAsync" =>
+                    DiagnosticReason.ORGANIZER_DESTINATION_CONFLICT,
+                _ => null
+            }
+        });
     }
 
     private static void LogVolume(IAppLogger logger, Guid id, DriveType type, string result)
@@ -381,7 +392,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
             token.ThrowIfCancellationRequested();
             DirectoryFor(list.DestinationDirectory, "Organizer.Destination", list.Name, volumeChecked: trace.VolumeChecked);
         }
-        if (logger.IsEnabled(DiagnosticLevel.Debug))
+        if (logger.IsEnabled(DiagnosticLevel.Debug) || logger is FileAppLogger log && log.IsSupportEnabled(DiagnosticModule.Organizer))
             logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Match, DiagnosticOutcome.Completed, DiagnosticLevel.Debug, operationId,
                 Counts: new(Items: plan.Matches.Count, Matches: plan.Matches.Count(x => x.Status == OrganizerMatchStatus.Found),
                     Missing: plan.Matches.Count(x => x.Status == OrganizerMatchStatus.Missing),
@@ -422,7 +433,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
             }
             else if (Stopwatch.GetElapsedTime(lastProgress) < TimeSpan.FromMilliseconds(125) && (total == 0 || completed < total)) return;
             lastProgress = Stopwatch.GetTimestamp();
-            if (logger.IsEnabled(DiagnosticLevel.Trace) && Stopwatch.GetElapsedTime(lastLogged).TotalSeconds >= 2)
+            if ((logger.IsEnabled(DiagnosticLevel.Trace) || logger is FileAppLogger log && log.IsSupportEnabled(DiagnosticModule.Organizer)) &&
+                Stopwatch.GetElapsedTime(lastLogged).TotalSeconds >= 2)
             {
                 lastLogged = lastProgress;
                 logger.Event(new(DiagnosticModule.Organizer, Stage, DiagnosticOutcome.Progress, DiagnosticLevel.Trace, plan.Id,
@@ -487,7 +499,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
     {
         try
         {
-            if (logger.IsEnabled(DiagnosticLevel.Debug) && list.SourceFile is { } file)
+            if ((logger.IsEnabled(DiagnosticLevel.Debug) || logger is FileAppLogger log && log.IsSupportEnabled(DiagnosticModule.Organizer)) &&
+                list.SourceFile is { } file)
             {
                 var info = new FileInfo(file);
                 var format = Path.GetExtension(file).ToLowerInvariant() switch { ".txt" => 1, ".csv" => 2, ".json" => 3, _ => 0 };

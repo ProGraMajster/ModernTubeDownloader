@@ -274,6 +274,11 @@ public sealed partial class BatchImportService : IDisposable
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(AnalysisTimeout);
                 var rowStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                var sampleRow = (index < 16 || index % 64 == 0) &&
+                    (logger.IsEnabled(DiagnosticLevel.Debug) || logger is FileAppLogger file && file.IsSupportEnabled(DiagnosticModule.Batch));
+                if (sampleRow)
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Metadata, DiagnosticOutcome.Started,
+                        DiagnosticLevel.Debug, rowOperation, operation));
                 var running = Interlocked.Increment(ref run.Active);
                 int previous;
                 do { previous = Volatile.Read(ref run.PeakWorkers); }
@@ -316,10 +321,18 @@ public sealed partial class BatchImportService : IDisposable
                 }
                 catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; }
                 finally { Interlocked.Decrement(ref run.Active); }
-                if ((entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired) &&
-                    Interlocked.Increment(ref run.Failures) <= 256)
+                var rejected = entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired;
+                var rowMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(rowStarted).TotalMilliseconds;
+                if (rejected && Interlocked.Increment(ref run.Failures) <= 256)
                     entry.FailureEvidence = FailureEvidence.Record(logger, DiagnosticModule.Batch, DiagnosticStage.Match, rowOperation,
-                        operation, failureError, failureError is null ? null : DownloadFailureClassifier.Classify(failureError), key: entry.ErrorKey);
+                        operation, failureError, failureError is null ? null : DownloadFailureClassifier.Classify(failureError), key: entry.ErrorKey,
+                        reason: failureError is TimeoutException && deadline.IsCancellationRequested ? DiagnosticReason.BATCH_ANALYSIS_TIMEOUT : null,
+                        durationMs: rowMs);
+                if (sampleRow)
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Metadata,
+                        rejected ? DiagnosticOutcome.Failed : entry.Status == BatchEntryStatus.Cancelled ? DiagnosticOutcome.Cancelled :
+                        DiagnosticOutcome.Completed, DiagnosticLevel.Debug,
+                        rowOperation, operation, DurationMs: rowMs) { PreviousOutcome = DiagnosticOutcome.Started });
                 lock (session.Sync)
                 { entry.Revision = session.ById[entry.Id].Revision + 1; session.ById[entry.Id] = entry; session.Entries[entry.Ordinal - 1] = entry; entry = entry.Copy(); }
                 await store.SaveEntryAsync(session, entry);
@@ -436,6 +449,31 @@ public sealed partial class BatchImportService : IDisposable
         finally { destinationGate.Release(); }
     }
     private async Task<int> AddReadyWithDestinationCoreAsync(BatchImportSession session, IReadOnlySet<Guid>? selected, CancellationToken token,
+        IProgress<BatchOperationProgress>? progress)
+    {
+        var id = Guid.NewGuid();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Admission, DiagnosticOutcome.Started, OperationId: id));
+        try
+        {
+            var added = await AdmitRowsAsync(session, selected, token, progress).ConfigureAwait(false);
+            logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Admission, DiagnosticOutcome.Completed, OperationId: id,
+                DurationMs: (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, Counts: new(Items: added)));
+            return added;
+        }
+        catch (Exception error)
+        {
+            var cancelled = error is OperationCanceledException && token.IsCancellationRequested;
+            logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Admission,
+                cancelled ? DiagnosticOutcome.Cancelled : DiagnosticOutcome.Failed,
+                cancelled ? DiagnosticLevel.Info : DiagnosticLevel.Warn, id,
+                DurationMs: (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, Exception: error)
+                { Reason = cancelled ? null : DiagnosticReason.BATCH_QUEUE_ADMISSION_FAILED });
+            throw;
+        }
+    }
+
+    private async Task<int> AdmitRowsAsync(BatchImportSession session, IReadOnlySet<Guid>? selected, CancellationToken token,
         IProgress<BatchOperationProgress>? progress)
     {
         if (!session.DestinationConfirmed) throw new InvalidDataException("Batch.Error.DestinationConflict");

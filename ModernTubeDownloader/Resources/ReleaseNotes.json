@@ -9,7 +9,8 @@
             "category": "new",
             "title": "New",
             "items": [
-              "Configure or disable the command palette shortcut in Settings → Personalization."
+              "Configure or disable the command palette shortcut in Settings → Personalization.",
+              "Use Support Mode in the Diagnostics Center to capture a specific issue, export a report and review diagnostic ZIP files locally."
             ]
           },
           {
@@ -43,7 +44,8 @@
             "category": "new",
             "title": "Nowości",
             "items": [
-              "Skrót palety poleceń można zmienić lub wyłączyć w sekcji Ustawienia → Personalizacja."
+              "Skrót palety poleceń można zmienić lub wyłączyć w sekcji Ustawienia → Personalizacja.",
+              "Tryb wsparcia w Centrum diagnostycznym pozwala zapisać przebieg odtwarzania problemu, wyeksportować raport i przeanalizować pakiet ZIP lokalnie."
             ]
           },
           {

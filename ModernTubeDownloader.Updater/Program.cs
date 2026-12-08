@@ -25,6 +25,7 @@ internal static class Program
         string? detectedVersion = null;
         var progressBuckets = new Dictionary<DiagnosticStage, int>();
         int omittedProgress = 0;
+        long sequence = 0;
 
         void Record(DiagnosticStage current, DiagnosticOutcome outcome, DiagnosticCounters? counts = null, Exception? error = null)
         {
@@ -34,7 +35,8 @@ internal static class Program
                     outcome == DiagnosticOutcome.Failed ? DiagnosticLevel.Warn : DiagnosticLevel.Info;
                 var entry = DiagnosticRecord.Create(new(DiagnosticModule.Updater, current, outcome, level, id,
                     DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts)
-                    { TargetVersion = targetVersion, DetectedVersion = detectedVersion }, session, version);
+                    { TargetVersion = targetVersion, DetectedVersion = detectedVersion, Reason = UpdatePackageSecurity.Reason(error) },
+                    session, version, sequence: Interlocked.Increment(ref sequence));
                 var file = requestPath + ".diagnostics.jsonl";
                 UpdatePackageSecurity.EnsureNoReparsePoints(file);
                 lock (logGate)
@@ -120,6 +122,10 @@ internal static class Program
             var recovery = transaction?.Recovery ?? UpdateRecoveryStatus.Unknown;
             var secondary = transaction?.RecoveryFailures ?? [];
             var original = primary?.Error ?? error;
+            if (primary?.Operation == UpdateOperation.ReadJournal)
+                UpdatePackageSecurity.WithReason(original, DiagnosticReason.UPDATE_JOURNAL_UNREADABLE);
+            else if (primary?.Operation == UpdateOperation.RecoverPreviousTransaction)
+                UpdatePackageSecurity.WithReason(original, DiagnosticReason.UPDATE_JOURNAL_INCOMPLETE);
             Record(DiagnosticStage.Installation, DiagnosticOutcome.Failed, new(Context: (int)recovery, Dropped: Volatile.Read(ref omittedProgress)), original);
             Record(FailureStage(primary?.Operation, stage), DiagnosticOutcome.Failed,
                 new(Code: primary is null ? null : (int)primary.Operation, Context: (int)recovery, Errors: secondary.Count), original);
@@ -257,9 +263,15 @@ internal static class Program
         catch (ArgumentException) { return; }
         using (parent)
         {
-            if (parent.StartTime.ToUniversalTime().Ticks != request.ParentStartUtcTicks) throw new InvalidDataException("Parent process identity changed.");
+            if (parent.StartTime.ToUniversalTime().Ticks != request.ParentStartUtcTicks)
+                throw UpdatePackageSecurity.WithReason(new InvalidDataException("Parent process identity changed."), DiagnosticReason.UPDATE_PARENT_IDENTITY_MISMATCH);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            await parent.WaitForExitAsync(timeout.Token);
+            try { await parent.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException error) when (timeout.IsCancellationRequested)
+            {
+                UpdatePackageSecurity.WithReason(error, DiagnosticReason.UPDATE_PARENT_EXIT_TIMEOUT);
+                throw;
+            }
         }
     }
 }

@@ -193,7 +193,7 @@ function Run-Trial([string]$label, [string]$exe, [int]$records, [string]$mode, [
         if (Test-Path -LiteralPath $perfFile) { Copy-Item -LiteralPath $perfFile -Destination (Join-Path $evidence "$name-events.jsonl") }
         $log = Join-Path $root "Logs"
         if (Test-Path -LiteralPath $log) {
-            $logs = @(Get-ChildItem -LiteralPath $log -Filter "MTD-events-v1-*.log" -File)
+            $logs = @(Get-ChildItem -LiteralPath $log -Filter "MTD-events-v?-*.log" -File)
             $summary.diagnosticBytes = [long]($logs | Measure-Object Length -Sum).Sum
             $summary.diagnosticEvents = 0; $summary.droppedEvents = 0
             foreach ($file in $logs) {
