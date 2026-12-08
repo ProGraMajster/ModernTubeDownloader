@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace ModernTubeDownloader.Infrastructure;
 
 internal sealed record DiagnosticProcessMetrics(long WorkingSet, long PeakWorkingSet, long PrivateBytes, long ManagedHeap,
-    long? Loh, long Allocated, int Gen0, int Gen1, int Gen2, TimeSpan GcPause, int Threads, int Handles, TimeSpan Cpu);
+    long? Loh, long Allocated, int Gen0, int Gen1, int Gen2, TimeSpan GcPause, int Threads, int Handles, TimeSpan Cpu,
+    uint? GdiObjects, uint? UserObjects);
 
 internal static class DiagnosticProcessSampler
 {
@@ -22,11 +24,16 @@ internal static class DiagnosticProcessSampler
             latest = new(process.WorkingSet64, process.PeakWorkingSet64, process.PrivateMemorySize64, GC.GetTotalMemory(false),
                 gc.Index != 0 && gc.GenerationInfo.Length > 3 ? gc.GenerationInfo[3].SizeAfterBytes : null,
                 GC.GetTotalAllocatedBytes(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration(),
-                process.Threads.Count, process.HandleCount, process.TotalProcessorTime);
+                process.Threads.Count, process.HandleCount, process.TotalProcessorTime,
+                OperatingSystem.IsWindows() ? GetGuiResources(process.SafeHandle, 0) : null,
+                OperatingSystem.IsWindows() ? GetGuiResources(process.SafeHandle, 1) : null);
             stamp = now;
             return latest;
         }
     }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetGuiResources(Microsoft.Win32.SafeHandles.SafeProcessHandle process, uint flags);
 }
 
 internal sealed record DiagnosticSample(DateTimeOffset Time, DiagnosticCounters Counters);

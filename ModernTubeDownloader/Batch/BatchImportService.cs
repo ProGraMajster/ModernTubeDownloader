@@ -41,6 +41,7 @@ public sealed partial class BatchImportService : IDisposable
         queue.Changed += QueueChanged;
     }
     public Guid? ActiveSessionId { get; private set; }
+    internal TimeSpan AnalysisTimeout { get; init; } = TimeSpan.FromMinutes(2);
     public event EventHandler<(int Analyzed, int Total)>? AnalysisCompleted;
     public bool IsAnalyzing { get { lock (sync) return !analysis.IsCompleted; } }
     public bool IsOperating { get { lock (sync) return !analysis.IsCompleted || !automatic.IsCompleted || handoffs.Count > 0 || importGate.CurrentCount == 0; } }
@@ -194,11 +195,15 @@ public sealed partial class BatchImportService : IDisposable
     {
         var cursor = -1; var workersCompleted = false;
         var failureRecords = 0;
+        var analyzed = 0;
+        var active = 0;
+        var peakWorkers = 0;
+        var workers = Math.Clamp(session.AnalysisWorkers, 1, 8);
         var operation = Guid.NewGuid();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match, DiagnosticOutcome.Started, OperationId: operation,
-            Counts: new(Items: ids.Length, Total: session.ImportedCount)));
-        try { await Task.WhenAll(Enumerable.Range(0, Math.Clamp(session.AnalysisWorkers, 1, 8)).Select(_ => Worker())); workersCompleted = true; }
+            Counts: new(Items: ids.Length, Total: session.ImportedCount, Context: workers)));
+        try { await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => Worker())); workersCompleted = true; }
         finally
         {
             try
@@ -206,7 +211,7 @@ public sealed partial class BatchImportService : IDisposable
                 session.Paused = true;
                 session.WorkflowPhase = token.IsCancellationRequested ? BatchWorkflowPhase.Cancelled : BatchWorkflowPhase.Prepared;
                 await store.SaveSessionAsync(session);
-                if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (ids.Length, session.ImportedCount));
+                if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (analyzed, session.ImportedCount));
             }
             catch { workersCompleted = false; throw; }
             finally
@@ -214,7 +219,7 @@ public sealed partial class BatchImportService : IDisposable
                 logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match,
                     token.IsCancellationRequested ? DiagnosticOutcome.Cancelled : workersCompleted ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
                     workersCompleted ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, DurationMs: clock.ElapsedMilliseconds,
-                    Counts: new(Items: Math.Min(cursor + 1, ids.Length), Total: ids.Length)));
+                    Counts: new(Items: analyzed, Total: ids.Length, Errors: failureRecords, Active: peakWorkers, Context: workers)));
             }
         }
         async Task Worker()
@@ -241,9 +246,14 @@ public sealed partial class BatchImportService : IDisposable
                 Exception? failureError = null;
                 entry.FailureEvidence = null;
                 using var correlation = ProcessLogContext.Begin(rowOperation, 0, "batch-entry");
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(AnalysisTimeout);
+                var running = Interlocked.Increment(ref active);
+                int previous;
+                do { previous = Volatile.Read(ref peakWorkers); }
+                while (running > previous && Interlocked.CompareExchange(ref peakWorkers, running, previous) != previous);
                 try
                 {
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(2));
                     var result = await check(entry.Url, deadline.Token);
                     entry.ErrorKey = result.MessageKey;
                     if (result.AuthenticationMayBeRequired) entry.Status = BatchEntryStatus.AuthRequired;
@@ -269,8 +279,16 @@ public sealed partial class BatchImportService : IDisposable
                         }
                     }
                 }
-                catch (OperationCanceledException) { entry.Status = BatchEntryStatus.Cancelled; entry.ErrorKey = null; }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                { entry.Status = BatchEntryStatus.Cancelled; entry.ErrorKey = null; }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+                {
+                    entry.Status = BatchEntryStatus.Failed;
+                    entry.ErrorKey = "Error.Download.Timeout";
+                    failureError = new TimeoutException("Batch analysis deadline exceeded.");
+                }
                 catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; }
+                finally { Interlocked.Decrement(ref active); }
                 if ((entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired) &&
                     Interlocked.Increment(ref failureRecords) <= 256)
                     entry.FailureEvidence = FailureEvidence.Record(logger, DiagnosticModule.Batch, DiagnosticStage.Match, rowOperation,
@@ -278,6 +296,7 @@ public sealed partial class BatchImportService : IDisposable
                 lock (session.Sync)
                 { entry.Revision = session.ById[entry.Id].Revision + 1; session.ById[entry.Id] = entry; session.Entries[entry.Ordinal - 1] = entry; entry = entry.Copy(); }
                 await store.SaveEntryAsync(session, entry);
+                Interlocked.Increment(ref analyzed);
                 NotifySession(session);
             }
         }
@@ -587,7 +606,34 @@ public sealed partial class BatchImportService : IDisposable
     {
         var json = Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase);
         if (!json && !Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Batch.Error.Format");
-        await using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+        file = Path.GetFullPath(file);
+        var temporary = Path.Combine(Path.GetDirectoryName(file)!, ".mtd-export-" + Guid.NewGuid().ToString("N") + ".tmp");
+        var owned = false;
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                owned = true;
+                await WriteExportAsync(session, stream, json, token).ConfigureAwait(false);
+                await stream.FlushAsync(token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, file, overwrite: false);
+            owned = false;
+        }
+        finally
+        {
+            if (owned)
+            {
+                try { File.Delete(temporary); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { logger.Error("Could not remove the temporary Batch export.", error); }
+            }
+        }
+    }
+
+    private static async Task WriteExportAsync(BatchImportSession session, Stream stream, bool json, CancellationToken token)
+    {
         if (json)
         {
             await using var writer = new Utf8JsonWriter(stream, new() { Indented = true }); writer.WriteStartArray();
@@ -604,7 +650,8 @@ public sealed partial class BatchImportService : IDisposable
         }
         else
         {
-            await using var writer = new StreamWriter(stream, new UTF8Encoding(false)); await writer.WriteLineAsync("url,quality,container,start,end,status,title,errorCode,source");
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true);
+            await writer.WriteLineAsync("url,quality,container,start,end,status,title,errorCode,source".AsMemory(), token);
             foreach (var entry in session.Snapshot())
             {
                 token.ThrowIfCancellationRequested();

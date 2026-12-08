@@ -10,6 +10,49 @@ namespace ModernTubeDownloader.Tests;
 public sealed partial class ApplicationUpdateTests
 {
     [Theory]
+    [InlineData(@"Global\ModernTubeDownloader.Update.")]
+    [InlineData("GlobalModernTubeDownloader.Update.")]
+    public async Task BothPublishedInstallationLocksBlockNewStartupAndWrites(string prefix)
+    {
+        using var fixture = new Fixture();
+        var target = Directory.CreateDirectory(Path.Combine(fixture.Root, "installation")).FullName;
+        var exe = Path.Combine(target, "ModernTubeDownloader.exe");
+        await File.WriteAllTextAsync(exe, "original");
+        var extracted = Path.Combine(fixture.Root, "extracted");
+        var files = await UpdatePackageSecurity.ExtractAsync(fixture.Zip(("ModernTubeDownloader.exe", "updated")), extracted);
+        var identity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(target.ToUpperInvariant())));
+        using var release = new ManualResetEventSlim();
+        var acquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = Task.Factory.StartNew(() =>
+        {
+            using var publishedLock = new Mutex(true, prefix + identity);
+            try
+            {
+                acquired.SetResult();
+                if (!release.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException();
+            }
+            finally { publishedLock.ReleaseMutex(); }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await acquired.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var denied = Assert.Throws<IOException>(() => UpdatePackageSecurity.VerifyStartupInstallation(target));
+            Assert.Equal(UpdatePackageSecurity.StartupJournalState.InstallationLocked, denied.Data[UpdatePackageSecurity.StartupJournalStateKey]);
+            var install = Assert.Throws<UpdateTransactionException>(() => UpdateTransaction.Install(target, extracted, files));
+            Assert.Equal(UpdateOperation.LockInstallation, install.Failure.Operation);
+            Assert.False(Directory.Exists(Path.Combine(target, ".mtd-update-backup")));
+        }
+        finally
+        {
+            release.Set();
+            await holder;
+        }
+        UpdateTransaction.Install(target, extracted, files);
+        UpdatePackageSecurity.VerifyStartupInstallation(target);
+        Assert.Equal("updated", await File.ReadAllTextAsync(exe));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SourceSharingViolationsAreRetriedOnlyWithinTheFixedBudget(bool release)

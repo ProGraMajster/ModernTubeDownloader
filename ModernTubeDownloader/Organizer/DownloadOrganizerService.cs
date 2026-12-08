@@ -333,15 +333,15 @@ public sealed partial class DownloadOrganizerService : IDisposable
             {
                 await PauseBoundary(token).ConfigureAwait(false);
                 if (plan.Matches.Count >= MaximumPlanEntries) throw new IOException("Organizer.Error.Limit");
-                var (_, container) = BatchImportService.ResolveEntryOptions(row, list.DefaultQuality, list.DefaultContainer, list.PreparedPreset);
+                var (quality, container) = BatchImportService.ResolveEntryOptions(row, list.DefaultQuality, list.DefaultContainer, list.PreparedPreset);
                 var match = new OrganizerMatch { ListName = list.Name, Url = row.Url, Identity = row.Identity, DestinationDirectory = list.DestinationDirectory,
-                    RequestedRange = row.Range, RequestedQuality = row.Quality, ListIndex = listIndex, SourceEntryId = row.Id, InputEntry = row,
+                    RequestedRange = row.Range, RequestedQuality = quality, ListIndex = listIndex, SourceEntryId = row.Id, InputEntry = row,
                     RequestedContainer = container };
                 plan.Matches.Add(match);
                 trace.Report("Organizer.Phase.BuildingPlan", plan.Matches.Count, trace.LinkCount);
                 if (row.ErrorKey is not null || !TryIdentity(row.Url, out var identity)) { match.Status = OrganizerMatchStatus.Invalid; match.ReasonKey = "Organizer.Reason.Invalid"; continue; }
                 match.Identity = identity;
-                var listIdentity = (identity, row.Quality, container, row.Range);
+                var listIdentity = (identity, quality, container, row.Range);
                 if (!listIdentities.Add(listIdentity)) { match.Status = OrganizerMatchStatus.Duplicate; match.ReasonKey = "Organizer.Reason.Duplicate"; continue; }
                 match.IdentityCandidates = known.GetValueOrDefault(identity)?.ToArray() ?? [];
                 var candidates = match.IdentityCandidates.Where(path =>
@@ -349,11 +349,11 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     if (container != PreferredVideoContainer.Auto && ContainerFor(path) != container) return false;
                     var recorded = lookup.History.GetValueOrDefault(path) ?? [];
                     var queued = lookup.Queue.GetValueOrDefault(path) ?? [];
-                    return recorded.Length == 0 && queued.Length == 0 && row.Range == MediaTimeRange.Full && row.Quality == "best" ||
+                    return recorded.Length == 0 && queued.Length == 0 && row.Range == MediaTimeRange.Full && quality == "best" ||
                         recorded.Any(entry => (entry.RequestedRange ?? MediaTimeRange.Full) == row.Range &&
-                        (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase))) ||
+                        (quality == "best" || string.Equals(entry.QualityPresetId, quality, StringComparison.OrdinalIgnoreCase))) ||
                         queued.Any(entry => (entry.RequestedRange ?? MediaTimeRange.Full) == row.Range &&
-                        (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase)));
+                        (quality == "best" || string.Equals(entry.QualityPresetId, quality, StringComparison.OrdinalIgnoreCase)));
                 }).ToArray();
                 match.Candidates = candidates;
                 if (candidates.Length == 0 && known.ContainsKey(identity))

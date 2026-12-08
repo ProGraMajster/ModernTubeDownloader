@@ -1,0 +1,21 @@
+# Recover a blocked Windows installation
+
+If ModernTubeDownloader reports that the installation cannot be verified, keep the installation folder, including its hidden `.mtd-update-backup` and journal. Keep the existing profile as well. If the installer is still visibly working, wait for its result before attempting to open the app again. A retry in a working copy can recover an interrupted transaction with valid original-file hashes. A backup from an unfinished older transaction may lack those hashes.
+
+1. Exit ModernTubeDownloader and its updater if they are open. Make a separate backup of the existing profile while the app is closed. Standard installations use `%LOCALAPPDATA%\ModernTubeDownloader`. If you configured `MODERNTUBEDOWNLOADER_DATA_ROOT`, back up that profile instead.
+2. Obtain the complete Windows x64 ZIP and its matching `.zip.sha256` file from the same official release. Use the x64 application archive. [Official releases](https://github.com/ProGraMajster/ModernTubeDownloader/releases)
+3. Check that the ZIP matches the published SHA-256 before extraction. Use the actual downloaded filenames.
+
+   ```powershell
+   $zip = 'C:\Downloads\ModernTubeDownloader-<version>-win-x64.zip'
+   $expected = ((Get-Content -Raw -LiteralPath "$zip.sha256").Trim() -split '\s+')[0]
+   if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or
+       (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
+       throw 'The downloaded ZIP does not match the published checksum.'
+   }
+   ```
+
+4. Extract the entire ZIP into a new, empty, writable directory. Launch `ModernTubeDownloader.exe` from that directory with the usual account. Keep the desktop shortcut and startup path pointed at the new executable only after confirming that it opens the expected History, Queue and Batch sessions.
+5. If Batch flags a damaged session, open Batch Recovery, inspect the reason and export the verified rows to a separate file if that option is available. The recovered export does not authorize reassignment of existing jobs.
+
+Keep the original installation and profile backup until the new copy is verified. For a support request use the app's sanitized diagnostic export and the relevant operation code. The installer's result and diagnostic records can distinguish a checksum failure, installation lock, rollback and restart failure.

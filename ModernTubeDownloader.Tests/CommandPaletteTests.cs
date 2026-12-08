@@ -40,13 +40,19 @@ public sealed partial class ExperiencePresentationTests
                 using var capture = first.CaptureRenderedSnapshot();
                 File.WriteAllBytes(System.IO.Path.Combine(directory, modern ? "palette-modern.png" : "palette-classic.png"), capture.EncodePng());
             }
-            var selector = Find<ComboBox>(root, "CommandPaletteShortcut");
-            Ui(host, () => selector.SelectedIndex = (int)CommandPaletteShortcut.ControlShiftK);
-            Pump(host, () => selector.Enabled);
-            Assert.Equal(CommandPaletteShortcut.ControlShiftK, services.Settings.Current.PaletteShortcut);
+            Assert.False(first.FormRoot.TitleBar.Visible);
+            Assert.Empty(Descendants(root).OfType<ComboBox>());
             first.Input.PressKey(Keys.Escape);
             Pump(host, () => first.IsClosed);
             Assert.Same(url, window.FocusedControl);
+            Click(host, form.Controls.Owner, "NavSettings");
+            Pump(host, () => Descendants(form.Controls.Owner).OfType<SettingsView>().Any(view => view.Visible));
+            var preferences = Descendants(form.Controls.Owner).OfType<SettingsView>().Single(view => view.Visible);
+            Ui(host, () => preferences.ShowCategory("Personalization"));
+            var selector = Find<ComboBox>(preferences, "CommandPaletteShortcut");
+            Ui(host, () => selector.SelectedIndex = (int)CommandPaletteShortcut.ControlShiftK);
+            Pump(host, () => selector.Enabled);
+            Assert.Equal(CommandPaletteShortcut.ControlShiftK, services.Settings.Current.PaletteShortcut);
             window.Input.PressKey(Keys.Control | Keys.K);
             Assert.Null(Palette());
             window.Input.PressKey(Keys.Control | Keys.Shift | Keys.K);
@@ -77,6 +83,44 @@ public sealed partial class ExperiencePresentationTests
             host.Dispatcher.ThrowUnhandledExceptions();
 
             TestWindowHost? Palette() => host.Windows.FirstOrDefault(value => !value.IsClosed && value.FormRoot is CommandPaletteForm);
+        }
+        await services.ShutdownAsync();
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(1.75)]
+    [InlineData(2.0)]
+    [InlineData(2.25)]
+    [InlineData(2.5)]
+    [InlineData(3.0)]
+    public async Task CommandPaletteFitsItsFirstViewport(double scale)
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        using (var host = ModernFormsTestHost.Create())
+        using (var owner = new Form())
+        using (var form = new CommandPaletteForm(services, "Test commands", _ =>
+            [new PaletteItem("Open", "", () => { })]))
+        {
+            var parent = host.Show(owner, new TestViewport(960, 600, scale));
+            var window = host.ShowDialog(form, parent, new TestViewport(560, 390, scale));
+            var panel = form.Controls.OfType<Panel>().Single();
+            var search = Find<TextBox>(panel, "CommandPaletteSearch");
+            var list = Find<ListBox>(panel, "CommandPaletteResults");
+            var close = Find<Button>(panel, "CommandPaletteClose");
+            Assert.False(form.TitleBar.Visible);
+            Assert.False(form.UseSystemDecorations);
+            Assert.Equal(FormStartPosition.CenterParent, form.StartPosition);
+            Assert.Same(search, window.FocusedControl);
+            Assert.Equal(panel.Width - 32, search.Width);
+            Assert.True(list.Top > search.Bottom);
+            Assert.True(list.Height >= 4 * list.ItemHeight);
+            Assert.InRange(close.Bottom, list.Bottom + 1, panel.Height);
+            Ui(host, form.Close);
+            Pump(host, () => window.IsClosed);
         }
         await services.ShutdownAsync();
     }

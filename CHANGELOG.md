@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.1 — Unreleased
+
+- Update startup and installation coordinate the locks used by the 1.3.x and 1.4.0 updaters. Diagnostics report the available version evidence, recovery state and missing installer result separately.
+- The Command Palette opens as a centered, compact dialog without window chrome. It lays out its controls before display and restores keyboard focus when dismissed. Its shortcut is configurable in Settings → Personalization.
+- Batch Import reports analysis deadlines as failures, distinguishes rejected CSV headers from interrupted imports, and publishes completed CSV and JSON exports without overwriting existing files. Analysis diagnostics include completed rows and worker concurrency.
+- Organizer verifies Batch media using the effective named-preset quality, including explicit row overrides.
+- Performance diagnostics count GDI and USER objects and tracked child processes.
+
+[Stabilization report](docs/development/1.4.1/MODERNTUBEDOWNLOADER-1.4.1-STABILIZATION-REPORT.md) · [Update recovery](docs/development/1.4.1/UPDATE-RECOVERY.md)
+
 ## 1.4.0 — 2026-12-06
 
 [Full release notes](docs/releases/v1.4.0.md) · [Final release readiness](docs/MODERNTUBEDOWNLOADER-1.4.0-FINAL-RELEASE-READINESS-REPORT.md)

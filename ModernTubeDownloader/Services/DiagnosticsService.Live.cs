@@ -124,7 +124,8 @@ internal sealed partial class DiagnosticsService
                         GcPauseMs = deltas is null ? null : (current.GcPause - deltas.GcPause).TotalMilliseconds,
                         Gc0 = current.Gen0, Gc1 = current.Gen1, Gc2 = current.Gen2, Threads = current.Threads, Handles = current.Handles,
                         UiDelayMs = monitor ? ResponsivenessDelay : null, ThumbnailBytes = services.Thumbnails.CachedBytes,
-                        ThumbnailBudget = services.Thumbnails.MemoryBudget
+                        ThumbnailBudget = services.Thumbnails.MemoryBudget,
+                        GdiObjects = current.GdiObjects, UserObjects = current.UserObjects, ChildProcesses = ProcessActivity.Count
                     };
                     tick = now;
                     previous = current;

@@ -2,6 +2,79 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.4.1",
+      "languages": {
+        "en": [
+          {
+            "category": "new",
+            "title": "New",
+            "items": [
+              "Configure or disable the command palette shortcut in Settings → Personalization."
+            ]
+          },
+          {
+            "category": "improved",
+            "title": "Improvements",
+            "items": [
+              "The command palette opens centered on its owner with search focus and a compact layout.",
+              "Update diagnostics distinguish installation locks and journal states, and report expected and detected package versions when available.",
+              "Batch analysis logs the number of completed rows, failures, configured workers and peak concurrency. Performance samples include GDI and USER objects and tracked child process counts."
+            ]
+          },
+          {
+            "category": "fixed",
+            "title": "Fixes",
+            "items": [
+              "Startup and the updater honor the installation locks used by both supported updater families.",
+              "Batch analysis reports metadata timeouts separately from user cancellation. Cancelled exports leave the destination untouched, and malformed CSV headers are reported as rejected input.",
+              "Organizer uses the effective quality from a named Batch preset when matching and rechecking files. Explicit row quality still takes precedence."
+            ]
+          },
+          {
+            "category": "limitations",
+            "title": "Known limitations",
+            "items": [
+              "If installation recovery cannot be verified, keep the old directory and extract the full checksummed package into a new one. The original 1.3.2 update failure and the reported long-session memory growth are still under investigation."
+            ]
+          }
+        ],
+        "pl": [
+          {
+            "category": "new",
+            "title": "Nowości",
+            "items": [
+              "Skrót palety poleceń można zmienić lub wyłączyć w sekcji Ustawienia → Personalizacja."
+            ]
+          },
+          {
+            "category": "improved",
+            "title": "Ulepszenia",
+            "items": [
+              "Paleta poleceń otwiera się na środku okna aplikacji, z kompaktowym układem i fokusem w polu wyszukiwania.",
+              "Diagnostyka aktualizacji rozróżnia blokady instalacji i stany dziennika. Rejestruje też oczekiwaną i wykrytą wersję paczki, jeśli są dostępne.",
+              "Diagnostyka importu wsadowego pokazuje liczbę zakończonych analiz i błędów oraz liczbę skonfigurowanych i jednocześnie pracujących procesów analizy. Próbki wydajności uwzględniają obiekty GDI i USER oraz śledzone procesy potomne."
+            ]
+          },
+          {
+            "category": "fixed",
+            "title": "Poprawki",
+            "items": [
+              "Aplikacja i aktualizator respektują blokady instalacji używane przez obie obsługiwane rodziny aktualizatorów.",
+              "Przekroczenie czasu analizy metadanych jest odróżniane od anulowania. Anulowany eksport nie zmienia pliku docelowego, a uszkodzony nagłówek CSV jest zgłaszany jako błąd danych wejściowych.",
+              "Organizator uwzględnia jakość z nazwanego zestawu importu wsadowego przy dopasowywaniu i ponownym sprawdzaniu plików. Jakość ustawiona dla konkretnej pozycji nadal ma pierwszeństwo."
+            ]
+          },
+          {
+            "category": "limitations",
+            "title": "Znane ograniczenia",
+            "items": [
+              "Jeśli nie można zweryfikować odzyskania instalacji, zachowaj stary katalog i rozpakuj pełną paczkę ze sprawdzoną sumą kontrolną do nowego folderu. Przyczyna pierwotnego błędu aktualizacji z 1.3.2 i wzrostu pamięci w długiej sesji pozostaje przedmiotem analizy."
+            ]
+          }
+        ]
+      }
+    },
+    {
       "version": "1.4.0",
       "languages": {
         "en": [

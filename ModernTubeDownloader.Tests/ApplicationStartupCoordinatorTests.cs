@@ -135,8 +135,13 @@ public sealed partial class ApplicationUpdateTests
         var journal = new UpdateJournal(installation, [new("ModernTubeDownloader.exe", true)], false);
         var original = JsonSerializer.Serialize(journal);
         await File.WriteAllTextAsync(file, original);
-        Assert.Throws<InvalidDataException>(() => UpdatePackageSecurity.VerifyStartupInstallation(installation));
+        var denied = Assert.Throws<InvalidDataException>(() => UpdatePackageSecurity.VerifyStartupInstallation(installation));
+        Assert.Equal(UpdatePackageSecurity.StartupJournalState.Incomplete, denied.Data[UpdatePackageSecurity.StartupJournalStateKey]);
         Assert.Equal(original, await File.ReadAllTextAsync(file));
+
+        await File.WriteAllTextAsync(file, JsonSerializer.Serialize(journal with { Completed = true, Installation = fixture.Root }));
+        var wrongLocation = Assert.Throws<InvalidDataException>(() => UpdatePackageSecurity.VerifyStartupInstallation(installation));
+        Assert.Equal(UpdatePackageSecurity.StartupJournalState.InstallationMismatch, wrongLocation.Data[UpdatePackageSecurity.StartupJournalStateKey]);
 
         await File.WriteAllTextAsync(file, JsonSerializer.Serialize(journal with { Completed = true }));
         UpdatePackageSecurity.VerifyStartupInstallation(installation);

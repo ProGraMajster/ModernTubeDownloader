@@ -34,15 +34,15 @@ public sealed class OrganizerTests(ITestOutputHelper output)
         { var service = new DownloadOrganizerService(Paths, History, Queue, Settings, new NullAppLogger(), fault); services.Add(service); return service; }
         public static string Url(int number = 1) => "https://example.test/watch/" + number;
         public static string Metadata(int number = 1) => "{\n  \"id\": \"" + number + "\", \"webpage_url\": \"" + Url(number) + "\", \"title\": \"Łódź 日本語\", \"unknown_field\": [1,2,3]\n}\n";
-        public async Task<DownloadHistoryEntry> SeedAsync(int number = 1, bool sidecar = true, bool central = false, string? fileName = null, bool queue = true, bool live = false)
+        public async Task<DownloadHistoryEntry> SeedAsync(int number = 1, bool sidecar = true, bool central = false, string? fileName = null, bool queue = true, bool live = false, string qualityId = "720p")
         {
             var media = Path.Combine(Source, fileName ?? "recording " + number + ".mp4"); await File.WriteAllBytesAsync(media, Encoding.UTF8.GetBytes("synthetic media " + number));
             if (sidecar) await File.WriteAllTextAsync(Path.ChangeExtension(media, ".json"), Metadata(number), new UTF8Encoding(false));
             if (central) await File.WriteAllTextAsync(Path.Combine(Paths.MetadataDirectory, number + ".json"), Metadata(number), new UTF8Encoding(false));
             var entry = new DownloadHistoryEntry(Guid.NewGuid(), "Łódź " + number, Url(number), number.ToString(), "Channel", "720p", media, DateTimeOffset.UtcNow, "Completed",
-                QualityPresetId: "720p", PlaylistId: "original-playlist", PlaylistIndex: number, RequestedRange: MediaTimeRange.Full, WasLiveRecording: live, FileSizeBytes: new FileInfo(media).Length);
+                QualityPresetId: qualityId, PlaylistId: "original-playlist", PlaylistIndex: number, RequestedRange: MediaTimeRange.Full, WasLiveRecording: live, FileSizeBytes: new FileInfo(media).Length);
             await History.AddAsync(entry);
-            if (queue) { Queue.Add(new() { Id = entry.QueueItemId, JobSessionId = Guid.NewGuid(), SourceUrl = entry.SourceUrl, VideoId = entry.VideoId, Title = entry.Title, Status = DownloadStatus.Completed, FinalFile = media, QualityPresetId = "720p", RequestedRange = MediaTimeRange.Full }); await Queue.SaveAsync(); }
+            if (queue) { Queue.Add(new() { Id = entry.QueueItemId, JobSessionId = Guid.NewGuid(), SourceUrl = entry.SourceUrl, VideoId = entry.VideoId, Title = entry.Title, Status = DownloadStatus.Completed, FinalFile = media, QualityPresetId = qualityId, RequestedRange = MediaTimeRange.Full }); await Queue.SaveAsync(); }
             return entry;
         }
         public Task<OrganizerPlan> PlanAsync(DownloadOrganizerService service, int number = 1, bool requireJson = true) =>
@@ -83,6 +83,29 @@ public sealed class OrganizerTests(ITestOutputHelper output)
         await service.UndoAsync(journal.Id); Assert.Equal(original, f.History.Snapshot().Single());
         Assert.All(match.Files, file => { Assert.Equal(originals[file.Source], File.ReadAllBytes(file.Source)); Assert.False(File.Exists(file.Destination)); });
         Assert.False(await service.HasPendingRecoveryAsync());
+    }
+
+    [Fact]
+    public async Task OrganizerUsesTheInheritedPresetAndHonorsAnExplicitRowOverride()
+    {
+        await using var f = new Fixture();
+        var low = await f.SeedAsync(qualityId: "720");
+        var high = await f.SeedAsync(2, qualityId: "1080");
+        var service = f.Service();
+        var preset = DownloadPresetLibrary.Resolve(f.Settings.Current, new(Guid.NewGuid(), "1080p", 1, new(Quality: "1080")),
+            MediaTimeRange.Full, explicitDirectory: f.Destination);
+        var plan = await service.BuildPlanAsync([new OrganizerSourceList("Batch", f.Destination, Entries:
+            [new() { Url = low.SourceUrl, Quality = "best" }, new() { Url = high.SourceUrl, Quality = "best" },
+             new() { Url = low.SourceUrl, Quality = "720", HasExplicitQuality = true }])
+            { PreparedPreset = preset }], f.Source, true, true);
+        Assert.Equal(OrganizerMatchStatus.Attention, plan.Matches[0].Status);
+        Assert.Equal("1080", plan.Matches[0].RequestedQuality);
+        Assert.Equal(OrganizerMatchStatus.Found, plan.Matches[1].Status);
+        Assert.Equal("1080", plan.Matches[1].RequestedQuality);
+        Assert.Equal(OrganizerMatchStatus.Found, plan.Matches[2].Status);
+        Assert.Equal("720", plan.Matches[2].RequestedQuality);
+        var moved = await service.MoveSelectedAsync(plan, [plan.Matches[1].Id, plan.Matches[2].Id]);
+        Assert.Equal(OrganizerJournalState.Completed, moved.State);
     }
 
     [Fact]

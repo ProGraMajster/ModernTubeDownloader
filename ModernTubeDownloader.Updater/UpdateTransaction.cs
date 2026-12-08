@@ -52,17 +52,9 @@ public static class UpdateTransaction
                 throw new InvalidDataException("An existing application installation is required.");
 
             operation = UpdateOperation.LockInstallation;
-            using var owner = new Mutex(false, UpdatePackageSecurity.InstallationMutexName(installation));
-            bool acquired;
-            try { acquired = owner.WaitOne(0); }
-            catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired) throw new IOException("Another updater is handling this installation.");
-            try
-            {
-                operation = UpdateOperation.PrepareInstallation;
-                InstallOwned(installation, extracted, files, beforeCopy, observe, beforeCommit);
-            }
-            finally { owner.ReleaseMutex(); }
+            using var owner = UpdatePackageSecurity.LockInstallation(installation);
+            operation = UpdateOperation.PrepareInstallation;
+            InstallOwned(installation, extracted, files, beforeCopy, observe, beforeCommit);
         }
         catch (Exception error) when (error is not UpdateTransactionException)
         {
@@ -88,11 +80,13 @@ public static class UpdateTransaction
 
             if (!prior.Completed)
             {
-                observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Started, new(Total: prior.Files.Count), null);
+                observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Started,
+                    new(Total: prior.Files.Count, Code: prior.UsesWriteMarkers ? 2 : 1), null);
                 var recovery = RollBack(backup, prior, observe);
                 if (recovery.Status != UpdateRecoveryStatus.Restored)
                 {
-                    observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Failed, new(Files: prior.Files.Count), null);
+                    observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Failed,
+                        new(Total: prior.Files.Count, Errors: recovery.Failures.Count, Context: (int)recovery.Status), null);
                     throw new UpdateTransactionException(recovery.Status,
                         new(UpdateOperation.RecoverPreviousTransaction, new IOException("The previous installation could not be verified.")),
                         recovery.Failures);

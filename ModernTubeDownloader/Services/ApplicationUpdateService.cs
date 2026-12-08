@@ -547,8 +547,6 @@ public sealed partial class ApplicationUpdateService : IDisposable
                     _ => InstallerRecoveryStatus.Unknown
                 };
         }
-        catch (FileNotFoundException) { }
-        catch (DirectoryNotFoundException) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {
             logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Result, DiagnosticOutcome.Unavailable,

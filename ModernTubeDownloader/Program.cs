@@ -103,7 +103,9 @@ internal static class Program
                 paths.EnsureCreated();
                 using var recoveryLog = new FileAppLogger(paths.LogDirectory);
                 recoveryLog.Event(new(DiagnosticModule.Application, DiagnosticStage.Recover, DiagnosticOutcome.Denied,
-                    DiagnosticLevel.Error, OperationId: operation, Exception: error));
+                    DiagnosticLevel.Error, OperationId: operation, Exception: error,
+                    Counts: new(Code: error.Data[UpdatePackageSecurity.StartupJournalStateKey] is UpdatePackageSecurity.StartupJournalState state
+                        ? (int)state : null)));
                 var language = System.Globalization.CultureInfo.CurrentUICulture.Name;
                 FatalErrorReporter.ShowMessage("ModernTubeDownloader", new LocalizationService(language)["Startup.Recovery"]);
                 return 1;

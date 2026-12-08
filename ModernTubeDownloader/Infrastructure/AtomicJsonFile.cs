@@ -62,11 +62,13 @@ internal static class AtomicJsonFile
                              FileAccess.Write,
                              FileShare.None,
                              81920,
-                             FileOptions.Asynchronous | FileOptions.WriteThrough))
+                             FileOptions.Asynchronous))
             await using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
             {
                 await writer.WriteAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
                 await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                // This is the durability boundary before publication. Buffered writes
+                // do not each need a separate device flush before this one.
                 stream.Flush(flushToDisk: true);
             }
 

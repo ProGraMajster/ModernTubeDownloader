@@ -18,6 +18,11 @@ if (args is ["--history-search", var searchRoot, var searchRecords, var searchSt
     return;
 }
 if (args is ["--stage3b-active", var activeRoot]) { HeadlessQualification.MeasureActiveQueue(activeRoot); return; }
+if (args is ["--batch-analysis", var batchRoot, var batchRows, var batchWorkers])
+{
+    await BatchQualification.MeasureAsync(batchRoot, int.Parse(batchRows), int.Parse(batchWorkers));
+    return;
+}
 if (args is ["--stage3-queue"]) { await Stage3Workload.MeasureQueueAsync(); return; }
 if (args is ["--stage3-logs", var loggingRoot, var fakeTools]) { await Stage3Workload.MeasureLogsAsync(loggingRoot, fakeTools); return; }
 

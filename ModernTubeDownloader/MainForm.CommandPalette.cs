@@ -38,7 +38,7 @@ public sealed partial class MainForm
         try
         {
             var items = BuildCommands();
-            using var form = new CommandPaletteForm(services, text["CommandPalette.Title"], query => FilterCommands(items, query), shortcutEditor: true);
+            using var form = new CommandPaletteForm(services, text["CommandPalette.Title"], query => FilterCommands(items, query));
             await (PresentCommandPalette?.Invoke(form) ?? form.ShowDialog(this));
             chosen = form.Chosen;
         }
@@ -46,9 +46,9 @@ public sealed partial class MainForm
         finally { paletteOpen = false; }
 
         if (shutdownStarted) return;
-        if (chosen?.IsAvailable == true) chosen.Execute();
-        else if (previousFocus is { Visible: true, CanSelect: true } &&
+        if (previousFocus is { Visible: true, CanSelect: true } &&
             SettingsSearchIndex.IsWithin(previousFocus, currentView ?? content)) previousFocus.Select();
+        if (chosen?.IsAvailable == true) chosen.Execute();
     }
 
     private IReadOnlyList<PaletteItem> BuildCommands()
@@ -66,8 +66,8 @@ public sealed partial class MainForm
             NavigateTo("Nav.Downloads", AppPageId.Downloads, "Downloads.UrlPlaceholder", AppIconKind.Download),
             NavigateTo("Nav.Live", AppPageId.Live, "Live.Scheduled", AppIconKind.Live),
             NavigateTo("Nav.History", AppPageId.History, "History.Title", AppIconKind.History),
-            new(text["Other.Batch.Title"], text["Batch.Path"], () => _ = OpenBatchAsync()),
-            new(text["Organizer.Title"], text["Organizer.Source"], () => _ = OpenOrganizerAsync(), () => !organizerOpen),
+            new(text["Other.Batch.Title"], text["Batch.Path"], () => _ = OpenBatchAsync(), Icon: AppIconKind.Queue),
+            new(text["Organizer.Title"], text["Organizer.Source"], () => _ = OpenOrganizerAsync(), () => !organizerOpen, AppIconKind.Folder),
             NavigateTo("Nav.Settings", AppPageId.Settings, "Dashboard.InterfaceStyle", AppIconKind.Settings),
             new(text["Dashboard.SettingsSearch"], text["Nav.Settings"], () =>
             {

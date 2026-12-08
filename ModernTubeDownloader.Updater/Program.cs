@@ -22,6 +22,7 @@ internal static class Program
         InstallerProgressChannel? progress = null;
         var version = DiagnosticRecord.ExecutingVersion;
         string? targetVersion = null;
+        string? detectedVersion = null;
         var progressBuckets = new Dictionary<DiagnosticStage, int>();
         int omittedProgress = 0;
 
@@ -32,7 +33,8 @@ internal static class Program
                 var level = error is not null ? DiagnosticLevel.Error :
                     outcome == DiagnosticOutcome.Failed ? DiagnosticLevel.Warn : DiagnosticLevel.Info;
                 var entry = DiagnosticRecord.Create(new(DiagnosticModule.Updater, current, outcome, level, id,
-                    DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts) { TargetVersion = targetVersion }, session, version);
+                    DurationMs: elapsed.ElapsedMilliseconds, Exception: error, Counts: counts)
+                    { TargetVersion = targetVersion, DetectedVersion = detectedVersion }, session, version);
                 var file = requestPath + ".diagnostics.jsonl";
                 UpdatePackageSecurity.EnsureNoReparsePoints(file);
                 lock (logGate)
@@ -104,7 +106,7 @@ internal static class Program
             if (request.ExpectedProductVersion is { } expectedVersion)
             {
                 Record(stage = DiagnosticStage.Validate, DiagnosticOutcome.Started);
-                UpdatePackageSecurity.VerifyProductVersion(extracted, expectedVersion);
+                UpdatePackageSecurity.VerifyProductVersion(extracted, expectedVersion, version => detectedVersion = version);
                 Record(stage, DiagnosticOutcome.Completed);
             }
             stage = DiagnosticStage.Commit;
@@ -240,6 +242,7 @@ internal static class Program
     private static DiagnosticStage FailureStage(UpdateOperation? operation, DiagnosticStage fallback) => operation switch
     {
         UpdateOperation.VerifyInstalledFile => DiagnosticStage.VerifyInstallation,
+        UpdateOperation.LockInstallation => DiagnosticStage.Lock,
         UpdateOperation.InstallFile => DiagnosticStage.Replace,
         UpdateOperation.ReadJournal or UpdateOperation.RecoverPreviousTransaction => DiagnosticStage.Recover,
         UpdateOperation.InitializeJournal or UpdateOperation.WriteJournal or UpdateOperation.ReplaceJournal or
