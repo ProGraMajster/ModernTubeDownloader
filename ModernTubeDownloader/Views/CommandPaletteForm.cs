@@ -1,4 +1,5 @@
 using ModernFormsNext;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
 
@@ -39,7 +40,7 @@ internal sealed class CommandPaletteForm : Form
         Resizeable = false;
         ClientSize = new(560, 390);
         AccessibilityObject.AutomationId = "CommandPaletteWindow";
-        AppBranding.Apply(this);
+        AppWindowLifetime.Attach(this);
         AppUi.BindBackground(content);
         search.Placeholder = title;
         search.AccessibleName = title;
