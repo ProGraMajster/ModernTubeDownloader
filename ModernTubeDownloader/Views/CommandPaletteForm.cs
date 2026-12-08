@@ -37,7 +37,6 @@ internal sealed class CommandPaletteForm : Form
         AllowMaximize = false;
         AllowMinimize = false;
         Resizeable = false;
-        StartPosition = FormStartPosition.CenterParent;
         ClientSize = new(560, 390);
         AccessibilityObject.AutomationId = "CommandPaletteWindow";
         AppBranding.Apply(this);
@@ -67,6 +66,15 @@ internal sealed class CommandPaletteForm : Form
         InputBindings.Add(new KeyBinding(new DelegateCommand(ChooseCommand), new KeyGesture(Keys.Enter)));
         InputBindings.Add(new KeyBinding(new DelegateCommand(Close), new KeyGesture(Keys.Escape)));
         RefreshResults();
+    }
+
+    internal void CenterOn(Form owner)
+    {
+        StartPosition = FormStartPosition.Manual;
+        // The owner already has its monitor's transform. A newly created dialog
+        // can still report the scale of the other monitor before it is shown.
+        Location = owner.PointToScreen(new((owner.Size.Width - Size.Width) / 2,
+            (owner.Size.Height - Size.Height) / 2));
     }
 
     protected override void OnLoad(EventArgs e)

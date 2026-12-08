@@ -39,6 +39,7 @@ public sealed partial class MainForm
         {
             var items = BuildCommands();
             using var form = new CommandPaletteForm(services, text["CommandPalette.Title"], query => FilterCommands(items, query));
+            form.CenterOn(this);
             await (PresentCommandPalette?.Invoke(form) ?? form.ShowDialog(this));
             chosen = form.Chosen;
         }

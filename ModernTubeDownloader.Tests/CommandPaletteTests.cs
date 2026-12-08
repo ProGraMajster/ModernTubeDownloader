@@ -106,6 +106,10 @@ public sealed partial class ExperiencePresentationTests
             [new PaletteItem("Open", "", () => { })]))
         {
             var parent = host.Show(owner, new TestViewport(960, 600, scale));
+            Ui(host, () => form.CenterOn(owner));
+            var centered = owner.PointToScreen(new((owner.Size.Width - form.Size.Width) / 2,
+                (owner.Size.Height - form.Size.Height) / 2));
+            Assert.Equal(centered, form.Location);
             var window = host.ShowDialog(form, parent, new TestViewport(560, 390, scale));
             var panel = form.Controls.OfType<Panel>().Single();
             var search = Find<TextBox>(panel, "CommandPaletteSearch");
@@ -113,7 +117,7 @@ public sealed partial class ExperiencePresentationTests
             var close = Find<Button>(panel, "CommandPaletteClose");
             Assert.False(form.TitleBar.Visible);
             Assert.False(form.UseSystemDecorations);
-            Assert.Equal(FormStartPosition.CenterParent, form.StartPosition);
+            Assert.Equal(FormStartPosition.Manual, form.StartPosition);
             Assert.Same(search, window.FocusedControl);
             Assert.Equal(panel.Width - 32, search.Width);
             Assert.True(list.Top > search.Bottom);

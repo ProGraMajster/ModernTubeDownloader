@@ -35,6 +35,7 @@ internal sealed partial class SettingsView
                 SettingsSearchIndex.Find(entries, query, text.Culture))
                 .Select(entry => new PaletteItem($"{entry.Caption} · {entry.CategoryCaption}", entry.Description,
                     () => ActivateSettingsSearchResult(entry))).ToArray());
+        picker.CenterOn(owner);
         await (present?.Invoke(picker) ?? picker.ShowDialog(owner));
         picker.Chosen?.Execute();
     }
