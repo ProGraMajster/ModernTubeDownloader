@@ -334,7 +334,7 @@ internal sealed partial class DiagnosticsService : IDisposable
                 if (!filter.Matches(row)) continue;
                 evidence.Observe(row);
                 var folder = source.Installer ? "updater" : "logs";
-                output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open());
+                output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open()) { NewLine = "\n" };
                 await output.WriteLineAsync(JsonSerializer.Serialize(row, DiagnosticRecord.Json).AsMemory(), token).ConfigureAwait(false);
                 count++;
             }

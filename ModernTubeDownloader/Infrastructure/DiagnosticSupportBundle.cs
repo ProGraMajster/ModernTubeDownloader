@@ -9,6 +9,8 @@ internal static partial class DiagnosticSupportBundle
 {
     private const int MaxEntries = 1056, MaxManifest = 65536;
     private const long MaxArchive = 320L << 20;
+    // Older Windows exports added a carriage return to every JSONL record.
+    private const long MaxEntry = 26L << 20;
 
     [GeneratedRegex(@"\A(?:logs|updater)/events-[0-9]{3,4}\.jsonl\z", RegexOptions.CultureInvariant)]
     private static partial Regex EventPath();
@@ -24,7 +26,7 @@ internal static partial class DiagnosticSupportBundle
         foreach (var entry in zip.Entries)
         {
             if (!SafeName(entry.FullName) || !names.Add(entry.FullName) || entry.Length < 0 ||
-                entry.Length > new DiagnosticLogLimits().FileBytes || entry.Length > MaxArchive - declared)
+                entry.Length > MaxEntry || entry.Length > MaxArchive - declared)
                 throw Invalid();
             declared += entry.Length;
         }

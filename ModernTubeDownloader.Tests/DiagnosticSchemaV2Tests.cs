@@ -135,10 +135,30 @@ public sealed class DiagnosticSchemaV2Tests
             if (oversized)
             {
                 var block = new byte[65536];
-                for (var i = 0; i < 401; i++) stream.Write(block);
+                for (var i = 0; i < 417; i++) stream.Write(block);
             }
         }
         await Assert.ThrowsAsync<InvalidDataException>(() => DiagnosticSupportBundle.ReviewAsync(file, default));
+    }
+
+    [Fact]
+    public async Task BundleReviewAcceptsReleasedWindowsExportsWithCarriageReturnExpansion()
+    {
+        using var sandbox = new Scratch();
+        var file = Path.Combine(sandbox.Root, "support.zip");
+        var row = DiagnosticRecord.Create(new(DiagnosticModule.Application, DiagnosticStage.Startup, DiagnosticOutcome.Completed),
+            Guid.NewGuid(), "1.4.0") with { SchemaVersion = 1 };
+        var line = JsonSerializer.Serialize(row, DiagnosticRecord.Json).PadRight(7999) + "\r\n";
+        const int lines = 3277;
+        Assert.True(line.Length * lines > new DiagnosticLogLimits().FileBytes);
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
+        {
+            Add(zip, "manifest.json", """{"schemaVersion":1}""");
+            using var log = new StreamWriter(zip.CreateEntry("logs/events-000.jsonl").Open());
+            for (var index = 0; index < lines; index++) log.Write(line);
+        }
+        var report = await DiagnosticSupportBundle.ReviewAsync(file, default);
+        Assert.Contains("Accepted events **3277**. Event schemas **1**.", report);
     }
 
     [Fact]
