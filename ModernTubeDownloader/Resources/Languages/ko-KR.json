@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "전체 다운로드 대기열을 재개할까요? 이 목록 밖에서 대기 중인 기존 작업 {0}개도 시작될 수 있습니다. 기존의 동시 실행 수, 저장 공간, LIVE 제한은 계속 적용됩니다.",
   "Batch.Workflow.Prepared": "목록 준비 - 분석 또는 가져 오기 및 다운로드",
   "Batch.Workflow.Analyzing": "2 / 5 · 메타데이터 분석",
+  "Batch.Workflow.AnalysisProgress": "분석 완료: {0} · 대기 중: {1} · 분석 중: {2} · 오류: {3} · 예상 남은 시간: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · queue에 준비 작업 추가",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · queue에 추가 - 다운로드는 일시 중지",
   "Batch.Workflow.Downloading": "4 / 5 · Canonical 다운로드 큐는이 목록을 처리하고 있습니다.",

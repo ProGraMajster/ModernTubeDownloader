@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Obnovit celou frontu stahování? Tím se může spustit také {0} dříve čekajících úloh mimo tento seznam. Stávající pravidla souběhu, bezpečnosti úložiště a LIVE zůstávají v platnosti.",
   "Batch.Workflow.Prepared": "Seznam připraven - vyberte analýzu nebo import a stahování",
   "Batch.Workflow.Analyzing": "2 / 5 · Analýza metadat",
+  "Batch.Workflow.AnalysisProgress": "Analyzováno: {0} · Čeká: {1} · Aktivní: {2} · Chyby: {3} · Odhad zbývajícího času: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Přidání připravených pracovních míst do fronty",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Přidáno do fronty - stahování je pozastaveno",
   "Batch.Workflow.Downloading": "4 / 5 · Kanonická fronta ke stažení zpracovává tento seznam",

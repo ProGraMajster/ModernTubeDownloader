@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Obnoviť celý rad sťahovania? Môže sa tým spustiť aj {0} predtým čakajúcich úloh mimo tohto zoznamu. Existujúce pravidlá súbehu, bezpečnosti úložiska a LIVE zostávajú v platnosti.",
   "Batch.Workflow.Prepared": "Zoznam pripravený",
   "Batch.Workflow.Analyzing": "2 / 5 · Analýza metaúdajov",
+  "Batch.Workflow.AnalysisProgress": "Analyzované: {0} · Čakajúce: {1} · Aktívne: {2} · Chyby: {3} · Odhad zostávajúceho času: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Pridanie pripravených úloh do fronty",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Pridané do fronty sťahovania sú zastavené",
   "Batch.Workflow.Downloading": "4 / 5 · Kanonické sťahovanie fronty je spracovanie tohto zoznamu",

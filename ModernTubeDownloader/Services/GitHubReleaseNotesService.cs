@@ -31,7 +31,9 @@ internal sealed class GitHubReleaseNotesService
     private readonly TimeProvider clock;
     private readonly TimeSpan requestTimeout;
     private readonly SemaphoreSlim gate = new(1, 1);
+    private static readonly int[] PublicationRetryMs = [40, 120, 300];
     private DateTimeOffset requestAllowedAfter;
+    private bool stopped;
 
     internal GitHubReleaseNotesService(AppPaths paths, HttpClient http, IAppLogger logger,
         TimeProvider? timeProvider = null, TimeSpan? requestTimeout = null)
@@ -43,6 +45,13 @@ internal sealed class GitHubReleaseNotesService
         if (this.requestTimeout <= TimeSpan.Zero || this.requestTimeout > TimeSpan.FromMinutes(1))
             throw new ArgumentOutOfRangeException(nameof(requestTimeout));
         cacheDirectory = Path.Combine(Path.GetFullPath(paths.RootDirectory), "release-notes-cache");
+    }
+
+    internal async Task StopAsync()
+    {
+        await gate.WaitAsync().ConfigureAwait(false);
+        try { stopped = true; }
+        finally { gate.Release(); }
     }
 
     internal async Task<RemoteReleaseNotes?> FetchAsync(string installedVersion, bool forceRefresh,
@@ -57,6 +66,7 @@ internal sealed class GitHubReleaseNotesService
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (stopped) return null;
             var cached = await ReadCacheAsync(version, cancellationToken).ConfigureAwait(false);
             var now = clock.GetUtcNow();
             if ((!forceRefresh && cached is not null && now >= cached.ValidatedAt && now - cached.ValidatedAt < CacheLifetime)
@@ -199,10 +209,18 @@ internal sealed class GitHubReleaseNotesService
                 await stream.WriteAsync(bytes, token).ConfigureAwait(false);
                 await stream.FlushAsync(token).ConfigureAwait(false);
             }
-            token.ThrowIfCancellationRequested();
-            UpdatePackageSecurity.EnsureNoReparsePoints(temporaryPath);
-            UpdatePackageSecurity.EnsureNoReparsePoints(destination);
-            File.Move(temporaryPath, destination, true);
+            for (var attempt = 0; ; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                UpdatePackageSecurity.EnsureNoReparsePoints(temporaryPath);
+                UpdatePackageSecurity.EnsureNoReparsePoints(destination);
+                try { File.Move(temporaryPath, destination, overwrite: true); break; }
+                catch (IOException error) when (attempt < PublicationRetryMs.Length &&
+                    error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+                {
+                    await Task.Delay(PublicationRetryMs[attempt], token).ConfigureAwait(false);
+                }
+            }
             temporaryPath = null;
             TrimCache(destination);
         }

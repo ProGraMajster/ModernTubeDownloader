@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Reprendre la file globale de téléchargement ? Cela peut également démarrer {0} tâches en attente provenant d’autres listes. Les règles existantes de concurrence, de stockage et de LIVE restent applicables.",
   "Batch.Workflow.Prepared": " Liste préparée — choisissez l'analyse ou Importer et télécharger",
   "Batch.Workflow.Analyzing": "2 / 5 · Analyse des métadonnées",
+  "Batch.Workflow.AnalysisProgress": "Analysés : {0} · En attente : {1} · En cours : {2} · Erreurs : {3} · Temps restant estimé : {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Ajout d'emplois préparés à la file d'attente",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Ajouté à la file d'attente — les téléchargements sont interrompus",
   "Batch.Workflow.Downloading": "4 / 5 · La file d'attente de téléchargement canonique traite cette liste",

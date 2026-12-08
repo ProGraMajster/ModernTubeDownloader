@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "¿Reanudar toda la cola de descargas? También podrían iniciarse {0} tareas anteriores pendientes que no pertenecen a esta lista. Se mantienen los límites de tareas simultáneas, las comprobaciones de almacenamiento y las reglas de LIVE.",
   "Batch.Workflow.Prepared": "Lista preparada: elige Analizar o Importar y descargar",
   "Batch.Workflow.Analyzing": "2 / 5 · Análisis de metadatos",
+  "Batch.Workflow.AnalysisProgress": "Analizados: {0} · Pendientes: {1} · Activos: {2} · Errores: {3} · Tiempo restante estimado: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Añadiendo trabajos preparados a la cola",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Añadido a la cola; las descargas están en pausa",
   "Batch.Workflow.Downloading": "4 / 5 · La cola de descargas está procesando esta lista",

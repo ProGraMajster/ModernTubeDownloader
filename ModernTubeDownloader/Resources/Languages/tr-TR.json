@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Genel indirme kuyruğu sürdürülsün mü? Bu listede olmayan, önceden bekleyen {0} görev de başlayabilir. Mevcut eşzamanlılık, depolama ve LIVE kuralları geçerliliğini korur.",
   "Batch.Workflow.Prepared": "Hazırlanan Liste - analiz veya Import & Download seçin",
   "Batch.Workflow.Analyzing": "2 / 5 · Zenginleştirilmiş metadata",
+  "Batch.Workflow.AnalysisProgress": "Analiz edilen: {0} · Bekleyen: {1} · Devam eden: {2} · Hatalar: {3} · Tahmini kalan süre: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · kuyruklara hazır işleri ekleme",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · kuyruklara eklendi - indirmeler duraklanır",
   "Batch.Workflow.Downloading": "4 / 5 · Canonical indir kuyruğu bu listeyi işleme",

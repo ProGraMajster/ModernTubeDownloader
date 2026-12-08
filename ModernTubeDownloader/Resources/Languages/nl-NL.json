@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "De algemene downloadwachtrij hervatten? Hierdoor kunnen ook {0} eerder wachtende taken buiten deze lijst starten. De bestaande regels voor gelijktijdige taken, opslag en LIVE blijven gelden.",
   "Batch.Workflow.Prepared": " Lijst voorbereide keuze analyse of import & download",
   "Batch.Workflow.Analyzing": "2/5 · Analyse van metagegevens",
+  "Batch.Workflow.AnalysisProgress": "Geanalyseerd: {0} · Wachtend: {1} · Actief: {2} · Fouten: {3} · Geschatte resterende tijd: {4}",
   "Batch.Workflow.Queueing": "3/5 · Het toevoegen van voorbereide taken aan de wachtrij",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Aan wachtrij toegevoegd worden de downloads gepauzeerd",
   "Batch.Workflow.Downloading": "4 / 5 · Canonische download wachtrij verwerkt deze lijst",

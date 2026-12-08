@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Retomar toda a fila de downloads? Isso também pode iniciar {0} tarefas anteriores pendentes que não pertencem a esta lista. Os limites de tarefas simultâneas, as verificações de armazenamento e as regras de LIVE continuam valendo.",
   "Batch.Workflow.Prepared": "Lista preparada: escolha Analisar ou Importar e baixar",
   "Batch.Workflow.Analyzing": "2 / 5 · Analisando metadados",
+  "Batch.Workflow.AnalysisProgress": "Analisados: {0} · Pendentes: {1} · Em andamento: {2} · Erros: {3} · Tempo restante estimado: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Adicionando trabalhos preparados à fila",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Adicionado à fila: os downloads estão pausados",
   "Batch.Workflow.Downloading": "4 / 5 · A fila de downloads está processando esta lista",

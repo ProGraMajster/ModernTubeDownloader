@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Die gesamte Download-Warteschlange fortsetzen? Dabei können auch {0} bereits wartende Aufgaben außerhalb dieser Liste starten. Bestehende Grenzen für parallele Downloads, Speicherplatz und LIVE gelten weiterhin.",
   "Batch.Workflow.Prepared": "Liste vorbereitet – Analyse oder Importieren und herunterladen wählen",
   "Batch.Workflow.Analyzing": "2 / 5 · Metadaten analysieren",
+  "Batch.Workflow.AnalysisProgress": "Analysiert: {0} · Ausstehend: {1} · Aktiv: {2} · Fehler: {3} · Geschätzte Restzeit: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Vorbereitete Aufgaben zur Warteschlange hinzufügen",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Zur Warteschlange hinzugefügt – Downloads sind angehalten",
   "Batch.Workflow.Downloading": "4 / 5 · Die gemeinsame Download-Warteschlange verarbeitet diese Liste",

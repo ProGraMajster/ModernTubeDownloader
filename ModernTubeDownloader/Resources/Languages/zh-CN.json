@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "是否恢复整个下载队列？这也可能启动此列表之外原先等待的 {0} 个任务。现有的并发数、存储空间和 LIVE 限制仍然有效。",
   "Batch.Workflow.Prepared": "已准备的列表 - 选择分析或导入和下载",
   "Batch.Workflow.Analyzing": "2/5 分析元数据",
+  "Batch.Workflow.AnalysisProgress": "已分析：{0} · 等待中：{1} · 分析中：{2} · 错误：{3} · 预计剩余时间：{4}",
   "Batch.Workflow.Queueing": "3 / 5 + 将已准备好的任务添加到队列中",
   "Batch.Workflow.WaitingForQueue": "3 / 5 —— 添加到队列中 — 下载暂停",
   "Batch.Workflow.Downloading": "4 / 5 / 常规下载队列正在处理此列表",

@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "ダウンロードキュー全体を再開しますか？この一覧以外で待機している {0} 件のタスクも開始される可能性があります。同時実行数、保存領域、LIVE に関する既存の制限は引き続き適用されます。",
   "Batch.Workflow.Prepared": "一覧の準備ができました。分析またはインポートしてダウンロードを選んでください",
   "Batch.Workflow.Analyzing": "2 / 5 · メタデータを分析中",
+  "Batch.Workflow.AnalysisProgress": "分析済み: {0} · 待機中: {1} · 分析中: {2} · エラー: {3} · 推定残り時間: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · 準備済みのタスクをキューに追加中",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · キューに追加しました。ダウンロードは一時停止中です",
   "Batch.Workflow.Downloading": "4 / 5 · 共通のダウンロードキューでこの一覧を処理中",

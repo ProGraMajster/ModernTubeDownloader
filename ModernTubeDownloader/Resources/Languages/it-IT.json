@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Riprendere l'intera coda di download? Potrebbero avviarsi anche {0} attività precedenti in attesa che non appartengono a questo elenco. Restano validi i limiti delle attività simultanee, i controlli di archiviazione e le regole LIVE.",
   "Batch.Workflow.Prepared": "Elenco preparato: scegli Analizza oppure Importa e scarica",
   "Batch.Workflow.Analyzing": "2 / 5 · Analisi dei metadati",
+  "Batch.Workflow.AnalysisProgress": "Analizzati: {0} · In attesa: {1} · In corso: {2} · Errori: {3} · Tempo rimanente stimato: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Aggiunta di lavori preparati alla coda",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Aggiunto alla coda: i download sono in pausa",
   "Batch.Workflow.Downloading": "4 / 5 · La coda di download sta elaborando questo elenco",

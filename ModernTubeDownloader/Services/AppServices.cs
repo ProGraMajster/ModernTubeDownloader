@@ -233,6 +233,7 @@ public sealed class AppServices : IDisposable
             }
         }
         await Drain("updates", Updates.StopAsync).ConfigureAwait(false);
+        await Drain("release notes", ReleaseNotes.StopAsync).ConfigureAwait(false);
         await Drain("batch", Batch.StopAsync).ConfigureAwait(false);
         await Drain("organizer", Organizer.StopAsync).ConfigureAwait(false);
         if (Notifications is not null) await Drain("notifications", () => Notifications.DisposeAsync().AsTask()).ConfigureAwait(false);

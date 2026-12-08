@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Folytatja a teljes letöltési várólistát? Ezzel a listán kívüli {0} korábbi várakozó feladat is elindulhat. A párhuzamosságra, tárhelyre és LIVE-ra vonatkozó szabályok továbbra is érvényesek.",
   "Batch.Workflow.Prepared": "Lista elkészítve - válasszon elemzést vagy importáljunk & letöltést",
   "Batch.Workflow.Analyzing": "2 / 5 · metaadatok elemzése",
+  "Batch.Workflow.AnalysisProgress": "Elemezve: {0} · Várakozik: {1} · Folyamatban: {2} · Hibák: {3} · Becsült hátralévő idő: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Előkészületek hozzáadása a sorba",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Hozzáadva a sorba - a letöltések szünetelnek",
   "Batch.Workflow.Downloading": "4 / 5 · Canonical letöltési sor feldolgozza ezt a listát",
