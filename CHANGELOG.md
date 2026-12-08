@@ -7,6 +7,7 @@
 - Batch Import reports completed, waiting, active and failed analyses with an estimated time remaining. It distinguishes analysis deadlines from user cancellation and malformed CSV headers from interrupted imports. CSV and JSON exports publish complete results without overwriting existing files.
 - Organizer verifies Batch media using the effective named-preset quality, including explicit row overrides.
 - Performance diagnostics count GDI and USER objects and tracked child processes.
+- Release-note cache publication retries transient Windows sharing errors and finishes admitted writes before application shutdown completes.
 
 [Stabilization report](docs/development/1.4.1/MODERNTUBEDOWNLOADER-1.4.1-STABILIZATION-REPORT.md) · [Update recovery](docs/development/1.4.1/UPDATE-RECOVERY.md)
 
