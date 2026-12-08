@@ -221,7 +221,10 @@ internal sealed partial class BatchImportView
         var attention = entries.Count(entry => entry.Status == BatchEntryStatus.AuthRequired);
         var added = entries.Count(entry => entry.QueueItemId is not null);
         workflowFacts.Text = t.Get("Batch.Workflow.Facts", entries.Count, ready, duplicates, errors, attention, added);
-        workflowCurrent.Text = entries.FirstOrDefault(entry => entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Downloading)?.Title ?? "";
+        workflowCurrent.Text = session is { } analyzed && services.Batch.ReadAnalysisProgress(analyzed) is { } analysis
+            ? t.Get("Batch.Workflow.AnalysisProgress", analysis.Completed, analysis.Waiting, analysis.Active, analysis.Failures,
+                analysis.Remaining is { } eta ? eta.ToString("g", t.Culture) : "—")
+            : entries.FirstOrDefault(entry => entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Downloading)?.Title ?? "";
         var destination = session?.OutputDirectory ?? services.Settings.Current.FinalOutputDirectory;
         destinationResolved.Text = destination + (session?.DestinationConfirmed == false ? "  •  " + t["Batch.Error.DestinationConflict"] : "");
         overallTip.SetToolTip(destinationResolved, destinationResolved.Text);

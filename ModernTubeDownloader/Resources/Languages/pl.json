@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Wznowić całą kolejkę pobierania? Może to również uruchomić {0} wcześniejszych oczekujących zadań spoza tej listy. Obowiązują dotychczasowe limity, kontrola nośnika i zasady LIVE.",
   "Batch.Workflow.Prepared": "Lista przygotowana — wybierz analizę lub Importuj i pobierz",
   "Batch.Workflow.Analyzing": "2 / 5 · Analiza metadanych",
+  "Batch.Workflow.AnalysisProgress": "Przeanalizowane: {0} · Oczekujące: {1} · Aktywne: {2} · Błędy: {3} · Szacowany czas: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Przekazywanie gotowych zadań do kolejki",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Dodano do kolejki — pobieranie jest wstrzymane",
   "Batch.Workflow.Downloading": "4 / 5 · Kolejka pobierania przetwarza tę listę",

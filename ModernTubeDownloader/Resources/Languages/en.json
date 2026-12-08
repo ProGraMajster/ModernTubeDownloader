@@ -1529,6 +1529,7 @@
   "Batch.ResumeQueue.Confirm": "Resume the global download queue? This can also start {0} earlier pending jobs outside this list. The existing concurrency, storage and LIVE rules remain in effect.",
   "Batch.Workflow.Prepared": "List prepared — choose analysis or Import & Download",
   "Batch.Workflow.Analyzing": "2 / 5 · Analyzing metadata",
+  "Batch.Workflow.AnalysisProgress": "Analyzed: {0} · Waiting: {1} · Active: {2} · Errors: {3} · Estimated time left: {4}",
   "Batch.Workflow.Queueing": "3 / 5 · Adding prepared jobs to the queue",
   "Batch.Workflow.WaitingForQueue": "3 / 5 · Added to queue — downloads are paused",
   "Batch.Workflow.Downloading": "4 / 5 · Canonical download queue is processing this list",

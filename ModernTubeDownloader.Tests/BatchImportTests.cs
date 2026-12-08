@@ -406,9 +406,17 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
         await using var f = new Fixture(); var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var service = f.Service(async (url, token) => { started.TrySetResult(); await Task.Delay(80, token); return new(url, Metadata(url), null, null); });
         var session = await service.ImportAsync(await f.File(".txt", string.Join('\n', Enumerable.Range(0, 15).Select(i => "https://example.test/" + i))), workers: 1);
-        var operation = service.StartAsync(session); await started.Task; await service.SetPausedAsync(session, true); await service.SetPausedAsync(session, true);
+        var operation = service.StartAsync(session);
+        await started.Task;
+        await service.SetPausedAsync(session, true);
+        await service.SetPausedAsync(session, true);
+        var paused = Assert.IsType<BatchImportService.AnalysisProgress>(service.ReadAnalysisProgress(session));
+        Assert.Null(paused.Remaining);
+        Assert.InRange(paused.Active, 0, 1);
+        Assert.Equal(15, paused.Completed + paused.Active + paused.Waiting);
         await Task.Delay(160); Assert.InRange(session.Snapshot().Count(row => row.Status == BatchEntryStatus.Ready), 0, 1);
         await service.CancelAsync(); await operation; Assert.True(session.Paused);
+        Assert.Null(service.ReadAnalysisProgress(session));
         await service.StartAsync(session); Assert.Equal(15, service.Page(session, BatchFilter.Ready, "", 0).Total);
     }
     [Fact]

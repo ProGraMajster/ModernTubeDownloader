@@ -4,7 +4,7 @@
 
 - Update startup and installation coordinate the locks used by the 1.3.x and 1.4.0 updaters. Diagnostics report the available version evidence, recovery state and missing installer result separately.
 - The Command Palette opens as a centered, compact dialog without window chrome. It lays out its controls before display and restores keyboard focus when dismissed. Its shortcut is configurable in Settings → Personalization.
-- Batch Import reports analysis deadlines as failures, distinguishes rejected CSV headers from interrupted imports, and publishes completed CSV and JSON exports without overwriting existing files. Analysis diagnostics include completed rows and worker concurrency.
+- Batch Import reports completed, waiting, active and failed analyses with an estimated time remaining. It distinguishes analysis deadlines from user cancellation and malformed CSV headers from interrupted imports. CSV and JSON exports publish complete results without overwriting existing files.
 - Organizer verifies Batch media using the effective named-preset quality, including explicit row overrides.
 - Performance diagnostics count GDI and USER objects and tracked child processes.
 

@@ -18,7 +18,7 @@
             "items": [
               "The command palette opens centered on its owner with search focus and a compact layout.",
               "Update diagnostics distinguish installation locks and journal states, and report expected and detected package versions when available.",
-              "Batch analysis logs the number of completed rows, failures, configured workers and peak concurrency. Performance samples include GDI and USER objects and tracked child process counts."
+              "Batch shows completed, waiting, active and failed analyses with an estimated time remaining. Performance samples include GDI and USER objects and tracked child process counts."
             ]
           },
           {
@@ -52,7 +52,7 @@
             "items": [
               "Paleta poleceń otwiera się na środku okna aplikacji, z kompaktowym układem i fokusem w polu wyszukiwania.",
               "Diagnostyka aktualizacji rozróżnia blokady instalacji i stany dziennika. Rejestruje też oczekiwaną i wykrytą wersję paczki, jeśli są dostępne.",
-              "Diagnostyka importu wsadowego pokazuje liczbę zakończonych analiz i błędów oraz liczbę skonfigurowanych i jednocześnie pracujących procesów analizy. Próbki wydajności uwzględniają obiekty GDI i USER oraz śledzone procesy potomne."
+              "Import wsadowy pokazuje liczbę analiz zakończonych, oczekujących, aktywnych i nieudanych oraz szacowany czas do końca. Próbki wydajności uwzględniają obiekty GDI i USER oraz śledzone procesy potomne."
             ]
           },
           {

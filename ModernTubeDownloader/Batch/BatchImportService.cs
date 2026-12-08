@@ -21,6 +21,7 @@ public sealed partial class BatchImportService : IDisposable
     private readonly object sync = new();
     private CancellationTokenSource? analysisCancellation;
     private Task analysis = Task.CompletedTask;
+    private AnalysisRun? analysisRun;
     private readonly SemaphoreSlim openGate = new(1, 1);
     private readonly SemaphoreSlim importGate = new(1, 1);
     private readonly SemaphoreSlim destinationGate = new(1, 1);
@@ -32,6 +33,33 @@ public sealed partial class BatchImportService : IDisposable
     private readonly HashSet<Task> handoffs = [];
     private TaskCompletionSource resume = NewSignal();
     private Task? stopping;
+    private sealed class AnalysisRun(Guid sessionId, int total, int workers)
+    {
+        internal Guid SessionId { get; } = sessionId;
+        internal int Total { get; } = total;
+        internal int Workers { get; } = workers;
+        internal int Completed, Active, PeakWorkers, Failures;
+        internal long CompletedTicks;
+    }
+
+    internal sealed record AnalysisProgress(int Completed, int Waiting, int Active, int Failures, TimeSpan? Remaining);
+
+    internal AnalysisProgress? ReadAnalysisProgress(BatchImportSession session)
+    {
+        if (Volatile.Read(ref analysisRun) is not { } run || run.SessionId != session.Id) return null;
+        var completed = Volatile.Read(ref run.Completed);
+        var active = Volatile.Read(ref run.Active);
+        var pending = Math.Max(0, run.Total - completed - active);
+        TimeSpan? remaining = null;
+        if (!session.Paused && completed > 0 && completed < run.Total)
+        {
+            var average = (double)Interlocked.Read(ref run.CompletedTicks) / System.Diagnostics.Stopwatch.Frequency / completed;
+            var batches = (run.Total - completed) / (double)Math.Max(1, Volatile.Read(ref run.PeakWorkers));
+            remaining = TimeSpan.FromSeconds(average * batches);
+        }
+        return new(completed, pending, active, Volatile.Read(ref run.Failures), remaining);
+    }
+
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     public BatchImportService(BatchSessionStore store, Func<string, CancellationToken, Task<SourceCheckResult>> check,
         DownloadQueueService queue, SettingsService settings, IAppLogger logger, Func<IReadOnlySet<Guid>>? completedHistoryIds = null)
@@ -174,7 +202,9 @@ public sealed partial class BatchImportService : IDisposable
                 !string.IsNullOrEmpty(entry.Identity) && entry.ErrorKey is not ("Batch.Error.Url" or "Batch.Error.Schema" or "Batch.Error.CsvRow" or "Batch.Error.Quality" or "Batch.Error.Container" or "Range.Error.Invalid") &&
                 (entry.Status is BatchEntryStatus.Pending or BatchEntryStatus.Failed or BatchEntryStatus.Cancelled or BatchEntryStatus.AuthRequired) &&
                 (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Id).ToArray();
-            analysis = Task.Run(() => AnalyzeAsync(session, ids, analysisCancellation.Token));
+            var run = new AnalysisRun(session.Id, ids.Length, Math.Clamp(session.AnalysisWorkers, 1, 8));
+            Volatile.Write(ref analysisRun, run);
+            analysis = Task.Run(() => AnalyzeAsync(session, ids, run, analysisCancellation.Token));
             return NotifyWhenFinishedAsync(analysis, session);
         }
     }
@@ -191,19 +221,14 @@ public sealed partial class BatchImportService : IDisposable
         try { await Task.WhenAll(pending, workflow).ConfigureAwait(false); }
         catch (Exception error) { logger.Error("Batch preparation stopped with a previously reported failure.", error); }
     }
-    private async Task AnalyzeAsync(BatchImportSession session, Guid[] ids, CancellationToken token)
+    private async Task AnalyzeAsync(BatchImportSession session, Guid[] ids, AnalysisRun run, CancellationToken token)
     {
         var cursor = -1; var workersCompleted = false;
-        var failureRecords = 0;
-        var analyzed = 0;
-        var active = 0;
-        var peakWorkers = 0;
-        var workers = Math.Clamp(session.AnalysisWorkers, 1, 8);
         var operation = Guid.NewGuid();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match, DiagnosticOutcome.Started, OperationId: operation,
-            Counts: new(Items: ids.Length, Total: session.ImportedCount, Context: workers)));
-        try { await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => Worker())); workersCompleted = true; }
+            Counts: new(Items: ids.Length, Total: session.ImportedCount, Context: run.Workers)));
+        try { await Task.WhenAll(Enumerable.Range(0, run.Workers).Select(_ => Worker())); workersCompleted = true; }
         finally
         {
             try
@@ -211,15 +236,16 @@ public sealed partial class BatchImportService : IDisposable
                 session.Paused = true;
                 session.WorkflowPhase = token.IsCancellationRequested ? BatchWorkflowPhase.Cancelled : BatchWorkflowPhase.Prepared;
                 await store.SaveSessionAsync(session);
-                if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (analyzed, session.ImportedCount));
+                if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (run.Completed, session.ImportedCount));
             }
             catch { workersCompleted = false; throw; }
             finally
             {
+                Volatile.Write(ref analysisRun, null);
                 logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match,
                     token.IsCancellationRequested ? DiagnosticOutcome.Cancelled : workersCompleted ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
                     workersCompleted ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, DurationMs: clock.ElapsedMilliseconds,
-                    Counts: new(Items: analyzed, Total: ids.Length, Errors: failureRecords, Active: peakWorkers, Context: workers)));
+                    Counts: new(Items: run.Completed, Total: ids.Length, Errors: run.Failures, Active: run.PeakWorkers, Context: run.Workers)));
             }
         }
         async Task Worker()
@@ -241,17 +267,18 @@ public sealed partial class BatchImportService : IDisposable
                     RestoreEntryIfOwned(session, owner, entry.Revision, original);
                     throw;
                 }
-                NotifySession(session);
                 var rowOperation = Guid.NewGuid();
                 Exception? failureError = null;
                 entry.FailureEvidence = null;
                 using var correlation = ProcessLogContext.Begin(rowOperation, 0, "batch-entry");
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(AnalysisTimeout);
-                var running = Interlocked.Increment(ref active);
+                var rowStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                var running = Interlocked.Increment(ref run.Active);
                 int previous;
-                do { previous = Volatile.Read(ref peakWorkers); }
-                while (running > previous && Interlocked.CompareExchange(ref peakWorkers, running, previous) != previous);
+                do { previous = Volatile.Read(ref run.PeakWorkers); }
+                while (running > previous && Interlocked.CompareExchange(ref run.PeakWorkers, running, previous) != previous);
+                NotifySession(session);
                 try
                 {
                     var result = await check(entry.Url, deadline.Token);
@@ -288,15 +315,16 @@ public sealed partial class BatchImportService : IDisposable
                     failureError = new TimeoutException("Batch analysis deadline exceeded.");
                 }
                 catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; }
-                finally { Interlocked.Decrement(ref active); }
+                finally { Interlocked.Decrement(ref run.Active); }
                 if ((entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired) &&
-                    Interlocked.Increment(ref failureRecords) <= 256)
+                    Interlocked.Increment(ref run.Failures) <= 256)
                     entry.FailureEvidence = FailureEvidence.Record(logger, DiagnosticModule.Batch, DiagnosticStage.Match, rowOperation,
                         operation, failureError, failureError is null ? null : DownloadFailureClassifier.Classify(failureError), key: entry.ErrorKey);
                 lock (session.Sync)
                 { entry.Revision = session.ById[entry.Id].Revision + 1; session.ById[entry.Id] = entry; session.Entries[entry.Ordinal - 1] = entry; entry = entry.Copy(); }
                 await store.SaveEntryAsync(session, entry);
-                Interlocked.Increment(ref analyzed);
+                Interlocked.Add(ref run.CompletedTicks, System.Diagnostics.Stopwatch.GetTimestamp() - rowStarted);
+                Interlocked.Increment(ref run.Completed);
                 NotifySession(session);
             }
         }
