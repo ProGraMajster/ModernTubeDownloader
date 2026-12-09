@@ -205,7 +205,8 @@ internal sealed partial class OrganizerForm
             refreshJournals.SetBounds(14, journals.Bottom + 8, journalAction, line);
             recover.SetBounds(refreshJournals.Right + 6, refreshJournals.Top, journalAction, line);
             undo.SetBounds(recover.Right + 6, refreshJournals.Top, journalAction, line);
-            inspector.Height = undo.Bottom + 14;
+            recoverBatch.SetBounds(14, undo.Bottom + 6, detailWidth, line);
+            inspector.Height = recoverBatch.Bottom + 14;
 
             status.SetBounds(16, 8, Math.Max(1, footer.Width - 32), statusHeight);
             progress.SetBounds(16, status.Bottom + 4, Math.Max(1, footer.Width - 32), 8);

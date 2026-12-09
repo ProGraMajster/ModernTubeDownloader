@@ -52,6 +52,19 @@ public sealed class ReleaseNotesCatalogTests
     }
 
     [Theory]
+    [InlineData("pl", "Tryb wsparcia", "przerwane przenoszenia")]
+    [InlineData("en", "Support Mode", "interrupted Organizer")]
+    public void Stable141NotesOfferTheReviewedSupportAndRecoverySteps(string language, string support, string recovery)
+    {
+        var notes = Assert.IsType<InstalledReleaseNotes>(ReleaseNotesCatalog.ForInstalled("1.4.1", language));
+        Assert.False(notes.IsLanguageFallback);
+        Assert.Equal(new[] { "new", "improved", "fixed", "limitations" }, notes.Sections.Select(section => section.Category));
+        Assert.Contains(notes.Sections[0].Items, line => line.Contains(support, StringComparison.Ordinal));
+        Assert.Contains(notes.Sections[0].Items, line => line.Contains(recovery, StringComparison.Ordinal));
+        Assert.All(notes.Sections, section => Assert.NotEmpty(section.Items));
+    }
+
+    [Theory]
     [InlineData("pl", false)] [InlineData("en", false)] [InlineData("ja-JP", true)]
     public void StableVersionHasItsOwnFourCategoriesAndExactOfficialLink(string language, bool fallback)
     {

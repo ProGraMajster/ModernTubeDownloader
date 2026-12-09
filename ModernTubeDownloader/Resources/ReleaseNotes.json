@@ -10,7 +10,8 @@
             "title": "New",
             "items": [
               "Configure or disable the command palette shortcut in Settings → Personalization.",
-              "Use Support Mode in the Diagnostics Center to capture a specific issue, export a report and review diagnostic ZIP files locally."
+              "Use Support Mode in the Diagnostics Center to capture a specific issue for 15, 30 or 60 minutes or until you stop it. Choose a module and mark when you began reproducing the problem and when it occurred.",
+              "Review interrupted Organizer moves together. The summary shows which operations can resume, which conflict, and which need unavailable storage or individual review. Confirm to resume the verified moves."
             ]
           },
           {
@@ -19,7 +20,8 @@
             "items": [
               "The command palette opens centered on its owner with search focus and a compact layout.",
               "Update diagnostics distinguish installation locks and journal states, and report expected and detected package versions when available.",
-              "Batch shows completed, waiting, active and failed analyses with an estimated time remaining. Performance samples include GDI and USER objects and tracked child process counts."
+              "Batch shows completed, waiting, active and failed analyses with an estimated time remaining.",
+              "Diagnostic ZIPs include a local report with reason codes, related operations and available memory or DPI measurements. You can review a ZIP from another computer in the Diagnostics Center. Earlier structured logs remain readable."
             ]
           },
           {
@@ -28,7 +30,8 @@
             "items": [
               "Startup and the updater honor the installation locks used by both supported updater families.",
               "Batch analysis reports metadata timeouts separately from user cancellation. Cancelled exports leave the destination untouched, and malformed CSV headers are reported as rejected input.",
-              "Organizer uses the effective quality from a named Batch preset when matching and rechecking files. Explicit row quality still takes precedence."
+              "Organizer uses the effective quality from a named Batch preset when matching and rechecking files. Explicit row quality still takes precedence. Recovery rechecks file identity and the History and Queue references before making changes.",
+              "The release-notes cache finishes accepted writes during normal shutdown and retries transient Windows file-sharing errors."
             ]
           },
           {
@@ -45,7 +48,8 @@
             "title": "Nowości",
             "items": [
               "Skrót palety poleceń można zmienić lub wyłączyć w sekcji Ustawienia → Personalizacja.",
-              "Tryb wsparcia w Centrum diagnostycznym pozwala zapisać przebieg odtwarzania problemu, wyeksportować raport i przeanalizować pakiet ZIP lokalnie."
+              "Tryb wsparcia w Centrum diagnostycznym można włączyć na 15, 30 lub 60 minut albo do ręcznego wyłączenia. Wybierz moduł i zaznacz rozpoczęcie odtwarzania problemu oraz moment jego wystąpienia.",
+              "Organizator pozwala wspólnie przejrzeć przerwane przenoszenia. Podsumowanie wskazuje operacje gotowe do wznowienia, konflikty i przypadki wymagające dostępu do dysku lub osobnego sprawdzenia. Wznów sprawdzone przenoszenia po potwierdzeniu."
             ]
           },
           {
@@ -54,7 +58,8 @@
             "items": [
               "Paleta poleceń otwiera się na środku okna aplikacji, z kompaktowym układem i fokusem w polu wyszukiwania.",
               "Diagnostyka aktualizacji rozróżnia blokady instalacji i stany dziennika. Rejestruje też oczekiwaną i wykrytą wersję paczki, jeśli są dostępne.",
-              "Import wsadowy pokazuje liczbę analiz zakończonych, oczekujących, aktywnych i nieudanych oraz szacowany czas do końca. Próbki wydajności uwzględniają obiekty GDI i USER oraz śledzone procesy potomne."
+              "Pobieranie wsadowe pokazuje liczbę analiz zakończonych, oczekujących, aktywnych i nieudanych oraz szacowany czas do końca.",
+              "Pakiet diagnostyczny ZIP zawiera lokalny raport z kodami przyczyn, powiązanymi operacjami i dostępnymi pomiarami pamięci lub DPI. Centrum diagnostyczne otwiera też pakiety z innych komputerów i odczytuje wcześniejsze logi strukturalne."
             ]
           },
           {
@@ -63,7 +68,8 @@
             "items": [
               "Aplikacja i aktualizator respektują blokady instalacji używane przez obie obsługiwane rodziny aktualizatorów.",
               "Przekroczenie czasu analizy metadanych jest odróżniane od anulowania. Anulowany eksport nie zmienia pliku docelowego, a uszkodzony nagłówek CSV jest zgłaszany jako błąd danych wejściowych.",
-              "Organizator uwzględnia jakość z nazwanego zestawu importu wsadowego przy dopasowywaniu i ponownym sprawdzaniu plików. Jakość ustawiona dla konkretnej pozycji nadal ma pierwszeństwo."
+              "Organizator uwzględnia jakość z nazwanego zestawu pobierania wsadowego. Jakość konkretnej pozycji nadal ma pierwszeństwo. Przed wznowieniem Organizator ponownie sprawdza tożsamość plików oraz powiązania w Historii i kolejce.",
+              "Pamięć podręczna informacji o wydaniu kończy rozpoczęte zapisy przy normalnym zamykaniu i ponawia zapis po przejściowym błędzie współdzielenia pliku w Windows."
             ]
           },
           {

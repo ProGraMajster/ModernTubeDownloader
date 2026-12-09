@@ -126,7 +126,10 @@ public sealed class OrganizerJournal
 }
 
 public sealed record OrganizerJournalSummary(Guid Id, DateTimeOffset CreatedAt, OrganizerJournalState State, int EntryCount, string? ErrorCode,
-    bool IsRelink = false);
+    bool IsRelink = false)
+{
+    internal bool Readable { get; init; } = true;
+}
 
 public sealed record OrganizerProgress(string Phase, int CompletedFiles, int TotalFiles, long CompletedBytes, long TotalBytes, string? CurrentName = null)
 {

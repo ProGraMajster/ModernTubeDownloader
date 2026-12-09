@@ -177,7 +177,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     "BuildPlanAsync" => DiagnosticStage.Plan, "RevalidateDestinationsAsync" => DiagnosticStage.Validate,
                     "ReviewMissingAsync" => DiagnosticStage.Preview, "RecheckMissingAsync" => DiagnosticStage.Match,
                     "MoveSelectedAsync" => DiagnosticStage.Move,
-                    "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
+                    "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" or "RecoverReviewedAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
                 };
                 var waitMs = 0L;
                 logger.Event(new(DiagnosticModule.Organizer, stage, DiagnosticOutcome.Requested, OperationId: id));

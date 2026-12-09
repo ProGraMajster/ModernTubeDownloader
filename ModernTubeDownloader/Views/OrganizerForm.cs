@@ -27,7 +27,8 @@ internal sealed partial class OrganizerForm : Form
         browseDestination = Button("OrganizerBrowseDestination"), planButton = Button("OrganizerPlan"), selectPage = Button("OrganizerSelectPage"),
         previous = Button("OrganizerPrevious"), next = Button("OrganizerNext"), resolve = Button("OrganizerResolve"),
         move = Button("OrganizerMove"), pause = Button("OrganizerPause"), cancel = Button("OrganizerCancel"), close = Button("OrganizerClose"),
-        refreshJournals = Button("OrganizerRefreshJournals"), recover = Button("OrganizerRecover"), undo = Button("OrganizerUndo");
+        refreshJournals = Button("OrganizerRefreshJournals"), recover = Button("OrganizerRecover"), undo = Button("OrganizerUndo"),
+        recoverBatch = Button("OrganizerRecoverBatch");
     private readonly DashboardProgress progress = new() { Minimum = 0, Maximum = 1000, AccessibleAutomationId = "OrganizerProgress" };
     private readonly ModernFormsNext.Timer progressTimer = new() { Interval = 125 };
     private readonly ModernFormsNext.Timer destinationTimer = new() { Interval = 320 };
@@ -62,14 +63,14 @@ internal sealed partial class OrganizerForm : Form
         }
         foreach (var input in new[] { source, destination, details }) AppUi.Input(input);
         foreach (var input in new[] { listChoice, filter, candidateChoice, journals }) AppUi.Input(input);
-        foreach (var button in new[] { add, remove, browseSource, browseDestination, planButton, selectPage, previous, next, resolve, move, pause, cancel, close, refreshJournals, recover, undo })
+        foreach (var button in new[] { add, remove, browseSource, browseDestination, planButton, selectPage, previous, next, resolve, move, pause, cancel, close, refreshJournals, recover, undo, recoverBatch })
             ExperienceVisual.Action(button, button == planButton || button == move);
         description.Multiline = summary.Multiline = scanSummary.Multiline = status.Multiline = true;
         scanSummary.AccessibleAutomationId = "OrganizerScanSummary";
         status.AccessibleAutomationId = "OrganizerStatus";
         setup.Controls.AddRange([add, listChoice, remove, sourceLabel, source, browseSource, destinationLabel, destination, browseDestination, recursive, requireJson, planButton]);
         results.Controls.AddRange([summary, scanSummary, filter, selectPage, rows, previous, pageLabel, next]);
-        inspector.Controls.AddRange([detailHeading, details, candidateChoice, resolve, journalLabel, journals, refreshJournals, recover, undo]);
+        inspector.Controls.AddRange([detailHeading, details, candidateChoice, resolve, journalLabel, journals, refreshJournals, recover, undo, recoverBatch]);
         footer.Controls.AddRange([status, progress, move, pause, cancel, close]);
         source.Text = services.Settings.Current.FinalOutputDirectory;
         add.Click += async (_, _) => await AddListsAsync(); remove.Click += (_, _) => RemoveList();
@@ -101,6 +102,7 @@ internal sealed partial class OrganizerForm : Form
         cancel.Click += (_, _) => operation?.Cancel(); close.Click += (_, _) => Close();
         refreshJournals.Click += async (_, _) => await RunAsync(RefreshJournalsAsync);
         recover.Click += async (_, _) => await JournalActionAsync(false); undo.Click += async (_, _) => await JournalActionAsync(true);
+        recoverBatch.Click += async (_, _) => await ReviewRecoveryBatchAsync();
         journals.SelectedIndexChanged += (_, _) => RefreshEnabled();
         services.Organizer.ProgressChanged += ProgressChanged; services.Localization.LanguageChanged += LanguageChanged;
         InitializeWorkspace();
@@ -420,7 +422,9 @@ internal sealed partial class OrganizerForm : Form
     {
         var values = await Task.Run(() => services.Organizer.JournalsAsync(token), token); if (disposed) return;
         recent.Clear(); recent.AddRange(values); journals.Items.Clear();
-        foreach (var journal in recent) journals.Items.Add($"{journal.CreatedAt.ToLocalTime():g} · {services.Localization["Organizer.Journal." + journal.State]} · {journal.EntryCount}");
+        foreach (var journal in recent) journals.Items.Add(journal.Readable
+            ? $"{journal.CreatedAt.ToLocalTime():g} · {services.Localization["Organizer.Journal." + journal.State]} · {journal.EntryCount}"
+            : $"{journal.Id:N} · {services.Localization["Organizer.Error.Journal"]}");
         journals.SelectedIndex = recent.Count > 0 ? 0 : -1; RefreshEnabled();
     }
     private async Task RunAsync(Func<CancellationToken, Task> action, Guid? analysisId = null)
@@ -518,6 +522,7 @@ internal sealed partial class OrganizerForm : Form
         refreshJournals.Enabled = journals.Enabled = idle;
         var current = journals.SelectedIndex >= 0 && journals.SelectedIndex < recent.Count ? recent[journals.SelectedIndex] : null;
         recover.Enabled = idle && current is not null && current.State is not (OrganizerJournalState.Completed or OrganizerJournalState.Undone);
+        recoverBatch.Enabled = idle;
         undo.Enabled = idle && current is { State: OrganizerJournalState.Completed, IsRelink: false };
         RefreshWorkspace(idle);
     }
@@ -530,6 +535,7 @@ internal sealed partial class OrganizerForm : Form
         previous.Text = "‹"; next.Text = "›"; previous.AccessibleName = t["Organizer.Previous"]; next.AccessibleName = t["Organizer.Next"];
         move.Text = t["Organizer.Move"]; pause.Text = t[services.Organizer.IsPaused ? "Organizer.Resume" : "Organizer.Pause"]; cancel.Text = t["Common.Cancel"]; close.Text = t["Common.Close"];
         resolve.Text = t["Organizer.Resolve"]; detailHeading.Text = t["Organizer.Details"] + (selectedMatch is null ? "" : " · " + t["Organizer.Status." + DisplayOutcome(selectedMatch).Status]); journalLabel.Text = t["Organizer.Journals"]; refreshJournals.Text = t["Organizer.Refresh"]; recover.Text = t["Organizer.Recover"]; undo.Text = t["Organizer.Undo"];
+        recoverBatch.Text = t["Organizer.Recovery.ReviewAll"];
         rebuilding = true; var selected = filter.SelectedIndex; filter.Items.Clear(); filter.Items.Add(t["Organizer.All"]); foreach (var value in Enum.GetValues<OrganizerMatchStatus>()) filter.Items.Add(t["Organizer.Status." + value]); filter.SelectedIndex = Math.Max(0, selected); rebuilding = false;
         LocalizeWorkspace();
         Arrange();
