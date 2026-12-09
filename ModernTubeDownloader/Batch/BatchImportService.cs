@@ -234,11 +234,12 @@ public sealed partial class BatchImportService : IDisposable
             try
             {
                 session.Paused = true;
-                session.WorkflowPhase = token.IsCancellationRequested ? BatchWorkflowPhase.Cancelled : BatchWorkflowPhase.Prepared;
+                session.WorkflowPhase = token.IsCancellationRequested ? BatchWorkflowPhase.Cancelled :
+                    workersCompleted ? BatchWorkflowPhase.Prepared : BatchWorkflowPhase.Attention;
                 await store.SaveSessionAsync(session);
                 if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (run.Completed, session.ImportedCount));
             }
-            catch { workersCompleted = false; throw; }
+            catch { workersCompleted = false; session.WorkflowPhase = BatchWorkflowPhase.Attention; throw; }
             finally
             {
                 Volatile.Write(ref analysisRun, null);
@@ -333,9 +334,27 @@ public sealed partial class BatchImportService : IDisposable
                         rejected ? DiagnosticOutcome.Failed : entry.Status == BatchEntryStatus.Cancelled ? DiagnosticOutcome.Cancelled :
                         DiagnosticOutcome.Completed, DiagnosticLevel.Debug,
                         rowOperation, operation, DurationMs: rowMs) { PreviousOutcome = DiagnosticOutcome.Started });
+                var analyzingRevision = entry.Revision;
+                entry.Revision++;
+                try
+                {
+                    // Keep the row owned by analysis until the result is in the
+                    // journal. Admission and edit must not consume uncommitted state.
+                    await store.SaveEntryAsync(session, entry).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    RestoreEntryIfOwned(session, owner, analyzingRevision, original);
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Save, DiagnosticOutcome.Failed,
+                        DiagnosticLevel.Warn, rowOperation, operation, Exception: error)
+                    { Reason = DiagnosticReason.BATCH_STORAGE_UNAVAILABLE });
+                    throw;
+                }
                 lock (session.Sync)
-                { entry.Revision = session.ById[entry.Id].Revision + 1; session.ById[entry.Id] = entry; session.Entries[entry.Ordinal - 1] = entry; entry = entry.Copy(); }
-                await store.SaveEntryAsync(session, entry);
+                {
+                    session.ById[entry.Id] = entry;
+                    session.Entries[entry.Ordinal - 1] = entry;
+                }
                 Interlocked.Add(ref run.CompletedTicks, System.Diagnostics.Stopwatch.GetTimestamp() - rowStarted);
                 Interlocked.Increment(ref run.Completed);
                 NotifySession(session);

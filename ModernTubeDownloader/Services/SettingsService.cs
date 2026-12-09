@@ -9,6 +9,8 @@ namespace ModernTubeDownloader.Services;
 public sealed class SettingsService(AppPaths paths, IAppLogger logger)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    private bool savedUseCookieFile;
+    private string? savedCookieFilePath;
 
     public AppSettings Current { get; private set; } = new();
     public event EventHandler? Changed;
@@ -40,6 +42,8 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
                 UpdatePolicyNeedsConsent = Current.Updates.PolicyVersion < 1 && Current.Updates.AutomaticChecks && Current.Updates.Mode == UpdateInstallMode.NotifyOnly;
             }
             Normalize(Current);
+            savedUseCookieFile = Current.UseCookieFile;
+            savedCookieFilePath = Current.CookieFilePath;
             if (json is not null) UpdatePolicyNeedsConsent = Current.Updates.PolicyVersion < 1 && Current.Updates.AutomaticChecks && Current.Updates.Mode == UpdateInstallMode.NotifyOnly;
             LogSanitizer.RegisterCookieFilePath(Current.CookieFilePath);
             logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Load, DiagnosticOutcome.Completed,
@@ -53,6 +57,8 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
             Current = new AppSettings();
             Current.Updates.AutomaticChecks = false;
             Current.Updates.Mode = UpdateInstallMode.NotifyOnly;
+            savedUseCookieFile = false;
+            savedCookieFilePath = null;
             LoadFailed = true;
         }
     }
@@ -61,15 +67,18 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
     {
         // Never replace unreadable user data with defaults during routine shutdown.
         if (LoadFailed) throw new InvalidDataException("Existing settings could not be read; the original file is preserved.");
-        Normalize(Current);
-        LogSanitizer.RegisterCookieFilePath(Current.CookieFilePath);
-        if (Current.UseCookieFile)
-            Current.CookieFilePath = CookieFileService.Validate(Current.CookieFilePath);
         var started = Stopwatch.GetTimestamp();
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            Normalize(Current);
+            var useCookieFile = Current.UseCookieFile;
+            LogSanitizer.RegisterCookieFilePath(Current.CookieFilePath);
+            var cookieFilePath = Current.CookieFilePath = ValidateCookieSource(useCookieFile, Current.CookieFilePath);
+
             await AtomicJsonFile.WriteAsync(paths.SettingsFile, Current, cancellationToken).ConfigureAwait(false);
+            savedUseCookieFile = useCookieFile;
+            savedCookieFilePath = cookieFilePath;
             logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Save, DiagnosticOutcome.Completed, DiagnosticLevel.Debug,
                 DurationMs: (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds));
         }
@@ -80,6 +89,10 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
         Changed?.Invoke(this, EventArgs.Empty);
         if (Current.Updates.PolicyVersion >= 1) UpdatePolicyNeedsConsent = false;
     }
+
+    internal string? ValidateCookieSource(bool useCookieFile, string? path) =>
+        useCookieFile && (!savedUseCookieFile || !string.Equals(path, savedCookieFilePath, StringComparison.Ordinal))
+            ? CookieFileService.Validate(path) : path;
 
     internal void PreserveLegacyUpdatePolicyWithoutSettings()
     {

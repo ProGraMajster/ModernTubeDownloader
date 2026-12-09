@@ -10,6 +10,7 @@ public sealed class QueueProcessor : IDisposable
     private readonly SettingsService settings;
     private readonly IAppLogger logger;
     private readonly IDownloadTiming timing;
+    private readonly TimeProvider pacingClock;
     private readonly SemaphoreSlim signal = new(0, int.MaxValue);
     private readonly CancellationTokenSource shutdown = new();
     private readonly object activeSync = new();
@@ -17,7 +18,7 @@ public sealed class QueueProcessor : IDisposable
     private readonly Dictionary<Guid, ActiveDownload> activeDownloads = [];
     private readonly HashSet<Guid> cancellationsBeforeRegistration = [];
     private Task? loopTask;
-    private DateTimeOffset? nextAdmissionAt;
+    private (long Started, TimeSpan Delay)? pacing;
     private bool hasAdmittedItem;
     private bool wasPaused;
     private bool pacingWasEnabled;
@@ -26,12 +27,18 @@ public sealed class QueueProcessor : IDisposable
 
     public QueueProcessor(DownloadQueueService queue, IDownloadJobExecutor executor, SettingsService settings,
         IAppLogger logger, IDownloadTiming? timing = null)
+        : this(queue, executor, settings, logger, timing, TimeProvider.System)
+    { }
+
+    internal QueueProcessor(DownloadQueueService queue, IDownloadJobExecutor executor, SettingsService settings,
+        IAppLogger logger, IDownloadTiming? timing, TimeProvider pacingClock)
     {
         this.queue = queue;
         this.executor = executor;
         this.settings = settings;
         this.logger = logger;
         this.timing = timing ?? new DownloadTiming();
+        this.pacingClock = pacingClock;
         queue.Changed += QueueChanged;
         settings.Changed += SettingsChanged;
     }
@@ -49,7 +56,9 @@ public sealed class QueueProcessor : IDisposable
     internal int ActiveCount { get { lock (activeSync) return activeDownloads.Count; } }
 
     /// <summary>The scheduler's transient next admission time, only while pacing is the actual gate.</summary>
-    public DateTimeOffset? NextAdmissionAt
+    public DateTimeOffset? NextAdmissionAt => RemainingAdmissionDelay is { } remaining ? timing.UtcNow + remaining : null;
+
+    public TimeSpan? RemainingAdmissionDelay
     {
         get
         {
@@ -57,13 +66,9 @@ public sealed class QueueProcessor : IDisposable
                 !queue.Snapshot().Any(item => item.Status == DownloadStatus.Queued)) return null;
             lock (activeSync)
                 if (activeDownloads.Count >= Math.Clamp(settings.Current.MaxSimultaneousDownloads, 1, 3)) return null;
-            lock (pacingSync)
-                return nextAdmissionAt is { } due && due > timing.UtcNow ? due : null;
+            return ReadPacingDelay();
         }
     }
-
-    public TimeSpan? RemainingAdmissionDelay => NextAdmissionAt is { } due
-        ? TimeSpan.FromTicks(Math.Max(0, (due - timing.UtcNow).Ticks)) : null;
 
     public void Start()
     {
@@ -117,7 +122,7 @@ public sealed class QueueProcessor : IDisposable
                 if (queue.IsPaused)
                 {
                     wasPaused = true;
-                    SetNextAdmissionAt(null);
+                    SetPacingDelay(null);
                     await signal.WaitAsync(shutdown.Token).ConfigureAwait(false);
                     continue;
                 }
@@ -127,8 +132,8 @@ public sealed class QueueProcessor : IDisposable
                 if (wasPaused || pacingWasEnabled != pacingEnabled ||
                     previousMinimumDelay != minimumDelay || previousMaximumDelay != maximumDelay)
                 {
-                    SetNextAdmissionAt(pacingEnabled && hasAdmittedItem
-                        ? timing.UtcNow + timing.NextAdmissionDelay(minimumDelay, maximumDelay)
+                    SetPacingDelay(pacingEnabled && hasAdmittedItem
+                        ? timing.NextAdmissionDelay(minimumDelay, maximumDelay)
                         : null);
                     wasPaused = false;
                     pacingWasEnabled = pacingEnabled;
@@ -186,14 +191,8 @@ public sealed class QueueProcessor : IDisposable
                     return (null, false);
             }
 
-            DateTimeOffset? due;
-            lock (pacingSync) due = nextAdmissionAt;
-            if (settings.Current.EnableInterDownloadDelay && due is { } admissionDue)
-            {
-                var remaining = admissionDue - timing.UtcNow;
-                if (remaining > TimeSpan.Zero)
-                    return (remaining, false);
-            }
+            if (settings.Current.EnableInterDownloadDelay && ReadPacingDelay() is { } remaining)
+                return (remaining, false);
 
             var now = timing.UtcNow;
             var item = queue.TryTakeNext(now, out var nextScheduledStart);
@@ -214,10 +213,10 @@ public sealed class QueueProcessor : IDisposable
             {
                 var delay = timing.NextAdmissionDelay(settings.Current.MinimumInterDownloadDelaySeconds,
                     settings.Current.MaximumInterDownloadDelaySeconds);
-                SetNextAdmissionAt(timing.UtcNow + delay);
+                SetPacingDelay(delay);
                 logger.Info($"Admission paced QueueItemId={item.Id} DelayMs={delay.TotalMilliseconds:F0} Concurrency={limit}");
             }
-            else SetNextAdmissionAt(null);
+            else SetPacingDelay(null);
         }
         return (null, false);
     }
@@ -393,9 +392,19 @@ public sealed class QueueProcessor : IDisposable
         try { signal.Release(); } catch (SemaphoreFullException) { }
     }
 
-    private void SetNextAdmissionAt(DateTimeOffset? due)
+    private TimeSpan? ReadPacingDelay()
     {
-        lock (pacingSync) nextAdmissionAt = due;
+        lock (pacingSync)
+        {
+            if (pacing is not { } window) return null;
+            var remaining = window.Delay - pacingClock.GetElapsedTime(window.Started);
+            return remaining > TimeSpan.Zero ? remaining : null;
+        }
+    }
+
+    private void SetPacingDelay(TimeSpan? delay)
+    {
+        lock (pacingSync) pacing = delay is { } duration ? (pacingClock.GetTimestamp(), duration) : null;
     }
 
     public void Dispose()

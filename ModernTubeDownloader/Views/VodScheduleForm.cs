@@ -14,16 +14,17 @@ internal sealed class VodScheduleForm : Form
     private readonly VodSchedule? original;
     private readonly TimeZoneInfo zone = TimeZoneInfo.Local;
     private readonly Panel content = new() { Dock = DockStyle.Fill };
-    private readonly TextBox date = new AppThemeTextBox { AccessibleAutomationId = "VodScheduleDate" };
-    private readonly ComboBox offsets = new() { AccessibleAutomationId = "VodScheduleOffset" };
+    private readonly ExperienceScrollPanel fields = new() { AutoScroll = true, TabIndex = 0 };
+    private readonly TextBox date = new AppThemeTextBox { AccessibleAutomationId = "VodScheduleDate", TabIndex = 0 };
+    private readonly ComboBox offsets = new() { AccessibleAutomationId = "VodScheduleOffset", TabIndex = 1 };
     private readonly Label timeZone = AppUi.Muted(), details = AppUi.Muted(), status = AppUi.Muted();
-    private readonly Button save = new() { AccessibleAutomationId = "VodScheduleSave" };
-    private readonly Button remove = new() { AccessibleAutomationId = "VodScheduleRemove" };
-    private readonly Button close = new() { AccessibleAutomationId = "VodScheduleClose" };
+    private readonly Button save = new() { AccessibleAutomationId = "VodScheduleSave", TabIndex = 1 };
+    private readonly Button remove = new() { AccessibleAutomationId = "VodScheduleRemove", TabIndex = 2 };
+    private readonly Button close = new() { AccessibleAutomationId = "VodScheduleClose", TabIndex = 3 };
     private readonly CancellationTokenSource lifetime = new();
     private IReadOnlyList<TimeSpan> choices = [];
     private DateTime? value;
-    private bool working, disposed;
+    private bool working, disposed, arranging;
 
     internal VodScheduleForm(AppServices services, DownloadQueueItem item)
     {
@@ -53,11 +54,14 @@ internal sealed class VodScheduleForm : Form
         AppUi.BindBackground(content);
         AppUi.Input(date); AppUi.Input(offsets);
         AppUi.Primary(save); AppUi.Secondary(remove); AppUi.Secondary(close);
-        content.Controls.AddRange([timeZone, date, offsets, details, status, save, remove, close]);
+        fields.Controls.AddRange([timeZone, date, offsets, details, status]);
+        content.Controls.AddRange([fields, save, remove, close]);
         Controls.Add(content);
         date.TextChanged += (_, _) => ReadDate();
         offsets.SelectedIndexChanged += (_, _) => UpdateButtons();
         content.SizeChanged += (_, _) => Arrange();
+        fields.ViewportChanged += (_, _) => Arrange();
+        AppTypography.RegisterLayout(content, Arrange);
         save.Click += async (_, _) =>
         {
             if (value is not { } valid || offsets.SelectedIndex < 0) return;
@@ -66,6 +70,7 @@ internal sealed class VodScheduleForm : Form
         remove.Click += async (_, _) => await CommitAsync(null);
         close.Click += (_, _) => Close();
         ReadDate();
+        Arrange();
     }
 
     private string T(string key) => services.Localization["Queue.Schedule." + key];
@@ -120,18 +125,42 @@ internal sealed class VodScheduleForm : Form
 
     private void Arrange()
     {
-        var width = Math.Max(1, content.Width - 40);
-        var line = AppTypography.TextHeight(36);
-        timeZone.SetBounds(20, 16, width, AppTypography.TextHeight(42));
-        date.SetBounds(20, timeZone.Bottom + 8, Math.Max(1, width * 2 / 3), line);
-        offsets.SetBounds(date.Right + 8, date.Top, Math.Max(1, width / 3 - 8), line);
-        details.SetBounds(20, date.Bottom + 12, width, AppTypography.TextHeight(82));
-        status.SetBounds(20, details.Bottom + 8, width, AppTypography.TextHeight(44));
-        var buttonWidth = Math.Max(1, (width - 16) / 3);
-        var top = Math.Max(status.Bottom + 8, content.Height - line - 16);
-        save.SetBounds(20, top, buttonWidth, line);
-        remove.SetBounds(save.Right + 8, top, buttonWidth, line);
-        close.SetBounds(remove.Right + 8, top, buttonWidth, line);
+        if (arranging || disposed) return;
+        arranging = true;
+        try
+        {
+            const int inset = 20, gap = 8;
+            var line = AppTypography.TextHeight(36);
+            var available = Math.Max(1, content.Width - 2 * inset);
+            var x = inset;
+            var row = 0;
+            foreach (var button in new[] { save, remove, close })
+            {
+                var buttonWidth = Math.Min(available, DashboardVisual.ActionWidth(button, withIcon: false));
+                if (x != inset && x + buttonWidth > content.Width - inset)
+                { x = inset; row++; }
+                button.SetBounds(x, row * (line + gap), buttonWidth, line);
+                x += buttonWidth + gap;
+            }
+
+            var footer = Math.Max(1, content.Height - inset - close.Bottom);
+            foreach (var button in new[] { save, remove, close }) button.Top += footer;
+            fields.SetBounds(0, 0, content.Width, Math.Max(1, footer - gap));
+
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var viewport = fields.DisplayRectangle;
+                var width = Math.Max(1, viewport.Width - 2 * inset);
+                var left = viewport.X + inset;
+                timeZone.SetBounds(left, viewport.Y + 16, width, AppTypography.TextHeight(42));
+                date.SetBounds(left, timeZone.Bottom + gap, Math.Max(1, width * 2 / 3), line);
+                offsets.SetBounds(date.Right + gap, date.Top, Math.Max(1, width / 3 - gap), line);
+                details.SetBounds(left, date.Bottom + 12, width, AppTypography.TextHeight(82));
+                status.SetBounds(left, details.Bottom + gap, width, AppTypography.TextHeight(44));
+                if (fields.DisplayRectangle.Width == viewport.Width) break;
+            }
+        }
+        finally { arranging = false; }
     }
 
     protected override void Dispose(bool disposing)

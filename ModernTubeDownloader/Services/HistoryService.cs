@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Collections.Immutable;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
@@ -14,7 +15,7 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
     // A committed list is immutable inside the service. Writers publish a new list only after durable save.
     private List<DownloadHistoryEntry> entries = [];
     private IReadOnlyList<DownloadHistoryEntry>? ordered;
-    private IReadOnlyDictionary<string, HistoryDuplicatePaths>? duplicatePaths;
+    private ImmutableDictionary<string, HistoryDuplicatePaths>? duplicatePaths;
     private bool hasObservedFile;
 
     public event EventHandler? Changed;
@@ -43,18 +44,29 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
             return ReferenceEquals(captured, entries) ? ordered ??= snapshot : snapshot;
     }
 
-    private void Publish(List<DownloadHistoryEntry> committed)
+    private void Publish(List<DownloadHistoryEntry> committed, DownloadHistoryEntry? appended = null)
     {
         lock (sync)
         {
             entries = committed;
             ordered = null;
-            duplicatePaths = null;
+            if (appended is null) duplicatePaths = null;
+            else if (duplicatePaths is { } current && HistoryRelinkIntent.Eligible(appended) &&
+                HistoryDuplicateGuidance.Identity(appended.SourceUrl) is { } key)
+            {
+                var previous = current.GetValueOrDefault(key);
+                var paths = new[] { appended.FinalPath }.Concat(previous?.Paths ?? [])
+                    .Distinct(OrganizerPathSafety.Comparer).ToArray();
+                duplicatePaths = current.SetItem(key, new(
+                    paths.Take(HistoryDuplicateGuidance.PathsPerSource).ToArray(),
+                    previous?.More == true || paths.Length > HistoryDuplicateGuidance.PathsPerSource));
+            }
         }
     }
 
     internal IReadOnlyDictionary<string, HistoryDuplicatePaths> ReadDuplicatePaths(CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         List<DownloadHistoryEntry> captured;
         lock (sync)
         {
@@ -71,7 +83,7 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
             if (matches.Count <= HistoryDuplicateGuidance.PathsPerSource && !matches.Contains(row.FinalPath, OrganizerPathSafety.Comparer))
                 matches.Add(row.FinalPath);
         }
-        var bounded = lookup.ToDictionary(pair => pair.Key, pair => new HistoryDuplicatePaths(
+        var bounded = lookup.ToImmutableDictionary(pair => pair.Key, pair => new HistoryDuplicatePaths(
             pair.Value.Take(HistoryDuplicateGuidance.PathsPerSource).ToArray(),
             pair.Value.Count > HistoryDuplicateGuidance.PathsPerSource), StringComparer.Ordinal);
         lock (sync) return ReferenceEquals(entries, captured) ? duplicatePaths ??= bounded : bounded;
@@ -162,7 +174,7 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
             next.Add(updated.PersistenceCopy());
             await WriteHistoryAsync(next, cancellationToken).ConfigureAwait(false);
             hasObservedFile = true;
-            Publish(next);
+            Publish(next, prior is null ? updated : null);
         }
         finally { saveGate.Release(); }
         Changed?.Invoke(this, EventArgs.Empty);

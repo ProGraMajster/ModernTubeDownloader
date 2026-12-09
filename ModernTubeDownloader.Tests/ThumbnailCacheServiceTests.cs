@@ -228,6 +228,35 @@ public sealed class ThumbnailCacheServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CorruptEntryIsRepairedOnceForConcurrentDisplaySizesAndExport()
+    {
+        const string url = "https://example.test/repair.png";
+        var paths = AppPaths.Create(root);
+        Directory.CreateDirectory(paths.ThumbnailCacheDirectory);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)));
+        var path = Path.Combine(paths.ThumbnailCacheDirectory, key + ".img");
+        await File.WriteAllBytesAsync(path, [1, 2, 3, 4]);
+        var handler = new DelayedImageHandler();
+        using var client = new HttpClient(handler);
+        using var cache = new ThumbnailCacheService(paths, new NullAppLogger(), client: client);
+        var display = cache.GetDisplayAsync(url, 128, default);
+        var export = cache.GetExportCopyAsync(url);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        handler.Release.TrySetResult();
+        using var first = await display.WaitAsync(TimeSpan.FromSeconds(5));
+        using var second = await export.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(1, handler.RequestCount);
+        Assert.Empty(Directory.GetFiles(paths.ThumbnailCacheDirectory, "*.tmp"));
+
+        using var offline = new HttpClient(new RejectNetworkHandler());
+        using var reopened = new ThumbnailCacheService(paths, new NullAppLogger(), client: offline);
+        using var restored = await reopened.GetDisplayAsync(url, 512, default);
+        Assert.NotNull(restored);
+    }
+
+    [Fact]
     public async Task DisposalCancelsPendingLoadAndPreventsLateCacheInsertion()
     {
         var handler = new DelayedImageHandler();

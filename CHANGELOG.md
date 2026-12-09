@@ -9,8 +9,13 @@
 - Organizer can review interrupted moves across journals and resume the confirmed independent moves after rechecking file identity and current references.
 - Diagnostics adds temporary Support Mode, structured reason codes, build-linked exception frames, memory and palette measurements, and local ZIP review. The event reader also accepts Schema v1 logs.
 - Release-note cache publication retries transient Windows sharing errors and finishes admitted writes before application shutdown completes.
+- Update downloads and Batch analysis publish ready state after the corresponding local checkpoint succeeds. An interrupted or denied write leaves the operation available for safe retry.
+- LIVE scheduling avoids cloning recording history at idle. Editing, resuming and restarting a session preserve recording parts and respect the same source and quality reservation.
+- Playlist counters update without scanning the entire list after each toggle. Queue pacing uses elapsed time across system-clock corrections, and the Scheduled VOD dialog keeps actions in view at large text sizes.
+- An unavailable unchanged manual cookie file no longer prevents saving unrelated preferences. Display and export can repair damaged cached thumbnails, and wrong-size files no longer crowd out verified History relink candidates.
+- Appending a completed download updates its source's duplicate guidance without rebuilding the full History index.
 
-[Stabilization report](docs/development/1.4.1/MODERNTUBEDOWNLOADER-1.4.1-STABILIZATION-REPORT.md) · [Diagnostics 2.0](docs/development/1.4.1/MODERNTUBEDOWNLOADER-DIAGNOSTICS-2.0-REPORT.md) · [Update recovery](docs/development/1.4.1/UPDATE-RECOVERY.md)
+[Final stabilization report](docs/development/1.4.1/MODERNTUBEDOWNLOADER-1.4.1-FINAL-STABILIZATION-REPORT.md) · [Diagnostics 2.0](docs/development/1.4.1/MODERNTUBEDOWNLOADER-DIAGNOSTICS-2.0-REPORT.md) · [Update recovery](docs/development/1.4.1/UPDATE-RECOVERY.md)
 
 ## 1.4.0 — 2026-12-06
 

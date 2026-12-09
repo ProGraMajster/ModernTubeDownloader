@@ -9,6 +9,77 @@ namespace ModernTubeDownloader.Tests;
 public sealed class LiveSubsystemTests
 {
     [Fact]
+    public async Task EditAndResumeCannotCreateDuplicateLiveRecordings()
+    {
+        await using var h = await Harness.CreateAsync(1, 2);
+        const string url = "https://example.test/live/conflict";
+        var first = h.Live.Add(url, null, "720", LiveStartPolicy.FromNow, waiting: true);
+        var second = h.Live.Add(url, null, "480", LiveStartPolicy.FromNow, waiting: true);
+        Assert.False(h.Live.EditWaiting(second.Id, "720", LiveStartPolicy.FromStart));
+        Assert.Equal("480", h.Live.Find(second.Id)!.QualityPresetId);
+        Assert.Throws<InvalidOperationException>(() => h.Live.Add(url, null, "720", LiveStartPolicy.FromNow));
+        Assert.True(h.Live.Cancel(first.Id));
+        Assert.True(h.Live.EditWaiting(second.Id, "720", LiveStartPolicy.FromStart));
+        Assert.False(h.Live.Resume(first.Id));
+        Assert.Equal("Downloads.AlreadyQueued", h.Live.Find(first.Id)!.RecoveryWarningKey);
+        Assert.True(h.Live.Cancel(second.Id));
+        var resumes = await Task.WhenAll(Task.Run(() => h.Live.Resume(first.Id)), Task.Run(() => h.Live.Resume(second.Id)));
+        Assert.Single(resumes, allowed => allowed);
+        Assert.Single(h.Live.Snapshot(), row => row.State == LiveSessionState.Pending);
+    }
+
+    [Fact]
+    public async Task StartupKeepsDuplicateInterruptedPartsWithoutAdmittingAnotherWorker()
+    {
+        await using var h = await Harness.CreateAsync(1, 2);
+        var persistence = new LiveSessionPersistenceService(h.Paths, h.Logger);
+        const string url = "https://example.test/live/reserved";
+        h.Settings.Current.AutoResumeLiveAfterRestart = true;
+        var pending = new LiveSession { SourceUrl = url, QualityPresetId = "720", State = LiveSessionState.Pending };
+        var interrupted = new LiveSession
+        {
+            SourceUrl = url, QualityPresetId = "720", State = LiveSessionState.Interrupted,
+            Parts = [Path.Combine(h.Paths.RootDirectory, "part.mkv")]
+        };
+        await persistence.SaveAsync([pending, interrupted]);
+        await h.Live.LoadAsync();
+
+        Assert.Single(h.Live.Snapshot(), row => row.State == LiveSessionState.Pending);
+        var blocked = h.Live.Find(interrupted.Id)!;
+        Assert.Equal(LiveSessionState.Interrupted, blocked.State);
+        Assert.Equal(interrupted.Parts, blocked.Parts);
+        Assert.Equal("Downloads.AlreadyQueued", blocked.RecoveryWarningKey);
+        Assert.Equal(0, blocked.ResumeCount);
+    }
+
+    [Fact]
+    public async Task UpcomingSelectionCopiesOnlyDueSessionWithLargeTerminalHistory()
+    {
+        await using var h = await Harness.CreateAsync(1, 2);
+        var persistence = new LiveSessionPersistenceService(h.Paths, h.Logger);
+        var history = Enumerable.Range(0, 10_000).Select(i => new LiveSession
+        {
+            SourceUrl = $"https://example.test/live/archived/{i}",
+            State = LiveSessionState.Completed, Parts = [$"synthetic-part-{i}.mkv"]
+        });
+        var first = new LiveSession { SourceUrl = "https://example.test/live/first", State = LiveSessionState.WaitingForLive };
+        var second = new LiveSession { SourceUrl = "https://example.test/live/second", State = LiveSessionState.WaitingForLive };
+        await persistence.SaveAsync([.. history, first, second]);
+        await h.Live.LoadAsync();
+        var now = DateTimeOffset.UtcNow;
+        h.Live.Update(first.Id, entry => entry.NextCheckAt = now.AddMinutes(2), persist: false);
+        h.Live.Update(second.Id, entry => entry.NextCheckAt = now.AddMinutes(1), persist: false);
+
+        Assert.Null(h.Live.FindNextDueCheck(now, out var next));
+        Assert.Equal(now.AddMinutes(1), next);
+        var due = h.Live.FindNextDueCheck(now.AddMinutes(3), out _)!;
+        Assert.Equal(second.Id, due.Id);
+        due.Parts.Add("caller-only");
+        Assert.Empty(h.Live.Find(second.Id)!.Parts);
+        Assert.Equal(10_002, h.Live.Count);
+    }
+
+    [Fact]
     public void SplitStreams_OnlyRecoverKnownAlignedCommonDuration()
     {
         var video = new MediaProbeResult(8, true, false, "mp4", 0);

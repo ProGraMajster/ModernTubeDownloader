@@ -1,6 +1,6 @@
 # ModernTubeDownloader 1.4.1 release qualification
 
-Status as of 2026-12-09. Candidate packages are for isolated manual testing. A release decision still requires the outstanding evidence and owner authorization.
+Status as of 2026-12-09. Candidate packages are for isolated manual testing. Use the exact source commit, hashes, symbols and CI runs in the candidate qualification receipt. The previous qualified candidate was `c129d1d`. ModernFormsNext 1.12.1 remains the stable application dependency. [Final stabilization report](MODERNTUBEDOWNLOADER-1.4.1-FINAL-STABILIZATION-REPORT.md)
 
 ## Passed in the stated environments
 
@@ -13,16 +13,23 @@ Status as of 2026-12-09. Candidate packages are for isolated manual testing. A r
 - [x] Verify Schema v1 and v2, Support Mode, safe ZIP review and scoped fault injection. Measure the six logging modes and reconcile lost and written events in the load fixture. Verify that processed records survive a controlled termination of an isolated process.
 - [x] Complete exact-head GitHub pull request and push runs on `f37a3ca`. The PR run recorded 1,854 tests each in Debug and Release, 97 JavaScript tests and the 823-entry package gate. [Pull request CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/48134032183) · [Push CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/48134015807)
 - [x] Exercise Organizer selection across three pages, destination retargeting with preserved IDs and hashes, cancellation, more than 100 pending journals, mixed blocked and successful operations, changed evidence after confirmation, safe retry and missing-media handoff to a paused Batch session in controlled tests.
+- [x] Exercise denied Batch result and updater staging checkpoints, with readiness withheld during failures and a retry using the same operation data. Verify recovery from a missing staged archive with the deterministic application fixture.
+- [x] Verify Scheduled VOD actions and keyboard traversal at the minimum viewport with 150% and 200% text, using the test renderer. Confirm additional regressions for damaged thumbnails, unavailable cookie settings, LIVE duplicate admission, elapsed pacing and History lookups.
 
 ## Partial coverage
 
 | Area | Evidence | Remaining work |
 |---|---|---|
-| Updater and storage | Archived binaries and controlled rollback, lock and invalid-package fixtures on build 26300. | Staged archive loss, interrupted networking, removable/full volumes, and clean installation without a global runtime across the supported Windows matrix. The original field installer failure remains unresolved. |
+| Updater and storage | Archived binaries and controlled rollback, lock and invalid-package fixtures on build 26300. Application tests cover staged archive loss, a denied checkpoint and cancellation before publication. | Interrupted networking on the target machine, removable/full volumes, and clean installation without a global runtime across the supported Windows matrix. The original field installer failure remains unresolved. |
 | DPI and accessibility | Native 96/216 DPI on a test desktop and test-renderer scale matrix. Keyboard and ownership verified in covered scenarios. | Physical FHD, 1440p, 4K and 5K displays, taskbar auto-hide, live DPI changes during dialogs, and full assistive technology coverage. |
 | Batch | Controlled size matrix, metadata cancellation/deadlines, tested session recovery and paging. | Full recovery matrix on unavailable/removable storage and long, real external-tool workloads on the target machine. |
 | Organizer | Verified local operation checks, cross-page selection, destination revalidation, missing-media handoff and independent recovery on synthetic data. Shared, damaged or unverifiable journals remain available for individual review. | Physical drive removal, low space, access and sharing variations, and the full physical cross-volume matrix. |
-| Memory | Native palette series and phased synthetic workload with Schema v2 resource measurements. | Original field workload and sustained private-memory attribution, including framework surface and bitmap lifetimes. See the stabilization report and [ModernFormsNext #632](https://github.com/ProGraMajster/ModernFormsNext/issues/632). |
+| Memory | Native palette series and phased synthetic workload with Schema v2 resource measurements. Application tests exercise large LIVE history, bounded thumbnail resources and incremental History duplicate lookup. | Original field workload and sustained private-memory attribution. Closed-dialog native icon retention has a standalone reproduction under [ModernFormsNext #628](https://github.com/ProGraMajster/ModernFormsNext/issues/628). Backend surface attribution remains in [#632](https://github.com/ProGraMajster/ModernFormsNext/issues/632). |
+
+## Physical checks still to run
+
+- Test a copied profile on the affected Windows machine in both shells, including a long session and exported support ZIP.
+- Exercise native tool/network loss, a removable/different volume, an intentionally low-space synthetic volume, and target browser, screen reader and taskbar behavior. Preserve the existing profile and original failed installation.
 
 ## Outstanding release gates
 

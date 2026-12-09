@@ -10,6 +10,39 @@ namespace ModernTubeDownloader.Tests;
 public sealed class HistoryRelinkTests
 {
     [Fact]
+    public async Task HistoryAppendReusesUnrelatedDuplicateEntriesAndKeepsBoundedNewestPaths()
+    {
+        await using var fixture = new OrganizerTests.Fixture();
+        var source = await fixture.SeedAsync(number: 7, queue: false);
+        var unrelated = await fixture.SeedAsync(number: 8, queue: false);
+        var sourceKey = HistoryDuplicateGuidance.Identity(source.SourceUrl)!;
+        var unrelatedKey = HistoryDuplicateGuidance.Identity(unrelated.SourceUrl)!;
+        var old = fixture.History.ReadDuplicatePaths(default);
+        var replacements = new List<DownloadHistoryEntry>();
+        for (var index = 0; index < 4; index++)
+        {
+            var appended = source with { QueueItemId = Guid.NewGuid(), FinalPath = source.FinalPath + index };
+            await fixture.History.AddAsync(appended);
+            replacements.Add(appended);
+            Assert.Same(old[unrelatedKey], fixture.History.ReadDuplicatePaths(default)[unrelatedKey]);
+        }
+
+        var updated = fixture.History.ReadDuplicatePaths(default)[sourceKey];
+        Assert.Equal(replacements.TakeLast(3).Reverse().Select(item => item.FinalPath), updated.Paths);
+        Assert.True(updated.More);
+        Assert.Equal(source.FinalPath, Assert.Single(old[sourceKey].Paths));
+
+        var last = replacements[^1];
+        await fixture.History.AddAsync(last with { FinalPath = source.FinalPath });
+        var reopened = new HistoryService(fixture.Paths, new NullAppLogger());
+        await reopened.LoadAsync();
+        var expected = reopened.ReadDuplicatePaths(default)[sourceKey];
+        var actual = fixture.History.ReadDuplicatePaths(default)[sourceKey];
+        Assert.Equal(expected.Paths, actual.Paths);
+        Assert.Equal(expected.More, actual.More);
+    }
+
+    [Fact]
     public async Task HistoryDuplicateGuidanceDistinguishesStoredReadableQueuedAndUncertainRows()
     {
         await using var fixture = new OrganizerTests.Fixture();

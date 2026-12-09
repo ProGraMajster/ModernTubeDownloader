@@ -97,6 +97,12 @@ public sealed class PlaylistTests
         selection.Set(1, true);
         Assert.Equal(0, selection.SelectedCount);
         selection.SelectAll();
+        selection.Set(0, true);
+        selection.Set(0, false);
+        selection.Set(0, false);
+        Assert.Equal(1, selection.SelectedCount);
+        selection.Set(0, true);
+        Assert.Equal(2, selection.SelectedCount);
         var items = selection.CreateQueueItems(QualityPreset.Find("1080"));
 
         Assert.Equal(["early", "late"], items.Select(item => item.VideoId));

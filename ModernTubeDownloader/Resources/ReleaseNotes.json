@@ -31,14 +31,20 @@
               "Startup and the updater honor the installation locks used by both supported updater families.",
               "Batch analysis reports metadata timeouts separately from user cancellation. Cancelled exports leave the destination untouched, and malformed CSV headers are reported as rejected input.",
               "Organizer uses the effective quality from a named Batch preset when matching and rechecking files. Explicit row quality still takes precedence. Recovery rechecks file identity and the History and Queue references before making changes.",
-              "The release-notes cache finishes accepted writes during normal shutdown and retries transient Windows file-sharing errors."
+              "The release-notes cache finishes accepted writes during normal shutdown and retries transient Windows file-sharing errors.",
+              "Update packages and Batch rows become ready after the local state write succeeds. A failed write leaves a safe retry and does not start installation or queue a Batch row.",
+              "LIVE avoids repeatedly copying old recordings while idle and prevents overlapping recordings of the same source and quality when you reschedule or resume.",
+              "Playlist selection counts update immediately for large lists. Download spacing stays consistent after a clock correction, and Scheduled VOD actions stay visible with large text.",
+              "You can save other preferences while an unchanged manual cookie file is unavailable. Display and export can repair damaged thumbnails. Wrong-size files no longer consume the matching capacity when you relink a History item.",
+              "Adding a completed download updates duplicate guidance without rebuilding the entire History index."
             ]
           },
           {
             "category": "limitations",
             "title": "Known limitations",
             "items": [
-              "If installation recovery cannot be verified, keep the old directory and extract the full checksummed package into a new one. The original 1.3.2 update failure and the reported long-session memory growth are still under investigation."
+              "If installation recovery cannot be verified, keep the old directory and extract the full checksummed package into a new one. The original 1.3.2 update failure and the reported long-session memory growth are still under investigation.",
+              "The current stable framework can retain native icon handles after some branded dialogs close. Mixed-DPI positioning of other dialogs and taskbar auto-hide still need physical testing."
             ]
           }
         ],
@@ -69,14 +75,20 @@
               "Aplikacja i aktualizator respektują blokady instalacji używane przez obie obsługiwane rodziny aktualizatorów.",
               "Przekroczenie czasu analizy metadanych jest odróżniane od anulowania. Anulowany eksport nie zmienia pliku docelowego, a uszkodzony nagłówek CSV jest zgłaszany jako błąd danych wejściowych.",
               "Organizator uwzględnia jakość z nazwanego zestawu pobierania wsadowego. Jakość konkretnej pozycji nadal ma pierwszeństwo. Przed wznowieniem Organizator ponownie sprawdza tożsamość plików oraz powiązania w Historii i kolejce.",
-              "Pamięć podręczna informacji o wydaniu kończy rozpoczęte zapisy przy normalnym zamykaniu i ponawia zapis po przejściowym błędzie współdzielenia pliku w Windows."
+              "Pamięć podręczna informacji o wydaniu kończy rozpoczęte zapisy przy normalnym zamykaniu i ponawia zapis po przejściowym błędzie współdzielenia pliku w Windows.",
+              "Paczki aktualizacji i pozycje wsadowe uzyskują stan gotowości po zapisaniu stanu na dysku. Po błędzie zapisu można bezpiecznie ponowić próbę, bez uruchamiania instalacji ani dodawania pozycji do kolejki.",
+              "W czasie bezczynności moduł LIVE nie kopiuje wielokrotnie historii nagrań. Zmiana harmonogramu i wznowienie nie uruchomią drugiego nagrania z tego samego źródła w tej samej jakości.",
+              "Zaznaczanie pozycji na dużej playliście od razu aktualizuje licznik. Odstępy między pobraniami pozostają prawidłowe po zmianie zegara, a przyciski planowania VOD są widoczne także przy dużym tekście.",
+              "Możesz zapisać inne ustawienia, gdy dotychczasowy ręcznie wskazany plik cookies jest niedostępny. Podgląd i eksport mogą naprawić uszkodzoną miniaturę. Pliki o niezgodnym rozmiarze nie ograniczają liczby pasujących wyników podczas ponownego łączenia wpisów Historii.",
+              "Dodanie ukończonego pobrania aktualizuje informacje o duplikatach bez przebudowy indeksu całej Historii."
             ]
           },
           {
             "category": "limitations",
             "title": "Znane ograniczenia",
             "items": [
-              "Jeśli nie można zweryfikować odzyskania instalacji, zachowaj stary katalog i rozpakuj pełną paczkę ze sprawdzoną sumą kontrolną do nowego folderu. Przyczyna pierwotnego błędu aktualizacji z 1.3.2 i wzrostu pamięci w długiej sesji pozostaje przedmiotem analizy."
+              "Jeśli nie można zweryfikować odzyskania instalacji, zachowaj stary katalog i rozpakuj pełną paczkę ze sprawdzoną sumą kontrolną do nowego folderu. Przyczyna pierwotnego błędu aktualizacji z 1.3.2 i wzrostu pamięci w długiej sesji pozostaje przedmiotem analizy.",
+              "Obecna stabilna wersja frameworka może zatrzymywać natywne uchwyty ikon po zamknięciu niektórych okien. Położenie innych okien przy różnej skali monitorów i autoukrywanie paska zadań nadal wymagają prób na fizycznym sprzęcie."
             ]
           }
         ]

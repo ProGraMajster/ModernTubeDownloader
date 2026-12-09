@@ -256,6 +256,92 @@ public sealed partial class ApplicationUpdateTests
     }
 
     [Fact]
+    public async Task FailureToCommitStagingLeavesUpdateUnarmedAndRetryable()
+    {
+        using var fixture = new Fixture();
+        var bytes = await File.ReadAllBytesAsync(fixture.Zip(("ModernTubeDownloader.exe", "fixture exe")));
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        using var http = new HttpClient(new DownloadHandler(bytes, hash + "  ModernTubeDownloader-1.2.0-win-x64.zip"));
+        var paths = AppPaths.Create(Path.Combine(fixture.Root, "data"));
+        using var cancellation = new CancellationTokenSource();
+        var logger = new CancelAfterValidationLogger(cancellation);
+        using var service = new ApplicationUpdateService(paths, new SettingsService(paths, logger), http,
+            logger, new Source(Release()), "1.1.0");
+        await service.CheckAsync();
+        var statePath = Path.Combine(paths.RootDirectory, "Updates", "state.json");
+        var before = await File.ReadAllBytesAsync(statePath);
+        var prepared = 0;
+        service.UpdatePrepared += (_, _) => prepared++;
+
+        await using (var held = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await service.DownloadAsync();
+        Assert.False(service.Ready);
+        Assert.False(service.ShouldInstallOnExit);
+        Assert.Equal("Updates.Failed", service.StatusKey);
+        Assert.Equal(0, prepared);
+        Assert.Equal(before, await File.ReadAllBytesAsync(statePath));
+        Assert.Contains(logger.Events, entry => entry is { Stage: DiagnosticStage.Commit,
+            Outcome: DiagnosticOutcome.Failed, Reason: DiagnosticReason.UPDATE_STAGING_STATE_UNAVAILABLE });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DownloadAsync(cancellation.Token));
+        Assert.False(service.Ready);
+        Assert.Equal("Updates.Available", service.StatusKey);
+        Assert.Equal(before, await File.ReadAllBytesAsync(statePath));
+
+        await service.DownloadAsync();
+        Assert.True(service.Ready);
+        Assert.Equal(1, prepared);
+        var persisted = await AtomicJsonFile.ReadAsync<ApplicationUpdateState>(statePath);
+        Assert.Equal(hash, persisted!.StagedHash);
+    }
+
+    private sealed class CancelAfterValidationLogger(CancellationTokenSource source) : IAppLogger
+    {
+        private int validations;
+        public List<DiagnosticEvent> Events { get; } = [];
+        public void Info(string message, string file, string member) { }
+        public void Warning(string message, string file, string member) { }
+        public void Error(string message, Exception? exception, string file, string member) { }
+        public void Event(DiagnosticEvent entry)
+        {
+            Events.Add(entry);
+            if (entry is { Module: DiagnosticModule.Updater, Stage: DiagnosticStage.Extract, Outcome: DiagnosticOutcome.Completed } &&
+                ++validations == 2) source.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task MissingStagedArchiveAfterRestartClearsReadinessAndCanBeFetchedAgain()
+    {
+        using var fixture = new Fixture();
+        var archive = fixture.Zip(("ModernTubeDownloader.exe", "fixture exe"));
+        var bytes = await File.ReadAllBytesAsync(archive);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        using var http = new HttpClient(new DownloadHandler(bytes, hash + "  ModernTubeDownloader-1.2.0-win-x64.zip"));
+        var paths = AppPaths.Create(Path.Combine(fixture.Root, "data"));
+        var logger = new NullAppLogger();
+        var settings = new SettingsService(paths, logger);
+        using (var prior = new ApplicationUpdateService(paths, settings, http, logger, new Source(Release()), "1.1.0"))
+        {
+            await prior.CheckAsync();
+            await prior.DownloadAsync();
+            Assert.True(prior.Ready);
+            await prior.SetInstallOnExitAsync(true);
+            File.Delete(prior.State.StagedArchive!);
+        }
+
+        using var reopened = new ApplicationUpdateService(paths, settings, http, logger, new Source(Release()), "1.1.0");
+        await reopened.InitializeAsync();
+        Assert.False(reopened.Ready);
+        Assert.False(reopened.ShouldInstallOnExit);
+        Assert.Null(reopened.State.StagedArchive);
+        Assert.Equal("1.2.0", reopened.State.Available?.Version);
+        await reopened.DownloadAsync();
+        Assert.True(reopened.Ready);
+        Assert.False(reopened.ShouldInstallOnExit);
+    }
+
+    [Fact]
     public async Task CheckDeadlineIsReportedAndDoesNotPreventAnotherCheck()
     {
         using var fixture = new Fixture(); using var http = new HttpClient();

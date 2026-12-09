@@ -26,6 +26,23 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
 
     internal bool HasActiveSessions { get { lock (sync) return sessions.Any(session => session.IsActive); } }
 
+    internal LiveSession? FindNextDueCheck(DateTimeOffset now, out DateTimeOffset? nextCheck)
+    {
+        lock (sync)
+        {
+            LiveSession? earliest = null;
+            foreach (var session in sessions)
+            {
+                if (session.State != LiveSessionState.WaitingForLive) continue;
+                if (earliest is null || Nullable.Compare(session.NextCheckAt, earliest.NextCheckAt) < 0)
+                    earliest = session;
+            }
+
+            nextCheck = earliest?.NextCheckAt;
+            return nextCheck is null || nextCheck <= now ? earliest?.Copy() : null;
+        }
+    }
+
     public IReadOnlyList<LiveSession> Snapshot() { lock (sync) return sessions.Select(item => item.Copy()).ToArray(); }
     internal (IReadOnlyList<LiveSession> Items, int Total) ReadPage(int offset, int limit,
         Func<LiveSession, bool> matches, CancellationToken token)
@@ -51,21 +68,41 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
         lock (sync)
         {
             sessions.Clear();
-            foreach (var session in loaded)
+            sessions.AddRange(loaded);
+            if (!IsReadOnly)
             {
-                if (!IsReadOnly && (session.IsActive || session.State == LiveSessionState.Interrupted))
+                var reserved = new HashSet<(string Source, string Quality)>();
+                foreach (var session in sessions)
                 {
+                    if (session.State is not (LiveSessionState.Pending or LiveSessionState.WaitingForLive)) continue;
+                    if (!reserved.Add(RecordingKey(session.SourceUrl, session.QualityPresetId)))
+                    {
+                        session.State = LiveSessionState.Interrupted;
+                        session.RecoveryWarningKey ??= DuplicateRecording;
+                        session.NextCheckAt = null;
+                    }
+                    else if (session.State == LiveSessionState.WaitingForLive)
+                        session.NextCheckAt = DateTimeOffset.UtcNow;
+                }
+
+                foreach (var session in sessions)
+                {
+                    if (!session.IsActive && session.State != LiveSessionState.Interrupted) continue;
                     session.Interrupted = true;
                     session.StopRequested = false;
-                    session.State = settings.Current.AutoResumeLiveAfterRestart
-                        ? LiveSessionState.Pending : LiveSessionState.Interrupted;
-                    if (session.State == LiveSessionState.Pending) session.ResumeCount++;
+                    session.State = LiveSessionState.Interrupted;
+                    var key = RecordingKey(session.SourceUrl, session.QualityPresetId);
+                    if (settings.Current.AutoResumeLiveAfterRestart && reserved.Add(key))
+                    {
+                        session.State = LiveSessionState.Pending;
+                        session.ResumeCount++;
+                        if (session.RecoveryWarningKey == DuplicateRecording) session.RecoveryWarningKey = null;
+                    }
+                    else if (reserved.Contains(key)) session.RecoveryWarningKey ??= DuplicateRecording;
                     session.CurrentSpeed = null;
                     session.AttemptCount = 0;
                     session.RetryAt = null;
                 }
-                if (!IsReadOnly && session.State == LiveSessionState.WaitingForLive) session.NextCheckAt = DateTimeOffset.UtcNow;
-                sessions.Add(session);
             }
         }
         if (!IsReadOnly) await SaveAsync(token).ConfigureAwait(false);
@@ -98,8 +135,7 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
         };
         lock (sync)
         {
-            if (sessions.Any(item => item.SourceUrl == url && item.QualityPresetId == session.QualityPresetId &&
-                (item.IsActive || item.State is LiveSessionState.Pending or LiveSessionState.WaitingForLive)))
+            if (HasRecordingConflict(session, session.QualityPresetId))
                 throw new InvalidOperationException("A LIVE session for this source already exists.");
             sessions.Add(session);
         }
@@ -143,22 +179,29 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
     public bool Resume(Guid id)
     {
         if (IsReadOnly) return false;
+        bool duplicate;
         lock (sync)
         {
             var session = sessions.Find(item => item.Id == id);
             if (session?.CanResume != true) return false;
-            session.State = LiveSessionState.Pending;
-            session.StopRequested = false;
-            session.CancelRequested = false;
-            session.Interrupted = false;
-            session.ResumeCount++;
-            session.AttemptCount = 0;
-            session.FailureCategory = null;
-            session.FailureMessageKey = null;
-            session.RecordingEndedAt = null;
+            duplicate = HasRecordingConflict(session, session.QualityPresetId);
+            if (duplicate) session.RecoveryWarningKey ??= DuplicateRecording;
+            else
+            {
+                session.State = LiveSessionState.Pending;
+                session.StopRequested = false;
+                session.CancelRequested = false;
+                session.Interrupted = false;
+                session.ResumeCount++;
+                session.AttemptCount = 0;
+                session.FailureCategory = null;
+                session.FailureMessageKey = null;
+                if (session.RecoveryWarningKey == DuplicateRecording) session.RecoveryWarningKey = null;
+                session.RecordingEndedAt = null;
+            }
         }
         Notify(true);
-        return true;
+        return !duplicate;
     }
 
     public bool EditWaiting(Guid id, string qualityPresetId, LiveStartPolicy policy)
@@ -168,12 +211,28 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
         {
             var session = sessions.Find(item => item.Id == id);
             if (session?.State != LiveSessionState.WaitingForLive) return false;
-            session.QualityPresetId = QualityPreset.Find(qualityPresetId).Id;
+            var quality = QualityPreset.Find(qualityPresetId).Id;
+            if (HasRecordingConflict(session, quality)) return false;
+            session.QualityPresetId = quality;
             session.StartPolicy = policy;
         }
         Notify(true);
         return true;
     }
+
+    private const string DuplicateRecording = "Downloads.AlreadyQueued";
+
+    private bool HasRecordingConflict(LiveSession subject, string quality)
+    {
+        var key = RecordingKey(subject.SourceUrl, quality);
+        return sessions.Any(item => item.Id != subject.Id &&
+            (item.IsActive || item.State is LiveSessionState.Pending or LiveSessionState.WaitingForLive) &&
+            RecordingKey(item.SourceUrl, item.QualityPresetId) == key);
+    }
+
+    private static (string Source, string Quality) RecordingKey(string source, string quality) =>
+        (YtDlpMetadataService.TryValidateSourceUrl(source, out var url, out _) ? url : source,
+            QualityPreset.Find(quality).Id);
 
     internal bool CancelPending(Guid id)
     {

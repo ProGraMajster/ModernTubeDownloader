@@ -124,6 +124,38 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task FailedAnalysisJournalWriteDoesNotExposeAReadyRowUntilRetry()
+    {
+        await using var f = new Fixture();
+        var analyzing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = f.Service(async (url, token) =>
+        {
+            analyzing.TrySetResult();
+            await complete.Task.WaitAsync(token);
+            return new SourceCheckResult(url, Metadata(url), null, null);
+        });
+        var session = await service.ImportAsync(await f.File(".txt", "https://example.test/retry"));
+        var run = service.StartAsync(session);
+        await analyzing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var journal = Path.Combine(f.Root, "Batch", session.Id.ToString("N"), "updates.jsonl");
+        await using (var held = new FileStream(journal, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            complete.TrySetResult();
+            await Assert.ThrowsAnyAsync<IOException>(() => run);
+        }
+        Assert.Equal(BatchWorkflowPhase.Attention, session.WorkflowPhase);
+        Assert.Equal(BatchEntryStatus.Pending, Assert.Single(session.Snapshot()).Status);
+        Assert.Equal(0, await service.AddReadyAsync(session));
+        Assert.Empty(f.Queue.Snapshot());
+
+        await service.StartAsync(session);
+        Assert.Equal(BatchEntryStatus.Ready, Assert.Single((await f.Store.LoadAsync(session.Id)).Snapshot()).Status);
+        Assert.Equal(1, await service.AddReadyAsync(session));
+        Assert.Equal(0, await service.AddReadyAsync(session));
+    }
+
+    [Fact]
     public async Task FilterSearchSelectionIntersectionCannotActOnHiddenRowsOrAnotherPage()
     {
         await using var f = new Fixture(); using var service = f.Service();

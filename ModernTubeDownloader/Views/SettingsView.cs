@@ -1378,7 +1378,7 @@ internal sealed partial class SettingsView : UserControl
                 feedback.Text = text[DownloadOptionCompatibilityValidator.MessageKey(compatibility)];
                 return;
             }
-            if (cookiesEnabled.Checked) CookieFileService.Validate(selectedCookieFilePath);
+            services.Settings.ValidateCookieSource(cookiesEnabled.Checked, selectedCookieFilePath);
             var value = services.Settings.Current;
             value.TemporaryDirectory = System.IO.Path.GetFullPath(temporaryDirectory.Text.Trim());
             value.FinalOutputDirectory = System.IO.Path.GetFullPath(outputDirectory.Text.Trim());

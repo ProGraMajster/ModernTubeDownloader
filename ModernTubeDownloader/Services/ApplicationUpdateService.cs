@@ -416,6 +416,7 @@ public sealed partial class ApplicationUpdateService : IDisposable
                 transferOutcome = DiagnosticOutcome.Completed;
                 return;
             }
+            ClearStaging(); // Disarm a stale reference before its missing file can reappear.
             StartupProgress = null; Progress = 0; Publish("Updates.Downloading");
             using var checksumResponse = await http.GetAsync(release.Checksum, HttpCompletionOption.ResponseHeadersRead, token);
             logger.Event(new(DiagnosticModule.Network, DiagnosticStage.Checksum, DiagnosticOutcome.Completed, DiagnosticLevel.Debug,
@@ -467,15 +468,35 @@ public sealed partial class ApplicationUpdateService : IDisposable
             var extracted = await UpdatePackageSecurity.ExtractAsync(partial, validationDirectory, token);
             logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Extract, DiagnosticOutcome.Completed, OperationId: transferId,
                 Counts: new(Files: extracted.Count)));
+            token.ThrowIfCancellationRequested();
             File.Move(partial, staged, true); partial = null;
-            State.StagedArchive = staged; State.StagedHash = fields[0]; Progress = 100;
-            await SaveAsync(token); Publish(InstallerNotice ?? "Updates.Ready"); UpdatePrepared?.Invoke(this, release.Version);
+            var next = State.Copy();
+            next.StagedArchive = staged;
+            next.StagedHash = fields[0];
+            try { await SaveAsync(next, token); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                logger.Event(new(DiagnosticModule.Updater, DiagnosticStage.Commit, DiagnosticOutcome.Failed,
+                    DiagnosticLevel.Warn, transferId, parentOperation, Exception: error)
+                { Reason = DiagnosticReason.UPDATE_STAGING_STATE_UNAVAILABLE });
+                throw;
+            }
+            State = next;
+            Progress = 100;
             transferOutcome = DiagnosticOutcome.Completed;
+            Publish(InstallerNotice ?? "Updates.Ready"); UpdatePrepared?.Invoke(this, release.Version);
         }
-        catch (OperationCanceledException) { transferOutcome = DiagnosticOutcome.Cancelled; throw; }
+        catch (OperationCanceledException)
+        {
+            transferOutcome = DiagnosticOutcome.Cancelled;
+            StartupProgress = null;
+            Progress = 0;
+            Publish(InstallerNotice ?? (Ready ? "Updates.Ready" : "Updates.Available"));
+            throw;
+        }
         catch (Exception error)
         {
-            ClearStaging();
+            if (transferOutcome != DiagnosticOutcome.Completed) ClearStaging();
             Fail("Downloading/verifying the application update failed.", error, DiagnosticStage.Download, transferId);
         }
         finally

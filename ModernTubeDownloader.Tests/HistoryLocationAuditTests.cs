@@ -45,6 +45,31 @@ public sealed partial class ExperiencePresentationTests
     }
 
     [Fact]
+    public void KnownWrongSizesCannotCrowdOutEligibleCandidates()
+    {
+        using var fixture = new Fixture();
+        var root = fixture.Root;
+        var search = Path.Combine(root, "search");
+        var right = Path.Combine(search, "right");
+        for (var index = 0; index < 7; index++)
+        {
+            var other = Path.Combine(search, "other" + index);
+            Directory.CreateDirectory(other);
+            File.WriteAllBytes(Path.Combine(other, "same.mp4"), [1]);
+        }
+        Directory.CreateDirectory(right);
+        var winner = Path.Combine(right, "same.mp4");
+        File.WriteAllBytes(winner, [1, 2, 3]);
+        var row = TestRow(Path.Combine(root, "missing", "same.mp4"));
+        var result = HistoryLocationAudit.Run([row], [search], null, default);
+        Assert.False(result.SearchIncomplete);
+        Assert.Equal(winner, Assert.Single(result.Rows[0].Candidates, candidate => candidate.MatchesRecordedSize == true).Path);
+
+        Assert.True(HistoryLocationAudit.Run([row with { FileSizeBytes = 1 }], [search], null, default).SearchIncomplete);
+        Assert.True(HistoryLocationAudit.Run([row with { FileSizeBytes = null }], [search], null, default).SearchIncomplete);
+    }
+
+    [Fact]
     public void HistoryLocationAuditReadsTenThousandAddressesWithCancellableScope()
     {
         using var fixture = new Fixture();
