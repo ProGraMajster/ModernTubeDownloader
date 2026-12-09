@@ -278,7 +278,7 @@ public sealed class DownloadResilienceTests
             queue.Add(new DownloadQueueItem { VideoId = "b" });
             var timing = new AdmissionClock();
             var executor = new HoldExecutor(() => timing.UtcNow);
-            using var processor = new QueueProcessor(queue, executor, settings, logger, timing);
+            using var processor = new QueueProcessor(queue, executor, settings, logger, timing, timing);
             processor.Start();
             try
             {
@@ -326,7 +326,7 @@ public sealed class DownloadResilienceTests
             // latency; use the admission clock to verify the full policy interval.
             var timing = new AdmissionClock();
             var executor = new HoldExecutor(() => timing.UtcNow);
-            using var processor = new QueueProcessor(queue, executor, settings, logger, timing);
+            using var processor = new QueueProcessor(queue, executor, settings, logger, timing, timing);
             var startedAt = timing.UtcNow;
             processor.Start();
             try
@@ -379,7 +379,7 @@ public sealed class DownloadResilienceTests
             // not a runner-speed contract; keep a real watchdog for stalled work.
             var timing = new AdmissionClock();
             var executor = new HoldExecutor(() => timing.UtcNow);
-            using var processor = new QueueProcessor(queue, executor, settings, logger, timing);
+            using var processor = new QueueProcessor(queue, executor, settings, logger, timing, timing);
             var startedAt = timing.UtcNow;
             processor.Start();
             for (var count = 1; count <= 3; count++)
@@ -418,10 +418,12 @@ public sealed class DownloadResilienceTests
         public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken) => Task.Delay(delay, cancellationToken);
     }
 
-    private sealed class AdmissionClock : IDownloadTiming
+    private sealed class AdmissionClock : TimeProvider, IDownloadTiming
     {
         private long ticks;
         public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(Interlocked.Read(ref ticks));
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref ticks);
         public void Advance(TimeSpan value) => Interlocked.Add(ref ticks, value.Ticks);
         public TimeSpan NextAdmissionDelay(int minimumSeconds, int maximumSeconds) => TimeSpan.FromMilliseconds(500);
         public TimeSpan RetryDelay(int failedAttempt, DownloadFailureCategory category) => TimeSpan.FromMilliseconds(1);

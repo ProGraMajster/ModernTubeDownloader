@@ -319,10 +319,17 @@ public sealed partial class ApplicationUpdateTests
         string archive;
         if (exitsImmediately)
         {
-            // A valid apphost without its managed entry assembly launches and exits immediately.
+            // Launch the real fake tool with its managed entry point and runtime
+            // metadata. With no arguments it exits 2 without a missing-runtime dialog.
             archive = Path.Combine(fixture.Root, "apphost.zip");
             using var zip = System.IO.Compression.ZipFile.Open(archive, System.IO.Compression.ZipArchiveMode.Create);
-            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, CoreTests.FakeToolPath(), "ModernTubeDownloader.exe");
+            var host = CoreTests.FakeToolPath();
+            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, host, "ModernTubeDownloader.exe");
+            foreach (var extension in new[] { ".dll", ".runtimeconfig.json", ".deps.json" })
+            {
+                var companion = Path.ChangeExtension(host, extension);
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, companion, Path.GetFileName(companion));
+            }
         }
         else archive = fixture.Zip(("ModernTubeDownloader.exe", "synthetic non-executable payload"));
         var id = Guid.NewGuid();
@@ -349,7 +356,9 @@ public sealed partial class ApplicationUpdateTests
             Assert.True(result.RootElement.GetProperty("success").GetBoolean());
             Assert.Equal(id, result.RootElement.GetProperty("operationId").GetGuid());
             Assert.Equal("restart", result.RootElement.GetProperty("restartError").GetProperty("operation").GetString());
-            Assert.Equal(exitsImmediately ? JsonValueKind.Number : JsonValueKind.Null, result.RootElement.GetProperty("restartExitCode").ValueKind);
+            var exitCode = result.RootElement.GetProperty("restartExitCode");
+            if (exitsImmediately) Assert.Equal(2, exitCode.GetInt32());
+            else Assert.Equal(JsonValueKind.Null, exitCode.ValueKind);
             Assert.DoesNotContain(installation, json);
             var diagnostics = await File.ReadAllLinesAsync(requestFile + ".diagnostics.jsonl");
             Assert.Contains(diagnostics, line => line.Contains("Updater.Commit.Completed") && line.Contains(id.ToString()));

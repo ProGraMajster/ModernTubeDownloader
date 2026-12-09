@@ -49,10 +49,28 @@ The evidence review included local stabilization and Diagnostics 2.0 reports, th
 
 Resource audit covered application subscriptions, timers and shutdown, cancellation and tool-worker lifetimes, view refresh and pagination, encoded/decoded image ownership, file-stream disposal and bounded diagnostic sampling. The implemented performance changes remove identifiable app work from the LIVE idle lane, Playlist selection and History append paths. Batch deliberately keeps per-row analysis journal transitions and durable queue intent. These protect recovery and admission during interruptions. Existing presentation coalescing and per-row metadata checkpoints remain in use. No forced GC or periodic blanket cache flush was added.
 
+### Measurements on the production-code revision
+
+The two sequential `7607b29` runs used fresh synthetic profile copies on an inactive Win32 desktop and a 5120 × 2880 virtual monitor at 216 DPI. Each opened 3,373 History records and preserved the original History hash, analyzed 350 offline Batch rows with one configured worker and zero errors, and ran four rounds of view, palette, Organizer and Batch navigation followed by 60 seconds of idle. Modern opens Batch in the dashboard and Classic uses a dialog. Record comparisons from after analysis to the final sample to exclude the initial renderer warmup.
+
+| Metric | Classic, 239 seconds | Modern Dashboard, 244 seconds |
+|---|---:|---:|
+| Private MiB after analysis → final idle | 774.2 → 915.0 | 833.0 → 959.2 |
+| Peak sampled private MiB | 953.9 | 999.2 |
+| Final managed heap / GC committed MiB | 29.3 / 44.1 | 50.7 / 63.6 |
+| Final decoded thumbnail cache MiB | 5.2 | 5.2 |
+| GDI after analysis → final idle | 77 → 104 | 74 → 89 |
+| USER after analysis → final idle | 64 → 70 | 62 → 65 |
+
+These are short comparative measurements, with one run per shell and synthetic metadata. Private bytes include process allocations beyond the managed heap and measured thumbnail cache. They do not identify which native allocation categories grew or demonstrate a long-session plateau. In a separate five-sample, 3,373-row History service probe, lookup-only median allocations immediately after an append decreased from 4,390,088 bytes on `c129d1d` to 56 bytes on `7607b29`. That probe excludes persistence and the incremental update in the append path.
+
+An archived 1.3.2 updater committed the correct payload while another QA lane was still active, then the newly restarted app exited at the shared Windows single-instance gate. A serial retry from a fresh synthetic 1.3.2 installation started the app, reopened all 3,373 History records using the bundled runtime and preserved 21 checked stores. This harness overlap is separate from the original field updater failure.
+
 ## Application milestone and release decision
 
 - Implemented in PR #100 before this pass: #88, #90–#93, #96–#99, #101 and #102. #96 and #98 also carry the field uncertainties described above. Keep implementation issues open while the PR remains a draft.
 - This pass adds fixes for #81, #83–#87, #89, #94, #95, #104 and #105. Review and exact-source CI are recorded in PR #100. Local targeted passes included 243 cases before the last additions, seven corrected stress, modal and publication cases, and 53 later cases covering History, LIVE, staged archive loss, Scheduled VOD and release notes. The counts overlap. A temporary LIVE fixture initially contained invalid empty URLs. The modal test needed the owned test window's input target. The CI and package receipts identify the final source.
+- The first hosted qualification of `7607b29` caught three older pacing fixtures still using a fake UTC clock with the production monotonic clock. The test clock now drives both sides of those existing cases. A separate updater restart fixture now supplies the test executable's actual runtime files and asserts its specific process exit code. The follow-up changes test fixtures and documentation only.
 - #9, #23, #78 and #79 remain open for performance, field updater, physical matrix and deferred combined regressions. #8 remains open outside the application implementation milestone as downstream native qualification. #82 and #103 remain outside 1.4.1 implementation. The eventual application version for integrating ModernFormsNext 1.12.2 remains undecided.
 - Application qualification does not depend on fixing #627, #628 or #632 first. No confirmed framework defect in these cases caused data loss or a security issue in the tested workload. The latest candidate is intended for manual qualification using a copied profile. Physical coverage and review of the target user's diagnostic ZIP still determine release readiness.
 
