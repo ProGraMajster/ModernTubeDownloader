@@ -16,7 +16,7 @@ The original bundle contains 826 events, with 68 warnings, 20 errors and no repo
 
 Missing-media review and revalidation emit counts, coverage and consent with linked plan and review identifiers. The events contain no URLs, file names or paths. The offline integration test covers the original Batch outcome mix and a separate malformed response. [Issue #107](https://github.com/ProGraMajster/ModernTubeDownloader/issues/107)
 
-The original Support Mode started before application startup with the same 30-minute duration as the launcher. That is consistent with the command-line option, which can also be passed independently. The export reads current settings during ZIP generation and shows automatic checks and installation on startup both enabled, with mode `InstallOnExit`. There were five successful settings saves before export, with no field-level evidence. The bundle cannot identify the launch script or establish whether these values were already set at startup or changed later. The new load/save records include the two booleans, update mode and isolated QA profile flag. No raw settings or profile path are added to the export.
+The ZIP session matches the local log in a profile with the original launcher's `d036f63` marker. Support Mode started before application startup with the expected 30-minute duration. The local onboarding record shows that the upgrade choice was applied, and the first settings save was recorded at 15:48:33. The export reads current settings during ZIP generation. Both the ZIP and the local profile after shutdown show automatic checks and installation on startup enabled, with mode `InstallOnExit`. The upgrade wizard can save all three preferences. The five successful settings saves before export do not record which fields were changed. The evidence confirms the launcher profile, and the exact command and initial values are unavailable. The new load/save records include the two booleans, update mode and isolated QA profile flag. No raw settings or profile path are added to the export.
 
 ## Memory and performance
 
@@ -37,7 +37,7 @@ Final Private Memory was 747–748 MiB before and 788–790 MiB after the extra 
 
 ## Temporary data
 
-The prior cleanup inventory lists 39 isolated scratch directories and 40,730,458,665 logical bytes (37.93 GiB). The automatic review had rejected the recursive removal. The directories and original logs were kept, and zero bytes were recovered. The local `scratch-inventory.csv` records each absolute path, its recorded size and its test purpose. The comparison reused existing dependencies through same-volume hard links and a separate application assembly.
+The prior cleanup inventory lists 39 isolated scratch directories and 40,730,458,665 logical bytes (37.93 GiB). The automatic review had rejected the recursive removal. Those directories and the original logs were kept. The local `scratch-inventory.csv` records each absolute path, measured size and test purpose. This follow-up separately removed 519,288,245 logical bytes from two new staging directories after verifying their equivalence to the retained program and symbols. Free volume space increased by 518,737,920 bytes during that operation. The tracing comparison reused existing dependencies through same-volume hard links and a separate application assembly.
 
 ## Qualification and manual kit
 
