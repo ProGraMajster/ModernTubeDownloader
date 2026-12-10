@@ -1,5 +1,6 @@
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Authentication;
 
 namespace ModernTubeDownloader.Services;
 
@@ -21,14 +22,23 @@ public sealed class SourceCheckService(YtDlpMetadataService metadata, IAppLogger
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            logger.Error("Source URL metadata check failed.", ex);
             var failure = DownloadFailureClassifier.Classify(ex);
+            var unexpected = ex is not (ExternalProcessException or MediaAvailabilityException or CookieFileException or
+                CookieRefreshException or CookieSecurityException or TimeoutException);
+            var parent = ProcessLogContext.ParentOperationId;
+            if (unexpected && parent is null)
+                logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Metadata, DiagnosticOutcome.Failed, DiagnosticLevel.Error,
+                    Guid.NewGuid(), Exception: ex));
             var auth = failure.Category is DownloadFailureCategory.Authentication or DownloadFailureCategory.Private or
                 DownloadFailureCategory.CookieFileRejected or DownloadFailureCategory.CookieFileMissing or
                 DownloadFailureCategory.CookieFileUnreadable;
-            return new(url, null, null, null, failure.Category == DownloadFailureCategory.Unsupported
-                ? "Sources.Unsupported" : failure.UserMessageKey, auth,
-                failure.Category is DownloadFailureCategory.Upcoming or DownloadFailureCategory.ActiveLive);
+            return new(url, null, null, null, unexpected ? "Error.Download.Unknown" : failure.Category switch
+            {
+                DownloadFailureCategory.Unsupported => "Sources.Unsupported",
+                DownloadFailureCategory.HttpNotFound => "Error.Download.Unavailable",
+                _ => failure.UserMessageKey
+            }, !unexpected && auth, !unexpected && failure.Category is (DownloadFailureCategory.Upcoming or DownloadFailureCategory.ActiveLive))
+            { Failure = failure, UnexpectedError = unexpected ? ex : null };
         }
     }
 }

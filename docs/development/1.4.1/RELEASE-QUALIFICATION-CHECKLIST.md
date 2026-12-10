@@ -1,9 +1,12 @@
 # ModernTubeDownloader 1.4.1 release qualification
 
-Status as of 2026-12-09. Candidate packages are for isolated manual testing. Use the exact source commit, hashes, symbols and CI runs in the candidate qualification receipt. The previous qualified candidate was `c129d1d`. ModernFormsNext 1.12.1 remains the stable application dependency. [Final stabilization report](MODERNTUBEDOWNLOADER-1.4.1-FINAL-STABILIZATION-REPORT.md)
+Feature freeze as of 2026-12-10. The first manual Windows x64 candidate was `d036f634284ae749ba5284f6d1d5bcff3ba47dbb`. The current kit identifies its exact commit and archive SHA-256 in `BUILD.json`. Both use the bundled .NET 11 runtime and ModernFormsNext 1.12.1. Earlier receipts retain the commit for each tested scenario. [First manual test follow-up](MANUAL-TEST-FIXES-2026-12-10.md) · [Freeze and milestone review](FEATURE-FREEZE-QUALIFICATION.md) · [Final stabilization report](MODERNTUBEDOWNLOADER-1.4.1-FINAL-STABILIZATION-REPORT.md)
 
 ## Passed in the stated environments
 
+- [x] Both CI runs on `d036f63` passed 1,876 Debug tests, 1,876 Release tests, 97 JavaScript tests and the 823-entry package gate. These are the freeze baseline. [PR CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/48378826282) · [Branch CI](https://github.com/ProGraMajster/ModernTubeDownloader/actions/runs/48378810611)
+- [x] Verify the local archive, matching application and helper PDBs, and the 823 files in the ready-to-run `Program` directory. The exact candidate upgraded from public 1.3.2 and restarted with 21 checked synthetic profile stores intact.
+- [x] Start the exact candidate through the manual launcher on an inactive Win32 desktop with a separate synthetic profile, paused queue, 30-minute Support Mode and unchanged checked protocol, toast and startup registration. Verify normal close with the prepared synthetic profile.
 - [x] Audit the released 1.3.2 and 1.4.0 sources. Read and correlate all 934 records in the ten supplied support files. The Schema v2 reader also accepted all 934 v1 records.
 - [x] Verify the official hashes for 1.3.0, 1.3.1, 1.3.2 and 1.4.0. Their actual updater helpers installed the Diagnostics 2.0 baseline package from `f37a3ca` in isolated, non-elevated Windows 11 installations. Each matched 823 of 823 package paths. ZIP SHA-256 `7eeb2ec310af812c04c72d5c80e6dd4a3188ae16beab5667e9ba7c1a650f71fa`.
 - [x] Verify the known clean 1.3.2 → 1.4.0 transition. Reproduce blocked 1.4.0 startup using an incomplete synthetic journal. Confirm the Diagnostics 2.0 startup reason and the preserved journal. Verify automatic restart by the released 1.3.2 helper on the Diagnostics 2.0 code, the bundled .NET 11 runtime, 3,373 History rows and 21 preserved profile files.
@@ -33,5 +36,5 @@ Status as of 2026-12-09. Candidate packages are for isolated manual testing. Use
 
 ## Outstanding release gates
 
-- [ ] Run the [manual user qualification](USER-TESTING.pl.md) on the target computer and review an exported support bundle.
-- [ ] Review remaining regressions and physical/storage coverage, then obtain owner authorization for merge, tag and publication.
+- [ ] Run the [manual user qualification](USER-TESTING.pl.md) on the target computer and review an exported support bundle. Mark unavailable historical evidence and distinguish physical pass, partial and unexecuted tests.
+- [ ] Review remaining application regressions and physical/storage coverage. Escalate current reproducible safety failures, data loss or blocked core work. The user's release decision governs merge, tag and publication.

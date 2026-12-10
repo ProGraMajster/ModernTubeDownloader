@@ -40,6 +40,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
         Dictionary<string, OrganizerFile> Fingerprints)
     {
         public Dictionary<string, MetadataEvidence?> Sidecars { get; } = new(OrganizerPathSafety.Comparer);
+        public bool SidecarReadFailed { get; set; }
     }
     private volatile bool paused;
     private TaskCompletionSource pauseCompletion = NewSignal();
@@ -99,7 +100,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
         {
             "Organizer.Error.DriveUnavailable" => 1, "Organizer.Error.FolderMissing" => 2,
             "Organizer.Error.Permission" => 3, "Organizer.Error.PathType" => 4, "Organizer.Error.NotDirectory" => 5,
-            "Organizer.Error.Reparse" => 6, "Organizer.Error.PathTraversal" => 7, "Organizer.Error.OutsideRoot" => 8, _ => 0
+            "Organizer.Error.Reparse" => 6, "Organizer.Error.PathTraversal" => 7,
+            "Organizer.Error.OutsideRoot" or "Organizer.Error.ProtectedFolder" => 8, _ => 0
         };
         var context = (error as OrganizerPathException)?.ContextKey switch
         {
@@ -229,7 +231,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
         if (recursive && OrganizerPathSafety.Comparer.Equals(scanRoot, Path.GetPathRoot(scanRoot)))
             throw new OrganizerPathException("Organizer.Source", null, new IOException("Organizer.Error.RootRecursive"));
         if (IsProtected(scanRoot))
-            throw new OrganizerPathException("Organizer.Source", null, new IOException("Organizer.Error.OutsideRoot"));
+            throw new OrganizerPathException("Organizer.Source", null, new IOException("Organizer.Error.ProtectedFolder"));
         if (lists.Count is < 1 or > 100) throw new IOException("Organizer.Error.Limit");
 
         var destinations = new List<OrganizerSourceList>(lists.Count);
@@ -241,7 +243,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 : list.DestinationDirectory;
             var destination = DirectoryFor(requested, "Organizer.Destination", list.Name, volumeChecked: trace.VolumeChecked);
             if (IsProtected(destination))
-                throw new OrganizerPathException("Organizer.Destination", list.Name, new IOException("Organizer.Error.OutsideRoot"));
+                throw new OrganizerPathException("Organizer.Destination", list.Name, new IOException("Organizer.Error.ProtectedFolder"));
             plan.ResolvedDestinations.Add(destination);
             destinations.Add(list with { DestinationDirectory = destination });
         }
@@ -254,7 +256,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
             if (rows.Count > MaximumPlanEntries - trace.LinkCount) throw new IOException("Organizer.Error.Limit");
             trace.LinkCount += rows.Count;
             input.Add((list, rows));
-            plan.SourceLists.Add(list with { Entries = rows });
+            plan.SourceLists.Add(list with { Entries = rows, LoadedFromFile = list.Entries is null });
             trace.Report("Organizer.Phase.ReadingLists", input.Count, destinations.Count);
         }
         trace.Report("Organizer.Phase.Scanning");
@@ -380,6 +382,26 @@ public sealed partial class DownloadOrganizerService : IDisposable
         // Count files, not URL aliases, list duplicates or canonical references.
         var identifiedFiles = known.Values.SelectMany(value => value).ToHashSet(OrganizerPathSafety.Comparer);
         plan.IdentifiedMediaFiles = identifiedFiles.Count;
+        plan.IncompleteSourceCoverage |= lookup.SidecarReadFailed;
+        var unidentified = new List<UnidentifiedRecording>();
+        foreach (var file in media.Where(file => !identifiedFiles.Contains(file)).Order(OrganizerPathSafety.Comparer))
+        {
+            token.ThrowIfCancellationRequested();
+            var stem = Path.ChangeExtension(file, null);
+            var hasSidecar = files.Contains(stem + ".json") || files.Contains(stem + ".info.json");
+            try
+            {
+                var info = new FileInfo(file);
+                unidentified.Add(new(file, hasSidecar ? "Organizer.UnknownIdentity.InvalidSidecar" : "Organizer.UnknownIdentity.NoSidecar",
+                    info.Length, info.LastWriteTimeUtc));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                DirectoryFor(scanRoot, "Organizer.Source", mustExist: true, allowRoot: true, volumeChecked: trace.VolumeChecked);
+                throw new OrganizerPathException("Organizer.Source", null, error);
+            }
+        }
+        plan.UnidentifiedRecordings = unidentified;
         foreach (var identity in plan.Matches.Where(match => match.Status != OrganizerMatchStatus.Invalid)
             .Select(match => match.Identity).Distinct(StringComparer.Ordinal))
             if (known.TryGetValue(identity, out var matchingFiles)) identifiedFiles.ExceptWith(matchingFiles);
@@ -592,13 +614,13 @@ public sealed partial class DownloadOrganizerService : IDisposable
     private static async Task<MetadataEvidence?> ReadPlanSidecarAsync(string file, PlanLookup lookup, CancellationToken token)
     {
         if (!lookup.Sidecars.TryGetValue(file, out var evidence))
-            lookup.Sidecars[file] = evidence = await MetadataEvidenceAsync(file, token).ConfigureAwait(false);
+            lookup.Sidecars[file] = evidence = await MetadataEvidenceAsync(file, token, readFailed: () => lookup.SidecarReadFailed = true).ConfigureAwait(false);
         return evidence;
     }
 
     private static async Task<string?> MetadataIdentityAsync(string file, CancellationToken token, string? expectedId = null)
         => (await MetadataEvidenceAsync(file, token, expectedId).ConfigureAwait(false))?.Identity;
-    private static async Task<MetadataEvidence?> MetadataEvidenceAsync(string file, CancellationToken token, string? expectedId = null)
+    private static async Task<MetadataEvidence?> MetadataEvidenceAsync(string file, CancellationToken token, string? expectedId = null, Action? readFailed = null)
     {
         try
         {
@@ -617,7 +639,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     return identity.StartsWith("youtube:video:", StringComparison.Ordinal) && identity[14..] != id ? null : new(identity, id!);
             return null; // An unqualified ID or title is not sufficient cross-provider evidence.
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        catch (JsonException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { readFailed?.Invoke(); return null; }
     }
     private static CanonicalReference Reference(DownloadHistoryEntry entry) => new(entry.SourceUrl, entry.VideoId,
         entry.RequestedRange ?? MediaTimeRange.Full, entry.QualityPresetId, entry.WasLiveRecording || entry.WasPartial);

@@ -20,7 +20,7 @@ public sealed partial class DownloadOrganizerService
                 var folder = DirectoryFor(list.DestinationDirectory, "Organizer.Destination", list.Name,
                     volumeChecked: (type, result) => LogVolume(logger, operation, type, result));
                 if (IsProtected(folder)) throw new OrganizerPathException("Organizer.Destination", list.Name,
-                    new IOException("Organizer.Error.OutsideRoot"));
+                    new IOException("Organizer.Error.ProtectedFolder"));
                 destinations[index] = folder;
             }
             var plan = source.Retarget(operation, destinations);

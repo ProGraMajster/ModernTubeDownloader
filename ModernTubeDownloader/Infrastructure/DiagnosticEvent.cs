@@ -25,7 +25,9 @@ public enum DiagnosticReason
     TOOL_PROCESS_START_FAILED, TOOL_PROCESS_FAILED, TOOL_PROCESS_TIMEOUT, TOOL_OUTPUT_LIMIT,
     TOOL_DNS, TOOL_NETWORK, TOOL_HTTP_FORBIDDEN, TOOL_HTTP_THROTTLED, TOOL_HTTP_SERVER_ERROR,
     TOOL_AUTHENTICATION_REQUIRED, TOOL_MEDIA_UNAVAILABLE, TOOL_FORMAT_UNAVAILABLE, TOOL_INVALID_DATA, TOOL_DISK_FULL,
-    UPDATE_STAGING_STATE_UNAVAILABLE
+    UPDATE_STAGING_STATE_UNAVAILABLE,
+    ORGANIZER_MISSING_EVIDENCE_UNAVAILABLE, ORGANIZER_MISSING_IDENTITY_UNCERTAIN, ORGANIZER_MISSING_REVIEW_CHANGED,
+    ORGANIZER_MISSING_SELECTION_INVALID
 }
 
 public enum DiagnosticCheckpoint { ReproductionStarted, ProblemObserved, MemoryBaseline, MemoryAfter }
@@ -56,7 +58,11 @@ public sealed record DiagnosticCounters(long? Items = null, long? Total = null, 
     long? Allocated = null, long? AllocationRate = null, double? GcPauseMs = null, int? Handles = null,
     double? UiDelayMs = null, long? ThumbnailBytes = null, long? ThumbnailBudget = null,
     uint? GdiObjects = null, uint? UserObjects = null, int? ChildProcesses = null,
-    long? GcCommitted = null, long? Poh = null, long? AvailablePhysicalMemory = null);
+    long? GcCommitted = null, long? Poh = null, long? AvailablePhysicalMemory = null,
+    long? Potential = null, long? Unidentified = null, bool? AcknowledgedUncertainty = null,
+    bool? ScanComplete = null, bool? HistoryAvailable = null, bool? QueueAvailable = null,
+    long? Ready = null, long? AuthenticationRequired = null, long? Unavailable = null, long? Cancelled = null,
+    long? ApplicationErrors = null, bool? AutomaticChecks = null, bool? InstallAtStartup = null, bool? IsolatedQaProfile = null);
 
 internal enum DiagnosticError { Other, IO, InvalidData, InvalidOperation, FileMissing, DirectoryMissing, DriveMissing, AccessDenied, Json, Timeout, Cancelled, Http, Win32, COM, BadImage, Aggregate, StorageFull, SharingViolation }
 

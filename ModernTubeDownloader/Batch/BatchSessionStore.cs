@@ -154,7 +154,8 @@ public sealed partial class BatchSessionStore(string root)
             CheckDirectory(Folder(session.Id));
             try
             {
-                using var stream = OpenRead(path);
+                CheckFile(path);
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
                 if (stream.Length > 0)
                 {
                     stream.Position = LastLineStart(stream);
@@ -202,11 +203,11 @@ public sealed partial class BatchSessionStore(string root)
         if (end == 0) return 0;
         stream.Position = end - 1;
         if (stream.ReadByte() == '\n') end--;
-        var buffer = new byte[8192];
+        Span<byte> buffer = stackalloc byte[4096];
         while (end > 0)
         {
             var start = Math.Max(0, end - buffer.Length); var length = (int)(end - start);
-            stream.Position = start; stream.ReadExactly(buffer.AsSpan(0, length));
+            stream.Position = start; stream.ReadExactly(buffer[..length]);
             for (var index = length - 1; index >= 0; index--)
                 if (buffer[index] == '\n') return start + index + 1;
             end = start;

@@ -42,6 +42,7 @@ internal sealed partial class OrganizerForm : Form
     private bool disposed, arranging, arrangingRows, rebuilding, closeRequested;
     private int page, selectedList = -1;
     private int destinationRevision;
+    private string? invalidFolderField;
     private Guid? analysisOperation;
     private OrganizerProgress? latestProgress;
     public Func<Form, IDisposable?>? RegisterDialog { get; set; }
@@ -77,7 +78,8 @@ internal sealed partial class OrganizerForm : Form
         listChoice.SelectedIndexChanged += (_, _) => SelectList();
         destination.TextChanged += (_, _) => DestinationChanged();
         destinationTimer.Tick += async (_, _) => await RevalidateDestinationsAsync();
-        source.TextChanged += (_, _) => InvalidatePlan(); recursive.CheckedChanged += (_, _) => InvalidatePlan(); requireJson.CheckedChanged += (_, _) => InvalidatePlan();
+        source.TextChanged += (_, _) => { ClearFolderError("Organizer.Source"); InvalidatePlan(); };
+        recursive.CheckedChanged += (_, _) => InvalidatePlan(); requireJson.CheckedChanged += (_, _) => InvalidatePlan();
         browseSource.Click += async (_, _) => await PickFolderAsync(source); browseDestination.Click += async (_, _) => await PickFolderAsync(destination);
         planButton.Click += async (_, _) => await AnalyzeAsync();
         progressTimer.Tick += (_, _) => RenderProgress();
@@ -261,6 +263,7 @@ internal sealed partial class OrganizerForm : Form
     private void DestinationChanged()
     {
         if (rebuilding || selectedList < 0 || selectedList >= lists.Count) return;
+        ClearFolderError("Organizer.Destination");
         lists[selectedList] = lists[selectedList] with { DestinationDirectory = destination.Text, RetryDestinationSuggestion = false };
         if (plan is not { } current) return;
         current.RevokeDestinations();
@@ -435,7 +438,7 @@ internal sealed partial class OrganizerForm : Form
         analysisOperation = analysisId;
         Interlocked.Exchange(ref latestProgress, null);
         RefreshEnabled();
-        SetProgress(analysisId is null ? "Organizer.Working" : "Organizer.Phase.Validating");
+        SetProgress("Organizer.Working");
         progressTimer.Start();
         var outcome = DiagnosticOutcome.Completed;
         var elapsed = Stopwatch.StartNew();
@@ -459,7 +462,12 @@ internal sealed partial class OrganizerForm : Form
                 progress.IsIndeterminate = false;
                 analysisOperation = null;
                 operation = null;
-                if (status.Text == services.Localization["Organizer.Working"]) status.Text = "";
+                if (status.Text == services.Localization["Organizer.Working"])
+                {
+                    if (outcome == DiagnosticOutcome.Completed && plan is { DestinationsCurrent: true } ready)
+                        SetProgress("Organizer.Phase.Planned", ready.Matches.Count, ready.Matches.Count);
+                    else status.Text = "";
+                }
                 services.Organizer.SetPaused(false);
                 RefreshEnabled();
                 Localize();
@@ -480,6 +488,7 @@ internal sealed partial class OrganizerForm : Form
         var text = services.Localization;
         var reason = error is OperationCanceledException && analysisOperation is not null
             ? text["Downloads.AnalysisCancelled"] : text[DownloadOrganizerService.SafeError(error)];
+        invalidFolderField = (error as OrganizerPathException)?.ContextKey;
         if (error is OrganizerPathException pathError)
         {
             var context = text[pathError.ContextKey];
@@ -487,6 +496,13 @@ internal sealed partial class OrganizerForm : Form
             status.Text = context + Environment.NewLine + reason;
         }
         else status.Text = reason;
+    }
+
+    private void ClearFolderError(string field)
+    {
+        if (invalidFolderField != field) return;
+        invalidFolderField = null;
+        status.Text = "";
     }
 
     private void ProgressChanged(object? sender, OrganizerProgress value) => Interlocked.Exchange(ref latestProgress, value);
@@ -500,6 +516,8 @@ internal sealed partial class OrganizerForm : Form
 
     private void SetProgress(string phase, int completed = 0, int total = 0, long bytes = 0, long totalBytes = 0, string? name = null)
     {
+        invalidFolderField = null;
+        if (phase == "Organizer.Phase.Planned") Interlocked.Exchange(ref latestProgress, null);
         progress.IsIndeterminate = total <= 0 && totalBytes <= 0 && phase != "Organizer.Phase.Planned";
         progress.Value = totalBytes > 0 ? (int)Math.Clamp(bytes * 1000d / totalBytes, 0, 1000)
             : total > 0 ? (int)Math.Clamp(completed * 1000d / total, 0, 1000) : 0;

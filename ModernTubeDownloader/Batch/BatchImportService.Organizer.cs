@@ -8,18 +8,22 @@ namespace ModernTubeDownloader.Batch;
 
 public sealed partial class BatchImportService
 {
-    internal async Task<IReadOnlyList<BatchImportSession>> PrepareOrganizerMissingAsync(MissingMediaReview review, CancellationToken token)
+    internal async Task<IReadOnlyList<BatchImportSession>> PrepareOrganizerMissingAsync(ApprovedMissingMedia approval, CancellationToken token)
     {
-        if (!review.Complete || review.Count == 0) throw new InvalidDataException("Organizer.MissingChanged");
+        var review = approval.Evidence;
+        if (!review.CanPrepare || approval.Count == 0 || !approval.AcceptedUncertainty &&
+            approval.Lists.Any(list => list.Entries.Any(entry => entry.Potential)))
+            throw new InvalidDataException("Organizer.MissingChanged");
         var operation = Guid.NewGuid();
         await importGate.WaitAsync(token).ConfigureAwait(false);
         var outcome = DiagnosticOutcome.Failed;
         var prepared = new List<BatchImportSession>();
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Import, DiagnosticOutcome.Started,
-            OperationId: operation, ParentOperationId: review.Id, Counts: new(Items: review.Count, Total: review.Lists.Count)));
+            OperationId: operation, ParentOperationId: review.Id, Counts: new(Items: approval.Count, Total: approval.Lists.Count,
+                AcknowledgedUncertainty: approval.AcceptedUncertainty)));
         try
         {
-            foreach (var list in review.Lists)
+            foreach (var list in approval.Lists)
             {
                 token.ThrowIfCancellationRequested();
                 if (queue.IsReadOnly || queue.Storage.State.IsBlocked) throw new IOException("Organizer.Error.Journal");

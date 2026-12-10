@@ -15,4 +15,8 @@ public sealed record SourceFacts(SourceIdentity Identity, SourceMediaKind Kind, 
     string? LiveStatus, int Formats, int Subtitles, int AutomaticSubtitles, int Chapters, bool PlaylistContext);
 public sealed record SourceCheckResult(string SourceUrl, VideoMetadata? Metadata, PlaylistMetadata? Playlist,
     SourceFacts? Facts, string? MessageKey = null, bool AuthenticationMayBeRequired = false,
-    bool OpenLive = false);
+    bool OpenLive = false)
+{
+    internal Services.DownloadFailure? Failure { get; init; }
+    internal Exception? UnexpectedError { get; init; }
+}

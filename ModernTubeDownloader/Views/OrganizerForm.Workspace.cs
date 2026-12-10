@@ -10,15 +10,13 @@ internal sealed partial class OrganizerForm
     private sealed record ResultRow(Panel Panel, CheckBox Selected, Label Title, Label State,
         Label List, Label Source, Label Target, Label Size, Button Details);
 
-    private static readonly OrganizerMatchStatus[] SummaryStatuses =
-        [OrganizerMatchStatus.Found, OrganizerMatchStatus.Missing, OrganizerMatchStatus.Ambiguous,
-         OrganizerMatchStatus.Conflict, OrganizerMatchStatus.AlreadyOrganized, OrganizerMatchStatus.Attention];
+    private static readonly OrganizerMatchStatus[] SummaryStatuses = Enum.GetValues<OrganizerMatchStatus>();
     private readonly Panel metrics = new(), tableHeader = new();
     private readonly Label listLabel = AppUi.Muted(), resultHeading = AppUi.Heading("", 15), scopeLabel = AppUi.Muted();
     private readonly ComboBox scopeChoice = new() { AccessibleAutomationId = "OrganizerSelectionScope" };
     private readonly Button applyScope = Button("OrganizerApplyScope"), clearSelection = Button("OrganizerClearSelection"),
         moveAll = Button("OrganizerMoveAllVerified"), missingMedia = Button("OrganizerMissingMedia");
-    private readonly Button[] indicators = Enumerable.Range(0, 8).Select(i => Button("OrganizerIndicator" + i)).ToArray();
+    private readonly Button[] indicators = Enumerable.Range(0, SummaryStatuses.Length + 2).Select(i => Button("OrganizerIndicator" + i)).ToArray();
     private readonly Label[] columns = Enumerable.Range(0, 6).Select(_ => ResultLabel("")).ToArray();
 
     private void InitializeWorkspace()

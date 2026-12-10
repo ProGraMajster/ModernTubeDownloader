@@ -75,3 +75,7 @@ An archived 1.3.2 updater committed the correct payload while another QA lane wa
 - Application qualification does not depend on fixing #627, #628 or #632 first. No confirmed framework defect in these cases caused data loss or a security issue in the tested workload. The latest candidate is intended for manual qualification using a copied profile. Physical coverage and review of the target user's diagnostic ZIP still determine release readiness.
 
 [Release checklist](RELEASE-QUALIFICATION-CHECKLIST.md) · [Manual guide in Polish](USER-TESTING.pl.md) · [English release notes](../../releases/v1.4.1.md) · [Polish release notes](../../releases/v1.4.1.pl.md) · [Diagnostics 2.0 measurements](MODERNTUBEDOWNLOADER-DIAGNOSTICS-2.0-REPORT.md)
+
+### Feature freeze handoff
+
+The freeze baseline is `d036f634284ae749ba5284f6d1d5bcff3ba47dbb`. On 2026-12-10 that Windows x64 archive and its paired CI results were selected for the first manual test. The next candidate addresses the Organizer and Batch Import findings from that session. The current kit records its own commit and hashes. The milestone review records each baseline issue's regression evidence, physical checks and release impact. Unavailable evidence from the original 1.3.2 → 1.4.0 incident remains a documented limitation. [Feature freeze review](FEATURE-FREEZE-QUALIFICATION.md) · [First manual test follow-up](MANUAL-TEST-FIXES-2026-12-10.md)

@@ -61,7 +61,7 @@ internal static class AtomicJsonFile
                              FileMode.CreateNew,
                              FileAccess.Write,
                              FileShare.None,
-                             81920,
+                             4096,
                              FileOptions.Asynchronous))
             await using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
             {

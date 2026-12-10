@@ -48,7 +48,7 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
             LogSanitizer.RegisterCookieFilePath(Current.CookieFilePath);
             logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Load, DiagnosticOutcome.Completed,
                 DurationMs: (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                Counts: new(Context: json is null ? 0 : 1)));
+                Counts: UpdatePolicyCounters(json is null ? 0 : 1)));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -80,7 +80,7 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
             savedUseCookieFile = useCookieFile;
             savedCookieFilePath = cookieFilePath;
             logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Save, DiagnosticOutcome.Completed, DiagnosticLevel.Debug,
-                DurationMs: (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+                DurationMs: (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, Counts: UpdatePolicyCounters()));
         }
         finally
         {
@@ -89,6 +89,10 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
         Changed?.Invoke(this, EventArgs.Empty);
         if (Current.Updates.PolicyVersion >= 1) UpdatePolicyNeedsConsent = false;
     }
+
+    private DiagnosticCounters UpdatePolicyCounters(int? context = null) => new(Context: context, Code: (int)Current.Updates.Mode,
+        AutomaticChecks: Current.Updates.AutomaticChecks, InstallAtStartup: Current.Updates.InstallAtStartup,
+        IsolatedQaProfile: IsolatedQaProfile.SuppressSystemRegistration(paths));
 
     internal string? ValidateCookieSource(bool useCookieFile, string? path) =>
         useCookieFile && (!savedUseCookieFile || !string.Equals(path, savedCookieFilePath, StringComparison.Ordinal))
