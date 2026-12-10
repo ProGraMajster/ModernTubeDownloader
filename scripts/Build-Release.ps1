@@ -91,6 +91,15 @@ function Invoke-DotNet {
 }
 
 $serialBuildProperties = @('-m:1', '/p:UseSharedCompilation=false')
+$publishBuildProperties = $serialBuildProperties
+if ($env:GITHUB_SHA) {
+    $checkedOutCommit = (& git -C $repositoryRoot rev-parse HEAD)
+    if ($LASTEXITCODE -ne 0 -or $checkedOutCommit -cne $env:GITHUB_SHA -or $checkedOutCommit -cnotmatch '^[0-9a-f]{40}$') {
+        throw 'Package source does not match the GitHub workflow commit.'
+    }
+    # Set this during MSBuild evaluation so the helper projects can emit their SourceCommit attribute.
+    $publishBuildProperties += "-p:SourceRevisionId=$checkedOutCommit"
+}
 if (-not $DevelopmentPackage) {
     $validationRun = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
     foreach ($configuration in @('Debug', 'Release')) {
@@ -110,7 +119,7 @@ if (-not $DevelopmentPackage) {
 }
 # RID/self-contained assets differ from the generic test graph. Restore that
 # graph explicitly once, then publish without another implicit restore.
-Invoke-DotNet -Arguments (@('restore', $applicationProject, '-r', 'win-x64', '-p:Configuration=Release', '-p:SelfContained=true', '-p:PublishProfile=win-x64-self-contained') + $serialBuildProperties)
+Invoke-DotNet -Arguments (@('restore', $applicationProject, '-r', 'win-x64', '-p:Configuration=Release', '-p:SelfContained=true', '-p:PublishProfile=win-x64-self-contained') + $publishBuildProperties)
 Invoke-DotNet -Arguments (@(
     'publish',
     $applicationProject,
@@ -121,23 +130,23 @@ Invoke-DotNet -Arguments (@(
     '-p:PublishProfile=win-x64-self-contained',
     '-warnaserror',
     '-o', $publishRoot
-) + $serialBuildProperties)
+) + $publishBuildProperties)
 
 # Native Messaging is a dedicated process with its own runtime; never bootstrap the GUI.
 $nativeProject = Join-Path $repositoryRoot 'ModernTubeDownloader.NativeHost\ModernTubeDownloader.NativeHost.csproj'
 $nativePublish = Join-Path $publishRoot 'native-host'
-Invoke-DotNet -Arguments (@('restore', $nativeProject, '-r', 'win-x64', '-p:SelfContained=true') + $serialBuildProperties)
+Invoke-DotNet -Arguments (@('restore', $nativeProject, '-r', 'win-x64', '-p:SelfContained=true') + $publishBuildProperties)
 Invoke-DotNet -Arguments (@('publish', $nativeProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--no-restore',
-    '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-warnaserror', '-o', $nativePublish) + $serialBuildProperties)
+    '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-warnaserror', '-o', $nativePublish) + $publishBuildProperties)
 Copy-Item -LiteralPath (Join-Path $nativePublish 'ModernTubeDownloader.NativeHost.pdb') -Destination $helperSymbolsRoot
 Get-ChildItem -LiteralPath $nativePublish -File | Where-Object Extension -in @('.pdb','.xml') | Remove-Item -Force
 
 # Updater runs from a private staging copy after waiting for the GUI process to exit.
 $updaterProject = Join-Path $repositoryRoot 'ModernTubeDownloader.Updater\ModernTubeDownloader.Updater.csproj'
 $updaterPublish = Join-Path $publishRoot 'updater'
-Invoke-DotNet -Arguments (@('restore', $updaterProject, '-r', 'win-x64', '-p:SelfContained=true') + $serialBuildProperties)
+Invoke-DotNet -Arguments (@('restore', $updaterProject, '-r', 'win-x64', '-p:SelfContained=true') + $publishBuildProperties)
 Invoke-DotNet -Arguments (@('publish', $updaterProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--no-restore',
-    '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-warnaserror', '-o', $updaterPublish) + $serialBuildProperties)
+    '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-warnaserror', '-o', $updaterPublish) + $publishBuildProperties)
 Copy-Item -LiteralPath (Join-Path $updaterPublish 'ModernTubeDownloader.Updater.pdb') -Destination $helperSymbolsRoot
 Get-ChildItem -LiteralPath $updaterPublish -File | Where-Object Extension -in @('.pdb','.xml') | Remove-Item -Force
 
