@@ -2,6 +2,7 @@ using ModernFormsNext;
 using ModernFormsNext.Testing;
 using ModernFormsNext.WindowKit.Platform.Storage.FileIO;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
@@ -11,6 +12,56 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed partial class BatchDashboardPresentationTests
 {
+    [Fact]
+    public async Task BatchReportsExpectedToolFailuresAndCorrelatesUnexpectedMetadataErrors()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mtd-batch-tool-diagnostics-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var services = await CreateServicesAsync(root);
+            var input = Enumerable.Range(1, 98).Select(index => $"https://example.test/video/{index}")
+                .Concat(Enumerable.Range(1, 13).Select(index => $"https://example.test/source/auth/{index}"))
+                .Concat(Enumerable.Range(1, 7).Select(index => $"https://example.test/source/unavailable/{index}"))
+                .Concat(Enumerable.Repeat("https://example.test/video/1", 4));
+            var session = await services.Batch.ImportTextAsync(string.Join('\n', input), workers: 1);
+            await services.Batch.StartAsync(session);
+            var malformed = await services.Batch.ImportTextAsync("https://example.test/source/invalid-metadata", workers: 1);
+            await services.Batch.StartAsync(malformed);
+            Assert.Equal(98, session.Snapshot().Count(row => row.Status == BatchEntryStatus.Ready));
+            Assert.Equal(13, session.Snapshot().Count(row => row.Status == BatchEntryStatus.AuthRequired));
+            Assert.Equal(7, session.Snapshot().Count(row => row.ErrorKey == "Error.Download.Unavailable"));
+            Assert.Equal(4, session.Snapshot().Count(row => row.Status == BatchEntryStatus.Duplicate));
+            Assert.Equal("Batch.Error.Analysis", Assert.Single(malformed.Snapshot()).ErrorKey);
+            await services.ShutdownAsync();
+            var logDirectory = services.Paths.LogDirectory;
+            services.Dispose();
+            var records = DiagnosticLogFiles.List(logDirectory)
+                .SelectMany(file => File.ReadLines(file.FullName))
+                .Select(line => System.Text.Json.JsonSerializer.Deserialize<DiagnosticRecord>(line, DiagnosticRecord.Json)!)
+                .Where(record => record is not null).ToArray();
+            var summary = Assert.Single(records, item => item is
+                { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match, Outcome: DiagnosticOutcome.Completed, Counts.Total: 118 });
+            Assert.Equal(98, summary.Counts?.Ready);
+            Assert.Equal(13, summary.Counts?.AuthenticationRequired);
+            Assert.Equal(7, summary.Counts?.Unavailable);
+            Assert.Equal(4, summary.Counts?.Duplicates);
+            Assert.Equal(0, summary.Counts?.ApplicationErrors);
+            var errors = records.Where(item => item.Module == DiagnosticModule.Batch && item.Stage == DiagnosticStage.Match &&
+                item.Outcome == DiagnosticOutcome.Failed && item.ParentOperationId == summary.OperationId).ToArray();
+            Assert.Equal(20, errors.Length);
+            Assert.All(errors, row => Assert.Contains(records, tool => tool.Module == DiagnosticModule.Tools &&
+                tool.Outcome == DiagnosticOutcome.Failed && tool.ParentOperationId == row.OperationId && tool.Reason == row.Reason));
+            Assert.Single(records, item => item is { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match,
+                Outcome: DiagnosticOutcome.Failed, LogLevel: DiagnosticLevel.Error, ExceptionType: not null });
+            Assert.DoesNotContain(records, item => item is { Module: DiagnosticModule.Application, Stage: DiagnosticStage.None,
+                Outcome: DiagnosticOutcome.Failed });
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -62,6 +113,7 @@ public sealed partial class BatchDashboardPresentationTests
                     Find<Button>(surface, "OrganizerPlan").PerformClick();
                 });
                 Pump(() => Find<Button>(surface, "OrganizerMoveAllVerified").Enabled);
+                Assert.StartsWith(services.Localization["Organizer.Phase.Planned"], Find<Label>(surface, "OrganizerStatus").Text);
                 var rows = Find<ExperienceScrollPanel>(surface, "OrganizerRows");
                 Assert.Equal(40, rows.Controls.Count);
                 Assert.False(Find<Button>(surface, "OrganizerMove").Enabled);

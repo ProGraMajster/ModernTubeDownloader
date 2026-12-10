@@ -187,6 +187,16 @@ if (arguments.Contains("--dump-single-json"))
     }
     var richPlaylist = Environment.GetEnvironmentVariable("MTD_FAKE_PLAYLIST_VISUAL") == "1";
     var checkUrl = arguments.LastOrDefault() ?? string.Empty;
+    if (checkUrl.StartsWith("https://example.test/source/unavailable", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("ERROR: Video unavailable");
+        return 1;
+    }
+    if (checkUrl == "https://example.test/source/invalid-metadata")
+    {
+        Console.WriteLine("{invalid-json");
+        return 0;
+    }
     if (checkUrl.Contains("/source/unsupported", StringComparison.OrdinalIgnoreCase) ||
         checkUrl.Contains("/source/auth", StringComparison.OrdinalIgnoreCase))
     {

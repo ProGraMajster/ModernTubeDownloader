@@ -24,11 +24,15 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
     private long droppedNormal, droppedPriority, totalNormalLoss, totalPriorityLoss, written;
     private int logOpens, lastFailure;
     private long lastWriteTicks;
+    private long sequence;
+    private SupportCapture? support;
+    private readonly Queue<DiagnosticRecord> breadcrumbs = new(64);
     private readonly Dictionary<Guid, (DiagnosticModule Module, DiagnosticStage Stage)> operationContext = [];
     private volatile bool captureContext;
     internal Guid SessionId => session;
     internal void CaptureOperationContext(bool enabled)
     {
+        if (captureContext == enabled) return;
         captureContext = enabled;
         if (!enabled) lock (operationContext) operationContext.Clear();
     }
@@ -74,10 +78,69 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
     internal void SetDetail(bool advanced, bool trace) =>
         Volatile.Write(ref minimum, (int)(advanced ? trace ? DiagnosticLevel.Trace : DiagnosticLevel.Debug : DiagnosticLevel.Info));
     public bool IsEnabled(DiagnosticLevel level) => (int)level >= Volatile.Read(ref minimum);
+    internal sealed record SupportCapture(DiagnosticModule? Module, long Started, TimeSpan? Duration);
+
+    internal SupportCapture? Support
+    {
+        get
+        {
+            var value = Volatile.Read(ref support);
+            return value?.Duration is { } duration && clock.GetElapsedTime(value.Started) >= duration ? null : value;
+        }
+    }
+
+    internal bool IsSupportEnabled(DiagnosticModule module) =>
+        Support is { } capture && (capture.Module is null || capture.Module == module ||
+            capture.Module == DiagnosticModule.Downloads && module is DiagnosticModule.Queue or DiagnosticModule.Tools);
+
+    internal void SetSupport(DiagnosticModule? module, TimeSpan? duration)
+    {
+        Volatile.Write(ref support, new(module, clock.GetTimestamp(), duration));
+        Event(new(DiagnosticModule.Logging, DiagnosticStage.Support, DiagnosticOutcome.Started,
+            Counts: new(Code: module is { } value ? (int)value : null, WaitMs: (long?)duration?.TotalMilliseconds)));
+    }
+
+    internal void StopSupport()
+    {
+        if (Interlocked.Exchange(ref support, null) is not null)
+            Event(new(DiagnosticModule.Logging, DiagnosticStage.Support, DiagnosticOutcome.Completed));
+    }
+
+    internal void EndExpiredSupport()
+    {
+        var current = Volatile.Read(ref support);
+        if (current?.Duration is { } duration && clock.GetElapsedTime(current.Started) >= duration &&
+            Interlocked.CompareExchange(ref support, null, current) == current)
+            Event(new(DiagnosticModule.Logging, DiagnosticStage.Support, DiagnosticOutcome.Completed));
+    }
+
     public void Event(DiagnosticEvent entry)
     {
+        if (Volatile.Read(ref stopped) != 0) return;
         ObserveOperation(entry);
-        if (IsEnabled(entry.Level)) Publish(entry, null);
+        if (!IsEnabled(entry.Level) && !IsSupportEnabled(entry.Module))
+        {
+            // These fixed, low-volume markers carry no snapshots, errors or arbitrary strings.
+            if (entry.Level == DiagnosticLevel.Debug && entry.Stage is DiagnosticStage.Controls or DiagnosticStage.Presentation or DiagnosticStage.Admission &&
+                entry.Exception is null && entry.Layout is null && entry.Snapshot is null)
+            {
+                var row = Create(entry, null);
+                lock (breadcrumbs)
+                {
+                    if (breadcrumbs.Count == 64) breadcrumbs.Dequeue();
+                    breadcrumbs.Enqueue(row);
+                }
+            }
+            return;
+        }
+        if (entry.Level >= DiagnosticLevel.Error || entry.Reason == DiagnosticReason.UI_DISPATCHER_STALLED)
+            lock (breadcrumbs)
+            {
+                var cutoff = DateTimeOffset.UtcNow.AddSeconds(-60);
+                while (breadcrumbs.TryDequeue(out var row))
+                    if (row.Timestamp >= cutoff) Enqueue(row, important: false);
+            }
+        Publish(entry, null);
     }
 
     public void Info(string message, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
@@ -100,8 +163,14 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
     private void Publish(DiagnosticEvent entry, string? callSite)
     {
         if (Volatile.Read(ref stopped) != 0) return;
-        var value = DiagnosticRecord.Create(entry, session, ApplicationVersion, callSite);
-        var important = entry.Level >= DiagnosticLevel.Warn;
+        Enqueue(Create(entry, callSite), entry.Level >= DiagnosticLevel.Warn);
+    }
+
+    private DiagnosticRecord Create(DiagnosticEvent entry, string? callSite) =>
+        DiagnosticRecord.Create(entry, session, ApplicationVersion, callSite, Interlocked.Increment(ref sequence));
+
+    private void Enqueue(DiagnosticRecord value, bool important)
+    {
         if (!(important ? priority : normal).Writer.TryWrite(value))
         {
             if (important)
@@ -145,8 +214,8 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
                         try
                         {
                             if (low != 0 || high != 0)
-                                Write(DiagnosticRecord.Create(new(DiagnosticModule.Logging, DiagnosticStage.Run, DiagnosticOutcome.Skipped,
-                                    DiagnosticLevel.Warn, Counts: new(Dropped: low, Errors: high)), session, ApplicationVersion));
+                                Write(Create(new(DiagnosticModule.Logging, DiagnosticStage.Run, DiagnosticOutcome.Skipped,
+                                    DiagnosticLevel.Warn, Counts: new(Dropped: low, Errors: high)), null));
                             stream?.Flush();
                             Volatile.Write(ref lastError, 0);
                         }
@@ -178,6 +247,22 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
         void Write(DiagnosticRecord value)
         {
             var data = Utf8.GetBytes(JsonSerializer.Serialize(value, DiagnosticRecord.Json) + "\n");
+            if (data.Length > MaximumLine && value.Snapshot is not null)
+                data = Utf8.GetBytes(JsonSerializer.Serialize(value with { Snapshot = null }, DiagnosticRecord.Json) + "\n");
+            if (data.Length > MaximumLine)
+            {
+                if (value.LogLevel >= DiagnosticLevel.Warn)
+                {
+                    Interlocked.Increment(ref droppedPriority);
+                    Interlocked.Increment(ref totalPriorityLoss);
+                }
+                else
+                {
+                    Interlocked.Increment(ref droppedNormal);
+                    Interlocked.Increment(ref totalNormalLoss);
+                }
+                return;
+            }
             var now = clock.GetUtcNow();
             var today = DateOnly.FromDateTime(now.UtcDateTime);
             if (stream is null || opened != today || bytes + data.Length > limits.FileBytes)
@@ -186,7 +271,7 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
                 stream = null;
                 Directory.CreateDirectory(directory);
                 DiagnosticLogFiles.Prune(directory, limits, now, reserve: limits.FileBytes);
-                var file = Path.Combine(directory, $"MTD-events-v1-{today:yyyyMMdd}-{session:N}-{++segment:D6}.log");
+                var file = Path.Combine(directory, $"MTD-events-v{DiagnosticRecord.CurrentSchema}-{today:yyyyMMdd}-{session:N}-{++segment:D6}.log");
                 stream = open(file);
                 Interlocked.Increment(ref logOpens);
                 opened = today;
@@ -199,17 +284,29 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
         }
     }
 
-    internal static void Emergency(string directory, Exception error)
+    internal static void Emergency(string directory, Exception error, FileAppLogger? logger = null)
     {
         try
         {
             Directory.CreateDirectory(directory);
             var id = Guid.NewGuid();
-            var record = DiagnosticRecord.Create(new(DiagnosticModule.Application, DiagnosticStage.Run, DiagnosticOutcome.Failed,
-                DiagnosticLevel.Fatal, Exception: error, Counts: UiCrashDiagnostics.CrashCounts()), id, ApplicationVersion);
-            DiagnosticLogFiles.Prune(directory, new(), DateTimeOffset.UtcNow, 8192);
-            var file = Path.Combine(directory, $"MTD-events-v1-{DateTime.UtcNow:yyyyMMdd}-{id:N}-000001.log");
-            File.WriteAllText(file, JsonSerializer.Serialize(record, DiagnosticRecord.Json) + "\n", Utf8);
+            var failure = new DiagnosticEvent(DiagnosticModule.Application, DiagnosticStage.Run, DiagnosticOutcome.Failed,
+                DiagnosticLevel.Fatal, Exception: error, Counts: UiCrashDiagnostics.CrashCounts()) { ActiveModule = UiCrashDiagnostics.ActiveModule };
+            var record = logger?.Create(failure, null) ?? DiagnosticRecord.Create(failure, id, ApplicationVersion);
+            DiagnosticLogFiles.Prune(directory, new(), DateTimeOffset.UtcNow, 64 * MaximumLine);
+            var file = Path.Combine(directory, $"MTD-events-v{DiagnosticRecord.CurrentSchema}-{DateTime.UtcNow:yyyyMMdd}-{id:N}-000001.log");
+            using var output = new StreamWriter(file, append: false, Utf8);
+            output.WriteLine(JsonSerializer.Serialize(record, DiagnosticRecord.Json));
+            output.Flush();
+            if (logger is not null && Monitor.TryEnter(logger.breadcrumbs))
+            {
+                DiagnosticRecord[] recent;
+                try { recent = logger.breadcrumbs.ToArray(); }
+                finally { Monitor.Exit(logger.breadcrumbs); }
+                foreach (var row in recent)
+                    if (row.Timestamp >= record.Timestamp.AddSeconds(-60))
+                        output.WriteLine(JsonSerializer.Serialize(row, DiagnosticRecord.Json));
+            }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
     }

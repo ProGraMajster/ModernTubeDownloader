@@ -52,17 +52,9 @@ public static class UpdateTransaction
                 throw new InvalidDataException("An existing application installation is required.");
 
             operation = UpdateOperation.LockInstallation;
-            using var owner = new Mutex(false, UpdatePackageSecurity.InstallationMutexName(installation));
-            bool acquired;
-            try { acquired = owner.WaitOne(0); }
-            catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired) throw new IOException("Another updater is handling this installation.");
-            try
-            {
-                operation = UpdateOperation.PrepareInstallation;
-                InstallOwned(installation, extracted, files, beforeCopy, observe, beforeCommit);
-            }
-            finally { owner.ReleaseMutex(); }
+            using var owner = UpdatePackageSecurity.LockInstallation(installation);
+            operation = UpdateOperation.PrepareInstallation;
+            InstallOwned(installation, extracted, files, beforeCopy, observe, beforeCommit);
         }
         catch (Exception error) when (error is not UpdateTransactionException)
         {
@@ -88,11 +80,13 @@ public static class UpdateTransaction
 
             if (!prior.Completed)
             {
-                observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Started, new(Total: prior.Files.Count), null);
+                observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Started,
+                    new(Total: prior.Files.Count, Code: prior.UsesWriteMarkers ? 2 : 1), null);
                 var recovery = RollBack(backup, prior, observe);
                 if (recovery.Status != UpdateRecoveryStatus.Restored)
                 {
-                    observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Failed, new(Files: prior.Files.Count), null);
+                    observe?.Invoke(DiagnosticStage.Recover, DiagnosticOutcome.Failed,
+                        new(Total: prior.Files.Count, Errors: recovery.Failures.Count, Context: (int)recovery.Status), null);
                     throw new UpdateTransactionException(recovery.Status,
                         new(UpdateOperation.RecoverPreviousTransaction, new IOException("The previous installation could not be verified.")),
                         recovery.Failures);
@@ -274,7 +268,8 @@ public static class UpdateTransaction
         // A legacy incomplete journal cannot authenticate its originals. Preserve it for manual recovery.
         if (!journal.UsesWriteMarkers)
             return (UpdateRecoveryStatus.Unknown, [new(UpdateOperation.UnverifiedLegacyJournal,
-                new InvalidDataException("The legacy journal does not contain original file checksums."))]);
+                UpdatePackageSecurity.WithReason(new InvalidDataException("The legacy journal does not contain original file checksums."),
+                    DiagnosticReason.UPDATE_JOURNAL_SCHEMA_UNSUPPORTED))]);
 
         var verifiedFiles = 0;
         for (var index = journal.Files.Count - 1; index >= 0; index--)
@@ -290,7 +285,8 @@ public static class UpdateTransaction
                 if (markerAttributes is null)
                 {
                     var unchanged = file.Existed ? Matches(destination, file.OriginalSha256!) : ReadAttributes(destination) is null;
-                    if (!unchanged) throw new InvalidDataException("An unmarked application file changed outside the recorded update.");
+                    if (!unchanged) throw UpdatePackageSecurity.WithReason(
+                        new InvalidDataException("An unmarked application file changed outside the recorded update."), DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                     verifiedFiles++;
                     continue;
                 }
@@ -304,10 +300,12 @@ public static class UpdateTransaction
                         var saved = FilePath(Path.Combine(backup, "files"), file.RelativePath);
                         UpdatePackageSecurity.EnsureNoReparsePoints(saved);
                         using var original = OpenRead(saved);
-                        if (!Matches(original, hash)) throw new InvalidDataException("The backup no longer matches the original checksum.");
+                        if (!Matches(original, hash)) throw UpdatePackageSecurity.WithReason(
+                            new InvalidDataException("The backup no longer matches the original checksum."), DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                         original.Position = 0;
                         WriteDurably(original, destination, overwrite: true);
-                        if (!Matches(destination, hash)) throw new IOException("The restored file did not match the original checksum.");
+                        if (!Matches(destination, hash)) throw UpdatePackageSecurity.WithReason(
+                            new IOException("The restored file did not match the original checksum."), DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                     }
                 }
                 else
@@ -315,7 +313,8 @@ public static class UpdateTransaction
                     if (ReadAttributes(destination).HasValue)
                     {
                         if (!Matches(destination, file.AddedSha256!))
-                            throw new InvalidDataException("The added file no longer matches the update package.");
+                            throw UpdatePackageSecurity.WithReason(new InvalidDataException("The added file no longer matches the update package."),
+                                DiagnosticReason.UPDATE_ROLLBACK_VERIFICATION_FAILED);
                         File.Delete(destination);
                         if (ReadAttributes(destination).HasValue)
                             throw new IOException("The newly installed file could not be removed.");

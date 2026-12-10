@@ -215,61 +215,76 @@ public sealed class ThumbnailCacheService : IDisposable
     {
         Directory.CreateDirectory(paths.ThumbnailCacheDirectory);
         var cacheFile = CachePath(url);
-        byte[] bytes;
-        var cachedOnDisk = File.Exists(cacheFile);
-        // Size variants share the encoded disk entry. The first successful load
-        // publishes it before a second size can start another HTTP request.
-        using var download = cachedOnDisk ? null : await downloads.AcquireAsync(cacheFile, cancellationToken).ConfigureAwait(false);
-        if (download is not null) cachedOnDisk = File.Exists(cacheFile);
-        if (cachedOnDisk)
-        {
-            await using var stream = new FileStream(cacheFile, FileMode.Open, FileAccess.Read, FileShare.Read, 16384, true);
-            if (stream.Length > EncodedLimit) throw new InvalidDataException("Thumbnail size limit.");
-            bytes = await ReadBoundedAsync(stream, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > EncodedLimit) throw new InvalidDataException("Thumbnail size limit.");
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            bytes = await ReadBoundedAsync(stream, cancellationToken).ConfigureAwait(false);
-        }
+        var cached = await ReadCachedAsync().ConfigureAwait(false);
+        if (cached is not null) return cached;
+
+        // On a miss or invalid entry, serialize fetching across size variants
+        // and export. Recheck after acquiring the gate in case it was repaired.
+        using var download = await downloads.AcquireAsync(cacheFile, cancellationToken).ConfigureAwait(false);
+        cached = await ReadCachedAsync().ConfigureAwait(false);
+        if (cached is not null) return cached;
+
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > EncodedLimit) throw new InvalidDataException("Thumbnail size limit.");
+        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var bytes = await ReadBoundedAsync(source, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        var bitmap = Decode(bytes, maximumDimension);
+        try
+        {
+            var temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporary, cacheFile, true);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            return bitmap;
+        }
+        catch { bitmap.Dispose(); throw; }
+
+        async Task<SKBitmap?> ReadCachedAsync()
+        {
+            try
+            {
+                // Allow the atomic publisher to replace a bad entry while a
+                // different size variant finishes reading the previous bytes.
+                await using var stream = new FileStream(cacheFile, FileMode.Open, FileAccess.Read,
+                    FileShare.Read | FileShare.Delete, 16384, true);
+                if (stream.Length > EncodedLimit) return null;
+                var existing = await ReadBoundedAsync(stream, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                return Decode(existing, maximumDimension);
+            }
+            catch (Exception error) when (error is FileNotFoundException or InvalidDataException) { return null; }
+        }
+    }
+
+    private static SKBitmap Decode(byte[] bytes, int maximumDimension)
+    {
         using var data = SKData.CreateCopy(bytes);
         using var codec = SKCodec.Create(data);
         if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 || codec.Info.Width > MaximumImageDimension || codec.Info.Height > MaximumImageDimension || (long)codec.Info.Width * codec.Info.Height > PixelLimit)
             throw new InvalidDataException("Invalid thumbnail dimensions.");
         var dimensions = codec.GetScaledDimensions(Math.Min(1f, maximumDimension / (float)Math.Max(codec.Info.Width, codec.Info.Height)));
-        var result = SKBitmap.Decode(codec, new SKImageInfo(dimensions.Width, dimensions.Height));
-        if (result is null) return null;
+        var info = new SKImageInfo(dimensions.Width, dimensions.Height, SKImageInfo.PlatformColorType,
+            codec.Info.AlphaType == SKAlphaType.Opaque ? SKAlphaType.Opaque : SKAlphaType.Premul);
+        var bitmap = new SKBitmap(info);
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var scale = Math.Min(1d, maximumDimension / (double)Math.Max(result.Width, result.Height));
-            if (scale < 1)
-            {
-                var resized = result.Resize(new SKImageInfo(Math.Max(1, (int)(result.Width * scale)),
-                    Math.Max(1, (int)(result.Height * scale))), new SKSamplingOptions(SKFilterMode.Linear));
-                result.Dispose();
-                result = resized;
-            }
-            // Validate and decode before publishing to disk. Invalid images must not
-            // poison the persistent cache; an existing cache file is never deleted.
-            if (result is not null && !cachedOnDisk)
-            {
-                var temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
-                    File.Move(temporary, cacheFile, true);
-                }
-                finally { if (File.Exists(temporary)) File.Delete(temporary); }
-            }
-            return result;
+            if (codec.GetPixels(info, bitmap.GetPixels()) != SKCodecResult.Success)
+                throw new InvalidDataException("Invalid thumbnail data.");
+            var scale = Math.Min(1d, maximumDimension / (double)Math.Max(bitmap.Width, bitmap.Height));
+            if (scale >= 1) return bitmap;
+            var resized = bitmap.Resize(new SKImageInfo(Math.Max(1, (int)(bitmap.Width * scale)),
+                Math.Max(1, (int)(bitmap.Height * scale))), new SKSamplingOptions(SKFilterMode.Linear))
+                ?? throw new InvalidDataException("Could not resize thumbnail.");
+            bitmap.Dispose();
+            return resized;
         }
-        catch { result?.Dispose(); throw; }
-
+        catch { bitmap.Dispose(); throw; }
     }
 
     private static async Task<byte[]> ReadBoundedAsync(Stream source, CancellationToken token)

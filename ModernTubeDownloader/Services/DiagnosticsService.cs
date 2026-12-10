@@ -20,6 +20,30 @@ internal sealed partial class DiagnosticsService : IDisposable
     private int disposed;
     internal DiagnosticLogReader Reader { get; }
     internal bool WriteFailed => logger.LastError != 0;
+    internal bool SupportActive => logger.Support is not null;
+
+    internal void StartSupport(DiagnosticModule? module, TimeSpan? duration) => logger.SetSupport(module, duration);
+    internal void StopSupport() => logger.StopSupport();
+    internal Task<string> ReviewBundleAsync(string file, CancellationToken token) =>
+        Task.Run(() => DiagnosticSupportBundle.ReviewAsync(file, token), token);
+
+    internal async Task MarkSupportAsync(DiagnosticCheckpoint checkpoint, CancellationToken token)
+    {
+        var counts = Performance.Latest?.Counters;
+        if (checkpoint is DiagnosticCheckpoint.MemoryBaseline or DiagnosticCheckpoint.MemoryAfter)
+            counts = await Task.Run(() =>
+            {
+                using var process = Process.GetCurrentProcess();
+                var sample = DiagnosticProcessSampler.Read(process);
+                return CollectionState() with { PrivateMemory = sample.PrivateBytes, WorkingSet = sample.WorkingSet,
+                    ManagedHeap = sample.ManagedHeap, GcCommitted = sample.GcCommitted, Loh = sample.Loh, Poh = sample.Poh,
+                    GdiObjects = sample.GdiObjects, UserObjects = sample.UserObjects,
+                    AvailablePhysicalMemory = sample.AvailablePhysicalMemory, ChildProcesses = ProcessActivity.Count };
+            }, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        logger.Event(new(DiagnosticModule.Logging, DiagnosticStage.Checkpoint, DiagnosticOutcome.Completed, Counts: counts)
+            { Checkpoint = checkpoint, ActiveModule = UiCrashDiagnostics.ActiveModule });
+    }
 
     internal DiagnosticsService(AppServices services, FileAppLogger logger, long startupMs)
     {
@@ -110,6 +134,12 @@ internal sealed partial class DiagnosticsService : IDisposable
             elevated = IsElevated(), processArchitecture = RuntimeInformation.ProcessArchitecture.ToString(),
             ui = services.Appearance.InterfaceMode.ToString(), theme = services.Appearance.Profile.Global.Theme.ToString(),
             language = services.Localization.Language, startupMs,
+            tools = new
+            {
+                ytDlp = DiagnosticRecord.ValidVersion(services.Tools.YtDlp.Version),
+                ffmpeg = DiagnosticRecord.ValidVersion(services.Tools.Ffmpeg.Version),
+                deno = DiagnosticRecord.ValidVersion(services.Tools.Deno.Version)
+            },
             migration = new { setup = services.Experience.State.Setup.ToString(), existingProfile = services.Experience.State.ExistingProfile,
                 settingsReadable = !services.Settings.LoadFailed, historyReadable = !services.History.LoadFailed, liveReadable = !services.Live.LoadFailed },
             counts = CollectionState(),
@@ -184,6 +214,7 @@ internal sealed partial class DiagnosticsService : IDisposable
         {
             var stats = new DiagnosticReadStats();
             var loss = new LoggerLoss(filter.From, filter.Until, filter.Session);
+            var evidence = new DiagnosticSupportEvidence();
             var eligible = Reader.List(stats);
             var available = eligible.Length + DiagnosticLogFiles.List(services.Paths.LogDirectory).Count(file => !DiagnosticLogFiles.IsEventFile(file.Name));
             int included = 0;
@@ -204,14 +235,16 @@ internal sealed partial class DiagnosticsService : IDisposable
                 foreach (var source in eligible)
                 {
                     token.ThrowIfCancellationRequested();
-                    var count = await CopyEventsAsync(source, archive, included, filter, stats, loss, token).ConfigureAwait(false);
+                    var count = await CopyEventsAsync(source, archive, included, filter, stats, loss, evidence, token).ConfigureAwait(false);
                     if (count == 0) continue;
                     ++included;
                     includedEvents += count;
                 }
                 // Search strings are user input and can contain private values.
                 var current = filter.Session is null || filter.Session == logger.SessionId ? logger.Status : null;
-                Write("manifest.json", new { schemaVersion = 1, eventSchemaVersion = 1, scope = filter with { Search = null, EventName = null },
+                Write("manifest.json", new { schemaVersion = 2, eventSchemaVersion = DiagnosticRecord.CurrentSchema,
+                    observedEventSchemas = evidence.Schemas, evidence.SummariesCapped,
+                    scope = filter with { Search = null, EventName = null, ApplicationVersion = null },
                     searchApplied = !string.IsNullOrWhiteSpace(filter.Search), eventNameApplied = !string.IsNullOrWhiteSpace(filter.EventName),
                     includedEvents, includedFiles = included, excludedFiles = available - included,
                     stats.UnavailableFiles, stats.Malformed, stats.Incomplete,
@@ -223,8 +256,21 @@ internal sealed partial class DiagnosticsService : IDisposable
                             current.DroppedNormal, current.DroppedPriority, pending = current.Pending,
                             writeFailureObserved = current.LastFailure != 0
                         },
-                        mayBeIncomplete = loss.Reports > 0 || current is { DroppedNormal: > 0 } or { DroppedPriority: > 0 } or { LastFailure: not 0 }
+                        mayBeIncomplete = loss.Reports > 0 || stats.Malformed > 0 || stats.Incomplete > 0 || stats.UnavailableFiles > 0 ||
+                            current is { DroppedNormal: > 0 } or { DroppedPriority: > 0 } or { LastFailure: not 0 }
                     } });
+                var timeline = evidence.Timeline();
+                var findings = evidence.Findings(timeline);
+                if (findings.Length != 0) Write("detected-problems.json", findings);
+                if (timeline.Length != 0) Write("operation-timeline.json", timeline);
+                if (evidence.Layouts.Count != 0)
+                    Write("ui-layout.json", evidence.Layouts.Select(row => new { reference = DiagnosticReference.From(row), row.Layout }));
+                if (evidence.Memory.Count != 0) WriteMemoryCsv(archive, evidence.Memory, token);
+                using (var report = new StreamWriter(archive.CreateEntry("diagnostic-report.md").Open()))
+                {
+                    await report.WriteAsync(evidence.Report(timeline, findings, stats).AsMemory(), token).ConfigureAwait(false);
+                    await report.WriteAsync(("\n## Environment at export\n\n" + Summary() + "\n").AsMemory(), token).ConfigureAwait(false);
+                }
                 var lines = new[] { Summary(), $"Structured log files included: {included}. Files excluded by scope, format, access or safety: {available - included}." };
                 using var text = new StreamWriter(archive.CreateEntry("diagnostic-summary.txt").Open());
                 text.Write(string.Join("\n\n", lines));
@@ -276,7 +322,7 @@ internal sealed partial class DiagnosticsService : IDisposable
     }
 
     private static async Task<long> CopyEventsAsync(DiagnosticLogSource source, ZipArchive zip, int index,
-        DiagnosticFilter filter, DiagnosticReadStats stats, LoggerLoss loss, CancellationToken token)
+        DiagnosticFilter filter, DiagnosticReadStats stats, LoggerLoss loss, DiagnosticSupportEvidence evidence, CancellationToken token)
     {
         StreamWriter? output = null;
         long count = 0;
@@ -286,14 +332,28 @@ internal sealed partial class DiagnosticsService : IDisposable
             {
                 if (!source.Installer) loss.Observe(row);
                 if (!filter.Matches(row)) continue;
+                evidence.Observe(row);
                 var folder = source.Installer ? "updater" : "logs";
-                output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open());
+                output ??= new StreamWriter(zip.CreateEntry($"{folder}/events-{index:D3}.jsonl").Open()) { NewLine = "\n" };
                 await output.WriteLineAsync(JsonSerializer.Serialize(row, DiagnosticRecord.Json).AsMemory(), token).ConfigureAwait(false);
                 count++;
             }
         }
         finally { if (output is not null) await output.DisposeAsync().ConfigureAwait(false); }
         return count;
+    }
+
+    private static void WriteMemoryCsv(ZipArchive archive, IReadOnlyList<DiagnosticRecord> samples, CancellationToken token)
+    {
+        using var output = new StreamWriter(archive.CreateEntry("memory.csv").Open());
+        output.WriteLine("utc,session,process,checkpoint,privateBytes,workingSet,managedHeap,gcCommitted,loh,poh,availablePhysicalMemory,gdi,user,childProcesses,cpuPercent,uiDelayMs");
+        foreach (var row in samples.OrderBy(row => row.Timestamp))
+        {
+            token.ThrowIfCancellationRequested();
+            var data = row.Counts!;
+            output.WriteLine(FormattableString.Invariant(
+                $"{row.Timestamp:O},{row.ApplicationSessionId:D},{row.ProcessId},{row.Checkpoint},{data.PrivateMemory},{data.WorkingSet},{data.ManagedHeap},{data.GcCommitted},{data.Loh},{data.Poh},{data.AvailablePhysicalMemory},{data.GdiObjects},{data.UserObjects},{data.ChildProcesses},{data.CpuPercent},{data.UiDelayMs}"));
+        }
     }
 
     public void Dispose()

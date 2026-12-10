@@ -41,7 +41,9 @@ internal static class HistoryLocationAudit
         progress?.Report(records.Count);
         if (missingByName.Count == 0) return new(results, false);
 
-        var found = new Dictionary<string, List<(string Path, long Bytes)>>(OrganizerPathSafety.Comparer);
+        var found = new Dictionary<string, CandidateFiles>(OrganizerPathSafety.Comparer);
+        foreach (var (name, indices) in missingByName)
+            found.Add(name, new CandidateFiles(indices.Select(index => results[index].Entry.FileSizeBytes)));
         var incomplete = false;
         var visited = 0;
         var visitedRoots = new HashSet<string>(OrganizerPathSafety.Comparer);
@@ -63,9 +65,7 @@ internal static class HistoryLocationAudit
             foreach (var index in missingByName[name])
             {
                 var row = results[index];
-                var candidates = matches.Select(match => new HistoryLocationCandidate(match.Path,
-                    row.Entry.FileSizeBytes is { } size ? size == match.Bytes : null)).ToArray();
-                results[index] = row with { Candidates = candidates };
+                results[index] = row with { Candidates = matches.ForSize(row.Entry.FileSizeBytes) };
             }
         }
         return new(results, incomplete);
@@ -93,16 +93,51 @@ internal static class HistoryLocationAudit
                             continue;
                         }
                         var name = Path.GetFileName(child);
-                        if (!missingByName.ContainsKey(name)) continue;
-                        if (!found.TryGetValue(name, out var matches)) found.Add(name, matches = []);
-                        if (matches.Any(match => OrganizerPathSafety.Comparer.Equals(match.Path, child))) continue;
-                        if (matches.Count == MaximumCandidatesPerRecord) { incomplete = true; continue; }
-                        matches.Add((child, new FileInfo(child).Length));
+                        if (found.TryGetValue(name, out var matches))
+                            incomplete |= matches.Add(child, new FileInfo(child).Length);
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { incomplete = true; }
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { incomplete = true; }
+        }
+    }
+
+    private sealed class CandidateFiles(IEnumerable<long?> sizes)
+    {
+        private readonly Dictionary<long, List<string>> matching = sizes.OfType<long>().Distinct()
+            .ToDictionary(size => size, _ => new List<string>());
+        private readonly bool hasUnknownSize = sizes.Contains(null);
+        private readonly List<(string Path, long Bytes)> sample = [];
+
+        internal bool Add(string path, long bytes)
+        {
+            var sampleContainsPath = sample.Any(candidate => OrganizerPathSafety.Comparer.Equals(path, candidate.Path));
+            var sampleOverflow = !sampleContainsPath && sample.Count == MaximumCandidatesPerRecord;
+            if (!sampleContainsPath && !sampleOverflow)
+                sample.Add((path, bytes));
+
+            var matchOverflow = false;
+            if (matching.TryGetValue(bytes, out var matches) && !matches.Contains(path, OrganizerPathSafety.Comparer))
+            {
+                matchOverflow = matches.Count == MaximumCandidatesPerRecord;
+                if (!matchOverflow) matches.Add(path);
+            }
+
+            return matchOverflow || (hasUnknownSize && sampleOverflow);
+        }
+
+        internal HistoryLocationCandidate[] ForSize(long? size)
+        {
+            if (size is null)
+                return sample.Select(file => new HistoryLocationCandidate(file.Path, null)).ToArray();
+
+            var compatiblePaths = matching[size.Value];
+            return compatiblePaths.Select(path => new HistoryLocationCandidate(path, true))
+                .Concat(sample.Where(file => file.Bytes != size.Value)
+                    .Take(MaximumCandidatesPerRecord - compatiblePaths.Count)
+                    .Select(file => new HistoryLocationCandidate(file.Path, false)))
+                .ToArray();
         }
     }
 

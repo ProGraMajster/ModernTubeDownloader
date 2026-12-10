@@ -37,7 +37,7 @@ public sealed class ReleaseReadinessTests : IDisposable
 
         FatalErrorReporter.Log(paths, logger: null, "Fatal test message.", exception);
 
-        var log = Assert.Single(Directory.GetFiles(paths.LogDirectory, "MTD-events-v1-*.log"));
+        var log = Assert.Single(Directory.GetFiles(paths.LogDirectory, "MTD-events-v?-*.log"));
         var contents = File.ReadAllText(log);
         var record = JsonSerializer.Deserialize<DiagnosticRecord>(contents, DiagnosticRecord.Json)!;
         Assert.Equal(DiagnosticLevel.Fatal, record.LogLevel);
@@ -58,7 +58,7 @@ public sealed class ReleaseReadinessTests : IDisposable
 
         FatalErrorReporter.Log(paths, logger: null, "Fatal UI exception.", exception);
 
-        var artifact = Assert.Single(Directory.GetFiles(paths.LogDirectory, "MTD-events-v1-*.log"));
+        var artifact = Assert.Single(Directory.GetFiles(paths.LogDirectory, "MTD-events-v?-*.log"));
         var contents = File.ReadAllText(artifact);
         var record = JsonSerializer.Deserialize<DiagnosticRecord>(contents, DiagnosticRecord.Json)!;
         Assert.Equal(DiagnosticLevel.Fatal, record.LogLevel);

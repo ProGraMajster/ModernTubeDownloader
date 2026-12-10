@@ -250,6 +250,18 @@ public sealed class DownloadEnhancementTests
         var runtimeError = Assert.Throws<CookieFileException>(() => YtDlpMetadataService.BuildArguments(
             "https://example.test/watch/sample", null, settings.Current.UseCookieFile, settings.Current.CookieFilePath));
         Assert.Equal(CookieFileError.Missing, runtimeError.Reason);
+
+        var restored = new SettingsService(paths, new NullAppLogger());
+        await restored.LoadAsync();
+        restored.Current.Language = "pl";
+        await restored.SaveAsync();
+        await restored.LoadAsync();
+        Assert.Equal("pl", restored.Current.Language);
+        Assert.True(restored.Current.UseCookieFile);
+        Assert.Equal(cookies, restored.Current.CookieFilePath);
+        restored.Current.CookieFilePath = Path.Combine(root, "a different missing cookie file.txt");
+        Assert.Equal(CookieFileError.Missing,
+            (await Assert.ThrowsAsync<CookieFileException>(() => restored.SaveAsync())).Reason);
     }
 
     [Theory]

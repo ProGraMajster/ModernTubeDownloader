@@ -233,7 +233,7 @@ public sealed partial class BatchImportTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ScanRecoveryAsync(token: stopped.Token));
             await service.StopAsync();
         }
-        var lines = Directory.GetFiles(logDirectory, "MTD-events-v1-*.log").SelectMany(File.ReadLines).ToArray();
+        var lines = Directory.GetFiles(logDirectory, "MTD-events-v?-*.log").SelectMany(File.ReadLines).ToArray();
         var all = string.Join("\n", lines);
         Assert.DoesNotContain(privateUrl, all);
         Assert.DoesNotContain("private-recovery-sentinel", all);

@@ -29,7 +29,19 @@ public sealed partial class BatchImportService
             var cause = BatchSessionStore.ErrorReason(error);
             if (reported.Add(cause))
                 logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Recover, DiagnosticOutcome.Failed, DiagnosticLevel.Warn,
-                    id, Exception: error, Counts: new(Code: (int)cause)));
+                    id, Exception: error, Counts: new(Code: (int)cause))
+                {
+                    Reason = cause switch
+                    {
+                        BatchRecoveryReason.MissingManifest => DiagnosticReason.BATCH_MANIFEST_MISSING,
+                        BatchRecoveryReason.ManifestJson or BatchRecoveryReason.SessionId or BatchRecoveryReason.WorkflowPhase =>
+                            DiagnosticReason.BATCH_MANIFEST_CORRUPTED,
+                        BatchRecoveryReason.SchemaVersion => DiagnosticReason.BATCH_MANIFEST_SCHEMA_UNSUPPORTED,
+                        BatchRecoveryReason.AccessDenied or BatchRecoveryReason.VolumeUnavailable or BatchRecoveryReason.StorageFull or
+                            BatchRecoveryReason.FileLocked or BatchRecoveryReason.StorageIo => DiagnosticReason.BATCH_STORAGE_UNAVAILABLE,
+                        _ => null
+                    }
+                });
         }
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Recover, DiagnosticOutcome.Started, OperationId: id));
         try

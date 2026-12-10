@@ -66,7 +66,7 @@ public sealed class OrganizerMissingMediaTests
     }
 
     [Fact]
-    public async Task UnknownMediaAndAChangedLibraryCannotAuthorizeMissingHandoff()
+    public async Task UnknownMediaRequiresConsentAndChangedLibraryInvalidatesTheReview()
     {
         await using var fixture = new OrganizerTests.Fixture();
         var service = fixture.Service();
@@ -74,9 +74,18 @@ public sealed class OrganizerMissingMediaTests
         await File.WriteAllBytesAsync(unknown, [4, 5, 6]);
         var list = new OrganizerSourceList("List.txt", fixture.Destination, Entries: [new() { Url = OrganizerTests.Fixture.Url() }]);
         var uncertain = await service.BuildPlanAsync([list], fixture.Source, true);
-        var blocked = await service.ReviewMissingAsync(uncertain, Guid.NewGuid(), default);
-        Assert.False(blocked.Complete);
-        Assert.Empty(blocked.Lists);
+        var partial = await service.ReviewMissingAsync(uncertain, Guid.NewGuid(), default);
+        Assert.False(partial.Complete);
+        Assert.True(partial.CanPrepare);
+        Assert.Equal(1, partial.Potential);
+        await Assert.ThrowsAsync<IOException>(() => service.RecheckMissingAsync(uncertain, partial, default));
+        var choice = new HashSet<MissingMediaChoice> { new(0, list.Entries![0].Id) };
+        await Assert.ThrowsAsync<IOException>(() => service.RecheckMissingAsync(uncertain, partial, choice, false, default));
+        var approved = await service.RecheckMissingAsync(uncertain, partial, choice, true, default);
+        Assert.True(approved.AcceptedUncertainty);
+        Assert.False(approved.Evidence.Complete);
+        await File.AppendAllTextAsync(unknown, "changed");
+        await Assert.ThrowsAsync<IOException>(() => service.RecheckMissingAsync(uncertain, partial, choice, true, default));
         File.Delete(unknown);
         var empty = await service.BuildPlanAsync([list], fixture.Source, true);
         var reviewed = await service.ReviewMissingAsync(empty, Guid.NewGuid(), default);
@@ -86,5 +95,99 @@ public sealed class OrganizerMissingMediaTests
         Assert.Equal("Organizer.MissingChanged", stale.Message);
         Assert.False(Directory.Exists(fixture.Destination));
         Assert.Empty(fixture.Queue.Snapshot());
+    }
+
+    [Fact]
+    public async Task ReviewReportsTheManualSessionInventoryAndAdmitsOnlyConsentedRows()
+    {
+        await using var fixture = new OrganizerTests.Fixture();
+        await fixture.SeedAsync(queue: false);
+        for (var index = 200; index < 302; index++)
+        {
+            var file = Path.Combine(fixture.Source, $"media-{index}.mp4");
+            await File.WriteAllBytesAsync(file, [1]);
+            await File.WriteAllTextAsync(Path.ChangeExtension(file, ".json"), OrganizerTests.Fixture.Metadata(index));
+        }
+        for (var index = 0; index < 3; index++)
+            await File.WriteAllBytesAsync(Path.Combine(fixture.Source, $"unidentified-{index}.mp4"), [1]);
+        var rows = Enumerable.Range(1, 118).Concat([2, 3, 4, 5])
+            .Select(index => new BatchImportEntry { Url = OrganizerTests.Fixture.Url(index) }).ToArray();
+        var organizer = fixture.Service();
+        var list = new OrganizerSourceList("List.txt", fixture.Destination, Entries: rows);
+        var plan = await organizer.BuildPlanAsync([list], fixture.Source, true);
+        Assert.Equal(209, plan.ScannedFiles);
+        Assert.Equal(106, plan.ScannedMediaFiles);
+        Assert.Equal(103, plan.IdentifiedMediaFiles);
+        Assert.Equal(102, plan.UnmatchedIdentifiedMediaFiles);
+        Assert.Single(plan.Matches, match => match.Status == OrganizerMatchStatus.Found);
+        Assert.Equal(117, plan.Matches.Count(match => match.Status == OrganizerMatchStatus.Missing));
+        Assert.Equal(122, plan.Matches.Count);
+        var review = await organizer.ReviewMissingAsync(plan, Guid.NewGuid(), default);
+        Assert.Equal(4, review.Duplicates);
+        Assert.Equal(1, review.AlreadyPresent);
+        Assert.Equal(117, review.Potential);
+        Assert.Equal(3, review.Unidentified.Count);
+        Assert.All(review.Unidentified, row => Assert.Equal("Organizer.UnknownIdentity.NoSidecar", row.ReasonKey));
+        var selected = new HashSet<MissingMediaChoice> { new(0, rows[1].Id), new(0, rows[3].Id) };
+        var approval = await organizer.RecheckMissingAsync(plan, review, selected, true, default);
+        var store = new BatchSessionStore(Path.Combine(fixture.Paths.RootDirectory, "batch"));
+        using var batch = new BatchImportService(store, (_, _) => throw new InvalidOperationException("Unexpected analysis."),
+            fixture.Queue, fixture.Settings, new NullAppLogger());
+        var prepared = Assert.Single(await batch.PrepareOrganizerMissingAsync(approval, default));
+        Assert.Equal(prepared.Id, Assert.Single(await batch.PrepareOrganizerMissingAsync(approval, default)).Id);
+        Assert.Equal(rows[1].Id, prepared.Snapshot()[0].OrganizerSourceEntryId);
+        Assert.Equal(rows[3].Id, prepared.Snapshot()[1].OrganizerSourceEntryId);
+        Assert.True((await store.LoadAsync(prepared.Id)).Paused);
+        Assert.True(fixture.Queue.IsPaused);
+        Assert.Empty(fixture.Queue.Snapshot());
+        Assert.False(Directory.Exists(fixture.Destination));
+    }
+
+    [Fact]
+    public async Task IncompleteDiskReadOrDamagedHistoryDoesNotPermitConsentedPreparation()
+    {
+        await using var fixture = new OrganizerTests.Fixture();
+        var organizer = fixture.Service();
+        var row = new BatchImportEntry { Url = OrganizerTests.Fixture.Url() };
+        var list = new OrganizerSourceList("List.txt", fixture.Destination, Entries: [row]);
+        var selected = new HashSet<MissingMediaChoice> { new(0, row.Id) };
+        var media = Path.Combine(fixture.Source, "unknown.mp4");
+        await File.WriteAllBytesAsync(media, [1]);
+        await using (var locked = new FileStream(Path.ChangeExtension(media, ".json"), FileMode.CreateNew,
+                         FileAccess.ReadWrite, FileShare.None))
+        {
+            var disk = await organizer.BuildPlanAsync([list], fixture.Source, true);
+            var reviewed = await organizer.ReviewMissingAsync(disk, Guid.NewGuid(), default);
+            Assert.True(reviewed.Coverage.HasFlag(MissingMediaCoverage.ScanIncomplete));
+            Assert.False(reviewed.CanPrepare);
+            await Assert.ThrowsAsync<IOException>(() => organizer.RecheckMissingAsync(disk, reviewed, selected, true, default));
+        }
+        await File.WriteAllTextAsync(fixture.Paths.HistoryFile, "{broken");
+        await fixture.History.LoadAsync();
+        var plan = await organizer.BuildPlanAsync([list], fixture.Source, true);
+        var damaged = await organizer.ReviewMissingAsync(plan, Guid.NewGuid(), default);
+        Assert.True(damaged.Coverage.HasFlag(MissingMediaCoverage.HistoryUnavailable));
+        Assert.False(damaged.CanPrepare);
+        await Assert.ThrowsAsync<IOException>(() => organizer.RecheckMissingAsync(plan, damaged, selected, true, default));
+    }
+
+    [Fact]
+    public async Task ReviewRechecksTheImportedListAndTargetBeforeCreatingBatch()
+    {
+        await using var fixture = new OrganizerTests.Fixture();
+        var organizer = fixture.Service();
+        var file = Path.Combine(fixture.Root, "urls.txt");
+        await File.WriteAllTextAsync(file, OrganizerTests.Fixture.Url());
+        var list = new OrganizerSourceList("List.txt", fixture.Destination, SourceFile: file);
+        var plan = await organizer.BuildPlanAsync([list], fixture.Source, true);
+        var review = await organizer.ReviewMissingAsync(plan, Guid.NewGuid(), default);
+        await File.WriteAllTextAsync(file, OrganizerTests.Fixture.Url(2));
+        await Assert.ThrowsAsync<IOException>(() => organizer.RecheckMissingAsync(plan, review, default));
+
+        var current = await organizer.BuildPlanAsync([list], fixture.Source, true);
+        var currentReview = await organizer.ReviewMissingAsync(current, Guid.NewGuid(), default);
+        Directory.CreateDirectory(Path.GetDirectoryName(fixture.Destination)!);
+        await File.WriteAllTextAsync(fixture.Destination, "destination is now a file");
+        await Assert.ThrowsAsync<OrganizerPathException>(() => organizer.RecheckMissingAsync(current, currentReview, default));
     }
 }

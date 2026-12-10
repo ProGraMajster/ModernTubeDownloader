@@ -237,6 +237,7 @@ public sealed partial class ExperiencePresentationTests
         {
             Assert.Contains(zip.Entries, x => x.FullName.StartsWith("updater/", StringComparison.Ordinal));
             Assert.Contains(zip.Entries, x => x.Name == "settings-redacted.json");
+            Assert.Contains(zip.Entries, x => x.Name == "diagnostic-report.md");
             var sawDrops = false;
             foreach (var entry in zip.Entries)
             {
@@ -251,6 +252,7 @@ public sealed partial class ExperiencePresentationTests
             }
             Assert.True(sawDrops, "The ZIP must retain the safe loss counters.");
         }
+        Assert.Contains("Logging.Run.Skipped", await services.Diagnostics.ReviewBundleAsync(dest, default));
         var cancelled = Path.Combine(services.Paths.RootDirectory, "cancelled.zip");
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => services.Diagnostics.ExportAsync(cancelled, true, new(true)));
         Assert.False(File.Exists(cancelled));

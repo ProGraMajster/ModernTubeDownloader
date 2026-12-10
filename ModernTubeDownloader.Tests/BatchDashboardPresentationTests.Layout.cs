@@ -138,7 +138,8 @@ public sealed partial class BatchDashboardPresentationTests
                     Assert.False(stage.AutoEllipsis); AssertFullyMeasured(stage);
                     Assert.Equal(bounds, new[] { workflow.Bounds, stage.Bounds, facts.Bounds, current.Bounds });
                 }
-                facts.Text = services.Localization.Get("Batch.Workflow.Facts", int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue);
+                facts.Text = services.Localization.Get("Batch.Workflow.Facts", int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue)
+                    + Environment.NewLine + services.Localization.Get("Batch.Workflow.AnalysisResults", int.MaxValue, int.MaxValue, int.MaxValue);
                 AssertFullyMeasured(facts);
                 var body = Assert.IsType<AppScrollPanel>(destination.Parent);
                 Assert.All(body.Controls.Where(control => control.Visible && control.Width > 0), control =>

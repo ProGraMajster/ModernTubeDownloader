@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using ModernTubeDownloader.Services;
 
 namespace ModernTubeDownloader.Infrastructure;
 
@@ -31,11 +32,12 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
 
         var operation = Guid.NewGuid();
         var parent = ProcessLogContext.ParentOperationId;
+        var attempt = ProcessLogContext.Attempt;
         var tool = Path.GetFileNameWithoutExtension(request.FileName).ToLowerInvariant() switch
         { "yt-dlp" => 1, "ffmpeg" => 2, "ffprobe" => 3, "deno" => 4, _ => 0 };
         logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Requested, OperationId: operation,
             ParentOperationId: parent, Counts: new(Context: tool, CookieFile: request.Arguments.Contains("--cookies"),
-                SponsorMark: request.Arguments.Contains("--sponsorblock-mark"))));
+                SponsorMark: request.Arguments.Contains("--sponsorblock-mark"))) { Attempt = attempt });
         using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         WindowsProcessJob? processJob = null;
         var stopwatch = Stopwatch.StartNew();
@@ -47,12 +49,15 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
             processJob = WindowsProcessJob.TryAssign(process, logger);
             process.StandardInput.Close();
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Started,
-                OperationId: operation, ParentOperationId: parent, Counts: new(Context: tool)));
+                OperationId: operation, ParentOperationId: parent, DurationMs: stopwatch.ElapsedMilliseconds,
+                Counts: new(Context: tool)) { Attempt = attempt, PreviousOutcome = DiagnosticOutcome.Requested });
         }
-        catch (Exception ex) when (ex is not ExternalProcessException)
+        catch (Exception ex)
         {
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Failed, DiagnosticLevel.Error,
-                operation, parent, stopwatch.ElapsedMilliseconds, ex, new(Context: tool)));
+                operation, parent, stopwatch.ElapsedMilliseconds, ex, new(Context: tool))
+                { Reason = DiagnosticReason.TOOL_PROCESS_START_FAILED, Attempt = attempt });
+            if (ex is ExternalProcessException) throw;
             throw new ExternalProcessException($"Could not start {request.FileName}: {ex.Message}", null, ex);
         }
 
@@ -88,7 +93,8 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
         catch (Exception error)
         {
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Failed, DiagnosticLevel.Error,
-                operation, parent, stopwatch.ElapsedMilliseconds, error, new(Context: tool)));
+                operation, parent, stopwatch.ElapsedMilliseconds, error, new(Context: tool))
+                { Reason = DiagnosticReason.TOOL_PROCESS_FAILED, Attempt = attempt });
             throw;
         }
         finally
@@ -113,15 +119,43 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
             OversizedRecords = output.Oversized + errorOutput.Oversized
         };
         var successful = result.IsSuccess && !incompleteResult;
+        var reason = incompleteResult ? DiagnosticReason.TOOL_OUTPUT_LIMIT :
+            successful ? (DiagnosticReason?)null : FailureReason(result);
         logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run,
             successful ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
             successful ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, parent, stopwatch.ElapsedMilliseconds,
-            Counts: new(Code: result.ExitCode, Context: tool, Items: output.Records, Errors: errorOutput.Records,
+            Counts: new(Code: result.ExitCode, Context: tool, Items: output.Records, Errors: errorOutput.Records, ExitCode: result.ExitCode,
                 Total: output.Lines.Count + errorOutput.Lines.Count,
-                Dropped: maximum is null ? output.Records + errorOutput.Records - output.Lines.Count - errorOutput.Lines.Count : null)));
+                Active: ProcessActivity.Count,
+                Dropped: maximum is null ? output.Records + errorOutput.Records - output.Lines.Count - errorOutput.Lines.Count : null))
+            { Reason = reason, Attempt = attempt, PreviousOutcome = DiagnosticOutcome.Started });
         if (result.IsSuccess && incompleteResult)
             throw new InvalidDataException("The tool result exceeded its output limit.");
         return result;
+    }
+
+    private static DiagnosticReason FailureReason(ProcessRunResult result)
+    {
+        // Classify at most the last eight bounded diagnostic records in memory.
+        // Neither the sample nor the classifier's free-form strings enter telemetry.
+        var tail = result.StandardError.TakeLast(8).Select(line => line[..Math.Min(1024, line.Length)]).ToArray();
+        bool Contains(string value) => tail.Any(line => line.Contains(value, StringComparison.OrdinalIgnoreCase));
+        if (Contains("could not resolve host") || Contains("getaddrinfo failed") || Contains("name or service not known"))
+            return DiagnosticReason.TOOL_DNS;
+        if (Contains("no space left on device") || Contains("disk full")) return DiagnosticReason.TOOL_DISK_FULL;
+        if (Contains("invalid data found")) return DiagnosticReason.TOOL_INVALID_DATA;
+        return DownloadFailureClassifier.Classify(new ExternalProcessException("Tool failed.", result with { StandardError = tail })).Category switch
+        {
+            DownloadFailureCategory.HttpForbidden => DiagnosticReason.TOOL_HTTP_FORBIDDEN,
+            DownloadFailureCategory.RateLimited => DiagnosticReason.TOOL_HTTP_THROTTLED,
+            DownloadFailureCategory.ServerError => DiagnosticReason.TOOL_HTTP_SERVER_ERROR,
+            DownloadFailureCategory.Network => DiagnosticReason.TOOL_NETWORK,
+            DownloadFailureCategory.Authentication => DiagnosticReason.TOOL_AUTHENTICATION_REQUIRED,
+            DownloadFailureCategory.HttpNotFound or DownloadFailureCategory.Unavailable or DownloadFailureCategory.Private => DiagnosticReason.TOOL_MEDIA_UNAVAILABLE,
+            DownloadFailureCategory.Format => DiagnosticReason.TOOL_FORMAT_UNAVAILABLE,
+            DownloadFailureCategory.Timeout => DiagnosticReason.TOOL_PROCESS_TIMEOUT,
+            _ => DiagnosticReason.TOOL_PROCESS_FAILED
+        };
     }
 
     private static async Task<ProcessOutput> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)

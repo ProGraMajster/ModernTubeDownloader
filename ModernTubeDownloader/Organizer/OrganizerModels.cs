@@ -7,10 +7,13 @@ public enum OrganizerMatchStatus { Found, Missing, Ambiguous, Conflict, AlreadyO
 public enum OrganizerJournalState { Prepared, Moving, UpdatingReferences, Completed, RecoveryRequired, Undoing, Undone }
 public enum OrganizerFileState { Pending, Published, SourceRemoved }
 
+internal sealed record UnidentifiedRecording(string Path, string ReasonKey, long Length, DateTime LastWriteUtc);
+
 public sealed record OrganizerSourceList(string Name, string DestinationDirectory, string? SourceFile = null,
     IReadOnlyList<BatchImportEntry>? Entries = null)
 {
     internal bool RetryDestinationSuggestion { get; init; }
+    internal bool LoadedFromFile { get; init; }
     internal EffectiveDownloadPreset? PreparedPreset { get; init; }
     internal string DefaultQuality { get; init; } = "best";
     internal PreferredVideoContainer DefaultContainer { get; init; }
@@ -82,6 +85,7 @@ public sealed class OrganizerPlan
     internal List<string> ResolvedDestinations { get; } = [];
     internal List<OrganizerSourceList> SourceLists { get; } = [];
     internal bool IncompleteSourceCoverage { get; set; }
+    internal IReadOnlyList<UnidentifiedRecording> UnidentifiedRecordings { get; set; } = [];
     internal bool DestinationsCurrent => Volatile.Read(ref destinationsRevoked) == 0;
     internal void RevokeDestinations() => Interlocked.Exchange(ref destinationsRevoked, 1);
     public int ScannedFiles { get; set; }
@@ -99,7 +103,7 @@ public sealed class OrganizerPlan
             Id = operation, ScanRoot = ScanRoot, Recursive = Recursive, RequireJson = RequireJson,
             ScannedFiles = ScannedFiles, SkippedFiles = SkippedFiles, ScannedMediaFiles = ScannedMediaFiles,
             IdentifiedMediaFiles = IdentifiedMediaFiles, UnmatchedIdentifiedMediaFiles = UnmatchedIdentifiedMediaFiles,
-            IncompleteSourceCoverage = IncompleteSourceCoverage
+            IncompleteSourceCoverage = IncompleteSourceCoverage, UnidentifiedRecordings = UnidentifiedRecordings
         };
         copy.ResolvedDestinations.AddRange(directories);
         for (var index = 0; index < SourceLists.Count; index++)
@@ -126,7 +130,10 @@ public sealed class OrganizerJournal
 }
 
 public sealed record OrganizerJournalSummary(Guid Id, DateTimeOffset CreatedAt, OrganizerJournalState State, int EntryCount, string? ErrorCode,
-    bool IsRelink = false);
+    bool IsRelink = false)
+{
+    internal bool Readable { get; init; } = true;
+}
 
 public sealed record OrganizerProgress(string Phase, int CompletedFiles, int TotalFiles, long CompletedBytes, long TotalBytes, string? CurrentName = null)
 {

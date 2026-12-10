@@ -8,7 +8,7 @@ namespace ModernTubeDownloader.Views;
 
 internal sealed partial class DiagnosticsCenterForm : Form
 {
-    private enum Section { Overview, Performance, Logs, Operations, Errors, Environment, Updates, Export }
+    private enum Section { Overview, Performance, Logs, Operations, Errors, Environment, Updates, Export, Support }
     private readonly AppServices services;
     private readonly DiagnosticsService diagnostics;
     private readonly FailureEvidence? contextFailure;
@@ -117,6 +117,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
         previous = this.next = null;
         resources = null;
         operationTimeline = null;
+        supportState = null;
         offset = 0;
         switch (next)
         {
@@ -131,6 +132,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
             case Section.Updates: BuildAnalysis(next); break;
             case Section.Environment: BuildEnvironment(); break;
             case Section.Export: BuildExport(); break;
+            case Section.Support: BuildSupport(); break;
         }
         LayoutPage();
         UpdateVisible();
@@ -139,6 +141,7 @@ internal sealed partial class DiagnosticsCenterForm : Form
     private void UpdateVisible()
     {
         if (disposed) return;
+        if (supportState is not null) supportState.Text = T(diagnostics.SupportActive ? "SupportActive" : "SupportOff");
         if (section is Section.Overview or Section.Performance) RenderPerformance();
         else if (++elapsedTicks % 3 == 0 && section == Section.Logs && follow?.Checked == true &&
             offset == 0 && logRows?.SelectedRowIndex is -1 && logRows.FirstDisplayedScrollingRowIndex <= 0 && !busy &&
@@ -212,7 +215,8 @@ internal sealed partial class DiagnosticsCenterForm : Form
             await work(request.Token);
         }
         catch (OperationCanceledException) { if (query == request && !disposed) status.Text = services.Localization["Status.Cancelled"]; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            InvalidOperationException or System.Text.Json.JsonException)
         {
             if (query == request && !disposed) status.Text = services.Localization["Diagnostics.Failed"];
         }

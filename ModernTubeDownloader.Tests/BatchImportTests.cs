@@ -27,9 +27,10 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
             Settings.Current.QueuePaused = true;
             Queue = new(new QueuePersistenceService(Paths, new NullAppLogger()), new NullAppLogger(), Settings);
         }
-        public BatchImportService Service(Func<string, CancellationToken, Task<SourceCheckResult>>? check = null)
+        public BatchImportService Service(Func<string, CancellationToken, Task<SourceCheckResult>>? check = null, TimeSpan? timeout = null)
         {
-            var service = new BatchImportService(Store, check ?? ((url, _) => Task.FromResult(new SourceCheckResult(url, Metadata(url), null, null))), Queue, Settings, new NullAppLogger());
+            var service = new BatchImportService(Store, check ?? ((url, _) => Task.FromResult(new SourceCheckResult(url, Metadata(url), null, null))), Queue, Settings, new NullAppLogger())
+                { AnalysisTimeout = timeout ?? TimeSpan.FromMinutes(2) };
             services.Add(service); return service;
         }
         public async Task<string> File(string extension, string text)
@@ -120,6 +121,38 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
         output.WriteLine($"Indicative 1300-row canonical handoff + refresh: {timer.Elapsed.TotalMilliseconds:F1} ms; 0 UI-context posts. Not native UI evidence.");
         var reopened = await f.Store.LoadAsync(session.Id);
         Assert.Equal(1300, reopened.Snapshot().Count(entry => entry.QueueItemId is not null));
+    }
+
+    [Fact]
+    public async Task FailedAnalysisJournalWriteDoesNotExposeAReadyRowUntilRetry()
+    {
+        await using var f = new Fixture();
+        var analyzing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = f.Service(async (url, token) =>
+        {
+            analyzing.TrySetResult();
+            await complete.Task.WaitAsync(token);
+            return new SourceCheckResult(url, Metadata(url), null, null);
+        });
+        var session = await service.ImportAsync(await f.File(".txt", "https://example.test/retry"));
+        var run = service.StartAsync(session);
+        await analyzing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var journal = Path.Combine(f.Root, "Batch", session.Id.ToString("N"), "updates.jsonl");
+        await using (var held = new FileStream(journal, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            complete.TrySetResult();
+            await Assert.ThrowsAnyAsync<IOException>(() => run);
+        }
+        Assert.Equal(BatchWorkflowPhase.Attention, session.WorkflowPhase);
+        Assert.Equal(BatchEntryStatus.Pending, Assert.Single(session.Snapshot()).Status);
+        Assert.Equal(0, await service.AddReadyAsync(session));
+        Assert.Empty(f.Queue.Snapshot());
+
+        await service.StartAsync(session);
+        Assert.Equal(BatchEntryStatus.Ready, Assert.Single((await f.Store.LoadAsync(session.Id)).Snapshot()).Status);
+        Assert.Equal(1, await service.AddReadyAsync(session));
+        Assert.Equal(0, await service.AddReadyAsync(session));
     }
 
     [Fact]
@@ -337,6 +370,57 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
         Assert.Equal("https://example.test/one", f.Queue.Snapshot().Single().SourceUrl);
     }
     [Fact]
+    public async Task DeadlineIsPersistedAsAFailureWhileOtherRowsComplete()
+    {
+        await using var f = new Fixture();
+        using var service = f.Service(async (url, token) =>
+        {
+            if (url.EndsWith("/deadline", StringComparison.Ordinal)) await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return new(url, Metadata(url), null, null);
+        }, TimeSpan.FromMilliseconds(150));
+        var session = await service.ImportTextAsync("https://example.test/deadline\nhttps://example.test/fast", workers: 2);
+        await service.StartAsync(session);
+        var rows = (await f.Store.LoadAsync(session.Id)).Snapshot();
+        Assert.Equal(BatchEntryStatus.Failed, rows[0].Status);
+        Assert.Equal("Error.Download.Timeout", rows[0].ErrorKey);
+        Assert.NotNull(rows[0].FailureEvidence);
+        Assert.Equal(BatchEntryStatus.Ready, rows[1].Status);
+    }
+
+    [Fact]
+    public async Task MalformedCsvHeaderIsRecordedAsARejectedImport()
+    {
+        await using var f = new Fixture();
+        using var service = f.Service();
+        var file = await f.File(".csv", "\"unterminated,url\nhttps://example.test/one");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportAsync(file));
+        Assert.Equal("Batch.Error.Header", error.Message);
+        var result = Assert.Single(await f.Store.ScanAsync(null, default));
+        Assert.Equal(BatchRecoveryReason.TerminalImport, result.Reason);
+    }
+
+    [Theory]
+    [InlineData(".json")]
+    [InlineData(".csv")]
+    public async Task ExportPreservesAnExistingFileAndAllowsRetryToAnAbsentPath(string extension)
+    {
+        await using var f = new Fixture();
+        using var service = f.Service();
+        var session = await service.ImportTextAsync("https://example.test/one");
+        var occupied = await f.File(extension, "original");
+        var target = Path.Combine(f.Root, "new" + extension);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ExportAsync(session, target, cancellation.Token));
+        await Assert.ThrowsAsync<IOException>(() => service.ExportAsync(session, occupied));
+        Assert.Equal("original", await System.IO.File.ReadAllTextAsync(occupied));
+        Assert.False(System.IO.File.Exists(target));
+        Assert.Empty(Directory.GetFiles(f.Root, ".mtd-export-*"));
+        await service.ExportAsync(session, target);
+        Assert.Contains("https://example.test/one", await System.IO.File.ReadAllTextAsync(target));
+    }
+
+    [Fact]
     public async Task AnalysisWorkersAreIndependentBoundedAndQueueHandoffIsExplicit()
     {
         await using var f = new Fixture(); var current = 0; var maximum = 0;
@@ -347,15 +431,24 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
         Assert.Equal(3, f.Queue.Snapshot().Count); await f.Queue.SaveAsync();
         var reopened = await f.Store.LoadAsync(session.Id); Assert.Equal(3, reopened.Snapshot().Count(row => row.QueueItemId is not null));
     }
+
     [Fact]
     public async Task PauseCancelResumeAndSessionRecoveryPreserveReadyRows()
     {
         await using var f = new Fixture(); var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var service = f.Service(async (url, token) => { started.TrySetResult(); await Task.Delay(80, token); return new(url, Metadata(url), null, null); });
         var session = await service.ImportAsync(await f.File(".txt", string.Join('\n', Enumerable.Range(0, 15).Select(i => "https://example.test/" + i))), workers: 1);
-        var operation = service.StartAsync(session); await started.Task; await service.SetPausedAsync(session, true); await service.SetPausedAsync(session, true);
+        var operation = service.StartAsync(session);
+        await started.Task;
+        await service.SetPausedAsync(session, true);
+        await service.SetPausedAsync(session, true);
+        var paused = Assert.IsType<BatchImportService.AnalysisProgress>(service.ReadAnalysisProgress(session));
+        Assert.Null(paused.Remaining);
+        Assert.InRange(paused.Active, 0, 1);
+        Assert.Equal(15, paused.Completed + paused.Active + paused.Waiting);
         await Task.Delay(160); Assert.InRange(session.Snapshot().Count(row => row.Status == BatchEntryStatus.Ready), 0, 1);
         await service.CancelAsync(); await operation; Assert.True(session.Paused);
+        Assert.Null(service.ReadAnalysisProgress(session));
         await service.StartAsync(session); Assert.Equal(15, service.Page(session, BatchFilter.Ready, "", 0).Total);
     }
     [Fact]

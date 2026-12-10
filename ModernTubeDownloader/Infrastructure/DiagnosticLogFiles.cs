@@ -7,7 +7,7 @@ internal sealed record DiagnosticLogLimits(long FileBytes = 25L << 20, long Tota
 
 internal static partial class DiagnosticLogFiles
 {
-    [GeneratedRegex(@"^MTD-events-v1-[0-9]{8}-[a-f0-9]{32}-[0-9]{6,10}\.log$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^MTD-events-v[12]-[0-9]{8}-[a-f0-9]{32}-[0-9]{6,10}\.log$", RegexOptions.CultureInvariant)]
     private static partial Regex EventName();
     [GeneratedRegex(@"^ModernTubeDownloader-[0-9]{8}\.log$", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyName();

@@ -21,7 +21,8 @@ internal sealed partial class OrganizerForm
         IReadOnlyList<BatchImportSession> prepared = [];
         await RunAsync(async token =>
         {
-            var checkedReview = await services.Organizer.RecheckMissingAsync(snapshot, review, token);
+            var checkedReview = await services.Organizer.RecheckMissingAsync(snapshot, review, dialog.MissingSelection,
+                dialog.AcceptedMissingUncertainty, token);
             prepared = await services.Batch.PrepareOrganizerMissingAsync(checkedReview, token);
             status.Text = services.Localization.Get("Organizer.MissingPrepared", prepared.Sum(session => session.ImportedCount), prepared.Count);
         }, operationId);

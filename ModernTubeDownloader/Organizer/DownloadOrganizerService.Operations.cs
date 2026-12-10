@@ -84,8 +84,16 @@ public sealed partial class DownloadOrganizerService
         foreach (var file in Directory.EnumerateFiles(JournalDirectory, "*.json").Where(IsManifest))
         {
             token.ThrowIfCancellationRequested();
-            var journal = await ReadHeaderAsync(file, token).ConfigureAwait(false);
-            result.Add(new(journal.Id, journal.CreatedAt, journal.State, journal.EntryCount, journal.ErrorCode, journal.IsRelink));
+            try
+            {
+                var journal = await ReadHeaderAsync(file, token).ConfigureAwait(false);
+                result.Add(new(journal.Id, journal.CreatedAt, journal.State, journal.EntryCount, journal.ErrorCode, journal.IsRelink));
+            }
+            catch (Exception error) when (IsRecoveryReadError(error))
+            {
+                result.Add(new(Guid.ParseExact(Path.GetFileNameWithoutExtension(file), "N"), DateTimeOffset.MinValue,
+                    OrganizerJournalState.RecoveryRequired, 0, SafeError(error)) { Readable = false });
+            }
             result.Sort((left, right) =>
             {
                 static bool Pending(OrganizerJournalState state) => state is not (OrganizerJournalState.Completed or OrganizerJournalState.Undone);
@@ -418,7 +426,7 @@ public sealed partial class DownloadOrganizerService
     private void ValidateFile(OrganizerJournal journal, OrganizerMatch match, OrganizerFile file)
     {
         var destination = DirectoryFor(match.DestinationDirectory, "Organizer.Destination", match.ListName);
-        if (IsProtected(destination) || file.Length < 0 || file.Sha256.Length != 64 || file.Sha256.Any(c => !Uri.IsHexDigit(c))) throw new IOException("Organizer.Error.Journal");
+        if (IsProtected(destination) || file.Length < 0 || file.Sha256 is not { Length: 64 } || file.Sha256.Any(c => !Uri.IsHexDigit(c))) throw new IOException("Organizer.Error.Journal");
         OrganizerPathSafety.CheckFile(file.Destination, destination);
         if (!OrganizerPathSafety.Comparer.Equals(Path.GetDirectoryName(file.Destination), destination)) throw new IOException("Organizer.Error.OutsideRoot");
         if (file.CopyOnly)
@@ -429,12 +437,12 @@ public sealed partial class DownloadOrganizerService
         }
         else { OrganizerPathSafety.CheckFile(file.Source, journal.ScanRoot); if (IsProtected(file.Source)) throw new IOException("Organizer.Error.OutsideRoot"); }
     }
-    private async Task<OrganizerJournal> ReadJournalAsync(Guid id, CancellationToken token)
+    private async Task<OrganizerJournal> ReadJournalAsync(Guid id, CancellationToken token, OrganizerJournal? manifest = null)
     {
         OrganizerPathSafety.CheckAncestors(JournalDirectory);
-        var path = Path.Combine(JournalDirectory, id.ToString("N") + ".json");
+        var path = RecoveryManifestPath(id);
         var header = await ReadHeaderAsync(path, token).ConfigureAwait(false);
-        var journal = await AtomicJsonFile.ReadAsync<OrganizerJournal>(path, token).ConfigureAwait(false);
+        var journal = manifest ?? await AtomicJsonFile.ReadAsync<OrganizerJournal>(path, token).ConfigureAwait(false);
         if (journal is null || journal.Id != id || journal.IsRelink != header.IsRelink) throw new IOException("Organizer.Error.Journal");
         journal.State = header.State; journal.ErrorCode = header.ErrorCode; journal.UndoRequested = header.UndoRequested;
         var checkpoints = CheckpointDirectory(id); OrganizerPathSafety.CheckAncestors(checkpoints);

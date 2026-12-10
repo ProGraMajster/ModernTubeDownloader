@@ -64,6 +64,8 @@ internal static class Program
             if (updaterRestart) Environment.SetEnvironmentVariable(UpdaterRequest.RestartEnvironmentKey, null);
             var classicUi = args.Contains("--classic-ui", StringComparer.Ordinal);
             args = args.Where(arg => arg != "--classic-ui").ToArray();
+            var supportStartup = args.Contains("--support-diagnostics", StringComparer.Ordinal);
+            args = args.Where(arg => arg != "--support-diagnostics").ToArray();
             var enableAutomation = args.Length == 1 && args[0] == "--automation";
             var autostart = args.Length is 1 or 2 && args[0] == "--autostart" &&
                 (args.Length == 1 || args[1] == "--start-hidden");
@@ -102,8 +104,20 @@ internal static class Program
             {
                 paths.EnsureCreated();
                 using var recoveryLog = new FileAppLogger(paths.LogDirectory);
+                if (supportStartup) recoveryLog.SetSupport(null, TimeSpan.FromMinutes(30));
+                var journalState = error.Data[UpdatePackageSecurity.StartupJournalStateKey] as UpdatePackageSecurity.StartupJournalState?;
                 recoveryLog.Event(new(DiagnosticModule.Application, DiagnosticStage.Recover, DiagnosticOutcome.Denied,
-                    DiagnosticLevel.Error, OperationId: operation, Exception: error));
+                    DiagnosticLevel.Error, OperationId: operation, Exception: error,
+                    Counts: new(Code: (int?)journalState))
+                {
+                    Reason = journalState switch
+                    {
+                        UpdatePackageSecurity.StartupJournalState.Incomplete => DiagnosticReason.UPDATE_JOURNAL_INCOMPLETE,
+                        UpdatePackageSecurity.StartupJournalState.Unreadable or UpdatePackageSecurity.StartupJournalState.Invalid =>
+                            DiagnosticReason.UPDATE_JOURNAL_UNREADABLE,
+                        _ => null
+                    }
+                });
                 var language = System.Globalization.CultureInfo.CurrentUICulture.Name;
                 FatalErrorReporter.ShowMessage("ModernTubeDownloader", new LocalizationService(language)["Startup.Recovery"]);
                 return 1;
@@ -119,6 +133,7 @@ internal static class Program
             var dispatcher = Dispatcher.UIThread;
             paths.EnsureCreated();
             var bootLog = startupLog = new FileAppLogger(paths.LogDirectory);
+            if (supportStartup) bootLog.SetSupport(null, TimeSpan.FromMinutes(30));
             logger = bootLog;
             var lifetime = new BootstrapLifetime();
             MainForm? form = null;

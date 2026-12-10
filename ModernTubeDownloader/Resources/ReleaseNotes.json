@@ -2,6 +2,107 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.4.1",
+      "languages": {
+        "en": [
+          {
+            "category": "new",
+            "title": "New",
+            "items": [
+              "Configure or disable the command palette shortcut in Settings → Personalization.",
+              "Use Support Mode in the Diagnostics Center to capture a specific issue for 15, 30 or 60 minutes or until you stop it. Choose a module and mark when you began reproducing the problem and when it occurred.",
+              "Review interrupted Organizer moves together. The summary shows which operations can resume, which conflict, and which need unavailable storage or individual review. Confirm to resume the verified moves."
+            ]
+          },
+          {
+            "category": "improved",
+            "title": "Improvements",
+            "items": [
+              "The command palette opens centered on its owner with search focus and a compact layout.",
+              "Update diagnostics distinguish installation locks and journal states, and report expected and detected package versions when available.",
+              "Batch shows completed, waiting, active and failed analyses with an estimated time remaining.",
+              "Diagnostic ZIPs include a local report with reason codes, related operations and available memory or DPI measurements. You can review a ZIP from another computer in the Diagnostics Center. Earlier structured logs remain readable.",
+              "Organizer shows duplicate rows separately and explains which recordings could not be identified. Review and select potentially missing items before preparing a paused Batch session. Unreadable folders or stores block preparation."
+            ]
+          },
+          {
+            "category": "fixed",
+            "title": "Fixes",
+            "items": [
+              "Startup and the updater honor the installation locks used by both supported updater families.",
+              "Batch analysis reports metadata timeouts separately from user cancellation. Cancelled exports leave the destination untouched, and malformed CSV headers are reported as rejected input.",
+              "Organizer uses the effective quality from a named Batch preset when matching and rechecking files. Explicit row quality still takes precedence. Recovery rechecks file identity and the History and Queue references before making changes.",
+              "The release-notes cache finishes accepted writes during normal shutdown and retries transient Windows file-sharing errors.",
+              "Update packages and Batch rows become ready after the local state write succeeds. A failed write leaves a safe retry and does not start installation or queue a Batch row.",
+              "LIVE avoids repeatedly copying old recordings while idle and prevents overlapping recordings of the same source and quality when you reschedule or resume.",
+              "Playlist selection counts update immediately for large lists. Download spacing stays consistent after a clock correction, and Scheduled VOD actions stay visible with large text.",
+              "You can save other preferences while an unchanged manual cookie file is unavailable. Display and export can repair damaged thumbnails. Wrong-size files no longer consume the matching capacity when you relink a History item.",
+              "Adding a completed download updates duplicate guidance without rebuilding the entire History index.",
+              "Batch separates media availability and authentication outcomes from application errors. Writing metadata and checking the row journal use smaller temporary buffers.",
+              "Organizer displays a completed analysis and identifies the source or destination field when the chosen folder is protected."
+            ]
+          },
+          {
+            "category": "limitations",
+            "title": "Known limitations",
+            "items": [
+              "If installation recovery cannot be verified, keep the old directory and extract the full checksummed package into a new one. The original 1.3.2 update failure and the reported long-session memory growth are still under investigation.",
+              "The current stable framework can retain native icon handles after some branded dialogs close. Mixed-DPI positioning of other dialogs and taskbar auto-hide still need physical testing.",
+              "The original cause of missing Batch manifests in some profiles remains under investigation. Recovery preserves stored evidence and can export verified rows where available. The full physical display, storage and accessibility test matrix remains open."
+            ]
+          }
+        ],
+        "pl": [
+          {
+            "category": "new",
+            "title": "Nowości",
+            "items": [
+              "Skrót palety poleceń można zmienić lub wyłączyć w sekcji Ustawienia → Personalizacja.",
+              "Tryb wsparcia w Centrum diagnostycznym można włączyć na 15, 30 lub 60 minut albo do ręcznego wyłączenia. Wybierz moduł i zaznacz rozpoczęcie odtwarzania problemu oraz moment jego wystąpienia.",
+              "Organizator pozwala wspólnie przejrzeć przerwane przenoszenia. Podsumowanie wskazuje operacje gotowe do wznowienia, konflikty i przypadki wymagające dostępu do dysku lub osobnego sprawdzenia. Wznów sprawdzone przenoszenia po potwierdzeniu."
+            ]
+          },
+          {
+            "category": "improved",
+            "title": "Ulepszenia",
+            "items": [
+              "Paleta poleceń otwiera się na środku okna aplikacji, z kompaktowym układem i fokusem w polu wyszukiwania.",
+              "Diagnostyka aktualizacji rozróżnia blokady instalacji i stany dziennika. Rejestruje też oczekiwaną i wykrytą wersję paczki, jeśli są dostępne.",
+              "Pobieranie wsadowe pokazuje liczbę analiz zakończonych, oczekujących, aktywnych i nieudanych oraz szacowany czas do końca.",
+              "Pakiet diagnostyczny ZIP zawiera lokalny raport z kodami przyczyn, powiązanymi operacjami i dostępnymi pomiarami pamięci lub DPI. Centrum diagnostyczne otwiera też pakiety z innych komputerów i odczytuje wcześniejsze logi strukturalne.",
+              "Organizator pokazuje osobno duplikaty i wyjaśnia, których nagrań nie udało się rozpoznać. Potencjalnie brakujące materiały można przejrzeć i wybrać przed przygotowaniem wstrzymanej sesji wsadowej. Brak dostępu do katalogów lub magazynów blokuje przygotowanie sesji."
+            ]
+          },
+          {
+            "category": "fixed",
+            "title": "Poprawki",
+            "items": [
+              "Aplikacja i aktualizator respektują blokady instalacji używane przez obie obsługiwane rodziny aktualizatorów.",
+              "Przekroczenie czasu analizy metadanych jest odróżniane od anulowania. Anulowany eksport nie zmienia pliku docelowego, a uszkodzony nagłówek CSV jest zgłaszany jako błąd danych wejściowych.",
+              "Organizator uwzględnia jakość z nazwanego zestawu pobierania wsadowego. Jakość konkretnej pozycji nadal ma pierwszeństwo. Przed wznowieniem Organizator ponownie sprawdza tożsamość plików oraz powiązania w Historii i kolejce.",
+              "Pamięć podręczna informacji o wydaniu kończy rozpoczęte zapisy przy normalnym zamykaniu i ponawia zapis po przejściowym błędzie współdzielenia pliku w Windows.",
+              "Paczki aktualizacji i pozycje wsadowe uzyskują stan gotowości po zapisaniu stanu na dysku. Po błędzie zapisu można bezpiecznie ponowić próbę, bez uruchamiania instalacji ani dodawania pozycji do kolejki.",
+              "W czasie bezczynności moduł LIVE nie kopiuje wielokrotnie historii nagrań. Zmiana harmonogramu i wznowienie nie uruchomią drugiego nagrania z tego samego źródła w tej samej jakości.",
+              "Zaznaczanie pozycji na dużej playliście od razu aktualizuje licznik. Odstępy między pobraniami pozostają prawidłowe po zmianie zegara, a przyciski planowania VOD są widoczne także przy dużym tekście.",
+              "Możesz zapisać inne ustawienia, gdy dotychczasowy ręcznie wskazany plik cookies jest niedostępny. Podgląd i eksport mogą naprawić uszkodzoną miniaturę. Pliki o niezgodnym rozmiarze nie ograniczają liczby pasujących wyników podczas ponownego łączenia wpisów Historii.",
+              "Dodanie ukończonego pobrania aktualizuje informacje o duplikatach bez przebudowy indeksu całej Historii.",
+              "Import wsadowy odróżnia niedostępne materiały i wymagane logowanie od błędów aplikacji. Zapis metadanych i sprawdzanie dziennika używają mniejszych buforów tymczasowych.",
+              "Organizator pokazuje zakończenie analizy i wskazuje pole źródła lub celu, gdy wybrany katalog jest chroniony."
+            ]
+          },
+          {
+            "category": "limitations",
+            "title": "Znane ograniczenia",
+            "items": [
+              "Jeśli nie można zweryfikować odzyskania instalacji, zachowaj stary katalog i rozpakuj pełną paczkę ze sprawdzoną sumą kontrolną do nowego folderu. Przyczyna pierwotnego błędu aktualizacji z 1.3.2 i wzrostu pamięci w długiej sesji pozostaje przedmiotem analizy.",
+              "Obecna stabilna wersja frameworka może zatrzymywać natywne uchwyty ikon po zamknięciu niektórych okien. Położenie innych okien przy różnej skali monitorów i autoukrywanie paska zadań nadal wymagają prób na fizycznym sprzęcie.",
+              "Przyczyna braku manifestów Batch w niektórych profilach pozostaje przedmiotem analizy. Odzyskiwanie zachowuje dane i może wyeksportować zweryfikowane wiersze. Pełny zakres prób na fizycznych monitorach i dyskach oraz testów dostępności pozostaje otwarty."
+            ]
+          }
+        ]
+      }
+    },
+    {
       "version": "1.4.0",
       "languages": {
         "en": [

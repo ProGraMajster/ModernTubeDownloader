@@ -961,11 +961,17 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
         settings.Current.CustomFfmpegPath = Path.Combine(root, "does-not-exist", "ffmpeg.exe");
         await settings.SaveAsync();
         using var services = AppServices.Create(paths);
-        await services.Tools.Initialization;
-
-        Assert.False(services.Tools.YtDlp.IsDetected);
-        Assert.False(services.Tools.Ffmpeg.IsDetected);
-        Assert.Contains("could not be validated", services.Tools.YtDlp.Error, StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            await services.Tools.Initialization;
+            Assert.False(services.Tools.YtDlp.IsDetected);
+            Assert.False(services.Tools.Ffmpeg.IsDetected);
+            Assert.Contains("could not be validated", services.Tools.YtDlp.Error, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await services.ShutdownAsync();
+        }
     }
 
     [Fact]

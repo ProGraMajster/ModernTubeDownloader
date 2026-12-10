@@ -65,7 +65,9 @@ public sealed partial class BatchDashboardPresentationTests
                 Assert.Equal(services.Localization["Batch.Status.AddedToQueue"], Find<Label>(view, "BatchEntryStatus1").Text);
                 Assert.False(Find<Button>(view, "BatchEntryAdd1").Enabled);
                 Assert.False(Find<Button>(view, "BatchDestinationSave").Enabled);
-                Assert.Equal(services.Localization.Get("Batch.Workflow.Facts", 1, 0, 0, 0, 0, 1), Find<Label>(view, "BatchWorkflowFacts").Text);
+                var facts = services.Localization.Get("Batch.Workflow.Facts", 1, 0, 0, 0, 0, 1) + Environment.NewLine
+                    + services.Localization.Get("Batch.Workflow.AnalysisResults", 0, 0, 0);
+                Assert.Equal(facts, Find<Label>(view, "BatchWorkflowFacts").Text);
                 // The failed handoff could not persist its final workflow phase.
                 // Reconcile it now that storage is writable, before asserting that
                 // a subsequent bytes-only event has no remaining State work.

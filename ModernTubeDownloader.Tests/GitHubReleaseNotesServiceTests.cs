@@ -66,6 +66,31 @@ public sealed class GitHubReleaseNotesServiceTests
     }
 
     [Fact]
+    public async Task ShutdownDrainsAdmittedNotesAndRejectsLateRefresh()
+    {
+        using var f = new Fixture();
+        var service = f.Service();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var response = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Handler.Respond = async (_, token) =>
+        {
+            entered.SetResult();
+            return await response.Task.WaitAsync(token);
+        };
+        var fetch = service.FetchAsync("1.3.0", false);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var stop = service.StopAsync();
+        Assert.False(stop.IsCompleted);
+        response.SetResult(Release());
+        Assert.NotNull(await fetch);
+        await stop;
+        Assert.True(File.Exists(f.CacheFile));
+        Assert.Empty(Directory.GetFiles(f.CacheDirectory, ".notes-*.tmp"));
+        Assert.Null(await service.FetchAsync("1.3.0", true));
+        Assert.Single(f.Handler.Requests);
+    }
+
+    [Fact]
     public async Task ExactInstalledTagIsFetchedOnceAndReopenReadsDurableCacheWithoutTouchingUserStores()
     {
         using var f = new Fixture();

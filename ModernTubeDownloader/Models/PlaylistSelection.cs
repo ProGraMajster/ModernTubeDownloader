@@ -7,26 +7,34 @@ public sealed class PlaylistSelection
     public PlaylistSelection(PlaylistMetadata playlist)
     {
         Playlist = playlist;
-        selected = playlist.Entries.Select(entry => entry.IsAvailable).ToArray();
+        selected = new bool[playlist.Entries.Count];
+        SelectAll();
     }
 
     public PlaylistMetadata Playlist { get; }
-    public int SelectedCount => selected.Count(value => value);
+    public int SelectedCount { get; private set; }
     public bool IsSelected(int index) => selected[index];
 
     public void Set(int index, bool value)
     {
         if (index < 0 || index >= selected.Length) throw new ArgumentOutOfRangeException(nameof(index));
-        selected[index] = value && Playlist.Entries[index].IsAvailable;
+        var availableSelection = value && Playlist.Entries[index].IsAvailable;
+        if (selected[index] == availableSelection) return;
+        selected[index] = availableSelection;
+        SelectedCount += availableSelection ? 1 : -1;
     }
 
     public void SelectAll()
     {
         for (var index = 0; index < selected.Length; index++)
-            selected[index] = Playlist.Entries[index].IsAvailable;
+            Set(index, true);
     }
 
-    public void Clear() => Array.Fill(selected, false);
+    public void Clear()
+    {
+        Array.Clear(selected);
+        SelectedCount = 0;
+    }
 
     public IReadOnlyList<DownloadQueueItem> CreateQueueItems(
         QualityPreset preset,

@@ -83,7 +83,13 @@ internal sealed class UiResponsivenessMonitor(Action<Action> post, TimeProvider 
         var counts = (performance() ?? new()) with { Code = probe.Raised, WaitMs = (long)elapsed, UiDelayMs = elapsed };
         report(new(DiagnosticModule.Performance, DiagnosticStage.Responsiveness, outcome,
             outcome is DiagnosticOutcome.Started or DiagnosticOutcome.Progress ? DiagnosticLevel.Warn : DiagnosticLevel.Info,
-            probe.Id, DurationMs: (long)elapsed, Counts: counts));
+            probe.Id, DurationMs: (long)elapsed, Counts: counts)
+        {
+            ActiveModule = UiCrashDiagnostics.ActiveModule,
+            Reason = outcome is DiagnosticOutcome.Started or DiagnosticOutcome.Progress
+                ? probe.Raised == Thresholds.Length ? DiagnosticReason.UI_DISPATCHER_STALLED : DiagnosticReason.UI_DISPATCHER_DELAY
+                : null
+        });
     }
 
     private sealed class Probe(long start)

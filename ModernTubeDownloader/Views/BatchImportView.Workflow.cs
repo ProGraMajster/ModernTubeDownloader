@@ -217,11 +217,18 @@ internal sealed partial class BatchImportView
         workflowStage.Text = operation is { } op ? t.Get("Batch.Operation." + op.Phase, op.Completed, op.Total?.ToString(t.Culture) ?? "—") : t["Batch.Workflow." + phase];
         var ready = entries.Count(entry => entry.Status == BatchEntryStatus.Ready);
         var duplicates = entries.Count(entry => entry.Status == BatchEntryStatus.Duplicate);
-        var errors = entries.Count(entry => entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.Cancelled);
+        var unavailable = entries.Count(entry => entry.Status == BatchEntryStatus.Failed && entry.ErrorKey == "Error.Download.Unavailable");
+        var cancelled = entries.Count(entry => entry.Status == BatchEntryStatus.Cancelled);
+        var appErrors = entries.Count(entry => entry.Status == BatchEntryStatus.Failed && entry.ErrorKey == "Batch.Error.Analysis");
+        var errors = entries.Count(entry => entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported) - unavailable - appErrors;
         var attention = entries.Count(entry => entry.Status == BatchEntryStatus.AuthRequired);
         var added = entries.Count(entry => entry.QueueItemId is not null);
-        workflowFacts.Text = t.Get("Batch.Workflow.Facts", entries.Count, ready, duplicates, errors, attention, added);
-        workflowCurrent.Text = entries.FirstOrDefault(entry => entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Downloading)?.Title ?? "";
+        workflowFacts.Text = t.Get("Batch.Workflow.Facts", entries.Count, ready, duplicates, errors, attention, added)
+            + Environment.NewLine + t.Get("Batch.Workflow.AnalysisResults", unavailable, cancelled, appErrors);
+        workflowCurrent.Text = session is { } analyzed && services.Batch.ReadAnalysisProgress(analyzed) is { } analysis
+            ? t.Get("Batch.Workflow.AnalysisProgress", analysis.Completed, analysis.Waiting, analysis.Active, analysis.Failures,
+                analysis.Remaining is { } eta ? eta.ToString("g", t.Culture) : "—")
+            : entries.FirstOrDefault(entry => entry.Status is BatchEntryStatus.Analyzing or BatchEntryStatus.Downloading)?.Title ?? "";
         var destination = session?.OutputDirectory ?? services.Settings.Current.FinalOutputDirectory;
         destinationResolved.Text = destination + (session?.DestinationConfirmed == false ? "  •  " + t["Batch.Error.DestinationConflict"] : "");
         overallTip.SetToolTip(destinationResolved, destinationResolved.Text);
@@ -329,7 +336,8 @@ internal sealed partial class BatchImportView
                 workflowCaptions[index].SetBounds(x, workflowStage.Bottom + 10, stepWidth, captionHeight);
                 workflowSegments[index].SetBounds(x, workflowCaptions[index].Bottom + 5, stepWidth, 5);
             }
-            var largestFacts = t.Get("Batch.Workflow.Facts", int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue);
+            var largestFacts = t.Get("Batch.Workflow.Facts", int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue)
+                + Environment.NewLine + t.Get("Batch.Workflow.AnalysisResults", int.MaxValue, int.MaxValue, int.MaxValue);
             workflowFacts.SetBounds(12, workflowSegments[0].Bottom + 10, content, MeasureWorkflowText(workflowFacts, largestFacts, content));
             workflowCurrent.SetBounds(12, workflowFacts.Bottom + 6, content, AppTypography.TextHeight(40));
             workflowCard.Height = workflowCurrent.Bottom + 10;
@@ -340,7 +348,8 @@ internal sealed partial class BatchImportView
         workflowStage.SetBounds(12, 8, content, AppTypography.TextHeight(24));
         var segmentWidth = Math.Max(1, (content - 24) / 5);
         for (var index = 0; index < workflowSegments.Length; index++) workflowSegments[index].SetBounds(12 + index * (segmentWidth + 6), workflowStage.Bottom + 5, segmentWidth, 5);
-        workflowFacts.SetBounds(12, workflowSegments[0].Bottom + 8, content, dashboard ? DashboardVisual.LabelHeight(workflowFacts, content, 4) : AppTypography.TextHeight(44));
+        workflowFacts.SetBounds(12, workflowSegments[0].Bottom + 8, content, Math.Max(AppTypography.TextHeight(44),
+            MeasureWorkflowText(workflowFacts, workflowFacts.Text, content)));
         workflowCurrent.SetBounds(12, workflowFacts.Bottom + 2, content, workflowCurrent.Text.Length == 0 ? 0 : AppTypography.TextHeight(22));
         workflowCard.Height = workflowCurrent.Bottom + 8;
     }

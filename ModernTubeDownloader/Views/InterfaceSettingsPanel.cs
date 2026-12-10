@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernTubeDownloader.Services;
+using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
 using SkiaSharp;
 
@@ -14,13 +15,18 @@ internal sealed class InterfaceSettingsPanel : Panel
     private readonly Panel classicPreview = new(), modernPreview = new();
     private readonly InterfaceLayoutPreview classicDiagram = new(false), modernDiagram = new(true);
     private readonly Label description = AppUi.Muted();
+    private readonly Label shortcutLabel = AppUi.Muted();
+    private readonly ComboBox shortcut = new() { AccessibleAutomationId = "CommandPaletteShortcut" };
+    private bool updatingShortcut, savingShortcut, disposed;
     public InterfaceSettingsPanel(AppServices services)
     {
         this.services = services; AppUi.Card(this); description.Multiline = true;
-        Controls.AddRange([heading, classic, modern, classicPreview, modernPreview, description, classicDiagram, modernDiagram]);
+        AppUi.Input(shortcut);
+        Controls.AddRange([heading, classic, modern, classicPreview, modernPreview, description, classicDiagram, modernDiagram, shortcutLabel, shortcut]);
         BuildPreview(classicPreview, false); BuildPreview(modernPreview, true);
         classic.Click += async (_, _) => await SelectAsync(AppInterfaceMode.Classic);
         modern.Click += async (_, _) => await SelectAsync(AppInterfaceMode.ModernDashboard);
+        shortcut.SelectedIndexChanged += async (_, _) => await SaveShortcutAsync();
         services.Appearance.ModeChanged += Changed; services.Localization.LanguageChanged += Changed; RefreshText();
     }
     private static void BuildPreview(Panel preview, bool modern)
@@ -43,11 +49,55 @@ internal sealed class InterfaceSettingsPanel : Panel
         catch (Exception error) { services.Logger.Error("Interface preference could not be saved.", error); description.Text = services.Localization["Appearance.Error.Profile"]; }
     }
     private void Changed(object? sender, EventArgs e) => Application.RunOnUIThread(RefreshText);
+    private async Task SaveShortcutAsync()
+    {
+        if (updatingShortcut || savingShortcut || services.Settings.LoadFailed || shortcut.SelectedIndex < 0) return;
+        var old = services.Settings.Current.PaletteShortcut;
+        var selected = (CommandPaletteShortcut)shortcut.SelectedIndex;
+        if (selected == old) return;
+        savingShortcut = true;
+        shortcut.Enabled = false;
+        try
+        {
+            services.Settings.Current.PaletteShortcut = selected;
+            await services.Settings.SaveAsync();
+        }
+        catch (Exception error)
+        {
+            services.Settings.Current.PaletteShortcut = old;
+            services.Logger.Error("Could not save the command palette shortcut.", error);
+            if (!disposed) { RefreshShortcut(); description.Text = services.Localization["Appearance.Error.Profile"]; }
+        }
+        finally
+        {
+            savingShortcut = false;
+            if (!disposed) shortcut.Enabled = !services.Settings.LoadFailed;
+        }
+    }
+
+    private void RefreshShortcut()
+    {
+        updatingShortcut = true;
+        try
+        {
+            shortcutLabel.Text = shortcut.AccessibleName = services.Localization["CommandPalette.Shortcut"];
+            shortcut.Items.Clear();
+            shortcut.Items.Add("Ctrl+K");
+            shortcut.Items.Add("Ctrl+Shift+K");
+            shortcut.Items.Add(services.Localization["Preset.Disabled"]);
+            var value = services.Settings.Current.PaletteShortcut;
+            shortcut.SelectedIndex = Enum.IsDefined(value) ? (int)value : 0;
+            shortcut.Enabled = !savingShortcut && !services.Settings.LoadFailed;
+        }
+        finally { updatingShortcut = false; }
+    }
+
     private void RefreshText()
     {
         heading.Text = services.Localization["Dashboard.InterfaceStyle"] + (AppTypography.IsDashboard(this) ? " · " + services.Localization["Dashboard.Preview"] : "");
         classic.Text = services.Localization["Appearance.Value.Classic"]; modern.Text = services.Localization["Appearance.Value.ModernDashboard"];
         description.Text = services.Localization[services.Appearance.InterfaceMode != services.Appearance.Profile.InterfaceMode ? "Dashboard.RecoveryActive" : services.Appearance.Profile.InterfaceMode == AppInterfaceMode.Classic ? "Dashboard.ClassicDescription" : "Dashboard.ModernDescription"];
+        RefreshShortcut();
         RefreshPresentation();
     }
     internal void RefreshPresentation()
@@ -73,7 +123,7 @@ internal sealed class InterfaceSettingsPanel : Panel
         heading.SetBounds(24, 16, width - 48, h);
         classic.SetBounds(24, heading.Bottom + 8, half, h); modern.SetBounds(classic.Right + 12, classic.Top, half, h);
         classicPreview.SetBounds(24, classic.Bottom + 10, half, 94); modernPreview.SetBounds(modern.Left, classicPreview.Top, half, 94);
-        description.SetBounds(24, classicPreview.Bottom + 10, width - 48, AppTypography.TextHeight(54)); Height = description.Bottom + 18;
+        description.SetBounds(24, classicPreview.Bottom + 10, width - 48, AppTypography.TextHeight(54));
         var dashboard = AppTypography.IsDashboard(this);
         classicPreview.Visible = modernPreview.Visible = !dashboard;
         classicDiagram.Visible = modernDiagram.Visible = dashboard;
@@ -84,13 +134,16 @@ internal sealed class InterfaceSettingsPanel : Panel
             classic.SetBounds(16, heading.Bottom + 12, half, h); modern.SetBounds(classic.Right + 12, classic.Top, half, h);
             classicDiagram.SetBounds(classic.Left, classic.Bottom + 10, half, 112);
             modernDiagram.SetBounds(modern.Left, classicDiagram.Top, half, 112);
-            description.SetBounds(16, classicDiagram.Bottom + 12, width - 32, AppTypography.TextHeight(48)); Height = description.Bottom + 16;
+            description.SetBounds(16, classicDiagram.Bottom + 12, width - 32, AppTypography.TextHeight(48));
         }
+        shortcutLabel.SetBounds(description.Left, description.Bottom + 8, description.Width, AppTypography.TextHeight(24));
+        shortcut.SetBounds(description.Left, shortcutLabel.Bottom + 4, Math.Min(description.Width, 250), h);
+        Height = shortcut.Bottom + 16;
         RefreshPresentation();
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { services.Appearance.ModeChanged -= Changed; services.Localization.LanguageChanged -= Changed; }
+        if (disposing) { disposed = true; services.Appearance.ModeChanged -= Changed; services.Localization.LanguageChanged -= Changed; }
         base.Dispose(disposing);
     }
 }

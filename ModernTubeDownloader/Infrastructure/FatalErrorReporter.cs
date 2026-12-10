@@ -15,7 +15,7 @@ internal static class FatalErrorReporter
         ArgumentNullException.ThrowIfNull(exception);
 
         // Write synchronously here so a failing process does not depend on its queue draining.
-        FileAppLogger.Emergency(paths.LogDirectory, exception);
+        FileAppLogger.Emergency(paths.LogDirectory, exception, logger as FileAppLogger);
     }
 
     public static void ShowMessage(string title, string message)

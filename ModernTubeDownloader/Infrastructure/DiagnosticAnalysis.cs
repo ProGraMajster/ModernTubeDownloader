@@ -9,7 +9,7 @@ internal sealed record DiagnosticOperation(Guid Id, DiagnosticModule Module, Gui
 
 internal sealed record DiagnosticErrorGroup(DiagnosticModule Module, ushort EventId, string EventName,
     DiagnosticLevel Level, DiagnosticError? Exception, int? HResult, long? Code, long Count, DateTimeOffset First,
-    DateTimeOffset Last, Guid Session, Guid? Operation);
+    DateTimeOffset Last, Guid Session, Guid? Operation, DiagnosticReason? Reason = null);
 
 internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
 {
@@ -38,10 +38,10 @@ internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
 
     internal async Task<IReadOnlyList<DiagnosticErrorGroup>> ErrorsAsync(DiagnosticFilter filter, CancellationToken token)
     {
-        var entries = new Dictionary<(Guid, DiagnosticModule, ushort, DiagnosticLevel, DiagnosticError?, int?, long?), DiagnosticErrorGroup>();
+        var entries = new Dictionary<(Guid, DiagnosticModule, ushort, DiagnosticLevel, DiagnosticError?, int?, long?, DiagnosticReason?), DiagnosticErrorGroup>();
         await foreach (var row in reader.QueryAsync(filter with { MinimumLevel = DiagnosticLevel.Warn }, new(), token).ConfigureAwait(false))
         {
-            var key = (row.ApplicationSessionId, row.Module, row.EventId, row.LogLevel, row.ExceptionType, row.HResult, row.Counts?.Code);
+            var key = (row.ApplicationSessionId, row.Module, row.EventId, row.LogLevel, row.ExceptionType, row.HResult, row.Counts?.Code, row.Reason);
             if (entries.TryGetValue(key, out var current))
             {
                 entries[key] = current with { Count = current.Count + 1,
@@ -51,7 +51,7 @@ internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
             }
             if (entries.Count >= Limit) continue;
             entries.Add(key, new(row.Module, row.EventId, row.EventName, row.LogLevel, row.ExceptionType,
-                row.HResult, row.Counts?.Code, 1, row.Timestamp, row.Timestamp, row.ApplicationSessionId, row.OperationId));
+                row.HResult, row.Counts?.Code, 1, row.Timestamp, row.Timestamp, row.ApplicationSessionId, row.OperationId, row.Reason));
         }
         return entries.Values.OrderByDescending(value => value.Count).ThenByDescending(value => value.Last).ToArray();
     }
@@ -72,7 +72,7 @@ internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 
-    private sealed class OperationBuilder(DiagnosticRecord initial)
+    internal sealed class OperationBuilder(DiagnosticRecord initial)
     {
         private readonly Dictionary<(DiagnosticModule, DiagnosticStage), DiagnosticRecord> terminal = [];
         private DiagnosticRecord last = initial;
@@ -96,7 +96,7 @@ internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
             if (IsTerminal(row.Outcome))
             {
                 var stage = (row.Module, row.Stage);
-                if (!terminal.TryGetValue(stage, out var previous) || row.Timestamp > previous.Timestamp)
+                if (terminal.TryGetValue(stage, out var previous) ? row.Timestamp > previous.Timestamp : terminal.Count < 64)
                     terminal[stage] = row;
             }
         }

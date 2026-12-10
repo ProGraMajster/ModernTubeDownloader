@@ -21,6 +21,7 @@ public sealed partial class BatchImportService : IDisposable
     private readonly object sync = new();
     private CancellationTokenSource? analysisCancellation;
     private Task analysis = Task.CompletedTask;
+    private AnalysisRun? analysisRun;
     private readonly SemaphoreSlim openGate = new(1, 1);
     private readonly SemaphoreSlim importGate = new(1, 1);
     private readonly SemaphoreSlim destinationGate = new(1, 1);
@@ -32,6 +33,33 @@ public sealed partial class BatchImportService : IDisposable
     private readonly HashSet<Task> handoffs = [];
     private TaskCompletionSource resume = NewSignal();
     private Task? stopping;
+    private sealed class AnalysisRun(Guid sessionId, int total, int workers)
+    {
+        internal Guid SessionId { get; } = sessionId;
+        internal int Total { get; } = total;
+        internal int Workers { get; } = workers;
+        internal int Completed, Active, PeakWorkers, Failures, Ready, Unavailable, AuthenticationRequired, Cancelled, Duplicates, ApplicationErrors;
+        internal long CompletedTicks;
+    }
+
+    internal sealed record AnalysisProgress(int Completed, int Waiting, int Active, int Failures, TimeSpan? Remaining);
+
+    internal AnalysisProgress? ReadAnalysisProgress(BatchImportSession session)
+    {
+        if (Volatile.Read(ref analysisRun) is not { } run || run.SessionId != session.Id) return null;
+        var completed = Volatile.Read(ref run.Completed);
+        var active = Volatile.Read(ref run.Active);
+        var pending = Math.Max(0, run.Total - completed - active);
+        TimeSpan? remaining = null;
+        if (!session.Paused && completed > 0 && completed < run.Total)
+        {
+            var average = (double)Interlocked.Read(ref run.CompletedTicks) / System.Diagnostics.Stopwatch.Frequency / completed;
+            var batches = (run.Total - completed) / (double)Math.Max(1, Volatile.Read(ref run.PeakWorkers));
+            remaining = TimeSpan.FromSeconds(average * batches);
+        }
+        return new(completed, pending, active, Volatile.Read(ref run.Failures), remaining);
+    }
+
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     public BatchImportService(BatchSessionStore store, Func<string, CancellationToken, Task<SourceCheckResult>> check,
         DownloadQueueService queue, SettingsService settings, IAppLogger logger, Func<IReadOnlySet<Guid>>? completedHistoryIds = null)
@@ -41,6 +69,7 @@ public sealed partial class BatchImportService : IDisposable
         queue.Changed += QueueChanged;
     }
     public Guid? ActiveSessionId { get; private set; }
+    internal TimeSpan AnalysisTimeout { get; init; } = TimeSpan.FromMinutes(2);
     public event EventHandler<(int Analyzed, int Total)>? AnalysisCompleted;
     public bool IsAnalyzing { get { lock (sync) return !analysis.IsCompleted; } }
     public bool IsOperating { get { lock (sync) return !analysis.IsCompleted || !automatic.IsCompleted || handoffs.Count > 0 || importGate.CurrentCount == 0; } }
@@ -173,7 +202,9 @@ public sealed partial class BatchImportService : IDisposable
                 !string.IsNullOrEmpty(entry.Identity) && entry.ErrorKey is not ("Batch.Error.Url" or "Batch.Error.Schema" or "Batch.Error.CsvRow" or "Batch.Error.Quality" or "Batch.Error.Container" or "Range.Error.Invalid") &&
                 (entry.Status is BatchEntryStatus.Pending or BatchEntryStatus.Failed or BatchEntryStatus.Cancelled or BatchEntryStatus.AuthRequired) &&
                 (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Id).ToArray();
-            analysis = Task.Run(() => AnalyzeAsync(session, ids, analysisCancellation.Token));
+            var run = new AnalysisRun(session.Id, ids.Length, Math.Clamp(session.AnalysisWorkers, 1, 8));
+            Volatile.Write(ref analysisRun, run);
+            analysis = Task.Run(() => AnalyzeAsync(session, ids, run, analysisCancellation.Token));
             return NotifyWhenFinishedAsync(analysis, session);
         }
     }
@@ -190,31 +221,37 @@ public sealed partial class BatchImportService : IDisposable
         try { await Task.WhenAll(pending, workflow).ConfigureAwait(false); }
         catch (Exception error) { logger.Error("Batch preparation stopped with a previously reported failure.", error); }
     }
-    private async Task AnalyzeAsync(BatchImportSession session, Guid[] ids, CancellationToken token)
+    private async Task AnalyzeAsync(BatchImportSession session, Guid[] ids, AnalysisRun run, CancellationToken token)
     {
         var cursor = -1; var workersCompleted = false;
-        var failureRecords = 0;
         var operation = Guid.NewGuid();
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        lock (session.Sync)
+            run.Duplicates = session.Entries.Count(row => !row.Removed && row.Status == BatchEntryStatus.Duplicate);
         logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match, DiagnosticOutcome.Started, OperationId: operation,
-            Counts: new(Items: ids.Length, Total: session.ImportedCount)));
-        try { await Task.WhenAll(Enumerable.Range(0, Math.Clamp(session.AnalysisWorkers, 1, 8)).Select(_ => Worker())); workersCompleted = true; }
+            Counts: new(Items: ids.Length, Total: session.ImportedCount, Context: run.Workers)));
+        try { await Task.WhenAll(Enumerable.Range(0, run.Workers).Select(_ => Worker())); workersCompleted = true; }
         finally
         {
             try
             {
                 session.Paused = true;
-                session.WorkflowPhase = token.IsCancellationRequested ? BatchWorkflowPhase.Cancelled : BatchWorkflowPhase.Prepared;
+                session.WorkflowPhase = token.IsCancellationRequested ? BatchWorkflowPhase.Cancelled :
+                    workersCompleted ? BatchWorkflowPhase.Prepared : BatchWorkflowPhase.Attention;
                 await store.SaveSessionAsync(session);
-                if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (ids.Length, session.ImportedCount));
+                if (workersCompleted && !token.IsCancellationRequested) AnalysisCompleted?.Invoke(this, (run.Completed, session.ImportedCount));
             }
-            catch { workersCompleted = false; throw; }
+            catch { workersCompleted = false; session.WorkflowPhase = BatchWorkflowPhase.Attention; throw; }
             finally
             {
+                Volatile.Write(ref analysisRun, null);
                 logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Match,
                     token.IsCancellationRequested ? DiagnosticOutcome.Cancelled : workersCompleted ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
                     workersCompleted ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, DurationMs: clock.ElapsedMilliseconds,
-                    Counts: new(Items: Math.Min(cursor + 1, ids.Length), Total: ids.Length)));
+                    Counts: new(Items: run.Completed, Total: ids.Length, Errors: run.Failures, Active: run.PeakWorkers, Context: run.Workers,
+                        Ready: run.Ready, AuthenticationRequired: run.AuthenticationRequired, Unavailable: run.Unavailable,
+                        Cancelled: run.Cancelled + (token.IsCancellationRequested ? ids.Length - Math.Min(ids.Length, run.Completed) : 0),
+                        Duplicates: run.Duplicates, ApplicationErrors: run.ApplicationErrors)));
             }
         }
         async Task Worker()
@@ -236,16 +273,33 @@ public sealed partial class BatchImportService : IDisposable
                     RestoreEntryIfOwned(session, owner, entry.Revision, original);
                     throw;
                 }
-                NotifySession(session);
                 var rowOperation = Guid.NewGuid();
                 Exception? failureError = null;
+                DownloadFailure? failure = null;
+                var applicationError = false;
                 entry.FailureEvidence = null;
                 using var correlation = ProcessLogContext.Begin(rowOperation, 0, "batch-entry");
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(AnalysisTimeout);
+                var rowStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                var sampleRow = (index < 16 || index % 64 == 0) &&
+                    (logger.IsEnabled(DiagnosticLevel.Debug) || logger is FileAppLogger file && file.IsSupportEnabled(DiagnosticModule.Batch));
+                if (sampleRow)
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Metadata, DiagnosticOutcome.Started,
+                        DiagnosticLevel.Debug, rowOperation, operation));
+                var running = Interlocked.Increment(ref run.Active);
+                int previous;
+                do { previous = Volatile.Read(ref run.PeakWorkers); }
+                while (running > previous && Interlocked.CompareExchange(ref run.PeakWorkers, running, previous) != previous);
+                NotifySession(session);
                 try
                 {
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(2));
                     var result = await check(entry.Url, deadline.Token);
                     entry.ErrorKey = result.MessageKey;
+                    failure = result.Failure;
+                    failureError = result.UnexpectedError;
+                    applicationError = failureError is not null;
+                    if (applicationError) entry.ErrorKey = "Batch.Error.Analysis";
                     if (result.AuthenticationMayBeRequired) entry.Status = BatchEntryStatus.AuthRequired;
                     else if (result.OpenLive || result.Playlist is not null || result.Facts?.Kind == SourceMediaKind.Playlist)
                     { entry.Status = BatchEntryStatus.Unsupported; entry.ErrorKey = "Batch.Error.Interactive"; }
@@ -269,15 +323,62 @@ public sealed partial class BatchImportService : IDisposable
                         }
                     }
                 }
-                catch (OperationCanceledException) { entry.Status = BatchEntryStatus.Cancelled; entry.ErrorKey = null; }
-                catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; }
-                if ((entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired) &&
-                    Interlocked.Increment(ref failureRecords) <= 256)
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                { entry.Status = BatchEntryStatus.Cancelled; entry.ErrorKey = null; }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+                {
+                    entry.Status = BatchEntryStatus.Failed;
+                    entry.ErrorKey = "Error.Download.Timeout";
+                    failureError = new TimeoutException("Batch analysis deadline exceeded.");
+                }
+                catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; applicationError = true; }
+                finally { Interlocked.Decrement(ref run.Active); }
+                var rejected = entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired;
+                var rowMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(rowStarted).TotalMilliseconds;
+                if (rejected && (Interlocked.Increment(ref run.Failures) <= 256 || applicationError))
                     entry.FailureEvidence = FailureEvidence.Record(logger, DiagnosticModule.Batch, DiagnosticStage.Match, rowOperation,
-                        operation, failureError, failureError is null ? null : DownloadFailureClassifier.Classify(failureError), key: entry.ErrorKey);
+                        operation, failureError, failure ?? (failureError is null ? null : DownloadFailureClassifier.Classify(failureError)),
+                        key: entry.ErrorKey, reason: entry.Status == BatchEntryStatus.AuthRequired ? DiagnosticReason.TOOL_AUTHENTICATION_REQUIRED :
+                            entry.ErrorKey == "Error.Download.Unavailable" ? DiagnosticReason.TOOL_MEDIA_UNAVAILABLE :
+                            failureError is TimeoutException && deadline.IsCancellationRequested ? DiagnosticReason.BATCH_ANALYSIS_TIMEOUT : null,
+                        durationMs: rowMs, level: applicationError ? DiagnosticLevel.Error : DiagnosticLevel.Warn);
+                if (sampleRow)
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Metadata,
+                        rejected ? DiagnosticOutcome.Failed : entry.Status == BatchEntryStatus.Cancelled ? DiagnosticOutcome.Cancelled :
+                        DiagnosticOutcome.Completed, DiagnosticLevel.Debug,
+                        rowOperation, operation, DurationMs: rowMs) { PreviousOutcome = DiagnosticOutcome.Started });
+                var analyzingRevision = entry.Revision;
+                entry.Revision++;
+                try
+                {
+                    // Keep the row owned by analysis until the result is in the
+                    // journal. Admission and edit must not consume uncommitted state.
+                    await store.SaveEntryAsync(session, entry).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    RestoreEntryIfOwned(session, owner, analyzingRevision, original);
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Save, DiagnosticOutcome.Failed,
+                        DiagnosticLevel.Warn, rowOperation, operation, Exception: error)
+                    { Reason = DiagnosticReason.BATCH_STORAGE_UNAVAILABLE });
+                    throw;
+                }
                 lock (session.Sync)
-                { entry.Revision = session.ById[entry.Id].Revision + 1; session.ById[entry.Id] = entry; session.Entries[entry.Ordinal - 1] = entry; entry = entry.Copy(); }
-                await store.SaveEntryAsync(session, entry);
+                {
+                    session.ById[entry.Id] = entry;
+                    session.Entries[entry.Ordinal - 1] = entry;
+                }
+                switch (entry.Status)
+                {
+                    case BatchEntryStatus.Ready: Interlocked.Increment(ref run.Ready); break;
+                    case BatchEntryStatus.AuthRequired: Interlocked.Increment(ref run.AuthenticationRequired); break;
+                    case BatchEntryStatus.Duplicate: Interlocked.Increment(ref run.Duplicates); break;
+                    case BatchEntryStatus.Cancelled: Interlocked.Increment(ref run.Cancelled); break;
+                    case BatchEntryStatus.Failed when applicationError: Interlocked.Increment(ref run.ApplicationErrors); break;
+                    case BatchEntryStatus.Failed when entry.ErrorKey == "Error.Download.Unavailable": Interlocked.Increment(ref run.Unavailable); break;
+                }
+                Interlocked.Add(ref run.CompletedTicks, System.Diagnostics.Stopwatch.GetTimestamp() - rowStarted);
+                Interlocked.Increment(ref run.Completed);
                 NotifySession(session);
             }
         }
@@ -389,6 +490,31 @@ public sealed partial class BatchImportService : IDisposable
         finally { destinationGate.Release(); }
     }
     private async Task<int> AddReadyWithDestinationCoreAsync(BatchImportSession session, IReadOnlySet<Guid>? selected, CancellationToken token,
+        IProgress<BatchOperationProgress>? progress)
+    {
+        var id = Guid.NewGuid();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Admission, DiagnosticOutcome.Started, OperationId: id));
+        try
+        {
+            var added = await AdmitRowsAsync(session, selected, token, progress).ConfigureAwait(false);
+            logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Admission, DiagnosticOutcome.Completed, OperationId: id,
+                DurationMs: (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, Counts: new(Items: added)));
+            return added;
+        }
+        catch (Exception error)
+        {
+            var cancelled = error is OperationCanceledException && token.IsCancellationRequested;
+            logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Admission,
+                cancelled ? DiagnosticOutcome.Cancelled : DiagnosticOutcome.Failed,
+                cancelled ? DiagnosticLevel.Info : DiagnosticLevel.Warn, id,
+                DurationMs: (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, Exception: error)
+                { Reason = cancelled ? null : DiagnosticReason.BATCH_QUEUE_ADMISSION_FAILED });
+            throw;
+        }
+    }
+
+    private async Task<int> AdmitRowsAsync(BatchImportSession session, IReadOnlySet<Guid>? selected, CancellationToken token,
         IProgress<BatchOperationProgress>? progress)
     {
         if (!session.DestinationConfirmed) throw new InvalidDataException("Batch.Error.DestinationConflict");
@@ -587,7 +713,34 @@ public sealed partial class BatchImportService : IDisposable
     {
         var json = Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase);
         if (!json && !Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Batch.Error.Format");
-        await using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+        file = Path.GetFullPath(file);
+        var temporary = Path.Combine(Path.GetDirectoryName(file)!, ".mtd-export-" + Guid.NewGuid().ToString("N") + ".tmp");
+        var owned = false;
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                owned = true;
+                await WriteExportAsync(session, stream, json, token).ConfigureAwait(false);
+                await stream.FlushAsync(token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, file, overwrite: false);
+            owned = false;
+        }
+        finally
+        {
+            if (owned)
+            {
+                try { File.Delete(temporary); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { logger.Error("Could not remove the temporary Batch export.", error); }
+            }
+        }
+    }
+
+    private static async Task WriteExportAsync(BatchImportSession session, Stream stream, bool json, CancellationToken token)
+    {
         if (json)
         {
             await using var writer = new Utf8JsonWriter(stream, new() { Indented = true }); writer.WriteStartArray();
@@ -604,7 +757,8 @@ public sealed partial class BatchImportService : IDisposable
         }
         else
         {
-            await using var writer = new StreamWriter(stream, new UTF8Encoding(false)); await writer.WriteLineAsync("url,quality,container,start,end,status,title,errorCode,source");
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true);
+            await writer.WriteLineAsync("url,quality,container,start,end,status,title,errorCode,source".AsMemory(), token);
             foreach (var entry in session.Snapshot())
             {
                 token.ThrowIfCancellationRequested();

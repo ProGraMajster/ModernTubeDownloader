@@ -12,6 +12,7 @@ internal static class UiCrashDiagnostics
     private static int uiThreadId;
     private static long treeVersion;
     private static string activeView = "not-shown";
+    private static int activeModule = (int)DiagnosticModule.Application;
     private static Func<bool, string>? stateProvider;
 
     public static void RegisterUiThread() => Volatile.Write(ref uiThreadId, Environment.CurrentManagedThreadId);
@@ -24,8 +25,20 @@ internal static class UiCrashDiagnostics
     public static void SetActiveView(string view)
     {
         lock (Gate) activeView = view;
+        var module = view switch
+        {
+            "Downloads" => DiagnosticModule.Downloads,
+            "Live" => DiagnosticModule.Live,
+            "History" => DiagnosticModule.History,
+            "Settings" => DiagnosticModule.Settings,
+            "Batch" => DiagnosticModule.Batch,
+            _ => DiagnosticModule.Application
+        };
+        Volatile.Write(ref activeModule, (int)module);
         Record("view.changed");
     }
+
+    internal static DiagnosticModule ActiveModule => (DiagnosticModule)Volatile.Read(ref activeModule);
 
     public static void Record(string operation, string? container = null, int? childCount = null)
     {

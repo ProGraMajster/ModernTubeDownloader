@@ -214,7 +214,7 @@ internal sealed partial class BatchImportView : UserControl
     {
         if (session is not { } s) return;
         var dialog = new SaveFileDialog { DefaultExtension = "json", FileName = "batch-export.json" }; dialog.AddFilter("JSON", "*.json"); dialog.AddFilter("CSV", "*.csv");
-        if (await dialog.ShowDialog(FindForm()!) == DialogResult.OK) await services.Batch.ExportAsync(s, dialog.FileName, lifetime.Token);
+        if (await dialog.ShowDialog(FindForm()!) == DialogResult.OK) await services.Batch.ExportAsync(s, dialog.FileName, OperationToken);
     }
     private void Render()
     {

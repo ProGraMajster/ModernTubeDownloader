@@ -63,7 +63,17 @@ jobs:
             artifacts/release/ModernTubeDownloader-${{ steps.pins.outputs.version }}-win-x64.zip
             artifacts/release/ModernTubeDownloader-${{ steps.pins.outputs.version }}-win-x64.zip.sha256
             artifacts/release/ModernTubeDownloader-${{ steps.pins.outputs.version }}-win-x64-symbols.zip
+            artifacts/release/ModernTubeDownloader-${{ steps.pins.outputs.version }}-win-x64-helper-symbols.zip
           if-no-files-found: error
+
+      - name: Preserve release qualification receipts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-test-results
+          path: |
+            artifacts/validation/**/*.trx
+            artifacts/validation/**/Sequence_*.xml
 
       - name: Create GitHub Release
         shell: pwsh
@@ -74,7 +84,8 @@ jobs:
           $mainZip = Get-Item -LiteralPath ".\artifacts\release\ModernTubeDownloader-$version-win-x64.zip"
           $checksum = Get-Item -LiteralPath "$($mainZip.FullName).sha256"
           $symbols = Get-Item -LiteralPath ".\artifacts\release\ModernTubeDownloader-$version-win-x64-symbols.zip"
+          $helperSymbols = Get-Item -LiteralPath ".\artifacts\release\ModernTubeDownloader-$version-win-x64-helper-symbols.zip"
           $notes = Join-Path .\docs\releases "$($env:GITHUB_REF_NAME).md"
           if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw 'Release notes are missing.' }
-          gh release create $env:GITHUB_REF_NAME $mainZip.FullName $checksum.FullName $symbols.FullName --verify-tag --title "ModernTubeDownloader $version" --notes-file $notes
+          gh release create $env:GITHUB_REF_NAME $mainZip.FullName $checksum.FullName $symbols.FullName $helperSymbols.FullName --verify-tag --latest --title "ModernTubeDownloader $version" --notes-file $notes
           if ($LASTEXITCODE -ne 0) { throw 'GitHub Release publication failed.' }

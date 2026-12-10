@@ -5,11 +5,23 @@ using ModernTubeDownloader.Services;
 
 namespace ModernTubeDownloader.Organizer;
 
-internal sealed record MissingMediaEntry(BatchImportEntry Source, string Identity, string Quality, PreferredVideoContainer Container);
+[Flags]
+internal enum MissingMediaCoverage { Complete = 0, Unidentified = 1, ScanIncomplete = 2, HistoryUnavailable = 4, QueueUnavailable = 8 }
+internal readonly record struct MissingMediaChoice(int List, Guid Row);
+internal sealed record MissingMediaEntry(BatchImportEntry Source, string Identity, string Quality, PreferredVideoContainer Container, bool Potential);
+internal sealed record MissingMediaProblem(string Url, string ReasonKey);
 internal sealed record MissingMediaList(int ListIndex, string Name, string Destination, string DefaultQuality,
     PreferredVideoContainer DefaultContainer, EffectiveDownloadPreset Preset, IReadOnlyList<MissingMediaEntry> Entries);
-internal sealed record MissingMediaReview(Guid Id, Guid PlanId, string Root, bool Recursive, bool Complete,
-    IReadOnlyList<MissingMediaList> Lists, int AlreadyPresent, int Uncertain)
+internal sealed record MissingMediaReview(Guid Id, Guid PlanId, string Root, bool Recursive, MissingMediaCoverage Coverage,
+    IReadOnlyList<MissingMediaList> Lists, int AlreadyPresent, int Uncertain, int Duplicates,
+    IReadOnlyList<UnidentifiedRecording> Unidentified, IReadOnlyList<MissingMediaProblem> Problems)
+{
+    internal bool Complete => Coverage == MissingMediaCoverage.Complete;
+    internal bool CanPrepare => (Coverage & ~MissingMediaCoverage.Unidentified) == 0;
+    internal int Count => Lists.Sum(list => list.Entries.Count);
+    internal int Potential => Lists.Sum(list => list.Entries.Count(entry => entry.Potential));
+}
+internal sealed record ApprovedMissingMedia(MissingMediaReview Evidence, IReadOnlyList<MissingMediaList> Lists, bool AcceptedUncertainty)
 {
     internal int Count => Lists.Sum(list => list.Entries.Count);
 }
@@ -22,31 +34,80 @@ public sealed partial class DownloadOrganizerService
     internal Task<MissingMediaReview> ReviewMissingAsync(OrganizerPlan plan, Guid operation, CancellationToken token)
         => RunOwnedAsync(ct => Task.FromResult(CreateMissingReview(plan, operation, ct)), token, operation);
 
-    internal Task<MissingMediaReview> RecheckMissingAsync(OrganizerPlan plan, MissingMediaReview reviewed, CancellationToken token)
+    internal Task<ApprovedMissingMedia> RecheckMissingAsync(OrganizerPlan plan, MissingMediaReview reviewed, CancellationToken token)
+        => RecheckMissingAsync(plan, reviewed, reviewed.Lists.SelectMany(list => list.Entries.Where(entry => !entry.Potential)
+            .Select(entry => new MissingMediaChoice(list.ListIndex, entry.Source.Id))).ToHashSet(), false, token);
+
+    internal Task<ApprovedMissingMedia> RecheckMissingAsync(OrganizerPlan plan, MissingMediaReview reviewed,
+        IReadOnlySet<MissingMediaChoice> selected, bool acceptedUncertainty, CancellationToken token)
         => RunOwnedAsync(async ct =>
         {
-            if (!plan.DestinationsCurrent || reviewed.PlanId != plan.Id || reviewed.Count == 0)
-                throw new IOException("Organizer.Error.Selection");
-            var currentPlan = await BuildPlanCoreAsync(plan.SourceLists, plan.ScanRoot, plan.Recursive, plan.RequireJson,
-                Guid.NewGuid(), ct).ConfigureAwait(false);
-            var current = CreateMissingReview(currentPlan, reviewed.Id, ct);
-            if (!plan.DestinationsCurrent || !current.Complete || !ReviewKeys(current).SequenceEqual(ReviewKeys(reviewed)))
-                throw new IOException("Organizer.MissingChanged");
-            return reviewed;
+            var validation = Guid.NewGuid();
+            var evidence = reviewed;
+            var reason = DiagnosticReason.ORGANIZER_MISSING_REVIEW_CHANGED;
+            try
+            {
+                var lists = reviewed.Lists.Select(list => list with
+                {
+                    Entries = list.Entries.Where(entry => selected.Contains(new(list.ListIndex, entry.Source.Id))).ToArray()
+                }).Where(list => list.Entries.Count > 0).ToArray();
+                if (!plan.DestinationsCurrent || reviewed.PlanId != plan.Id) throw new IOException("Organizer.MissingChanged");
+                if (!reviewed.CanPrepare || selected.Count == 0 || lists.Sum(list => list.Entries.Count) != selected.Count ||
+                    !acceptedUncertainty && lists.Any(list => list.Entries.Any(entry => entry.Potential)))
+                {
+                    reason = !reviewed.CanPrepare ? DiagnosticReason.ORGANIZER_MISSING_EVIDENCE_UNAVAILABLE :
+                        selected.Count == 0 || lists.Sum(list => list.Entries.Count) != selected.Count
+                            ? DiagnosticReason.ORGANIZER_MISSING_SELECTION_INVALID : DiagnosticReason.ORGANIZER_MISSING_IDENTITY_UNCERTAIN;
+                    throw new IOException("Organizer.Error.Selection");
+                }
+
+                var sources = plan.SourceLists.Select(list => list.LoadedFromFile ? list with { Entries = null } : list).ToArray();
+                var currentPlan = await BuildPlanCoreAsync(sources, plan.ScanRoot, plan.Recursive, plan.RequireJson,
+                    validation, ct).ConfigureAwait(false);
+                var current = evidence = CreateMissingReview(currentPlan, reviewed.Id, ct, emit: false);
+                if (!plan.DestinationsCurrent || !current.CanPrepare || current.Coverage != reviewed.Coverage ||
+                    current.AlreadyPresent != reviewed.AlreadyPresent || current.Uncertain != reviewed.Uncertain ||
+                    current.Duplicates != reviewed.Duplicates || !current.Unidentified.SequenceEqual(reviewed.Unidentified) ||
+                    !ReviewKeys(current).SequenceEqual(ReviewKeys(reviewed)))
+                    throw new IOException("Organizer.MissingChanged");
+                LogMissing(current with { PlanId = plan.Id }, validation, reviewed.Id, DiagnosticStage.Validate, DiagnosticOutcome.Completed, acceptedUncertainty);
+                return new ApprovedMissingMedia(reviewed, lists, acceptedUncertainty);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                LogMissing(evidence with { PlanId = plan.Id }, validation, reviewed.Id, DiagnosticStage.Validate, DiagnosticOutcome.Denied,
+                    acceptedUncertainty, !evidence.CanPrepare ? DiagnosticReason.ORGANIZER_MISSING_EVIDENCE_UNAVAILABLE : reason);
+                throw;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                LogMissing(evidence with { PlanId = plan.Id }, validation, reviewed.Id, DiagnosticStage.Validate,
+                    DiagnosticOutcome.Cancelled, acceptedUncertainty);
+                throw;
+            }
         }, token, reviewed.Id);
 
     private static IEnumerable<string> ReviewKeys(MissingMediaReview review)
         => review.Lists.SelectMany(list => list.Entries.Select(entry => System.Text.Json.JsonSerializer.Serialize(new
         {
-            list.ListIndex, list.Destination, list.Preset, entry.Source.Id, entry.Source.Url, entry.Source.Range, entry.Quality, entry.Container
+            list.ListIndex, list.Destination, list.Preset, entry.Source.Ordinal, entry.Source.Url, entry.Source.Range, entry.Quality, entry.Container, entry.Potential
         }, JsonDefaults.Options)));
 
-    private MissingMediaReview CreateMissingReview(OrganizerPlan plan, Guid operation, CancellationToken token)
+    private MissingMediaReview CreateMissingReview(OrganizerPlan plan, Guid operation, CancellationToken token, bool emit = true)
     {
         if (!plan.DestinationsCurrent || plan.SourceLists.Count == 0) throw new IOException("Organizer.Error.Selection");
-        var complete = !plan.IncompleteSourceCoverage && plan.UnidentifiedMediaFiles == 0 && !history.LoadFailed && !queue.IsReadOnly;
-        var candidateCount = plan.Matches.Count(match => match.Status == OrganizerMatchStatus.Missing);
-        if (!complete) return new(operation, plan.Id, plan.ScanRoot, plan.Recursive, false, [], 0, candidateCount);
+        var coverage = MissingMediaCoverage.Complete;
+        if (plan.IncompleteSourceCoverage) coverage |= MissingMediaCoverage.ScanIncomplete;
+        if (plan.UnidentifiedMediaFiles > 0) coverage |= MissingMediaCoverage.Unidentified;
+        if (history.LoadFailed) coverage |= MissingMediaCoverage.HistoryUnavailable;
+        if (queue.IsReadOnly || queue.Storage.State.IsBlocked) coverage |= MissingMediaCoverage.QueueUnavailable;
+        var duplicates = plan.Matches.Count(match => match.Status == OrganizerMatchStatus.Duplicate);
+        if ((coverage & ~MissingMediaCoverage.Unidentified) != 0)
+        {
+            var unconfirmed = plan.Matches.Where(match => match.Status == OrganizerMatchStatus.Missing)
+                .Select(match => new MissingMediaProblem(match.Url, "Organizer.MissingIncomplete")).ToArray();
+            return Finish([], 0, unconfirmed);
+        }
         DirectoryFor(plan.ScanRoot, "Organizer.Source", mustExist: true, allowRoot: true);
 
         var known = new Dictionary<string, List<KnownVariant>>(StringComparer.Ordinal);
@@ -72,7 +133,7 @@ public sealed partial class DownloadOrganizerService
         }
 
         var available = 0;
-        var uncertain = 0;
+        var problems = new List<MissingMediaProblem>();
         var result = new List<MissingMediaList>();
         var locations = new Dictionary<string, HistoryLocationStatus>(OrganizerPathSafety.Comparer);
         foreach (var group in plan.Matches.GroupBy(match => match.ListIndex))
@@ -86,14 +147,15 @@ public sealed partial class DownloadOrganizerService
             foreach (var match in group)
             {
                 token.ThrowIfCancellationRequested();
-                if (match.InputEntry is not { } entry || match.Status is OrganizerMatchStatus.Invalid or OrganizerMatchStatus.Duplicate)
+                if (match.InputEntry is not { } entry || match.Status == OrganizerMatchStatus.Duplicate)
                     continue;
-                if ((match.Status is OrganizerMatchStatus.Ambiguous or OrganizerMatchStatus.Conflict) ||
+                if ((match.Status is OrganizerMatchStatus.Invalid or OrganizerMatchStatus.Ambiguous or OrganizerMatchStatus.Conflict) ||
                     match.Status == OrganizerMatchStatus.Attention && match.ReasonKey != "Organizer.Reason.Variant")
-                { uncertain++; continue; }
+                { problems.Add(new(match.Url, match.ReasonKey)); continue; }
                 var (quality, container) = BatchImportService.ResolveEntryOptions(entry, source.DefaultQuality, source.DefaultContainer, defaults);
-                if (DownloadOptionCompatibilityValidator.Check(entry.Range, defaults.Subtitles, defaults.SponsorBlock, container) != DownloadOptionIssue.None)
-                { uncertain++; continue; }
+                if (DownloadOptionCompatibilityValidator.Check(entry.Range, defaults.Subtitles, defaults.SponsorBlock, container) is
+                    var issue && issue != DownloadOptionIssue.None)
+                { problems.Add(new(match.Url, DownloadOptionCompatibilityValidator.MessageKey(issue))); continue; }
                 var variants = known.GetValueOrDefault(match.Identity) ?? [];
                 var comparable = variants.Where(variant => !DifferentVariant(variant, quality, container, entry.Range)).ToArray();
                 if (comparable.Any(variant => variant.Queued))
@@ -116,17 +178,40 @@ public sealed partial class DownloadOrganizerService
                     if (location != HistoryLocationStatus.Missing) hasUncertainty = true;
                 }
                 if (isAvailable) { available++; continue; }
-                if (hasUncertainty) { uncertain++; continue; }
-                entries.Add(new(entry, match.Identity, quality, container));
+                if (hasUncertainty) { problems.Add(new(match.Url, "Organizer.MissingRecordUnavailable")); continue; }
+                entries.Add(new(entry, match.Identity, quality, container, coverage != MissingMediaCoverage.Complete));
             }
             if (entries.Count > 0) result.Add(new(group.Key, source.Name, source.DestinationDirectory,
                 source.DefaultQuality, source.DefaultContainer, defaults, entries));
         }
-        var review = new MissingMediaReview(operation, plan.Id, plan.ScanRoot, plan.Recursive, true, result, available, uncertain);
-        logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Match, DiagnosticOutcome.Progress,
-            OperationId: operation, ParentOperationId: plan.Id, Counts: new(Items: plan.Matches.Count, Missing: review.Count,
-                Matches: available, Errors: uncertain, Total: result.Count)));
-        return review;
+        return Finish(result, available, problems);
+
+        MissingMediaReview Finish(IReadOnlyList<MissingMediaList> lists, int present, IReadOnlyList<MissingMediaProblem> rejected)
+        {
+            var review = new MissingMediaReview(operation, plan.Id, plan.ScanRoot, plan.Recursive, coverage, lists, present,
+                rejected.Count, duplicates, plan.UnidentifiedRecordings, rejected);
+            if (emit)
+                LogMissing(review, operation, plan.Id, DiagnosticStage.Match,
+                    review.CanPrepare ? DiagnosticOutcome.Completed : DiagnosticOutcome.Denied, false,
+                    !review.CanPrepare ? DiagnosticReason.ORGANIZER_MISSING_EVIDENCE_UNAVAILABLE :
+                    !review.Complete ? DiagnosticReason.ORGANIZER_MISSING_IDENTITY_UNCERTAIN : null);
+            return review;
+        }
+    }
+
+    private void LogMissing(MissingMediaReview review, Guid operation, Guid parent, DiagnosticStage stage,
+        DiagnosticOutcome outcome, bool accepted, DiagnosticReason? reason = null)
+    {
+        var potential = review.Potential;
+        logger.Event(new(DiagnosticModule.Organizer, stage, outcome,
+            outcome == DiagnosticOutcome.Denied ? DiagnosticLevel.Warn : DiagnosticLevel.Info, operation, parent,
+            Counts: new(Missing: review.Count - potential, Potential: potential, Matches: review.AlreadyPresent,
+                Errors: review.Uncertain, Duplicates: review.Duplicates, Unidentified: review.Unidentified.Count,
+                Code: (int)review.Coverage, AcknowledgedUncertainty: accepted,
+                ScanComplete: !review.Coverage.HasFlag(MissingMediaCoverage.ScanIncomplete),
+                HistoryAvailable: !review.Coverage.HasFlag(MissingMediaCoverage.HistoryUnavailable),
+                QueueAvailable: !review.Coverage.HasFlag(MissingMediaCoverage.QueueUnavailable)))
+        { Reason = reason, RelatedOperations = [review.PlanId] });
     }
 
     private static PreferredVideoContainer ContainerFor(string? path)

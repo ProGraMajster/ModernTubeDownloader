@@ -78,7 +78,7 @@ internal static class Stage3Workload
         const int batches = 100;
         const int eventsPerLevel = 384;
         var operation = Guid.NewGuid();
-        var modes = new[] { "Standard", "Debug", "Trace" };
+        var modes = new[] { "Off", "Standard", "Debug", "Trace", "Support", "Profiling" };
         DiagnosticLevel[] normalLevels = [DiagnosticLevel.Info, DiagnosticLevel.Debug, DiagnosticLevel.Trace];
         DiagnosticLevel[] priorityLevels = [DiagnosticLevel.Warn, DiagnosticLevel.Error, DiagnosticLevel.Fatal];
         foreach (var mode in modes)
@@ -101,26 +101,46 @@ internal static class Stage3Workload
             await settings.SaveAsync();
             using var process = Process.GetCurrentProcess();
             using var logger = new FileAppLogger(paths.LogDirectory);
+            IAppLogger producer = mode == "Off" ? new NullAppLogger() : logger;
             var setDetail = typeof(FileAppLogger).GetMethod("SetDetail", Internal)!.CreateDelegate<Action<bool, bool>>(logger);
-            setDetail(mode != "Standard", mode == "Trace");
+            setDetail(mode is "Debug" or "Trace", mode == "Trace");
+            if (mode == "Support")
+                typeof(FileAppLogger).GetMethod("SetSupport", Internal)!.Invoke(logger, [(DiagnosticModule?)DiagnosticModule.Queue, TimeSpan.FromMinutes(15)]);
+            var profiling = typeof(AppPaths).Assembly.GetType("ModernTubeDownloader.Infrastructure.PerformanceDiagnostics")!;
+            const BindingFlags profilerMethods = BindingFlags.Static | BindingFlags.NonPublic;
+            var emitSample = profiling.GetMethod("Emit", profilerMethods)!.CreateDelegate<Action<string, double?>>();
+            if (mode == "Profiling")
+            {
+                Environment.SetEnvironmentVariable("MTD_PERFORMANCE_DIAGNOSTICS", "1");
+                profiling.GetMethod("Start", profilerMethods)!.Invoke(null, [paths]);
+            }
             var offeredByLevel = normalLevels.Concat(priorityLevels).ToDictionary(level => level.ToString(), level =>
-                !logger.IsEnabled(level) ? 0 : level >= DiagnosticLevel.Warn ? batches : batches * eventsPerLevel);
+                mode != "Support" && !producer.IsEnabled(level) ? 0 : level >= DiagnosticLevel.Warn ? batches : batches * eventsPerLevel);
             var initialCpu = process.TotalProcessorTime;
             var initialAllocation = GC.GetTotalAllocatedBytes();
             var clock = Stopwatch.StartNew();
+            var maxProducerMs = 0d;
             for (var batch = 0; batch < batches; batch++)
             {
+                var producerStarted = Stopwatch.GetTimestamp();
                 for (var item = 0; item < eventsPerLevel; item++)
                 {
                     var counts = new DiagnosticCounters(Items: item, Total: eventsPerLevel, Queue: 10_000, Active: 4);
                     foreach (var level in normalLevels)
-                        logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Run, DiagnosticOutcome.Progress, level, operation,
+                        producer.Event(new(DiagnosticModule.Queue, DiagnosticStage.Run, DiagnosticOutcome.Progress, level, operation,
                             DurationMs: item, Counts: counts));
                 }
                 foreach (var level in priorityLevels)
-                    logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Run, DiagnosticOutcome.Progress, level, operation,
+                    producer.Event(new(DiagnosticModule.Queue, DiagnosticStage.Run, DiagnosticOutcome.Progress, level, operation,
                         Counts: new(Items: batch)));
+                if (mode == "Profiling") emitSample("benchmark.logging", null);
+                maxProducerMs = Math.Max(maxProducerMs, Stopwatch.GetElapsedTime(producerStarted).TotalMilliseconds);
                 await Task.Delay(12);
+            }
+            if (mode == "Profiling")
+            {
+                profiling.GetMethod("Stop", profilerMethods)!.Invoke(null, null);
+                Environment.SetEnvironmentVariable("MTD_PERFORMANCE_DIAGNOSTICS", null);
             }
             logger.Dispose();
             process.Refresh();
@@ -129,7 +149,7 @@ internal static class Stage3Workload
             var wall = clock.Elapsed.TotalMilliseconds;
             var workingSet = process.WorkingSet64;
             var privateBytes = process.PrivateMemorySize64;
-            var logs = Directory.GetFiles(paths.LogDirectory, "MTD-events-v1-*.log");
+            var logs = Directory.GetFiles(paths.LogDirectory, "MTD-events-v?-*.log");
             int events = 0, normalDrops = 0, priorityDrops = 0;
             var writtenByLevel = offeredByLevel.Keys.ToDictionary(level => level, _ => 0);
             foreach (var file in logs)
@@ -140,6 +160,7 @@ internal static class Stage3Workload
                     var entry = payload.RootElement;
                     if (entry.GetProperty("eventName").GetString() != "Logging.Run.Skipped")
                     {
+                        if (entry.GetProperty("eventName").GetString() != "Queue.Run.Progress") continue;
                         writtenByLevel[entry.GetProperty("logLevel").GetString()!]++;
                         events++;
                         continue;
@@ -158,13 +179,13 @@ internal static class Stage3Workload
             using var services = AppServices.Create(paths, httpClient: offline, deferWorkStart: true);
             await services.Tools.Initialization;
             var diagnostics = typeof(AppServices).GetProperty("Diagnostics", Internal)!.GetValue(services)!;
-            var export = diagnostics.GetType().GetMethod("ExportAsync", Internal)!
+            var export = diagnostics.GetType().GetMethod("ExportAsync", Internal, [typeof(string), typeof(bool), typeof(CancellationToken)])!
                 .CreateDelegate<Func<string, bool, CancellationToken, Task<(int, int)>>>(diagnostics);
             var zip = Path.Combine(paths.RootDirectory, "synthetic-diagnostics.zip");
             clock.Restart();
             var (included, excluded) = await export(zip, true, CancellationToken.None);
             Console.WriteLine(JsonSerializer.Serialize(new { mode, events, drops = normalDrops + priorityDrops, normalDrops, priorityDrops, writtenByLevel, droppedByLevel, logBytes = logs.Sum(file => new FileInfo(file).Length),
-                cpu, wall, bytesAllocated, workingSet, privateBytes, included, excluded,
+                cpu, wall, maxProducerMs, bytesAllocated, workingSet, privateBytes, included, excluded,
                 exportMs = clock.Elapsed.TotalMilliseconds, exportBytes = new FileInfo(zip).Length }));
         }
     }

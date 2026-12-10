@@ -154,7 +154,15 @@ internal sealed partial class LiveView : UserControl
         try
         {
             var policy = fromStart.Checked && fromStart.Enabled ? LiveStartPolicy.FromStart : LiveStartPolicy.FromNow;
-            if (editingId is { } id) services.Live.EditWaiting(id, selected.Value.Id, policy);
+            if (editingId is { } id)
+            {
+                if (!services.Live.EditWaiting(id, selected.Value.Id, policy))
+                {
+                    message.Text = text[services.Live.Find(id)?.State == LiveSessionState.WaitingForLive &&
+                        !services.Live.IsReadOnly ? "Downloads.AlreadyQueued" : "Error.Generic"];
+                    return;
+                }
+            }
             else services.Live.Add(url.Text, metadata, selected.Value.Id, policy, availability == MediaAvailabilityKind.Upcoming);
             message.Text = text[availability == MediaAvailabilityKind.Upcoming ? "Live.WaitingQueued" : "Live.RecordingQueued"];
             editingId = null; start.Enabled = false;

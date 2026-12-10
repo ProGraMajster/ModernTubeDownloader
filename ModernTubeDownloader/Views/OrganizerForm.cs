@@ -27,7 +27,8 @@ internal sealed partial class OrganizerForm : Form
         browseDestination = Button("OrganizerBrowseDestination"), planButton = Button("OrganizerPlan"), selectPage = Button("OrganizerSelectPage"),
         previous = Button("OrganizerPrevious"), next = Button("OrganizerNext"), resolve = Button("OrganizerResolve"),
         move = Button("OrganizerMove"), pause = Button("OrganizerPause"), cancel = Button("OrganizerCancel"), close = Button("OrganizerClose"),
-        refreshJournals = Button("OrganizerRefreshJournals"), recover = Button("OrganizerRecover"), undo = Button("OrganizerUndo");
+        refreshJournals = Button("OrganizerRefreshJournals"), recover = Button("OrganizerRecover"), undo = Button("OrganizerUndo"),
+        recoverBatch = Button("OrganizerRecoverBatch");
     private readonly DashboardProgress progress = new() { Minimum = 0, Maximum = 1000, AccessibleAutomationId = "OrganizerProgress" };
     private readonly ModernFormsNext.Timer progressTimer = new() { Interval = 125 };
     private readonly ModernFormsNext.Timer destinationTimer = new() { Interval = 320 };
@@ -41,6 +42,7 @@ internal sealed partial class OrganizerForm : Form
     private bool disposed, arranging, arrangingRows, rebuilding, closeRequested;
     private int page, selectedList = -1;
     private int destinationRevision;
+    private string? invalidFolderField;
     private Guid? analysisOperation;
     private OrganizerProgress? latestProgress;
     public Func<Form, IDisposable?>? RegisterDialog { get; set; }
@@ -62,21 +64,22 @@ internal sealed partial class OrganizerForm : Form
         }
         foreach (var input in new[] { source, destination, details }) AppUi.Input(input);
         foreach (var input in new[] { listChoice, filter, candidateChoice, journals }) AppUi.Input(input);
-        foreach (var button in new[] { add, remove, browseSource, browseDestination, planButton, selectPage, previous, next, resolve, move, pause, cancel, close, refreshJournals, recover, undo })
+        foreach (var button in new[] { add, remove, browseSource, browseDestination, planButton, selectPage, previous, next, resolve, move, pause, cancel, close, refreshJournals, recover, undo, recoverBatch })
             ExperienceVisual.Action(button, button == planButton || button == move);
         description.Multiline = summary.Multiline = scanSummary.Multiline = status.Multiline = true;
         scanSummary.AccessibleAutomationId = "OrganizerScanSummary";
         status.AccessibleAutomationId = "OrganizerStatus";
         setup.Controls.AddRange([add, listChoice, remove, sourceLabel, source, browseSource, destinationLabel, destination, browseDestination, recursive, requireJson, planButton]);
         results.Controls.AddRange([summary, scanSummary, filter, selectPage, rows, previous, pageLabel, next]);
-        inspector.Controls.AddRange([detailHeading, details, candidateChoice, resolve, journalLabel, journals, refreshJournals, recover, undo]);
+        inspector.Controls.AddRange([detailHeading, details, candidateChoice, resolve, journalLabel, journals, refreshJournals, recover, undo, recoverBatch]);
         footer.Controls.AddRange([status, progress, move, pause, cancel, close]);
         source.Text = services.Settings.Current.FinalOutputDirectory;
         add.Click += async (_, _) => await AddListsAsync(); remove.Click += (_, _) => RemoveList();
         listChoice.SelectedIndexChanged += (_, _) => SelectList();
         destination.TextChanged += (_, _) => DestinationChanged();
         destinationTimer.Tick += async (_, _) => await RevalidateDestinationsAsync();
-        source.TextChanged += (_, _) => InvalidatePlan(); recursive.CheckedChanged += (_, _) => InvalidatePlan(); requireJson.CheckedChanged += (_, _) => InvalidatePlan();
+        source.TextChanged += (_, _) => { ClearFolderError("Organizer.Source"); InvalidatePlan(); };
+        recursive.CheckedChanged += (_, _) => InvalidatePlan(); requireJson.CheckedChanged += (_, _) => InvalidatePlan();
         browseSource.Click += async (_, _) => await PickFolderAsync(source); browseDestination.Click += async (_, _) => await PickFolderAsync(destination);
         planButton.Click += async (_, _) => await AnalyzeAsync();
         progressTimer.Tick += (_, _) => RenderProgress();
@@ -101,6 +104,7 @@ internal sealed partial class OrganizerForm : Form
         cancel.Click += (_, _) => operation?.Cancel(); close.Click += (_, _) => Close();
         refreshJournals.Click += async (_, _) => await RunAsync(RefreshJournalsAsync);
         recover.Click += async (_, _) => await JournalActionAsync(false); undo.Click += async (_, _) => await JournalActionAsync(true);
+        recoverBatch.Click += async (_, _) => await ReviewRecoveryBatchAsync();
         journals.SelectedIndexChanged += (_, _) => RefreshEnabled();
         services.Organizer.ProgressChanged += ProgressChanged; services.Localization.LanguageChanged += LanguageChanged;
         InitializeWorkspace();
@@ -259,6 +263,7 @@ internal sealed partial class OrganizerForm : Form
     private void DestinationChanged()
     {
         if (rebuilding || selectedList < 0 || selectedList >= lists.Count) return;
+        ClearFolderError("Organizer.Destination");
         lists[selectedList] = lists[selectedList] with { DestinationDirectory = destination.Text, RetryDestinationSuggestion = false };
         if (plan is not { } current) return;
         current.RevokeDestinations();
@@ -420,7 +425,9 @@ internal sealed partial class OrganizerForm : Form
     {
         var values = await Task.Run(() => services.Organizer.JournalsAsync(token), token); if (disposed) return;
         recent.Clear(); recent.AddRange(values); journals.Items.Clear();
-        foreach (var journal in recent) journals.Items.Add($"{journal.CreatedAt.ToLocalTime():g} · {services.Localization["Organizer.Journal." + journal.State]} · {journal.EntryCount}");
+        foreach (var journal in recent) journals.Items.Add(journal.Readable
+            ? $"{journal.CreatedAt.ToLocalTime():g} · {services.Localization["Organizer.Journal." + journal.State]} · {journal.EntryCount}"
+            : $"{journal.Id:N} · {services.Localization["Organizer.Error.Journal"]}");
         journals.SelectedIndex = recent.Count > 0 ? 0 : -1; RefreshEnabled();
     }
     private async Task RunAsync(Func<CancellationToken, Task> action, Guid? analysisId = null)
@@ -431,7 +438,7 @@ internal sealed partial class OrganizerForm : Form
         analysisOperation = analysisId;
         Interlocked.Exchange(ref latestProgress, null);
         RefreshEnabled();
-        SetProgress(analysisId is null ? "Organizer.Working" : "Organizer.Phase.Validating");
+        SetProgress("Organizer.Working");
         progressTimer.Start();
         var outcome = DiagnosticOutcome.Completed;
         var elapsed = Stopwatch.StartNew();
@@ -455,7 +462,12 @@ internal sealed partial class OrganizerForm : Form
                 progress.IsIndeterminate = false;
                 analysisOperation = null;
                 operation = null;
-                if (status.Text == services.Localization["Organizer.Working"]) status.Text = "";
+                if (status.Text == services.Localization["Organizer.Working"])
+                {
+                    if (outcome == DiagnosticOutcome.Completed && plan is { DestinationsCurrent: true } ready)
+                        SetProgress("Organizer.Phase.Planned", ready.Matches.Count, ready.Matches.Count);
+                    else status.Text = "";
+                }
                 services.Organizer.SetPaused(false);
                 RefreshEnabled();
                 Localize();
@@ -476,6 +488,7 @@ internal sealed partial class OrganizerForm : Form
         var text = services.Localization;
         var reason = error is OperationCanceledException && analysisOperation is not null
             ? text["Downloads.AnalysisCancelled"] : text[DownloadOrganizerService.SafeError(error)];
+        invalidFolderField = (error as OrganizerPathException)?.ContextKey;
         if (error is OrganizerPathException pathError)
         {
             var context = text[pathError.ContextKey];
@@ -483,6 +496,13 @@ internal sealed partial class OrganizerForm : Form
             status.Text = context + Environment.NewLine + reason;
         }
         else status.Text = reason;
+    }
+
+    private void ClearFolderError(string field)
+    {
+        if (invalidFolderField != field) return;
+        invalidFolderField = null;
+        status.Text = "";
     }
 
     private void ProgressChanged(object? sender, OrganizerProgress value) => Interlocked.Exchange(ref latestProgress, value);
@@ -496,6 +516,8 @@ internal sealed partial class OrganizerForm : Form
 
     private void SetProgress(string phase, int completed = 0, int total = 0, long bytes = 0, long totalBytes = 0, string? name = null)
     {
+        invalidFolderField = null;
+        if (phase == "Organizer.Phase.Planned") Interlocked.Exchange(ref latestProgress, null);
         progress.IsIndeterminate = total <= 0 && totalBytes <= 0 && phase != "Organizer.Phase.Planned";
         progress.Value = totalBytes > 0 ? (int)Math.Clamp(bytes * 1000d / totalBytes, 0, 1000)
             : total > 0 ? (int)Math.Clamp(completed * 1000d / total, 0, 1000) : 0;
@@ -518,6 +540,7 @@ internal sealed partial class OrganizerForm : Form
         refreshJournals.Enabled = journals.Enabled = idle;
         var current = journals.SelectedIndex >= 0 && journals.SelectedIndex < recent.Count ? recent[journals.SelectedIndex] : null;
         recover.Enabled = idle && current is not null && current.State is not (OrganizerJournalState.Completed or OrganizerJournalState.Undone);
+        recoverBatch.Enabled = idle;
         undo.Enabled = idle && current is { State: OrganizerJournalState.Completed, IsRelink: false };
         RefreshWorkspace(idle);
     }
@@ -530,6 +553,7 @@ internal sealed partial class OrganizerForm : Form
         previous.Text = "‹"; next.Text = "›"; previous.AccessibleName = t["Organizer.Previous"]; next.AccessibleName = t["Organizer.Next"];
         move.Text = t["Organizer.Move"]; pause.Text = t[services.Organizer.IsPaused ? "Organizer.Resume" : "Organizer.Pause"]; cancel.Text = t["Common.Cancel"]; close.Text = t["Common.Close"];
         resolve.Text = t["Organizer.Resolve"]; detailHeading.Text = t["Organizer.Details"] + (selectedMatch is null ? "" : " · " + t["Organizer.Status." + DisplayOutcome(selectedMatch).Status]); journalLabel.Text = t["Organizer.Journals"]; refreshJournals.Text = t["Organizer.Refresh"]; recover.Text = t["Organizer.Recover"]; undo.Text = t["Organizer.Undo"];
+        recoverBatch.Text = t["Organizer.Recovery.ReviewAll"];
         rebuilding = true; var selected = filter.SelectedIndex; filter.Items.Clear(); filter.Items.Add(t["Organizer.All"]); foreach (var value in Enum.GetValues<OrganizerMatchStatus>()) filter.Items.Add(t["Organizer.Status." + value]); filter.SelectedIndex = Math.Max(0, selected); rebuilding = false;
         LocalizeWorkspace();
         Arrange();

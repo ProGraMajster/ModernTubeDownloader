@@ -10,15 +10,13 @@ internal sealed partial class OrganizerForm
     private sealed record ResultRow(Panel Panel, CheckBox Selected, Label Title, Label State,
         Label List, Label Source, Label Target, Label Size, Button Details);
 
-    private static readonly OrganizerMatchStatus[] SummaryStatuses =
-        [OrganizerMatchStatus.Found, OrganizerMatchStatus.Missing, OrganizerMatchStatus.Ambiguous,
-         OrganizerMatchStatus.Conflict, OrganizerMatchStatus.AlreadyOrganized, OrganizerMatchStatus.Attention];
+    private static readonly OrganizerMatchStatus[] SummaryStatuses = Enum.GetValues<OrganizerMatchStatus>();
     private readonly Panel metrics = new(), tableHeader = new();
     private readonly Label listLabel = AppUi.Muted(), resultHeading = AppUi.Heading("", 15), scopeLabel = AppUi.Muted();
     private readonly ComboBox scopeChoice = new() { AccessibleAutomationId = "OrganizerSelectionScope" };
     private readonly Button applyScope = Button("OrganizerApplyScope"), clearSelection = Button("OrganizerClearSelection"),
         moveAll = Button("OrganizerMoveAllVerified"), missingMedia = Button("OrganizerMissingMedia");
-    private readonly Button[] indicators = Enumerable.Range(0, 8).Select(i => Button("OrganizerIndicator" + i)).ToArray();
+    private readonly Button[] indicators = Enumerable.Range(0, SummaryStatuses.Length + 2).Select(i => Button("OrganizerIndicator" + i)).ToArray();
     private readonly Label[] columns = Enumerable.Range(0, 6).Select(_ => ResultLabel("")).ToArray();
 
     private void InitializeWorkspace()
@@ -205,7 +203,8 @@ internal sealed partial class OrganizerForm
             refreshJournals.SetBounds(14, journals.Bottom + 8, journalAction, line);
             recover.SetBounds(refreshJournals.Right + 6, refreshJournals.Top, journalAction, line);
             undo.SetBounds(recover.Right + 6, refreshJournals.Top, journalAction, line);
-            inspector.Height = undo.Bottom + 14;
+            recoverBatch.SetBounds(14, undo.Bottom + 6, detailWidth, line);
+            inspector.Height = recoverBatch.Bottom + 14;
 
             status.SetBounds(16, 8, Math.Max(1, footer.Width - 32), statusHeight);
             progress.SetBounds(16, status.Bottom + 4, Math.Max(1, footer.Width - 32), 8);

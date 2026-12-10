@@ -82,6 +82,7 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
         {
             while (!shutdown.IsCancellationRequested)
             {
+                DateTimeOffset? nextCheck = null;
                 lock (sync)
                 {
                     while (recordings.Count < Math.Clamp(settings.Current.MaxSimultaneousLiveRecordings, 1, 3))
@@ -97,22 +98,24 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
                     // short metadata extraction at a time rather than an hours-long process.
                     if (!live.IsReadOnly && monitors.Count == 0)
                     {
-                        var due = live.Snapshot().Where(item => item.State == LiveSessionState.WaitingForLive &&
-                                (item.NextCheckAt is null || item.NextCheckAt <= timing.UtcNow))
-                            .OrderBy(item => item.NextCheckAt).FirstOrDefault();
+                        var due = live.FindNextDueCheck(timing.UtcNow, out nextCheck);
                         if (due is not null)
                         {
                             var worker = new Worker(CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token));
                             monitors.Add(due.Id, worker);
                             worker.Task = Task.Run(() => PollAsync(due, worker));
+                            nextCheck = null;
                         }
                     }
                 }
-                var next = live.Snapshot().Where(item => item.State == LiveSessionState.WaitingForLive &&
-                    item.NextCheckAt > timing.UtcNow).Select(item => item.NextCheckAt).Min();
-                var delay = next is { } at ? at - timing.UtcNow : TimeSpan.FromSeconds(1);
-                await signal.WaitAsync(delay > TimeSpan.Zero ? delay : TimeSpan.FromMilliseconds(50), shutdown.Token)
-                    .ConfigureAwait(false);
+                if (nextCheck is { } at)
+                {
+                    var delay = at - timing.UtcNow;
+                    if (delay > TimeSpan.Zero)
+                        await signal.WaitAsync(delay, shutdown.Token).ConfigureAwait(false);
+                }
+                else
+                    await signal.WaitAsync(shutdown.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }

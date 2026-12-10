@@ -58,7 +58,9 @@ public static class BatchImportParser
         using var parser = new TextFieldParser(stream, Encoding.UTF8, true, true)
         { TextFieldType = FieldType.Delimited, HasFieldsEnclosedInQuotes = true, TrimWhiteSpace = true };
         parser.SetDelimiters(",");
-        var header = parser.ReadFields()?.Select(value => value.Trim().ToLowerInvariant()).ToArray();
+        string[]? header;
+        try { header = parser.ReadFields()?.Select(value => value.Trim().ToLowerInvariant()).ToArray(); }
+        catch (MalformedLineException) { throw new InvalidDataException("Batch.Error.Header"); }
         var allowed = new[] { "url", "quality", "container", "start", "end" };
         if (header is null || !header.Contains("url") || header.Distinct().Count() != header.Length || header.Any(value => !allowed.Contains(value)))
             throw new InvalidDataException("Batch.Error.Header");

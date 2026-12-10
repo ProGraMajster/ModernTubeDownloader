@@ -40,6 +40,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
         Dictionary<string, OrganizerFile> Fingerprints)
     {
         public Dictionary<string, MetadataEvidence?> Sidecars { get; } = new(OrganizerPathSafety.Comparer);
+        public bool SidecarReadFailed { get; set; }
     }
     private volatile bool paused;
     private TaskCompletionSource pauseCompletion = NewSignal();
@@ -94,11 +95,13 @@ public sealed partial class DownloadOrganizerService : IDisposable
 
     internal void LogFailure(string operation, Exception error, Guid? operationId = null)
     {
-        var code = SafeError(error) switch
+        var cause = SafeError(error);
+        var code = cause switch
         {
             "Organizer.Error.DriveUnavailable" => 1, "Organizer.Error.FolderMissing" => 2,
             "Organizer.Error.Permission" => 3, "Organizer.Error.PathType" => 4, "Organizer.Error.NotDirectory" => 5,
-            "Organizer.Error.Reparse" => 6, "Organizer.Error.PathTraversal" => 7, "Organizer.Error.OutsideRoot" => 8, _ => 0
+            "Organizer.Error.Reparse" => 6, "Organizer.Error.PathTraversal" => 7,
+            "Organizer.Error.OutsideRoot" or "Organizer.Error.ProtectedFolder" => 8, _ => 0
         };
         var context = (error as OrganizerPathException)?.ContextKey switch
         {
@@ -106,7 +109,17 @@ public sealed partial class DownloadOrganizerService : IDisposable
             "Organizer.Error.ListFolder" => 4, "Organizer.Error.InputList" => 5, _ => 0
         };
         logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Validate, DiagnosticOutcome.Failed,
-            DiagnosticLevel.Warn, operationId, Exception: error, Counts: new(Code: code, Context: context)));
+            DiagnosticLevel.Warn, operationId, Exception: error, Counts: new(Code: code, Context: context))
+        {
+            Reason = (context, cause) switch
+            {
+                (1, "Organizer.Error.DriveUnavailable") => DiagnosticReason.ORGANIZER_SOURCE_DRIVE_UNAVAILABLE,
+                (1, "Organizer.Error.FolderMissing") => DiagnosticReason.ORGANIZER_SOURCE_DIRECTORY_MISSING,
+                (_, "Organizer.Reason.Collision") when operation is "MoveSelectedAsync" or "RevalidateDestinationsAsync" =>
+                    DiagnosticReason.ORGANIZER_DESTINATION_CONFLICT,
+                _ => null
+            }
+        });
     }
 
     private static void LogVolume(IAppLogger logger, Guid id, DriveType type, string result)
@@ -166,7 +179,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     "BuildPlanAsync" => DiagnosticStage.Plan, "RevalidateDestinationsAsync" => DiagnosticStage.Validate,
                     "ReviewMissingAsync" => DiagnosticStage.Preview, "RecheckMissingAsync" => DiagnosticStage.Match,
                     "MoveSelectedAsync" => DiagnosticStage.Move,
-                    "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
+                    "UndoAsync" => DiagnosticStage.Undo, "RecoverAsync" or "RecoverReviewedAsync" => DiagnosticStage.Recover, _ => DiagnosticStage.Run
                 };
                 var waitMs = 0L;
                 logger.Event(new(DiagnosticModule.Organizer, stage, DiagnosticOutcome.Requested, OperationId: id));
@@ -218,7 +231,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
         if (recursive && OrganizerPathSafety.Comparer.Equals(scanRoot, Path.GetPathRoot(scanRoot)))
             throw new OrganizerPathException("Organizer.Source", null, new IOException("Organizer.Error.RootRecursive"));
         if (IsProtected(scanRoot))
-            throw new OrganizerPathException("Organizer.Source", null, new IOException("Organizer.Error.OutsideRoot"));
+            throw new OrganizerPathException("Organizer.Source", null, new IOException("Organizer.Error.ProtectedFolder"));
         if (lists.Count is < 1 or > 100) throw new IOException("Organizer.Error.Limit");
 
         var destinations = new List<OrganizerSourceList>(lists.Count);
@@ -230,7 +243,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
                 : list.DestinationDirectory;
             var destination = DirectoryFor(requested, "Organizer.Destination", list.Name, volumeChecked: trace.VolumeChecked);
             if (IsProtected(destination))
-                throw new OrganizerPathException("Organizer.Destination", list.Name, new IOException("Organizer.Error.OutsideRoot"));
+                throw new OrganizerPathException("Organizer.Destination", list.Name, new IOException("Organizer.Error.ProtectedFolder"));
             plan.ResolvedDestinations.Add(destination);
             destinations.Add(list with { DestinationDirectory = destination });
         }
@@ -243,7 +256,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
             if (rows.Count > MaximumPlanEntries - trace.LinkCount) throw new IOException("Organizer.Error.Limit");
             trace.LinkCount += rows.Count;
             input.Add((list, rows));
-            plan.SourceLists.Add(list with { Entries = rows });
+            plan.SourceLists.Add(list with { Entries = rows, LoadedFromFile = list.Entries is null });
             trace.Report("Organizer.Phase.ReadingLists", input.Count, destinations.Count);
         }
         trace.Report("Organizer.Phase.Scanning");
@@ -333,15 +346,15 @@ public sealed partial class DownloadOrganizerService : IDisposable
             {
                 await PauseBoundary(token).ConfigureAwait(false);
                 if (plan.Matches.Count >= MaximumPlanEntries) throw new IOException("Organizer.Error.Limit");
-                var (_, container) = BatchImportService.ResolveEntryOptions(row, list.DefaultQuality, list.DefaultContainer, list.PreparedPreset);
+                var (quality, container) = BatchImportService.ResolveEntryOptions(row, list.DefaultQuality, list.DefaultContainer, list.PreparedPreset);
                 var match = new OrganizerMatch { ListName = list.Name, Url = row.Url, Identity = row.Identity, DestinationDirectory = list.DestinationDirectory,
-                    RequestedRange = row.Range, RequestedQuality = row.Quality, ListIndex = listIndex, SourceEntryId = row.Id, InputEntry = row,
+                    RequestedRange = row.Range, RequestedQuality = quality, ListIndex = listIndex, SourceEntryId = row.Id, InputEntry = row,
                     RequestedContainer = container };
                 plan.Matches.Add(match);
                 trace.Report("Organizer.Phase.BuildingPlan", plan.Matches.Count, trace.LinkCount);
                 if (row.ErrorKey is not null || !TryIdentity(row.Url, out var identity)) { match.Status = OrganizerMatchStatus.Invalid; match.ReasonKey = "Organizer.Reason.Invalid"; continue; }
                 match.Identity = identity;
-                var listIdentity = (identity, row.Quality, container, row.Range);
+                var listIdentity = (identity, quality, container, row.Range);
                 if (!listIdentities.Add(listIdentity)) { match.Status = OrganizerMatchStatus.Duplicate; match.ReasonKey = "Organizer.Reason.Duplicate"; continue; }
                 match.IdentityCandidates = known.GetValueOrDefault(identity)?.ToArray() ?? [];
                 var candidates = match.IdentityCandidates.Where(path =>
@@ -349,11 +362,11 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     if (container != PreferredVideoContainer.Auto && ContainerFor(path) != container) return false;
                     var recorded = lookup.History.GetValueOrDefault(path) ?? [];
                     var queued = lookup.Queue.GetValueOrDefault(path) ?? [];
-                    return recorded.Length == 0 && queued.Length == 0 && row.Range == MediaTimeRange.Full && row.Quality == "best" ||
+                    return recorded.Length == 0 && queued.Length == 0 && row.Range == MediaTimeRange.Full && quality == "best" ||
                         recorded.Any(entry => (entry.RequestedRange ?? MediaTimeRange.Full) == row.Range &&
-                        (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase))) ||
+                        (quality == "best" || string.Equals(entry.QualityPresetId, quality, StringComparison.OrdinalIgnoreCase))) ||
                         queued.Any(entry => (entry.RequestedRange ?? MediaTimeRange.Full) == row.Range &&
-                        (row.Quality == "best" || string.Equals(entry.QualityPresetId, row.Quality, StringComparison.OrdinalIgnoreCase)));
+                        (quality == "best" || string.Equals(entry.QualityPresetId, quality, StringComparison.OrdinalIgnoreCase)));
                 }).ToArray();
                 match.Candidates = candidates;
                 if (candidates.Length == 0 && known.ContainsKey(identity))
@@ -369,6 +382,26 @@ public sealed partial class DownloadOrganizerService : IDisposable
         // Count files, not URL aliases, list duplicates or canonical references.
         var identifiedFiles = known.Values.SelectMany(value => value).ToHashSet(OrganizerPathSafety.Comparer);
         plan.IdentifiedMediaFiles = identifiedFiles.Count;
+        plan.IncompleteSourceCoverage |= lookup.SidecarReadFailed;
+        var unidentified = new List<UnidentifiedRecording>();
+        foreach (var file in media.Where(file => !identifiedFiles.Contains(file)).Order(OrganizerPathSafety.Comparer))
+        {
+            token.ThrowIfCancellationRequested();
+            var stem = Path.ChangeExtension(file, null);
+            var hasSidecar = files.Contains(stem + ".json") || files.Contains(stem + ".info.json");
+            try
+            {
+                var info = new FileInfo(file);
+                unidentified.Add(new(file, hasSidecar ? "Organizer.UnknownIdentity.InvalidSidecar" : "Organizer.UnknownIdentity.NoSidecar",
+                    info.Length, info.LastWriteTimeUtc));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                DirectoryFor(scanRoot, "Organizer.Source", mustExist: true, allowRoot: true, volumeChecked: trace.VolumeChecked);
+                throw new OrganizerPathException("Organizer.Source", null, error);
+            }
+        }
+        plan.UnidentifiedRecordings = unidentified;
         foreach (var identity in plan.Matches.Where(match => match.Status != OrganizerMatchStatus.Invalid)
             .Select(match => match.Identity).Distinct(StringComparer.Ordinal))
             if (known.TryGetValue(identity, out var matchingFiles)) identifiedFiles.ExceptWith(matchingFiles);
@@ -381,7 +414,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
             token.ThrowIfCancellationRequested();
             DirectoryFor(list.DestinationDirectory, "Organizer.Destination", list.Name, volumeChecked: trace.VolumeChecked);
         }
-        if (logger.IsEnabled(DiagnosticLevel.Debug))
+        if (logger.IsEnabled(DiagnosticLevel.Debug) || logger is FileAppLogger log && log.IsSupportEnabled(DiagnosticModule.Organizer))
             logger.Event(new(DiagnosticModule.Organizer, DiagnosticStage.Match, DiagnosticOutcome.Completed, DiagnosticLevel.Debug, operationId,
                 Counts: new(Items: plan.Matches.Count, Matches: plan.Matches.Count(x => x.Status == OrganizerMatchStatus.Found),
                     Missing: plan.Matches.Count(x => x.Status == OrganizerMatchStatus.Missing),
@@ -422,7 +455,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
             }
             else if (Stopwatch.GetElapsedTime(lastProgress) < TimeSpan.FromMilliseconds(125) && (total == 0 || completed < total)) return;
             lastProgress = Stopwatch.GetTimestamp();
-            if (logger.IsEnabled(DiagnosticLevel.Trace) && Stopwatch.GetElapsedTime(lastLogged).TotalSeconds >= 2)
+            if ((logger.IsEnabled(DiagnosticLevel.Trace) || logger is FileAppLogger log && log.IsSupportEnabled(DiagnosticModule.Organizer)) &&
+                Stopwatch.GetElapsedTime(lastLogged).TotalSeconds >= 2)
             {
                 lastLogged = lastProgress;
                 logger.Event(new(DiagnosticModule.Organizer, Stage, DiagnosticOutcome.Progress, DiagnosticLevel.Trace, plan.Id,
@@ -487,7 +521,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
     {
         try
         {
-            if (logger.IsEnabled(DiagnosticLevel.Debug) && list.SourceFile is { } file)
+            if ((logger.IsEnabled(DiagnosticLevel.Debug) || logger is FileAppLogger log && log.IsSupportEnabled(DiagnosticModule.Organizer)) &&
+                list.SourceFile is { } file)
             {
                 var info = new FileInfo(file);
                 var format = Path.GetExtension(file).ToLowerInvariant() switch { ".txt" => 1, ".csv" => 2, ".json" => 3, _ => 0 };
@@ -579,13 +614,13 @@ public sealed partial class DownloadOrganizerService : IDisposable
     private static async Task<MetadataEvidence?> ReadPlanSidecarAsync(string file, PlanLookup lookup, CancellationToken token)
     {
         if (!lookup.Sidecars.TryGetValue(file, out var evidence))
-            lookup.Sidecars[file] = evidence = await MetadataEvidenceAsync(file, token).ConfigureAwait(false);
+            lookup.Sidecars[file] = evidence = await MetadataEvidenceAsync(file, token, readFailed: () => lookup.SidecarReadFailed = true).ConfigureAwait(false);
         return evidence;
     }
 
     private static async Task<string?> MetadataIdentityAsync(string file, CancellationToken token, string? expectedId = null)
         => (await MetadataEvidenceAsync(file, token, expectedId).ConfigureAwait(false))?.Identity;
-    private static async Task<MetadataEvidence?> MetadataEvidenceAsync(string file, CancellationToken token, string? expectedId = null)
+    private static async Task<MetadataEvidence?> MetadataEvidenceAsync(string file, CancellationToken token, string? expectedId = null, Action? readFailed = null)
     {
         try
         {
@@ -604,7 +639,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     return identity.StartsWith("youtube:video:", StringComparison.Ordinal) && identity[14..] != id ? null : new(identity, id!);
             return null; // An unqualified ID or title is not sufficient cross-provider evidence.
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        catch (JsonException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { readFailed?.Invoke(); return null; }
     }
     private static CanonicalReference Reference(DownloadHistoryEntry entry) => new(entry.SourceUrl, entry.VideoId,
         entry.RequestedRange ?? MediaTimeRange.Full, entry.QualityPresetId, entry.WasLiveRecording || entry.WasPartial);

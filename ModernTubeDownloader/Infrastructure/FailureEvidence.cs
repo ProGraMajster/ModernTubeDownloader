@@ -11,12 +11,14 @@ internal sealed record FailureEvidence(DiagnosticModule Module, DiagnosticStage 
 
     internal static FailureEvidence Record(IAppLogger logger, DiagnosticModule module, DiagnosticStage stage, Guid operation,
         Guid? parent = null, Exception? error = null, DownloadFailure? failure = null, string? key = null,
-        int? attempt = null, int? max = null, int? part = null, int? component = null)
+        int? attempt = null, int? max = null, int? part = null, int? component = null, DiagnosticReason? reason = null,
+        long? durationMs = null, DiagnosticLevel level = DiagnosticLevel.Warn)
     {
-        logger.Event(new(module, stage, DiagnosticOutcome.Failed, DiagnosticLevel.Warn, operation, parent,
-            Exception: error, Counts: new(Items: attempt, Total: max, Context: part ?? component,
+        logger.Event(new(module, stage, DiagnosticOutcome.Failed, level, operation, parent,
+            DurationMs: durationMs, Exception: error, Counts: new(Items: attempt, Total: max, Context: part ?? component,
                 Code: failure is null ? null : (int)failure.Category,
-                HttpStatus: failure?.HttpStatus ?? (error is null ? null : HttpStatusFrom(error)), ExitCode: failure?.ExitCode)));
+                HttpStatus: failure?.HttpStatus ?? (error is null ? null : HttpStatusFrom(error)), ExitCode: failure?.ExitCode))
+            { Attempt = attempt, Reason = reason });
         return new(module, stage, operation, DateTimeOffset.UtcNow, failure?.Category, key ?? failure?.UserMessageKey,
             failure?.HttpStatus ?? (error is null ? null : HttpStatusFrom(error)), failure?.ExitCode, attempt, max, part);
     }

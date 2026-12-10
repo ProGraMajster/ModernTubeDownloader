@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ModernTubeDownloader.Infrastructure;
 
 namespace ModernTubeDownloader.Updates;
 
@@ -14,19 +15,73 @@ public static class UpdatePackageSecurity
     public const int MaximumEntries = 5000;
     internal const string BackupDirectoryName = ".mtd-update-backup";
 
-    internal static string InstallationMutexName(string installation) => @"GlobalModernTubeDownloader.Update." +
+    internal static string InstallationMutexName(string installation) => @"Global\ModernTubeDownloader.Update." +
+        InstallationIdentity(installation);
+
+    private static string InstallationIdentity(string installation) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(installation.ToUpperInvariant())));
+
+    internal static IDisposable LockInstallation(string installation)
+    {
+        var global = new Mutex(false, InstallationMutexName(installation));
+        try { Acquire(global); }
+        catch { global.Dispose(); throw; }
+        try
+        {
+            // 1.4.0 shipped the same name without the namespace separator.
+            var legacy = new Mutex(false, "GlobalModernTubeDownloader.Update." + InstallationIdentity(installation));
+            try { Acquire(legacy); }
+            catch { legacy.Dispose(); throw; }
+            return new InstallationLock(global, legacy);
+        }
+        catch
+        {
+            global.ReleaseMutex();
+            global.Dispose();
+            throw;
+        }
+
+        static void Acquire(Mutex mutex)
+        {
+            try
+            {
+                if (!mutex.WaitOne(0)) throw new IOException("An update owns this installation.");
+            }
+            catch (AbandonedMutexException) { }
+        }
+    }
+
+    private sealed class InstallationLock(Mutex global, Mutex legacy) : IDisposable
+    {
+        public void Dispose()
+        {
+            legacy.ReleaseMutex();
+            legacy.Dispose();
+            global.ReleaseMutex();
+            global.Dispose();
+        }
+    }
+
+    internal enum StartupJournalState { Unknown, InstallationLocked, Unreadable, Incomplete, Invalid, InstallationMismatch }
+    internal const string StartupJournalStateKey = "UpdateStartupJournalState";
+    private const string ReasonKey = "UpdateDiagnosticReason";
+
+    internal static T WithReason<T>(T error, DiagnosticReason reason) where T : Exception
+    {
+        error.Data[ReasonKey] = reason;
+        return error;
+    }
+
+    internal static DiagnosticReason? Reason(Exception? error) => error?.Data[ReasonKey] is DiagnosticReason reason ? reason : null;
 
     internal static void VerifyStartupInstallation(string installation)
     {
         installation = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installation));
-        using var owner = new Mutex(false, InstallationMutexName(installation));
-        bool acquired;
-        try { acquired = owner.WaitOne(0); }
-        catch (AbandonedMutexException) { acquired = true; }
-        if (!acquired) throw new IOException("An update owns this installation.");
+        var state = StartupJournalState.InstallationLocked;
         try
         {
+            using var owner = LockInstallation(installation);
+            state = StartupJournalState.Unreadable;
             var backup = Path.Combine(installation, BackupDirectoryName);
             try { _ = File.GetAttributes(backup); }
             catch (FileNotFoundException) { return; }
@@ -34,19 +89,35 @@ public static class UpdatePackageSecurity
             var journal = Path.Combine(backup, "journal.json");
             EnsureNoReparsePoints(journal);
             using var stream = File.OpenRead(journal);
+            state = StartupJournalState.Invalid;
             if (stream.Length > 4 * 1024 * 1024) throw new InvalidDataException("Update journal exceeds the limit.");
             using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var result = document.RootElement;
             if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("Completed", out var completed) ||
-                completed.ValueKind != JsonValueKind.True || !result.TryGetProperty("Installation", out var path) ||
+                completed.ValueKind is not (JsonValueKind.True or JsonValueKind.False) || !result.TryGetProperty("Installation", out var path) ||
                 path.ValueKind != JsonValueKind.String || !Path.IsPathFullyQualified(path.GetString()!) ||
-                !string.Equals(installation, Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.GetString()!)),
-                    StringComparison.OrdinalIgnoreCase) ||
                 !result.TryGetProperty("Files", out var files) || files.ValueKind != JsonValueKind.Array ||
                 files.GetArrayLength() > MaximumEntries)
-                throw new InvalidDataException("The installation has an unfinished or unverifiable update.");
+                throw new InvalidDataException("The installation has an invalid update journal.");
+            string recordedInstallation;
+            try { recordedInstallation = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.GetString()!)); }
+            catch (ArgumentException) { throw new InvalidDataException("The update journal contains an invalid installation."); }
+            if (!string.Equals(installation, recordedInstallation, StringComparison.OrdinalIgnoreCase))
+            {
+                state = StartupJournalState.InstallationMismatch;
+                throw new InvalidDataException("The update journal belongs to another installation.");
+            }
+            if (completed.ValueKind == JsonValueKind.False)
+            {
+                state = StartupJournalState.Incomplete;
+                throw new InvalidDataException("The installation has an unfinished update.");
+            }
         }
-        finally { owner.ReleaseMutex(); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+        {
+            error.Data[StartupJournalStateKey] = state;
+            throw;
+        }
     }
     private static readonly HashSet<string> AllowedDirectories = new(StringComparer.OrdinalIgnoreCase) { "native-host", "updater", "licenses" };
     private static readonly HashSet<string> ForbiddenFiles = new(StringComparer.OrdinalIgnoreCase)
@@ -60,18 +131,21 @@ public static class UpdatePackageSecurity
         await using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is <= 0 or > MaximumArchiveBytes) throw new InvalidDataException("Archive size exceeds the update limit.");
         var hash = await SHA256.HashDataAsync(stream, token);
-        if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(expectedHash))) throw new InvalidDataException("Update checksum mismatch.");
+        if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(expectedHash)))
+            throw WithReason(new InvalidDataException("Update checksum mismatch."), DiagnosticReason.UPDATE_PACKAGE_CHECKSUM_MISMATCH);
     }
 
     internal const string ProductVersionMismatch = "Update package product version does not match the declared release.";
 
-    internal static void VerifyProductVersion(string extracted, string expectedVersion)
+    internal static void VerifyProductVersion(string extracted, string expectedVersion, Action<string?>? observe = null)
     {
         var executable = Path.Combine(extracted, "ModernTubeDownloader.exe");
         EnsureNoReparsePoints(executable);
-        if (!string.Equals(FileVersionInfo.GetVersionInfo(executable).ProductVersion, expectedVersion, StringComparison.Ordinal)
+        var detectedVersion = FileVersionInfo.GetVersionInfo(executable).ProductVersion;
+        observe?.Invoke(detectedVersion);
+        if (!string.Equals(detectedVersion, expectedVersion, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(expectedVersion))
-            throw new InvalidDataException(ProductVersionMismatch);
+            throw WithReason(new InvalidDataException(ProductVersionMismatch), DiagnosticReason.UPDATE_PACKAGE_VERSION_MISMATCH);
     }
 
     public static string ValidateRelativePath(string value)

@@ -164,7 +164,8 @@ public sealed class QueueProcessorTests : IAsyncLifetime
     [InlineData(3)]
     public async Task CountdownReflectsSchedulerGateAndHidesForPauseOrDisabledPacing(int limit)
     {
-        var harness = await CreateAsync(limit, limit + 2, timing: new LongPacingTiming());
+        var clock = new LongPacingTiming();
+        var harness = await CreateAsync(limit, limit + 2, timing: clock, pacingClock: clock);
         using var processor = harness.Processor;
         harness.Settings.Current.EnableInterDownloadDelay = true;
         await harness.Settings.SaveAsync();
@@ -192,7 +193,36 @@ public sealed class QueueProcessorTests : IAsyncLifetime
         await processor.StopAsync();
     }
 
-    private async Task<Harness> CreateAsync(int limit, int itemCount, bool playlist = false, IDownloadTiming? timing = null)
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task WallClockCorrectionDoesNotChangeElapsedPacing(int hours)
+    {
+        var clock = new LongPacingTiming();
+        var harness = await CreateAsync(2, 2, timing: clock, pacingClock: clock);
+        using var processor = harness.Processor;
+        try
+        {
+            harness.Settings.Current.EnableInterDownloadDelay = true;
+            await harness.Settings.SaveAsync();
+            processor.Start();
+            await WaitUntilAsync(() => processor.RemainingAdmissionDelay is not null, TimeSpan.FromSeconds(5));
+
+            clock.CorrectUtc(hours);
+            clock.Advance(TimeSpan.FromSeconds(2));
+            await harness.Settings.SaveAsync(); // Wake admission without changing the configured delay.
+            Assert.Equal(TimeSpan.FromSeconds(1), processor.RemainingAdmissionDelay);
+            Assert.Single(harness.Queue.Snapshot(), row => row.Status == DownloadStatus.Queued);
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await harness.Settings.SaveAsync();
+            await WaitUntilAsync(() => harness.Executor.StartedCount == 2, TimeSpan.FromSeconds(5));
+        }
+        finally { await processor.StopAsync(); }
+    }
+
+    private async Task<Harness> CreateAsync(int limit, int itemCount, bool playlist = false,
+        IDownloadTiming? timing = null, TimeProvider? pacingClock = null)
     {
         var paths = AppPaths.Create(root);
         paths.EnsureCreated();
@@ -214,7 +244,8 @@ public sealed class QueueProcessorTests : IAsyncLifetime
         else
             foreach (var item in items) queue.Add(item);
         var executor = new ControlledExecutor();
-        return new Harness(settings, queue, executor, new QueueProcessor(queue, executor, settings, logger, timing));
+        return new Harness(settings, queue, executor,
+            new QueueProcessor(queue, executor, settings, logger, timing, pacingClock ?? TimeProvider.System));
     }
 
     private static async Task CompleteAllAsync(Harness harness)
@@ -247,12 +278,17 @@ public sealed class QueueProcessorTests : IAsyncLifetime
 
     private sealed record Harness(SettingsService Settings, DownloadQueueService Queue, ControlledExecutor Executor, QueueProcessor Processor);
 
-    private sealed class LongPacingTiming : IDownloadTiming
+    private sealed class LongPacingTiming : TimeProvider, IDownloadTiming
     {
         // This test observes the gate, not elapsed wall time. A busy runner could
         // previously consume the 3-second window before the continuation inspected
         // it, admit the next held worker and correctly hide a now slot-blocked gate.
-        public DateTimeOffset UtcNow { get; } = DateTimeOffset.UnixEpoch;
+        private long elapsedTicks, utcTicks;
+        public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch.AddTicks(Interlocked.Read(ref utcTicks));
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref elapsedTicks);
+        public void CorrectUtc(int hours) => Interlocked.Add(ref utcTicks, TimeSpan.FromHours(hours).Ticks);
+        public void Advance(TimeSpan elapsed) => Interlocked.Add(ref elapsedTicks, elapsed.Ticks);
         public TimeSpan NextAdmissionDelay(int minimumSeconds, int maximumSeconds) => TimeSpan.FromSeconds(3);
         public TimeSpan RetryDelay(int failedAttempt, DownloadFailureCategory category) => TimeSpan.Zero;
         public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken) => Task.Delay(delay, cancellationToken);

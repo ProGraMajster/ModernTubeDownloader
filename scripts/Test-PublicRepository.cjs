@@ -86,6 +86,8 @@ const reviewedPreviewHashes = new Map([
 const findings = [];
 // Reviewed synthetic security-test inputs only; never exempt an entire test file.
 const syntheticFixtures = new Map([
+  // Deliberately fictitious path used to verify stripping from exception evidence.
+  ['ModernTubeDownloader.Tests/DiagnosticSchemaV2Tests.cs:personal-path', ['C:\\Users\\private\\']],
   ['ModernTubeDownloader.Tests/DownloadEnhancementTests.cs:personal-path', ['C:\\Users\\Someone\\']],
   ['ModernTubeDownloader.Tests/ExternalLinkTests.cs:credential-url', ['https://user:pass@']],
   ['ModernTubeDownloader.Tests/SupportedSourcesTests.cs:credential-url', ['https://user:password@']],

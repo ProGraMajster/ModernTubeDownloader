@@ -18,7 +18,7 @@ public sealed partial class ExperiencePresentationTests
     [InlineData(false, AppThemeMode.Dark)]
     [InlineData(true, AppThemeMode.Light)]
     [InlineData(true, AppThemeMode.Dark)]
-    public async Task DiagnosticsCenterQualifiesBothShellsAndAllEightSections(bool modern, AppThemeMode theme)
+    public async Task DiagnosticsCenterQualifiesBothShellsAndAllSections(bool modern, AppThemeMode theme)
     {
         using var fixture = new Fixture();
         using var services = await fixture.Services(theme);
@@ -69,7 +69,7 @@ public sealed partial class ExperiencePresentationTests
             host.Clock.Advance(TimeSpan.FromSeconds(2));
             Assert.Contains("MiB", Find<Label>(control, "DiagnosticsCenterMetricPrivate").Text);
             Save("Overview");
-            foreach (var section in new[] { "Performance", "Logs", "Operations", "Errors", "Environment", "Updates", "Export" })
+            foreach (var section in new[] { "Performance", "Logs", "Operations", "Errors", "Environment", "Updates", "Export", "Support" })
             {
                 Click(host, control, "DiagnosticsCenterTab" + section);
                 if (section == "Logs")
@@ -79,6 +79,17 @@ public sealed partial class ExperiencePresentationTests
                     Assert.Equal(5, table.Columns.Count);
                     Ui(host, () => table.SelectedRowIndex = 0);
                     Assert.True(Find<Button>(control, "DiagnosticsCenterCopyEvent").Enabled);
+                }
+                if (section == "Support")
+                {
+                    var state = Find<Label>(control, "DiagnosticsSupportState");
+                    Assert.Equal("Tryb wsparcia jest wyłączony", state.Text);
+                    Click(host, control, "DiagnosticsCenterSupportStart");
+                    Assert.True(services.Diagnostics.SupportActive);
+                    Assert.Equal("Tryb wsparcia jest aktywny", state.Text);
+                    Click(host, control, "DiagnosticsCenterSupportReproductionStarted");
+                    Click(host, control, "DiagnosticsCenterSupportStop");
+                    Assert.False(services.Diagnostics.SupportActive);
                 }
                 if (section is "Operations" or "Errors" or "Environment" or "Updates")
                 {
