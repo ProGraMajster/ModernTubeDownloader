@@ -54,11 +54,13 @@ if (-not [string]::IsNullOrWhiteSpace($ArtifactsDirectory)) {
 $publishRoot = Join-Path $artifactsRoot 'publish\win-x64'
 $releaseRoot = Join-Path $artifactsRoot 'release\win-x64'
 $symbolsRoot = Join-Path $artifactsRoot 'symbols\win-x64'
+$helperSymbolsRoot = Join-Path $artifactsRoot 'symbols\helpers'
 $zipPath = Join-Path $artifactsRoot "release\ModernTubeDownloader-$version-win-x64.zip"
 $symbolsZipPath = Join-Path $artifactsRoot "release\ModernTubeDownloader-$version-win-x64-symbols.zip"
+$helperSymbolsZipPath = Join-Path $artifactsRoot "release\ModernTubeDownloader-$version-win-x64-helper-symbols.zip"
 $checksumPath = "$zipPath.sha256"
 
-foreach ($path in @($publishRoot, $releaseRoot, $symbolsRoot)) {
+foreach ($path in @($publishRoot, $releaseRoot, $symbolsRoot, $helperSymbolsRoot)) {
     $fullPath = [System.IO.Path]::GetFullPath($path)
     if (-not $fullPath.StartsWith($artifactsRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "Refusing to clean a path outside the artifacts directory: $fullPath"
@@ -69,11 +71,11 @@ foreach ($path in @($publishRoot, $releaseRoot, $symbolsRoot)) {
     }
 }
 
-foreach ($path in @($publishRoot, $releaseRoot, $symbolsRoot, (Split-Path -Parent $zipPath))) {
+foreach ($path in @($publishRoot, $releaseRoot, $symbolsRoot, $helperSymbolsRoot, (Split-Path -Parent $zipPath))) {
     [void] (New-Item -ItemType Directory -Path $path -Force)
 }
 
-foreach ($path in @($zipPath, $symbolsZipPath, $checksumPath)) {
+foreach ($path in @($zipPath, $symbolsZipPath, $helperSymbolsZipPath, $checksumPath)) {
     if (Test-Path -LiteralPath $path) {
         Remove-Item -LiteralPath $path -Force
     }
@@ -127,6 +129,7 @@ $nativePublish = Join-Path $publishRoot 'native-host'
 Invoke-DotNet -Arguments (@('restore', $nativeProject, '-r', 'win-x64', '-p:SelfContained=true') + $serialBuildProperties)
 Invoke-DotNet -Arguments (@('publish', $nativeProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--no-restore',
     '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-warnaserror', '-o', $nativePublish) + $serialBuildProperties)
+Copy-Item -LiteralPath (Join-Path $nativePublish 'ModernTubeDownloader.NativeHost.pdb') -Destination $helperSymbolsRoot
 Get-ChildItem -LiteralPath $nativePublish -File | Where-Object Extension -in @('.pdb','.xml') | Remove-Item -Force
 
 # Updater runs from a private staging copy after waiting for the GUI process to exit.
@@ -135,6 +138,7 @@ $updaterPublish = Join-Path $publishRoot 'updater'
 Invoke-DotNet -Arguments (@('restore', $updaterProject, '-r', 'win-x64', '-p:SelfContained=true') + $serialBuildProperties)
 Invoke-DotNet -Arguments (@('publish', $updaterProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--no-restore',
     '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-warnaserror', '-o', $updaterPublish) + $serialBuildProperties)
+Copy-Item -LiteralPath (Join-Path $updaterPublish 'ModernTubeDownloader.Updater.pdb') -Destination $helperSymbolsRoot
 Get-ChildItem -LiteralPath $updaterPublish -File | Where-Object Extension -in @('.pdb','.xml') | Remove-Item -Force
 
 Get-ChildItem -LiteralPath $publishRoot | ForEach-Object {
@@ -243,6 +247,15 @@ if ($forbiddenFiles) {
     throw "Release folder contains forbidden files: $($forbiddenFiles.FullName -join ', ')"
 }
 
+$fileVersion = $properties.SelectSingleNode('/Project/PropertyGroup/FileVersion').InnerText.Trim()
+foreach ($executable in @('ModernTubeDownloader.exe', 'updater\ModernTubeDownloader.Updater.exe',
+    'native-host\ModernTubeDownloader.NativeHost.exe')) {
+    $info = (Get-Item -LiteralPath (Join-Path $releaseRoot $executable)).VersionInfo
+    if ($info.FileVersion -ne $fileVersion -or $info.ProductVersion -ne $version) {
+        throw "Unexpected executable version metadata: $executable"
+    }
+}
+
 $publishedSymbols = Get-ChildItem -LiteralPath $publishRoot -Recurse -Filter '*.pdb' -File
 foreach ($symbol in $publishedSymbols) {
     $relativePath = [System.IO.Path]::GetRelativePath($publishRoot, $symbol.FullName)
@@ -253,12 +266,13 @@ foreach ($symbol in $publishedSymbols) {
 
 Compress-Archive -Path (Join-Path $releaseRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
 & (Join-Path $PSScriptRoot 'Test-ReleasePackage.ps1') -ZipPath $zipPath
-if ($publishedSymbols.Count -gt 0) {
-    Compress-Archive -Path (Join-Path $symbolsRoot '*') -DestinationPath $symbolsZipPath -CompressionLevel Optimal
-}
+Compress-Archive -Path (Join-Path $symbolsRoot '*') -DestinationPath $symbolsZipPath -CompressionLevel Optimal
+Compress-Archive -Path (Join-Path $helperSymbolsRoot '*') -DestinationPath $helperSymbolsZipPath -CompressionLevel Optimal
 
 $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksumPath -Value "$hash  $(Split-Path -Leaf $zipPath)" -Encoding ascii
+& (Join-Path $PSScriptRoot 'Test-ReleaseEvidence.ps1') -ZipPath $zipPath -SymbolsPath $symbolsZipPath `
+    -HelperSymbolsPath $helperSymbolsZipPath -ExpectedCommit $env:GITHUB_SHA
 
 [pscustomobject]@{
     Version = $version
@@ -267,7 +281,8 @@ Set-Content -LiteralPath $checksumPath -Value "$hash  $(Split-Path -Leaf $zipPat
     ReleaseDirectory = $releaseRoot
     Zip = $zipPath
     ZipBytes = (Get-Item -LiteralPath $zipPath).Length
-    SymbolsZip = if (Test-Path -LiteralPath $symbolsZipPath) { $symbolsZipPath } else { $null }
+    SymbolsZip = $symbolsZipPath
+    HelperSymbolsZip = $helperSymbolsZipPath
     Sha256 = $hash
 }
 }

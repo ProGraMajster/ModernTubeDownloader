@@ -89,6 +89,22 @@ Qualification budgets are the existing 1,024 normal and 128 priority slots, 8 Ki
 
 Focused Debug qualification passed 217 tests across logging, v1/v2 readers, reason and privacy handling, bounded/corrupt ZIP import, rotation, priority loss, UI, translations, Batch recovery and the updater. A selected rerun of 24 tests verified the exported bundle's offline review, all nine Center pages in both shells and the palette's sanitized layout at eight DPI scales. Synthetic privacy tests supply private paths, URLs and argument/exception text and verify its absence from logs and support review. The suite also covers sharing and access-related failure paths with controlled streams. A live disk-full/reboot test on the user's real profile was outside the qualification scope.
 
+## System load and resource coverage
+
+| Metric | Present in 1.4.1 |
+|---|---|
+| Total and available physical RAM | System snapshots and `system-info.json` contain both host-wide values. Performance samples and memory checkpoints record available bytes in `memory.csv`. Used physical memory can be derived from total minus available when both describe the same host run. |
+| System commit charge, limit and utilization | Absent. GC committed bytes describe the app's managed runtime. |
+| System CPU and app CPU | Only app CPU is sampled and exported. The sampler uses the process CPU time delta divided by elapsed time and the logical processor count reported to the process. |
+| Memory pressure and paging | Available physical memory provides context. The export has no explicit Windows low-memory notification state, hard-fault count or paging I/O rate. |
+| Child memory and CPU | When the diagnostics view is observed, it can read the working set, private bytes and cumulative CPU time of live processes registered by the app's process runner. Bundles record only their tracked count. Processes created by a tool itself can be outside that registry. |
+
+For the follow-up, add aggregate system counters to the existing sample loop and memory checkpoints. `GetPerformanceInfo` supplies system commit charge, limit and physical memory in pages. Convert using the reported page size. Derive commit utilization only when the limit is valid. Sample total CPU over the same interval as app CPU and account for Windows processor groups. [System memory counters](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information) · [Windows CPU times](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
+
+Consider the Windows low-memory notification state and bounded system-wide paging counters if they add evidence beyond available memory and commit headroom. Hard faults can involve reads from executable or mapped files as well as the page file. Keep page-in and page-out rates in separate fields. [Memory resource notification](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-creatememoryresourcenotification) · [Windows paging counters](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows)
+
+For registered children, aggregate private bytes, summed working sets and CPU time deltas over a matching interval. Summed working sets may count shared pages more than once. Report sampled count and handle launches, exits and unavailable data explicitly. Reuse existing logging cadence and represent missing counters as absent. Keep progressive export compatibility. Export numeric aggregates with no names or arguments from other processes, and verify bounded overhead and redaction before enabling collection. This work fits the follow-up after the 1.4.1 freeze. [Diagnostics follow-up #103](https://github.com/ProGraMajster/ModernTubeDownloader/issues/103)
+
 ## Follow-up and release limits
 
 - Native per-control render/invalidation cost, reliable surface/bitmap counters, and GPU accounting need framework support. Track [ModernFormsNext #632](https://github.com/ProGraMajster/ModernFormsNext/issues/632), alongside the independent mixed-DPI and HICON findings. The application measures GC and OS resource counters and semantically labels the available fields. CLR heap, LOH and POH come from GC APIs and refer to different measurement points.

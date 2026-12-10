@@ -47,7 +47,8 @@
             "title": "Known limitations",
             "items": [
               "If installation recovery cannot be verified, keep the old directory and extract the full checksummed package into a new one. The original 1.3.2 update failure and the reported long-session memory growth are still under investigation.",
-              "The current stable framework can retain native icon handles after some branded dialogs close. Mixed-DPI positioning of other dialogs and taskbar auto-hide still need physical testing."
+              "The current stable framework can retain native icon handles after some branded dialogs close. Mixed-DPI positioning of other dialogs and taskbar auto-hide still need physical testing.",
+              "The original cause of missing Batch manifests in some profiles remains under investigation. Recovery preserves stored evidence and can export verified rows where available. The full physical display, storage and accessibility test matrix remains open."
             ]
           }
         ],
@@ -94,7 +95,8 @@
             "title": "Znane ograniczenia",
             "items": [
               "Jeśli nie można zweryfikować odzyskania instalacji, zachowaj stary katalog i rozpakuj pełną paczkę ze sprawdzoną sumą kontrolną do nowego folderu. Przyczyna pierwotnego błędu aktualizacji z 1.3.2 i wzrostu pamięci w długiej sesji pozostaje przedmiotem analizy.",
-              "Obecna stabilna wersja frameworka może zatrzymywać natywne uchwyty ikon po zamknięciu niektórych okien. Położenie innych okien przy różnej skali monitorów i autoukrywanie paska zadań nadal wymagają prób na fizycznym sprzęcie."
+              "Obecna stabilna wersja frameworka może zatrzymywać natywne uchwyty ikon po zamknięciu niektórych okien. Położenie innych okien przy różnej skali monitorów i autoukrywanie paska zadań nadal wymagają prób na fizycznym sprzęcie.",
+              "Przyczyna braku manifestów Batch w niektórych profilach pozostaje przedmiotem analizy. Odzyskiwanie zachowuje dane i może wyeksportować zweryfikowane wiersze. Pełny zakres prób na fizycznych monitorach i dyskach oraz testów dostępności pozostaje otwarty."
             ]
           }
         ]

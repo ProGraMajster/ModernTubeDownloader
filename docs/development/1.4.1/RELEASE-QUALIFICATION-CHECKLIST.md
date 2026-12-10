@@ -27,14 +27,13 @@ Feature freeze as of 2026-12-10. The first manual Windows x64 candidate was `d03
 | DPI and accessibility | Native 96/216 DPI on a test desktop and test-renderer scale matrix. Keyboard and ownership verified in covered scenarios. | Physical FHD, 1440p, 4K and 5K displays, taskbar auto-hide, live DPI changes during dialogs, and full assistive technology coverage. |
 | Batch | Controlled size matrix, metadata cancellation/deadlines, tested session recovery and paging. | Full recovery matrix on unavailable/removable storage and long, real external-tool workloads on the target machine. |
 | Organizer | Verified local operation checks, cross-page selection, destination revalidation, missing-media handoff and independent recovery on synthetic data. Shared, damaged or unverifiable journals remain available for individual review. | Physical drive removal, low space, access and sharing variations, and the full physical cross-volume matrix. |
-| Memory | Native palette series and phased synthetic workload with Schema v2 resource measurements. Application tests exercise large LIVE history, bounded thumbnail resources and incremental History duplicate lookup. | Original field workload and sustained private-memory attribution. Closed-dialog native icon retention has a standalone reproduction under [ModernFormsNext #628](https://github.com/ProGraMajster/ModernFormsNext/issues/628). Backend surface attribution remains in [#632](https://github.com/ProGraMajster/ModernFormsNext/issues/632). |
+| Memory | Native palette series and phased synthetic workload with Schema v2 process and host-availability measurements. Application tests exercise large LIVE history, bounded thumbnail resources and incremental History duplicate lookup. | Repeat timing and allocation-rate benchmarks under controlled CPU, RAM and disk load. Investigate the original field workload and sustained private-memory attribution. Closed-dialog native icon retention has a standalone reproduction under [ModernFormsNext #628](https://github.com/ProGraMajster/ModernFormsNext/issues/628). Backend surface attribution remains in [#632](https://github.com/ProGraMajster/ModernFormsNext/issues/632). |
 
 ## Physical checks still to run
 
 - Test a copied profile on the affected Windows machine in both shells, including a long session and exported support ZIP.
 - Exercise native tool/network loss, a removable/different volume, an intentionally low-space synthetic volume, and target browser, screen reader and taskbar behavior. Preserve the existing profile and original failed installation.
 
-## Outstanding release gates
+## Release decision
 
-- [ ] Run the [manual user qualification](USER-TESTING.pl.md) on the target computer and review an exported support bundle. Mark unavailable historical evidence and distinguish physical pass, partial and unexecuted tests.
-- [ ] Review remaining application regressions and physical/storage coverage. Escalate current reproducible safety failures, data loss or blocked core work. The user's release decision governs merge, tag and publication.
+The release owner accepts the documented physical and historical limits for 1.4.1 and approves normal merge, tagging and public release after the required CI and package gates. The remaining [manual checks](USER-TESTING.pl.md) and investigations retain their reported coverage. A current reproducible data-loss, security, unsafe-update or core workflow failure still blocks publication.

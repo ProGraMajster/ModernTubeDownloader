@@ -71,6 +71,8 @@ W sesji `podglad` sprawdź liczbę i stan wpisów oraz otwieranie zapisanych ses
 
 W **Centrum diagnostycznym → Wydajność** zapisz dostępne pomiary Working Set, Private Memory, Managed Heap, GC Committed, GDI, USER, CPU, responsywności UI, procesów zewnętrznych i aktywnych operacji. Zanotuj brak dostępnego pomiaru, jeśli wystąpi. Nie wymuszaj odśmiecania pamięci. Zestaw przed/po wraz z dziennikiem pozwala porównać, czy pamięć i uchwyty wracają do wcześniejszych wartości.
 
+Jeśli równolegle trwają kompilacje, testy lub inne intensywne zadania, zapisz w zgłoszeniu ogólną informację o obciążeniu bez nazw i argumentów procesów. Kontynuuj testy użytkowe Organizera i Batch Import. Czasy reakcji i przepustowość oznacz jako wymagające ponownego pomiaru w kontrolowanym środowisku. Dostępna pamięć fizyczna w ZIP-ie dotyczy całego systemu.
+
 ## Tryb wsparcia, eksport i zgłoszenie
 
 1. Otwórz **Ustawienia → Diagnostyka → Centrum diagnostyczne → Tryb wsparcia**. Wybierz **Wszystkie** i **60 min**, potem kliknij **Włącz tryb wsparcia**. Sprawdź komunikat o aktywnym trybie.
