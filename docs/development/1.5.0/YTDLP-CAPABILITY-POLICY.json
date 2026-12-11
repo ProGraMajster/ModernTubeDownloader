@@ -1,0 +1,504 @@
+{
+  "schemaVersion": 1,
+  "version": "2026.12.06",
+  "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
+  "binarySha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+  "routes": [
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "L1 utility exit/output",
+      "note": "Native utility, with normal exit status and no queue record.",
+      "options": "--help --version --list-formats --list-subs --list-thumbnails --list-impersonate-targets --ap-list-mso"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "B1 updater and lease",
+      "note": "Tools settings own installation, activation and cancellation. The native switch never modifies a leased managed binary.",
+      "options": "--update --update-to --no-update"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "B2 source list and refresh",
+      "note": "Supported Sources uses leased native list/description discovery with bounded output and display cache. Local listing also belongs to #118.",
+      "options": "--list-extractors --extractor-descriptions"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "A1 protocol and authentication",
+      "note": "Managed metadata/playlist owns error and result handling. The search/analysis route has different semantics from single-media success.",
+      "options": "--ignore-errors --flat-playlist --no-flat-playlist --no-playlist --yes-playlist --skip-download --dump-single-json"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "A1 protocol and config isolation",
+      "note": "Managed jobs start with config ignored. Standalone configuration is subject to independent review.",
+      "options": "--ignore-config --no-config-locations --no-plugin-dirs --no-remote-components"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "L2 config effects and ordered expansion",
+      "note": "Review the resolved configuration or alias effects before invocation, including nested files and preset defaults. Decline configurations whose effects cannot be resolved.",
+      "options": "--config-locations --alias --preset-alias --compat-options"
+    },
+    {
+      "route": "Unavailable",
+      "context": "None in MTD",
+      "test": "L3 deny before execution",
+      "note": "Implicit executable code or remote code loading is outside the proposed MTD execution boundary. External upstream use remains an independent choice.",
+      "options": "--plugin-dirs --remote-components --exec --netrc-cmd --use-postprocessor --downloader-args --postprocessor-args"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "B1 tool version and lease",
+      "note": "YtDlpProcessRunner injects the leased Deno path. Runtime availability and compatibility are owned by ToolManager.",
+      "options": "--js-runtimes --no-js-runtimes --ffmpeg-location"
+    },
+    {
+      "route": "Direct",
+      "context": "LIVE and explicit capture",
+      "test": "LIV1 scheduled recording and fallback",
+      "note": "Existing from-start capture option. Availability and DVR window come from the source.",
+      "options": "--live-from-start --no-live-from-start"
+    },
+    {
+      "route": "Managed",
+      "context": "LIVE only",
+      "test": "LIV1 clock, cancel, expiry",
+      "note": "LIVE scheduler owns waiting, backoff and cancellation, independently of native process wait flags.",
+      "options": "--wait-for-video --no-wait-for-video"
+    },
+    {
+      "route": "Unavailable",
+      "context": "None in MTD",
+      "test": "L3 deny account mutation",
+      "note": "No managed/download context may change account watch state. A standalone opt-in would need separate account and source review.",
+      "options": "--mark-watched"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "L1 console and no side effects",
+      "note": "Console presentation or explicit upstream session control, without an MTD progress/History contract.",
+      "options": "--color --no-mark-watched --no-exec --console-title --quiet --no-quiet --no-warnings --no-progress --bidi-workaround"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "A1 progress and final path",
+      "note": "Progress, line framing and final file marker are owned by app invocation. Custom protocols belong to local utility mode after review.",
+      "options": "--progress --newline --progress-template --progress-delta --no-simulate"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "L1 output and L2 file review",
+      "note": "Utility/diagnostic semantics and stdout are native. File output requires a local destination, a non-secret fixture and explicit review.",
+      "options": "--simulate --print --print-to-file --dump-json --verbose --dump-pages --write-pages --load-info-json"
+    },
+    {
+      "route": "Unavailable",
+      "context": "None in MTD",
+      "test": "L3 no secrets or trust downgrade",
+      "note": "Credential-bearing raw traffic, local URL access and transport trust weakening are excluded from MTD invocation contexts.",
+      "options": "--print-traffic --enable-file-urls --no-check-certificates --legacy-server-connect --prefer-insecure --no-clean-info-json"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "S1 ordered bounded playlist",
+      "note": "Bound scope and preserve media identity before canonical queue admission. Keep end-of-input and failure behavior explicit.",
+      "options": "--playlist-items --default-search --playlist-random --lazy-playlist --no-lazy-playlist --max-downloads --skip-playlist-after-errors --abort-on-error --no-abort-on-error"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "S2 inclusive filters and unknown metadata",
+      "note": "Evaluate selection, unknown metadata and break versus skip in reviewed preview. Persist the selected IDs and filter intent.",
+      "options": "--min-filesize --max-filesize --date --datebefore --dateafter --match-filters --no-match-filters --break-match-filters --no-break-match-filters --age-limit"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "S3 durable archive/restart",
+      "note": "Resolve archive scopes, successful commit, repeat detection, cancellation and reset through a single app owner. Native file paths and stdin require local review.",
+      "options": "--download-archive --no-download-archive --break-on-existing --no-break-on-existing --break-per-input --no-break-per-input"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "L2 and S3 archive side effects",
+      "note": "Native-only mode that can update an archive even without a media artifact. Keep it outside app History and successful-commit policy.",
+      "options": "--force-write-archive"
+    },
+    {
+      "route": "Managed",
+      "context": "Batch preview and canonical admission",
+      "test": "S1 input size, consent and duplicate identity",
+      "note": "Batch Import supplies bounded read, validation, review and durable admission. Native stdin or native archive integration is a standalone case.",
+      "options": "--batch-file --no-batch-file"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "D1 retry clock and bounded transfers",
+      "note": "Use bounded per-process transfer profiles. Require manual meaning for upstream infinite counts and preserve application retry ceilings.",
+      "options": "--concurrent-fragments --limit-rate --throttled-rate --retries --file-access-retries --fragment-retries --retry-sleep --skip-unavailable-fragments --abort-on-unavailable-fragments --buffer-size --resize-buffer --no-resize-buffer --http-chunk-size --sleep-requests --sleep-interval --max-sleep-interval --sleep-subtitles"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "D2 local process workspace and protocols",
+      "note": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative.",
+      "options": "--keep-fragments --no-keep-fragments --hls-use-mpegts --no-hls-use-mpegts --allow-dynamic-mpd --ignore-dynamic-mpd --hls-split-discontinuity --no-hls-split-discontinuity --keep-video --no-keep-video --post-overwrites --no-post-overwrites"
+    },
+    {
+      "route": "Direct",
+      "context": "VOD/Batch",
+      "test": "F1 media container and cut outputs",
+      "note": "Existing typed trim and selected merge-container behavior. Extend multi-range and format-list semantics only after qualification.",
+      "options": "--download-sections --merge-output-format"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "D2 managed downloader/containment",
+      "note": "Current download builder selects managed FFmpeg for eligible LIVE. Typed allowlist of bundled/native choices only. Arbitrary external paths have no managed route.",
+      "options": "--downloader"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "O1 staging collision and atomic publish",
+      "note": "Application owns workspace and final output, including collision guard and sanitized file names.",
+      "options": "--paths --output --windows-filenames --trim-filenames --no-overwrites --no-mtime"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "O1 Windows names, templates and volumes",
+      "note": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations.",
+      "options": "--output-na-placeholder --restrict-filenames --no-restrict-filenames --mtime --write-description --no-write-description --write-playlist-metafiles --no-write-playlist-metafiles"
+    },
+    {
+      "route": "Unavailable",
+      "context": "None in MTD",
+      "test": "O1 path containment and collision denial",
+      "note": "Managed output cannot disable mandatory Windows naming guarantees or overwrite originals. Independent native execution requires separate ownership policy and is outside this route.",
+      "options": "--no-windows-filenames --force-overwrites"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "D2 interrupted fragments and cleanup",
+      "note": "Resolve against workspace ownership and publication contract. Require isolated resume/restart evidence before enabling for jobs.",
+      "options": "--no-force-overwrites --continue --no-continue --part --no-part"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "O2 sanitized sidecar and redaction",
+      "note": "DownloadPostProcessor owns the sanitized metadata export and per-job sidecar preference. Native metadata dumps/embedding require independent review.",
+      "options": "--write-info-json --no-write-info-json --clean-info-json"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "O2 sanitized comments and sidecars",
+      "note": "Source capability and content sizes vary. Own and sanitize output before either final publication or persistence.",
+      "options": "--write-comments --no-write-comments"
+    },
+    {
+      "route": "Managed",
+      "context": "Local auth owner",
+      "test": "N2 cookie consent, revocation and cleanup",
+      "note": "YtDlpAuthenticationProvider owns consent, scoped cookie sources and temporary leases. Browser sync uses the existing bridge.",
+      "options": "--cookies --no-cookies --cookies-from-browser --no-cookies-from-browser"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "L2 bounded local paths and deletion review",
+      "note": "Native cache has a separate owner and directory. Confirm local path scope and examine behavior with a populated disposable cache.",
+      "options": "--cache-dir --no-cache-dir --rm-cache-dir"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "O2 thumbnail availability and retention",
+      "note": "Existing MTD thumbnail preference/cache/download path covers a bounded single preview. Qualify explicit native file output separately.",
+      "options": "--write-thumbnail --no-write-thumbnail"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "O2 sidecar naming and multiplicity",
+      "note": "Account for outputs without creating a false media result. Require explicit directory ownership and Windows-safe naming.",
+      "options": "--write-all-thumbnails --write-link --write-url-link"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "O2 artifact with platform-specific open",
+      "note": "Native may write the text artifact on Windows. The default opening association belongs to the target OS (macOS webloc and Linux desktop entry).",
+      "options": "--write-webloc-link --write-desktop-link"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "A1 metadata parser and missing-format failure",
+      "note": "Scope the switch by invocation. Record partial or format-unavailable outcomes explicitly and preserve queue failure semantics.",
+      "options": "--ignore-no-formats-error --no-ignore-no-formats-error --encoding"
+    },
+    {
+      "route": "Typed",
+      "context": "Local network profile",
+      "test": "N1 proxy, timeout and validation",
+      "note": "Use per-source typed settings with bounded retries and secret references. Network/protocol availability depends on the extractor and installation.",
+      "options": "--proxy --socket-timeout --source-address --force-ipv4 --force-ipv6 --geo-verification-proxy --xff --add-headers --extractor-retries"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "N1 supported client and source",
+      "note": "Resolve source capability and installed optional dependency at runtime. Reject unsupported targets explicitly.",
+      "options": "--impersonate --use-extractors --extractor-args"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "N2 masked auth, process exposure and consent",
+      "note": "Source-specific native authentication requires explicit local session and reviewed credential input. Exclude from persistent presets, logs, history and Remote.",
+      "options": "--username --password --twofactor --netrc --netrc-location --video-password --ap-mso --ap-username --ap-password --client-certificate --client-certificate-key --client-certificate-password"
+    },
+    {
+      "route": "Direct",
+      "context": "Subtitles and eligible VOD",
+      "test": "O2 languages, conversion and embedding",
+      "note": "Existing subtitle form and typed options use yt-dlp or MTD FFmpeg processing. Availability and text/codec constraints vary by source and container.",
+      "options": "--write-subs --no-write-subs --write-auto-subs --no-write-auto-subs --sub-format --sub-langs --convert-subs --embed-subs --no-embed-subs"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "F1 selection and argv provenance",
+      "note": "FormatSelector and app quality presets own current format strings. Typed native format expressions belong to #113 after resolver qualification.",
+      "options": "--format"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "F1 format precedence and stream mapping",
+      "note": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations.",
+      "options": "--format-sort --format-sort-reset --format-sort-force --no-format-sort-force --video-multistreams --no-video-multistreams --audio-multistreams --no-audio-multistreams --prefer-free-formats --no-prefer-free-formats --check-formats --check-all-formats --no-check-formats"
+    },
+    {
+      "route": "Typed",
+      "context": "VOD/Batch",
+      "test": "F2 probe actual postprocess output",
+      "note": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure.",
+      "options": "--extract-audio --audio-format --audio-quality --remux-video --recode-video --embed-thumbnail --no-embed-thumbnail --embed-metadata --no-embed-metadata --parse-metadata --replace-in-metadata --fixup --convert-thumbnails --split-chapters --no-split-chapters --remove-chapters --no-remove-chapters --force-keyframes-at-cuts --no-force-keyframes-at-cuts"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "F2 chapter and multi-output ownership",
+      "note": "Only qualified file shapes and explicit playlist context. Confirm outputs and canonical identity before admitting a multi-output job.",
+      "options": "--concat-playlist --embed-chapters --no-embed-chapters"
+    },
+    {
+      "route": "Local",
+      "context": "Standalone desktop",
+      "test": "O2 metadata sensitivity and container",
+      "note": "Native attachment may expose unsanitized fields. Review destination and privacy, and verify actual container support.",
+      "options": "--embed-info-json --no-embed-info-json"
+    },
+    {
+      "route": "Unavailable",
+      "context": "Windows managed installation",
+      "test": "O2 platform evidence",
+      "note": "Native xattr support depends on OS/filesystem facilities. Windows x64 managed workflows offer no compatible xattr writer.",
+      "options": "--xattrs"
+    },
+    {
+      "route": "Direct",
+      "context": "VOD/Batch",
+      "test": "F3 SponsorBlock Mark/Remove and offline",
+      "note": "Existing SponsorBlock mode and categories. Source/API availability and FFmpeg/cut policy remain explicit.",
+      "options": "--sponsorblock-mark --sponsorblock-remove --no-sponsorblock"
+    },
+    {
+      "route": "Scoped",
+      "context": "Local named context",
+      "test": "F3 template endpoint and privacy",
+      "note": "Allow only a reviewed template or endpoint profile. SponsorBlock must be enabled and provider availability determines results.",
+      "options": "--sponsorblock-chapter-title --sponsorblock-api"
+    }
+  ],
+  "notes": {
+    "--update-to": "MTD can check/activate a managed release. Arbitrary native channel, version downgrade and self-update of the leased executable have no managed route.",
+    "--ignore-errors": "Playlist metadata builder uses this flag. In media execution it can mask failed postprocessing, so final media completion retains an independent validation policy.",
+    "--abort-on-error": "Explicit fail-fast policy for playlist scope. A failed transfer must still persist its result under its original job identity.",
+    "--no-abort-on-error": "Native download-error default. Managed queue continues other jobs independently, with explicit per-item outcomes.",
+    "--use-extractors": "Extractor filter syntax includes names, exclusions and matching rules. Evaluate against advertised/available extractors and keep disabled extractors out of supported-source claims.",
+    "--default-search": "Expands unqualified input and can create multiple matches. Preview candidates and cap scope before admission. Remote keeps the typed URL subset.",
+    "--no-config-locations": "Clears custom native configuration paths. Managed config isolation is mandatory across metadata, subtitles, VOD and LIVE.",
+    "--remote-components": "Downloads upstream JS challenge components. Requires compatible JS runtime and approved component provenance before any future exposure.",
+    "--js-runtimes": "Native ordered runtime list accepts runtime-specific paths. MTD currently leases Deno with a minimum 2.3.0 check in 1.4.1. A custom runtime must be validated before selection.",
+    "--no-js-runtimes": "Clears configured runtimes. Managed YouTube readiness requires Deno, so absence can only be reported as a capability decision.",
+    "--wait-for-video": "Ordered duration range. LIVE scheduler equivalent uses cancellable scheduling independent of the VOD process slots.",
+    "--color": "Set policy per stream, including plain output. Managed progress parsers keep stable framing.",
+    "--alias": "Two values with native expansion; validate expansion recursively, with size and depth limits, before a local run.",
+    "--preset-alias": "One of five versioned parser presets. Expands in order, and later arguments can supersede inherited fields.",
+    "--proxy": "HTTP/HTTPS/SOCKS URL; empty direct mode is meaningful. Redact user information and verify local scope.",
+    "--socket-timeout": "AnalyzeSource inserts its fixed timeout after custom arguments. Normal metadata and VOD use the existing global argument surface; keep per-context time budgets explicit.",
+    "--source-address": "Requires an available local interface/address consistent with the IP family. Test a stale address and incompatible family.",
+    "--impersonate": "Requires a compiled-in or optional impersonation backend and a target supported by the exact build. Listing determines availability.",
+    "--force-ipv4": "Same parser destination as IPv6/source address. Require an explicit selection and confirm the interface.",
+    "--force-ipv6": "Same parser destination as IPv4/source address. Require an available IPv6 interface and clear failure reporting.",
+    "--geo-verification-proxy": "Proxy used for geo verification; transfer routing remains independently configured. Extractor support varies.",
+    "--xff": "Accepts upstream default/never, a country code or IPv4 CIDR. Effect depends on extractor and endpoint policy.",
+    "--playlist-items": "Ordered item/range grammar with steps and negative positions. Negative indexes can require a complete playlist; reject incompatible bounded/lazy resolution.",
+    "--min-filesize": "Upstream byte expression. Some sources lack a reliable estimate; keep unknown size distinct from zero.",
+    "--max-filesize": "Upstream byte expression. Limit applies to the relevant native transfer, not all sidecars or total disk usage.",
+    "--date": "Exact upload day or relative date grammar. Upstream suppresses date-before and date-after when exact date is set.",
+    "--datebefore": "Inclusive end of upload range. Exact date takes precedence upstream; validate boundary order and unknown dates.",
+    "--dateafter": "Inclusive start of upload range. Exact date takes precedence upstream; validate boundary order and unknown dates.",
+    "--match-filters": "Repeated expressions use native OR between filters and conjunction inside an expression. Keep unknown fields and break policy explicit.",
+    "--break-match-filters": "A mismatch can stop source iteration. Verify it interacts with the regular filter and per-input scope.",
+    "--age-limit": "Nonnegative age preference whose result depends on source metadata. Preserve the unknown-age state.",
+    "--download-archive": "Native path format requires explicit import/export care. Managed owner records provider/media IDs after successful publication.",
+    "--break-on-existing": "Requires archive evidence. Break can apply to the current input or wider traversal according to break-per-input.",
+    "--break-per-input": "Changes the reach of archive/filter termination across multiple input URLs. Validate independence between Batch entries.",
+    "--skip-playlist-after-errors": "Requires playlist iteration and an explicit failure count budget. Verify unavailable entries and per-input reset.",
+    "--max-downloads": "Global native success limit can span inputs. Expose bounded job expansion with explicit scope and stable IDs.",
+    "--concurrent-fragments": "Positive integer meaningful for native fragmented downloaders. Separate per-process fragment concurrency from global admission.",
+    "--limit-rate": "Positive byte rate per process/downloader. Multiple jobs do not share an aggregate cap.",
+    "--throttled-rate": "Native below-threshold behavior can trigger re-extraction. Bound retry amplification in a managed profile.",
+    "--retries": "Count or infinite upstream. Bound managed attempts and distinguish yt-dlp retries from job retries.",
+    "--file-access-retries": "Upstream file-access retries apply to its files. Managed store locks and app-owned publication have their own policy.",
+    "--fragment-retries": "Count or infinite upstream for fragmented downloads. Qualify incomplete output under fragment skip/abort policy.",
+    "--retry-sleep": "Keyed retry scope and fixed/linear/exponential expression. Validate syntax and cap managed delay and total time.",
+    "--skip-unavailable-fragments": "Native can create partial media. Managed success needs a compatible integrity policy and explicit warning or failure.",
+    "--abort-on-unavailable-fragments": "Opposite fragment decision. Verify error propagation, canceled retry and retained partial files.",
+    "--keep-fragments": "Fragment-capable transfer only. Keep owned paths and account for retained disk usage.",
+    "--buffer-size": "Positive byte expression. Test resize interaction and aggregate memory under bounded parallelism.",
+    "--http-chunk-size": "Byte count for native HTTP chunking. Behavior depends on range support and selected downloader.",
+    "--playlist-random": "Upstream lazy playlist disables shuffle. Preserve a deterministic reviewed selection and record ordering explicitly.",
+    "--lazy-playlist": "Streaming playlist behavior disables upstream shuffle and reverse. Avoid end-relative selection without a complete list.",
+    "--hls-use-mpegts": "HLS-specific. Test live and VOD defaults, container detection and interrupted playback.",
+    "--no-hls-use-mpegts": "Disables TS selection for HLS. Verify partial-file behavior and correct container probing.",
+    "--download-sections": "Requires FFmpeg for managed trimming. Existing single range is a subset of native repeated chapter regex, time range and source URL range semantics.",
+    "--downloader": "Keyed protocol-to-downloader mapping. Existing managed FFmpeg route is limited to eligible capture. Tool availability and leases apply.",
+    "--batch-file": "MTD import parses finite reviewed inputs. Native filename or stdin does not belong to Remote or scheduled jobs.",
+    "--paths": "Keyed home/temp/output-type root. Absolute output templates can override upstream path choice. MTD composes owned workspace paths.",
+    "--output": "Keyed template by output type. Empty/absolute templates and multi-output semantics can invalidate the app file contract; typed template subset needs preview.",
+    "--output-na-placeholder": "Template substitution for unavailable metadata. Sanitize reserved names and test collisions after expansion.",
+    "--trim-filenames": "Current builder caps length at 180 before extension. Validate actual Windows path length when folders and sidecars are included.",
+    "--force-overwrites": "Upstream implies no continuation. MTD prevents unauthorized replacement and retains original files on failed publication.",
+    "--no-force-overwrites": "Upstream differs from no-overwrites. Validate initial/intermediate/file-specific replacement policy and resume.",
+    "--continue": "Resumes partial files/fragments when available. Scope to the original workspace and tool identity.",
+    "--no-part": "Direct writes can be interpreted as final files after interruption. Require an isolated output contract.",
+    "--mtime": "Native Last-Modified timestamp differs from MTD creation time derived from publication metadata. Test both independently.",
+    "--no-mtime": "Existing VOD builder disables native mtime. MTD can assign creation time separately.",
+    "--write-info-json": "Native metadata can contain sensitive nested fields. MTD emits sanitized JSON through its own writer and covers a subset of the native file layout.",
+    "--no-write-info-json": "Explicit MTD option can disable sidecar output; central metadata policy remains a separate setting.",
+    "--write-comments": "Extractor-dependent. Upstream may imply writing info JSON; enforce sanitization and independent size limits.",
+    "--load-info-json": "Local approved JSON input only. Reject incompatible native execution claims if the file, credentials or URLs cannot be safely reviewed.",
+    "--cookies": "Native jar may be read and written. Managed auth prepares a temporary scoped copy and redacts paths and secrets.",
+    "--cookies-from-browser": "Native values depend on browser, keyring, profile and container. MTD uses its own supported local consent/import or bridge flow.",
+    "--rm-cache-dir": "Native directory deletion is distinct from MTD tool or thumbnail maintenance. Requires isolated app-owned CLI cache.",
+    "--write-thumbnail": "MTD covers a bounded single preview or explicit thumbnail tool. Exact native output filenames and timing differ.",
+    "--write-all-thumbnails": "Multiple potential outputs per media. Bound candidate count, dimensions and final artifact discovery.",
+    "--simulate": "Suppresses media download and writes in normal native simulation. Review combinations with explicit native output/update actions.",
+    "--skip-download": "Metadata/subtitle builders use this flag for targeted contracts. Native skip-download can still emit sidecars.",
+    "--print": "Native stage and template affect output and implied simulation. Managed VOD owns its separate after-move file marker.",
+    "--print-to-file": "Two arguments per occurrence; app-internal final path marker stays independent. Resolve local destination and review data sensitivity.",
+    "--dump-json": "Native per-entry JSON and implied simulation. Validate one-row-per-item semantics and redact any product-managed evidence.",
+    "--dump-single-json": "Managed metadata runner selects structured mode and sanitizes retained output. Native result can contain playlist JSON and source-sensitive fields.",
+    "--force-write-archive": "Requires an archive; native execution can update it during simulation. Keep outside MTD success-only archive semantics.",
+    "--progress-template": "Output type and format are owned by the managed parser contract. Keep its markers stable under other options.",
+    "--verbose": "Can expose config, source URLs and paths. Keep local-only with a reviewed redaction/retention policy.",
+    "--dump-pages": "Page content can contain secrets. Local use depends on an isolated non-secret run, bounded output and explicit review.",
+    "--write-pages": "Can persist private response bodies. Local fixture and destination review are required; never export through Diagnostics automatically.",
+    "--encoding": "Metadata builders already fix UTF-8. Native non-UTF-8 requires explicit framing and decoding policy.",
+    "--add-headers": "Repeated header field/value; credential headers are blocked by the current guard. Use scoped non-secret headers and independent credential ownership.",
+    "--max-sleep-interval": "Requires sleep-interval and must be greater than or equal to it. Verify the range with a deterministic clock.",
+    "--format": "Typed app quality selection uses a subset of native grammar. Validate format ID, multistream constraints and fallback before publishing a choice.",
+    "--format-sort-reset": "Resets the earlier accumulated native sort order. Test inherited/preset/explicit order.",
+    "--check-formats": "Native requests can probe format URLs. Check the actual selection and cap network impact.",
+    "--check-all-formats": "Probes a broader set than check-formats. Bound time and verify cancellation.",
+    "--merge-output-format": "Applies to merging and may have no effect when no merge is needed. Native slash-separated fallback containers exceed the existing single app value.",
+    "--write-subs": "Manual subtitles workflow; verify language availability, conversion and artifact ownership independently of automatic subtitles.",
+    "--write-auto-subs": "Source must publish automatic subtitles. Test combined source preference and overlapping languages.",
+    "--sub-langs": "Comma-separated language/regex inclusion and exclusion. Current MTD values are structured selections, a subset of native expression syntax.",
+    "--sub-format": "Native fallback chain. The subtitle-only form supplies format preference for conversion; verify artifact format and fallback.",
+    "--username": "Conflicts with netrc/netrc-cmd. Upstream can prompt if a password is absent; avoid hidden interactive waits.",
+    "--password": "Requires username upstream. Secure local input design must account for native process argv visibility.",
+    "--twofactor": "Requires source support and a credential session. Never persist one-time codes.",
+    "--netrc": "Conflicts with username and netrc-cmd. Native credential file stays local and out of shared profiles.",
+    "--netrc-location": "Netrc path matters when netrc authentication is enabled. Resolve filesystem scope before use.",
+    "--ap-mso": "Provider identifier must exist in the upstream operator list; extractor support varies.",
+    "--ap-password": "Requires ap-username upstream. Never persist or export values.",
+    "--client-certificate": "PEM certificate and compatible handler/server. Test wrong path, expired cert and missing key.",
+    "--client-certificate-key": "Depends on the certificate and compatible PEM key. Has no effect without certificate setup.",
+    "--client-certificate-password": "Depends on encrypted certificate/key material and request backend. Keep the secret outside persistent argv presentation.",
+    "--audio-format": "Requires extract-audio and compatible FFmpeg encoder. Native format grammar includes mappings.",
+    "--audio-quality": "Requires extraction/transcoding. Upstream accepts quality or bitrate syntax; selected encoder determines actual effect.",
+    "--remux-video": "Changes container without encoding if compatible. Upstream recode-video wins when both are set.",
+    "--recode-video": "Re-encodes using FFmpeg; requires explicit user intent, disk reserve and stream verification.",
+    "--embed-subs": "Requires supported subtitle source, FFmpeg and output container. Existing MTD validation limits supported combinations.",
+    "--embed-thumbnail": "Requires supported image and container; tool support varies. Test fallback and source preservation.",
+    "--embed-metadata": "May imply chapter embedding and conditional info-json attachment upstream. Keep metadata sanitization explicit.",
+    "--embed-chapters": "Can be implied by metadata or SponsorBlock marking. Validate container support and true negative override.",
+    "--embed-info-json": "Native attachment may contain credentials, URLs or local paths. Inspect a fixture against sanitized product expectations and actual MKV support.",
+    "--parse-metadata": "Repeated by stage, validates field mapping upstream. Protect app-owned final paths and scrub sensitive values before storing.",
+    "--replace-in-metadata": "Three ordered values per occurrence, including regex and replacement. Bound regex and preserve escaping/Unicode.",
+    "--concat-playlist": "Requires consistent compatible playlist streams and verified result identity. Conflicts with one-job/one-media assumptions.",
+    "--fixup": "Native repair policies depend on media and FFmpeg. Verify which policy runs and what it changes.",
+    "--convert-subs": "Requires compatible subtitle input and converter; native 'none' disables conversion. Existing pickers cover supported formats.",
+    "--convert-thumbnails": "Requires compatible image conversion backend; native 'none' disables conversion. Bound image dimensions and output type.",
+    "--split-chapters": "Produces multiple output files; require chapter metadata, FFmpeg and a multi-output commit contract.",
+    "--remove-chapters": "Repeated regex/timestamp selections require FFmpeg and verified output timing. Test invalid timestamps and interactions with SponsorBlock.",
+    "--force-keyframes-at-cuts": "Meaningful when cutting; can require re-encoding and more CPU/time. Compare stream fidelity and duration.",
+    "--sponsorblock-mark": "Existing Mark mode creates chapters when supported. Verify no matches, disabled categories and offline API.",
+    "--sponsorblock-remove": "Existing Remove mode requires FFmpeg and a compatible range/subtitle policy. Validate duration and media integrity.",
+    "--no-sponsorblock": "Clears native mark/remove sets. MTD explicit Off remains authoritative.",
+    "--sponsorblock-api": "Endpoint matters only when marks or removals are enabled. Require typed local endpoint policy and review source-ID disclosure.",
+    "--allow-dynamic-mpd": "Only DASH dynamic manifests. Verify timing, cancellation and extractor/downloader capability.",
+    "--hls-split-discontinuity": "HLS-specific format splitting can change available formats/results. Test live manifests with discontinuities.",
+    "--extractor-args": "Keyed backend-specific grammar and availability. Version the allowlist and exclude executable, unsupported and secret-bearing values from portable presets.",
+    "--no-live-from-start": "From-now capture is an existing typed policy implemented by omitting the positive flag, not by emitting this spelling.",
+    "--downloader-args": "Arbitrary downloader parameters may alter executable behavior and output ownership. Even an approved downloader needs a typed profile.",
+    "--postprocessor-args": "Arbitrary arguments alter FFmpeg or postprocessor behavior. Expose bounded typed codecs and transforms only.",
+    "--no-write-subs": "A typed disabled manual-subtitle choice is represented by omission. Validate manual and automatic sources independently.",
+    "--no-write-auto-subs": "A typed disabled automatic-subtitle choice is represented by omission. Preserve enabled manual subtitles.",
+    "--no-embed-subs": "A sidecar or disabled mode omits the native embed option. Verify independent FFmpeg placement with the selected container.",
+    "--no-remote-components": "Native reset is a proposed managed default policy. The 1.4.1 builders do not explicitly emit this spelling.",
+    "--no-plugin-dirs": "Proposed managed plugin isolation policy. The 1.4.1 builders do not explicitly emit this spelling; verify default plugin discoverability in #111.",
+    "--bidi-workaround": "Console option depends on external rendering tools and platform availability. Do not promise Windows playback or managed output support.",
+    "--write-webloc-link": "Native can create a webloc artifact; handling as an Internet shortcut depends on the macOS association.",
+    "--write-desktop-link": "Native can create a desktop-entry artifact; handling the entry depends on the desktop environment.",
+    "--no-overwrites": "The VOD builder emits this first, and final placement has app-owned path policy. Additional arguments must never reassess an owned destination.",
+    "--progress": "The VOD/LIVE builder uses an owned progress protocol. Keep user logging preferences independent of parser markers.",
+    "--compat-options": "Native set mutation can alter defaults across many categories. Use only a reviewed local subset whose effects are fully known.",
+    "--prefer-insecure": "Native preference for unencrypted transfer has no MTD route. Keep managed transport policy scoped to supported secure behavior.",
+    "--legacy-server-connect": "Upstream legacy TLS handshake option has no MTD route while secure connection policy is required."
+  },
+  "baselineUses": {
+    "Built-in": {
+      "note": "A production builder emits this spelling for its managed contract. User control and full native grammar vary by row.",
+      "options": "--ignore-errors --flat-playlist --no-playlist --yes-playlist --skip-download --dump-single-json --ignore-config --live-from-start --progress --newline --progress-template --progress-delta --no-simulate --print --list-extractors --extractor-descriptions --download-sections --merge-output-format --downloader --paths --output --windows-filenames --trim-filenames --no-overwrites --no-mtime --cookies --write-subs --write-auto-subs --sub-format --sub-langs --convert-subs --format --embed-chapters --sponsorblock-mark --sponsorblock-remove --socket-timeout --ffmpeg-location --js-runtimes --encoding --no-warnings"
+    },
+    "MTD behavior": {
+      "note": "Existing application behavior covers a limited equivalent. See the row for semantic differences.",
+      "options": "--update --update-to --no-update --no-config-locations --no-live-from-start --no-flat-playlist --wait-for-video --no-wait-for-video --batch-file --no-batch-file --write-info-json --no-write-info-json --clean-info-json --no-cookies --cookies-from-browser --no-cookies-from-browser --write-thumbnail --no-write-thumbnail --no-write-subs --no-write-auto-subs --embed-subs --no-embed-subs --no-sponsorblock --extract-audio --audio-format --remux-video --recode-video"
+    }
+  }
+}
