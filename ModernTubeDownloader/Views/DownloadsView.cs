@@ -587,7 +587,7 @@ internal sealed partial class DownloadsView : UserControl
             }
             var playlist = await services.Metadata.AnalyzePlaylistAsync(normalized, lifetimeCancellation.Token);
             var selection = new PlaylistSelection(playlist);
-            services.Queue.AddRangeSkippingDuplicates(selection.CreateQueueItems(preset, request.RequestedContainer,
+            services.Queue.AddRangeSkippingDuplicates(DownloadPreparation.PreparePlaylist(selection, preset, request.RequestedContainer,
                 subtitles: services.Settings.Current.SubtitleDefaults,
                 sponsorBlock: services.Settings.Current.SponsorBlockDefaults));
         }
@@ -600,9 +600,8 @@ internal sealed partial class DownloadsView : UserControl
                 LiveRequested?.Invoke(this, new LiveNavigationRequest(normalized, metadata, availability));
                 return;
             }
-            var formats = FormatSelector.Select(metadata, preset, request.RequestedContainer);
             services.Queue.AddRangeSkippingDuplicates([
-                DownloadQueueItem.FromMetadata(metadata, preset, formats, request.RequestedContainer,
+                DownloadPreparation.PrepareVideo(metadata, preset, request.RequestedContainer,
                     subtitles: services.Settings.Current.SubtitleDefaults,
                     sponsorBlock: services.Settings.Current.SponsorBlockDefaults)]);
         }
@@ -902,15 +901,13 @@ internal sealed partial class DownloadsView : UserControl
                 return;
             }
             var selectedContainer = SelectedContainer();
-            var selection = FormatSelector.Select(analyzedMetadata, selected.Value, selectedContainer);
             if (!CanQueueWithEnhancements(requestedRange, out var enhancementError))
             {
                 feedback.Text = enhancementError;
                 return;
             }
-            var item = DownloadQueueItem.FromMetadata(analyzedMetadata, selected.Value, selection, selectedContainer,
-                requestedRange, currentSubtitles, currentSponsorBlock);
-            preparedPreset?.ApplyOutput(item);
+            var item = DownloadPreparation.PrepareVideo(analyzedMetadata, selected.Value, selectedContainer,
+                requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset);
             if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text)) return;
             if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
             {
@@ -943,10 +940,9 @@ internal sealed partial class DownloadsView : UserControl
                 playlistPreview.SetFeedback(enhancementError);
                 return;
             }
-            var candidates = selection.CreateQueueItems(playlistPreview.SelectedPreset, playlistPreview.SelectedContainer,
-                requestedRange, currentSubtitles, currentSponsorBlock);
-            if (preparedPreset is { } preset)
-                foreach (var candidate in candidates) preset.ApplyOutput(candidate);
+            var candidates = DownloadPreparation.PreparePlaylist(selection,
+                playlistPreview.SelectedPreset, playlistPreview.SelectedContainer,
+                requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset);
             if (!await ConfirmHistoryDuplicatesAsync(candidates.Select(item => item.SourceUrl), text["Batch.Add"])) return;
             var result = services.Queue.AddRangeSkippingDuplicates(candidates);
             var unavailable = selection.Playlist.Entries.Count(entry => !entry.IsAvailable);

@@ -1,5 +1,5 @@
 using System.Text;
-using System.Text.Json;
+using ModernTubeDownloader.Core.YtDlp;
 
 namespace ModernTubeDownloader.Utilities;
 
@@ -32,30 +32,20 @@ public static class CommandLineArgumentTokenizer
         "--update", "--update-to", "-U"
     };
 
-    private sealed record OptionGroup(string[] Options, int Arity);
-    private sealed record OptionCatalog(string UpstreamCommit, string SourceSha256, OptionGroup[] Groups);
-    private static readonly OptionGroup[] Groups = LoadCatalog();
-    private static readonly Dictionary<string, OptionGroup> Options = Groups.SelectMany(g => g.Options.Select(o => (o, g)))
-        .ToDictionary(p => p.o, p => p.g, StringComparer.Ordinal);
-    private static OptionGroup[] LoadCatalog()
-    {
-        using var stream = typeof(CommandLineArgumentTokenizer).Assembly.GetManifestResourceStream("ModernTubeDownloader.Resources.YtDlpOptions.json")
-            ?? throw new InvalidOperationException("Missing reviewed yt-dlp option catalog.");
-        return JsonSerializer.Deserialize<OptionCatalog>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Groups;
-    }
+    private static YtDlpOptionCatalog Catalog => YtDlpOptionCatalog.ReviewedLegacy;
     private static ArgumentException Reject(string reason) => new CustomArgumentException(reason);
-    private static OptionGroup Resolve(string option)
+    private static YtDlpOptionDefinition Resolve(string option)
     {
-        if (Options.TryGetValue(option, out var exact)) return exact;
-        var matches = Options.Where(p => p.Key.StartsWith(option, StringComparison.Ordinal)).Select(p => p.Value).Distinct().ToArray();
+        if (Catalog.FindExact(option) is { } exact) return exact;
+        var matches = Catalog.Options.Where(group => group.Spellings.Any(
+            spelling => spelling.StartsWith(option, StringComparison.Ordinal))).ToArray();
         return matches.Length switch { 1 => matches[0], 0 => throw Reject("unknown-option"), _ => throw Reject("ambiguous-option") };
     }
-    private static void Validate(OptionGroup group, string? value)
+    private static void Validate(YtDlpOptionDefinition group, string? value)
     {
         // Resolve aliases to their shared optparse option identity, never echo an attached credential.
-        var canonical = group.Options.FirstOrDefault(o => o.StartsWith("--", StringComparison.Ordinal)) ?? group.Options[0];
-        if (group.Options.Any(ForbiddenOptions.Contains)) throw Reject("managed:" + canonical);
-        if (group.Options.Contains("--add-headers", StringComparer.Ordinal) || group.Options.Contains("--add-header", StringComparer.Ordinal))
+        if (group.Spellings.Any(ForbiddenOptions.Contains)) throw Reject("managed:" + group.Name);
+        if (group.Spellings.Contains("--add-headers", StringComparer.Ordinal) || group.Spellings.Contains("--add-header", StringComparer.Ordinal))
         {
             var name = (value ?? "").Split(':', 2)[0].Trim();
             if (name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ||
@@ -84,7 +74,7 @@ public static class CommandLineArgumentTokenizer
             {
                 for (var character = 1; character < token.Length; character++)
                 {
-                    if (!Options.TryGetValue("-" + token[character], out var group)) throw Reject("unknown-option");
+                    if (Catalog.FindExact("-" + token[character]) is not { } group) throw Reject("unknown-option");
                     var attached = character + 1 < token.Length ? token[(character + 1)..] : null;
                     Validate(group, attached ?? (index + 1 < tokens.Count ? tokens[index + 1] : null));
                     if (group.Arity == 0) continue;

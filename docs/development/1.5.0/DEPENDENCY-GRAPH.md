@@ -12,7 +12,7 @@ flowchart LR
     n109 --> n120["#120 Remote API"] & n121["#121 TLS and pairing"]
     n120 & n121 --> n122["#122 PWA"] & n123["#123 Mobile Web UX"]
     n109 & n110 --> n124["#124 Dual-mode ADR"] & n130["#130 Shared Core"]
-    n124 -->|Local runtime proof| n131["#131 Packaged phone runtime"]
+    n110 --> n131["#131 Stage 2C • Local runtime proof"]
     n130 & n131 --> n132["#132 Local queue and storage"]
     n132 --> n133["#133 Standalone Android UI"]
     n124 & n120 & n121 --> n125["#125 Android Remote Mode"]
@@ -44,7 +44,7 @@ flowchart LR
 | [#123](https://github.com/ProGraMajster/ModernTubeDownloader/issues/123) | #120, #121 | Bounded mobile workflows and safe opt-in notifications. |
 | [#124](https://github.com/ProGraMajster/ModernTubeDownloader/issues/124) | #109, #110 | Dual-mode ADR, staged local runtime proof and separate Remote proof when the API and TLS contracts are available. |
 | [#130](https://github.com/ProGraMajster/ModernTubeDownloader/issues/130) | #109, #110 | Platform-neutral Core and execution-target boundary. Coordinate resolver work with #111. |
-| [#131](https://github.com/ProGraMajster/ModernTubeDownloader/issues/131) | #124 | Self-contained Python/yt-dlp/FFmpeg/FFprobe/JS/EJS runtime; the relevant handoff is #124's local proof. |
+| [#131](https://github.com/ProGraMajster/ModernTubeDownloader/issues/131) | #110 | Standalone Stage 2C Python/yt-dlp/FFmpeg/FFprobe/JS/EJS proof, using #124's Local design constraints. |
 | [#132](https://github.com/ProGraMajster/ModernTubeDownloader/issues/132) | #130, #131 | Authoritative phone queue, OS lifecycle and verified artifact publication. |
 | [#133](https://github.com/ProGraMajster/ModernTubeDownloader/issues/133) | #132 | Native standalone workflows and visible, explicit execution targets. |
 | [#125](https://github.com/ProGraMajster/ModernTubeDownloader/issues/125) | #120, #121, #124 | Optional Remote Mode in the same Android app, using the PC queue. |
@@ -59,6 +59,6 @@ flowchart LR
 
 #112 coordinates editor integration with #113–#118 while the implementation slices share #111 as their prerequisite. #127 coordinates retention and disk inventory with #126 and final backup payload contracts with persisted feature owners.
 
-Local design under #124/#130 uses the #109/#110 baseline and can proceed while external v1.4.1 checks are still open. Record the standalone runtime proof as a distinct #124 milestone so #131 can proceed while the ADR's Remote evaluation awaits #120/#121. #130 and #131 can advance in parallel after the relevant design and runtime evidence. Integrate both modes for #134, retaining Local as a first-class product goal if either mode encounters a blocker. Desktop/PWA release qualification proceeds through #129 separately.
+Local design under #124/#130 uses the #109/#110 baseline and can proceed while external v1.4.1 checks are still open. Stage 2C #131 supplies Local evidence to #124 while the ADR's separate Remote evaluation can await #120/#121. GitHub now links #131 to #110 directly. #130 and #131 can advance independently after the relevant design inputs. Integrate both modes for #134, retaining Local as a first-class product goal if either mode encounters a blocker. Desktop/PWA release qualification proceeds through #129 separately. [Stage 2C plan](ANDROID-RUNTIME-POC-PLAN.md)
 
 [Existing stabilization evidence in #108](https://github.com/ProGraMajster/ModernTubeDownloader/issues/108) retains #8, #9, #23, #78, #79 and #98 in their existing scope. #11, #12, #13, #17, #63 and #66 are reused baselines. [GitHub sub-issue API](https://docs.github.com/en/rest/issues/sub-issues) · [Dependency API](https://docs.github.com/en/rest/issues/issue-dependencies)

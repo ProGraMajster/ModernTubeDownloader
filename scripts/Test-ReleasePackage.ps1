@@ -14,7 +14,7 @@ try {
             throw "Forbidden or unsafe package entry: $name"
         }
     }
-    foreach ($required in @('ModernTubeDownloader.exe', 'ModernTubeDownloader.dll', 'ModernFormsNext.dll', 'ModernTubeDownloader.Authentication.dll',
+    foreach ($required in @('ModernTubeDownloader.exe', 'ModernTubeDownloader.dll', 'ModernTubeDownloader.Core.dll', 'ModernFormsNext.dll', 'ModernTubeDownloader.Authentication.dll',
         'native-host/ModernTubeDownloader.NativeHost.exe', 'native-host/ModernTubeDownloader.NativeHost.dll',
         'updater/ModernTubeDownloader.Updater.exe', 'updater/ModernTubeDownloader.Updater.dll', 'UPDATES.md', 'TRAY_AND_STARTUP.md', 'BATCH_IMPORT.md', 'PERSONALIZATION.md', 'COOKIE_SYNC.md',
         'ONBOARDING.md', 'FILE_ORGANIZER_SAFETY.md', 'STARTUP_UPDATE_POLICY.md', 'LOCALIZATION_COVERAGE.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')) {
@@ -37,6 +37,10 @@ try {
     if (@($appDeps.libraries.PSObject.Properties.Name -like 'ModernTubeDownloader.Updater/*').Count -or
         @($runnerDeps.libraries.PSObject.Properties.Name -like 'ModernTubeDownloader.Updater/*').Count -ne 1) {
         throw 'The GUI and external updater dependencies are not isolated.'
+    }
+    if (@($appDeps.libraries.PSObject.Properties.Name -like 'ModernTubeDownloader.Core/*').Count -ne 1 -or
+        @($runnerDeps.libraries.PSObject.Properties.Name -like 'ModernTubeDownloader.Core/*').Count) {
+        throw 'Core must be a GUI dependency and the updater must remain independent.'
     }
     foreach ($config in @('ModernTubeDownloader.runtimeconfig.json', 'updater/ModernTubeDownloader.Updater.runtimeconfig.json', 'native-host/ModernTubeDownloader.NativeHost.runtimeconfig.json')) {
         if (@($packageJson[$config].runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App').Count -ne 1) {

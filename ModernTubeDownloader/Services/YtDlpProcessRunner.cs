@@ -1,3 +1,4 @@
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 
@@ -13,7 +14,7 @@ public sealed class YtDlpProcessRunner(
     public Task ExecuteAuthenticationAttemptAsync(string url, Func<Task> attempt, CancellationToken token) =>
         authentication is null ? attempt() : authentication.ExecuteAsync(url, async () =>
         { await attempt().ConfigureAwait(false); return true; }, token, retryAtAttemptBoundary: true);
-    public async Task<ProcessRunResult> RunAsync(
+    public Task<ProcessRunResult> RunAsync(
         IReadOnlyList<string> arguments,
         Action<string>? standardOutputLine = null,
         Action<string>? standardErrorLine = null,
@@ -22,17 +23,40 @@ public sealed class YtDlpProcessRunner(
     {
         var boundary = arguments.ToList().IndexOf("--");
         var sourceUrl = boundary >= 0 && boundary + 1 < arguments.Count ? arguments[boundary + 1] : null;
-        return authentication is not null && sourceUrl is not null
-            ? await authentication.ExecuteAsync(sourceUrl, () => RunInvocationAsync(arguments, standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg), cancellationToken).ConfigureAwait(false)
-            : await RunInvocationAsync(arguments, standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg).ConfigureAwait(false);
+        return RunWithAuthenticationAsync(arguments, boundary, sourceUrl, standardOutputLine, standardErrorLine,
+            cancellationToken, requireFfmpeg, arguments.Contains("--dump-single-json"));
     }
-    private async Task<ProcessRunResult> RunInvocationAsync(IReadOnlyList<string> arguments, Action<string>? standardOutputLine,
-        Action<string>? standardErrorLine, CancellationToken cancellationToken, bool requireFfmpeg)
+
+    internal Task<ProcessRunResult> RunManagedAsync(YtDlpOperationContract operation, string sourceUrl,
+        IReadOnlyList<string> arguments, Action<string>? standardOutputLine = null,
+        Action<string>? standardErrorLine = null, CancellationToken cancellationToken = default)
+    {
+        var boundary = arguments.Count - 2;
+        if (boundary < 0 || arguments[boundary] != "--" || arguments[boundary + 1] != sourceUrl)
+            throw new InvalidOperationException("The managed yt-dlp invocation must end with its source URL.");
+        return RunWithAuthenticationAsync(arguments, boundary, sourceUrl, standardOutputLine, standardErrorLine,
+            cancellationToken, operation.RequiredTools.HasFlag(YtDlpToolRequirement.Ffmpeg),
+            operation.Result == YtDlpResultKind.MetadataJson);
+    }
+
+    private async Task<ProcessRunResult> RunWithAuthenticationAsync(IReadOnlyList<string> arguments, int boundary,
+        string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
+        CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput)
+    {
+        Task<ProcessRunResult> Run() => RunInvocationAsync(arguments, boundary, sourceUrl,
+            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput);
+
+        return authentication is not null && sourceUrl is not null
+            ? await authentication.ExecuteAsync(sourceUrl, Run, cancellationToken).ConfigureAwait(false)
+            : await Run().ConfigureAwait(false);
+    }
+
+    private async Task<ProcessRunResult> RunInvocationAsync(IReadOnlyList<string> arguments, int boundary,
+        string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
+        CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput)
     {
         await using var tool = await toolManager.AcquireAsync(ExternalToolKind.YtDlp, cancellationToken).ConfigureAwait(false);
         await using var javaScriptRuntime = await toolManager.AcquireAsync(ExternalToolKind.Deno, cancellationToken).ConfigureAwait(false);
-        var boundary = arguments.ToList().IndexOf("--");
-        var sourceUrl = boundary >= 0 && boundary + 1 < arguments.Count ? arguments[boundary + 1] : null;
         using var auth = sourceUrl is not null ? authentication?.Prepare(sourceUrl) : null;
         var authenticated = arguments.ToList();
         if (auth is not null)
@@ -49,27 +73,30 @@ public sealed class YtDlpProcessRunner(
         {
             await using var ffmpeg = await toolManager.AcquireAsync(ExternalToolKind.Ffmpeg, cancellationToken).ConfigureAwait(false);
             return await RunWithFfmpegAsync(ffmpeg.ExecutablePath, tool.ExecutablePath, effectiveArguments,
-                safeOutput, safeError, cancellationToken, auth).ConfigureAwait(false);
+                safeOutput, safeError, cancellationToken, auth, structuredOutput).ConfigureAwait(false);
         }
-        return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken, auth).ConfigureAwait(false);
+        return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken,
+            auth, structuredOutput).ConfigureAwait(false);
     }
 
     private Task<ProcessRunResult> RunWithFfmpegAsync(string ffmpegPath, string ytDlpPath,
         IReadOnlyList<string> arguments, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
-        CancellationToken cancellationToken, AuthenticationInvocation? auth)
+        CancellationToken cancellationToken, AuthenticationInvocation? auth, bool structuredOutput)
     {
         var effective = new List<string>(arguments.Count + 2) { "--ffmpeg-location", Path.GetDirectoryName(ffmpegPath)! };
         effective.AddRange(arguments);
-        return RunProcessAsync(ytDlpPath, effective, standardOutputLine, standardErrorLine, cancellationToken, auth);
+        return RunProcessAsync(ytDlpPath, effective, standardOutputLine, standardErrorLine, cancellationToken,
+            auth, structuredOutput);
     }
 
     private async Task<ProcessRunResult> RunProcessAsync(string executablePath, IReadOnlyList<string> effectiveArguments,
-        Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken, AuthenticationInvocation? auth)
+        Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken,
+        AuthenticationInvocation? auth, bool structuredOutput)
     {
         var result = await processRunner.RunAsync(
             new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine, StandardErrorLine: standardErrorLine)
             {
-                OutputMode = effectiveArguments.Contains("--dump-single-json") ? ProcessOutputMode.Structured : ProcessOutputMode.Stream
+                OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream
             },
             cancellationToken).ConfigureAwait(false);
 

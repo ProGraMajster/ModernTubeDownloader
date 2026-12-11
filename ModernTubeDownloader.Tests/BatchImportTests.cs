@@ -51,6 +51,27 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
     };
 
     [Fact]
+    public async Task InvalidBatchOptionsAreRejectedBeforeRecordingAnAdmissionIntent()
+    {
+        await using var f = new Fixture();
+        using var service = f.Service();
+        f.Settings.Current.FinalOutputDirectory = f.Root;
+        var session = await service.ImportTextAsync("https://example.test/a", "360", PreferredVideoContainer.Mp4);
+        await service.SetDestinationAsync(session, f.Root, "options", false);
+        await service.StartAsync(session);
+        Assert.Equal(BatchEntryStatus.Ready, Assert.Single(session.Snapshot()).Status);
+        f.Settings.Current.SponsorBlockDefaults = new() { Mode = SponsorBlockMode.Mark };
+
+        Assert.Equal(0, await service.AddReadyAsync(session));
+        Assert.Empty(f.Queue.Snapshot());
+        var row = Assert.Single((await f.Store.LoadAsync(session.Id)).Snapshot());
+        Assert.Equal(BatchEntryStatus.Failed, row.Status);
+        Assert.Equal("Batch.Error.Options", row.ErrorKey);
+        Assert.False(row.AdmissionPending);
+        Assert.Null(row.QueueItemId);
+    }
+
+    [Fact]
     public async Task NamedPresetSurvivesReopeningAndPreservesExplicitBatchOptions()
     {
         await using var f = new Fixture();

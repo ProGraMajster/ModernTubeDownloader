@@ -3,9 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ModernFormsNext.Testing;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
+using ModernTubeDownloader.Views;
 using ModernTubeDownloader.WebRemote;
 using QRCoder;
 using SkiaSharp;
@@ -14,6 +16,90 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed class WebRemoteIntegrationTests
 {
+    [Theory]
+    [InlineData(false, "720", PreferredVideoContainer.Mp4)]
+    [InlineData(true, "1080", PreferredVideoContainer.Mkv)]
+    public async Task EquivalentDesktopBatchAndRemoteInputsPrepareTheSameMediaJob(
+        bool modern, string quality, PreferredVideoContainer container)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mtd-admission-parity", Guid.NewGuid().ToString("N"));
+        var paths = AppPaths.Create(root);
+        await ConfigureFakeToolsAsync(paths);
+        using var services = AppServices.Create(paths, deferWorkStart: true);
+        try
+        {
+            const string url = "https://www.youtube.com/watch?v=admission-parity";
+            var settings = services.Settings.Current;
+            settings.EnableWebRemote = true;
+            settings.WebRemoteBindAddress = "127.0.0.1";
+            settings.WebRemotePort = FreeLoopbackPort();
+            settings.FinalOutputDirectory = Path.Combine(root, "output");
+            settings.SubtitleDefaults = new() { Enabled = true, Languages = ["en"] };
+            await services.Settings.SaveAsync();
+            await services.Tools.Initialization;
+
+            DownloadQueueItem desktop;
+            using (var host = ModernFormsTestHost.Create())
+            {
+                services.Appearance.Initialize();
+                var view = new DownloadsView(services, useDashboard: modern);
+                host.Show(view, 1280, 900);
+#pragma warning disable xUnit1031 // Keep the presentation fixture on its owning thread.
+                view.AcceptExternalRequestAsync(new(url, AutoAnalyze: true, AutoQueue: true,
+                    RequestedQualityPresetId: quality, RequestedContainer: container)).GetAwaiter().GetResult();
+#pragma warning restore xUnit1031
+                desktop = Assert.Single(services.Queue.Snapshot());
+            }
+            Assert.True(services.Queue.Remove(desktop.Id));
+
+            var session = await services.Batch.ImportTextAsync(url, quality, container);
+            await services.Batch.SetDestinationAsync(session, settings.FinalOutputDirectory, "admission", false);
+            await services.Batch.StartAsync(session);
+            var entry = Assert.Single(session.Snapshot());
+            Assert.Equal(0, await services.Batch.AddReadyAsync(session, new HashSet<Guid>()));
+            Assert.Equal(1, await services.Batch.AddReadyAsync(session, new HashSet<Guid> { entry.Id }));
+            var batch = Assert.Single(services.Queue.Snapshot());
+            Assert.Equal(entry.Id, batch.Id);
+            Assert.Equal(settings.FinalOutputDirectory, batch.OutputDirectory);
+            Assert.True(services.Queue.Remove(batch.Id));
+
+            await WaitUntilAsync(() => services.WebRemote.IsRunning, TimeSpan.FromSeconds(10));
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{settings.WebRemotePort}/") };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", services.WebRemote.Token);
+            using var response = await client.PostAsJsonAsync("/api/queue/add", new
+            {
+                url, quality, container = container.ToString(), rangeMode = "full", useSubtitleDefaults = true
+            });
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            var remote = Assert.Single(services.Queue.Snapshot());
+
+            Assert.Equal(quality, desktop.QualityPresetId);
+            Assert.Equal(container, desktop.PreferredVideoContainer);
+            Assert.Equal(["en"], desktop.SubtitleOptions.Languages);
+            Assert.Equal(EffectiveMedia(desktop), EffectiveMedia(batch));
+            Assert.Equal(EffectiveMedia(desktop), EffectiveMedia(remote));
+            await services.Queue.SaveAsync();
+            var durable = new QueuePersistenceService(paths, new NullAppLogger());
+            Assert.Equal(remote.Id, Assert.Single(await durable.LoadAsync()).Id);
+        }
+        finally
+        {
+            try { await services.ShutdownAsync(); }
+            finally
+            {
+                services.Dispose();
+                Directory.Delete(root, true);
+            }
+        }
+
+        static string EffectiveMedia(DownloadQueueItem item) => JsonSerializer.Serialize(new
+        {
+            item.VideoId, item.SourceUrl, item.Title, item.DurationSeconds, item.QualityPresetId,
+            item.PreferredVideoContainer, item.SelectedFormats, item.RequestedRange, item.SubtitleOptions,
+            item.SponsorBlockOptions
+        });
+    }
+
     [Fact]
     public async Task RemotePresetsAndPriorityUseGuardedCanonicalStateAndLivePaging()
     {

@@ -106,19 +106,16 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
     {
         var options = preset.Options;
         ValidateOptions(options);
-        var quality = QualityPreset.Find(explicitQuality ?? options.Quality ?? settings.DefaultQualityPresetId);
-        var container = explicitContainer ?? options.Container ?? settings.PreferredVideoContainer;
-        var subtitles = (explicitSubtitles ?? options.Subtitles ?? settings.SubtitleDefaults).Copy();
-        var sponsor = (explicitSponsorBlock ?? options.SponsorBlock ?? settings.SponsorBlockDefaults).Copy();
-        if (!subtitles.Enabled) subtitles = new SubtitleOptions();
-        if (sponsor.Mode == SponsorBlockMode.Off) sponsor = new SponsorBlockOptions();
-        subtitles.Validate();
-        sponsor.ToYtDlpCategories();
-        DownloadOptionCompatibilityValidator.EnsureSupported(range, subtitles, sponsor, container);
+        var preferences = DownloadPreferenceResolver.Resolve(
+            new(QualityPreset.Find(settings.DefaultQualityPresetId), settings.PreferredVideoContainer,
+                settings.SubtitleDefaults, settings.SponsorBlockDefaults, new(settings.StoreMetadataJson,
+                    settings.SaveMetadataJsonSidecar, settings.SetFileCreationTimeFromMediaPublishDate, settings.DownloadThumbnail)),
+            new(options.Quality, options.Container, options.Subtitles, options.SponsorBlock, options.StoreMetadata,
+                options.WriteSidecar, options.UsePublishDate, options.IncludeThumbnail),
+            new(explicitQuality, explicitContainer, explicitSubtitles, explicitSponsorBlock), range);
         var directory = DownloadOutputPolicy.NormalizeDirectory(explicitDirectory ?? options.Directory ?? settings.FinalOutputDirectory);
-        return new(preset.Name, quality, container, subtitles, sponsor, directory,
-            new(options.StoreMetadata ?? settings.StoreMetadataJson, options.WriteSidecar ?? settings.SaveMetadataJsonSidecar,
-                options.UsePublishDate ?? settings.SetFileCreationTimeFromMediaPublishDate, options.IncludeThumbnail ?? settings.DownloadThumbnail));
+        return new(preset.Name, preferences.Quality, preferences.Container, preferences.Subtitles,
+            preferences.SponsorBlock, directory, preferences.Output);
     }
 
     private static void ValidateOptions(DownloadPresetOptions options)

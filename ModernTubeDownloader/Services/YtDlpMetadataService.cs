@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Utilities;
@@ -25,33 +26,19 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         if (checkSource)
         {
             var bounded = arguments.ToList();
-            var end = bounded.IndexOf("--");
+            var end = bounded.Count - 2;
             bounded.InsertRange(end, ["--flat-playlist", "--playlist-end", "50", "--socket-timeout", "20"]);
             if (IsPlaylistUrl(normalizedUrl)) bounded[bounded.IndexOf("--no-playlist")] = "--yes-playlist";
             arguments = bounded;
         }
 
-        var result = await runner.RunAsync(arguments, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var json = result.StandardOutput.LastOrDefault(line => !string.IsNullOrWhiteSpace(line));
-        if (string.IsNullOrWhiteSpace(json))
-            throw new InvalidDataException("yt-dlp completed without returning metadata JSON.");
-
-        try
-        {
-            var metadata = JsonSerializer.Deserialize<VideoMetadata>(json, JsonDefaults.Options)
-                ?? throw new InvalidDataException("yt-dlp returned an empty metadata object.");
-            metadata.RawJson = json;
-            metadata.OriginalUrl ??= normalizedUrl;
-            if (string.IsNullOrWhiteSpace(metadata.WebpageUrl))
-                metadata.WebpageUrl = normalizedUrl;
-            logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Match, DiagnosticOutcome.Completed,
-                ParentOperationId: ProcessLogContext.ParentOperationId, Counts: new(Items: metadata.Formats.Count)));
-            return metadata;
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidDataException("yt-dlp returned malformed metadata JSON.", ex);
-        }
+        var operation = YtDlpOperationContract.For(checkSource ? YtDlpOperation.SourcePreview : YtDlpOperation.Metadata);
+        var result = await runner.RunManagedAsync(operation, normalizedUrl, arguments,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl);
+        logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Match, DiagnosticOutcome.Completed,
+            ParentOperationId: ProcessLogContext.ParentOperationId, Counts: new(Items: metadata.Formats.Count)));
+        return metadata;
     }
 
     public async Task<PlaylistMetadata> AnalyzePlaylistAsync(string sourceUrl, CancellationToken cancellationToken = default,
@@ -66,8 +53,8 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         timeout.CancelAfter(PlaylistAnalysisTimeout);
         try
         {
-            var result = await runner.RunAsync(BuildPlaylistArguments(normalizedUrl, settings.Current.CustomYtDlpArguments,
-                    false, null),
+            var result = await runner.RunManagedAsync(YtDlpOperationContract.For(YtDlpOperation.PlaylistMetadata), normalizedUrl,
+                BuildPlaylistArguments(normalizedUrl, settings.Current.CustomYtDlpArguments, false, null),
                 cancellationToken: timeout.Token).ConfigureAwait(false);
             var json = result.StandardOutput.LastOrDefault(line => !string.IsNullOrWhiteSpace(line));
             if (string.IsNullOrWhiteSpace(json))

@@ -1,7 +1,5 @@
 namespace ModernTubeDownloader.Models;
 
-public sealed record DownloadOutputOptions(bool StoreMetadata, bool WriteSidecar, bool UsePublishDate, bool IncludeThumbnail);
-
 internal sealed record DownloadPresetOptions(
     string? Quality = null,
     PreferredVideoContainer? Container = null,

@@ -9,6 +9,7 @@ $repositoryRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $solutionPath = Join-Path $repositoryRoot 'ModernTubeDownloader.slnx'
 $applicationProject = Join-Path $repositoryRoot 'ModernTubeDownloader\ModernTubeDownloader.csproj'
 $testProject = Join-Path $repositoryRoot 'ModernTubeDownloader.Tests\ModernTubeDownloader.Tests.csproj'
+$coreTestProject = Join-Path $repositoryRoot 'ModernTubeDownloader.Core.Tests\ModernTubeDownloader.Core.Tests.csproj'
 $propertiesPath = Join-Path $repositoryRoot 'Directory.Build.props'
 [xml] $properties = Get-Content -LiteralPath $propertiesPath -Raw
 $versionNode = $properties.SelectSingleNode('/Project/PropertyGroup/Version')
@@ -108,6 +109,7 @@ if (-not $DevelopmentPackage) {
         Invoke-DotNet -Arguments (@('build', $solutionPath, '-c', $configuration, '--no-restore', '-warnaserror') + $serialBuildProperties)
         $resultsRoot = Join-Path $artifactsRoot "validation\$validationRun\$configuration"
         Invoke-DotNet -Arguments (@('test', $testProject, '-c', $configuration, '--no-build', '--no-restore', '--logger', 'console;verbosity=minimal', '--logger', 'trx;LogFileName=release-validation.trx', '--results-directory', $resultsRoot, '--blame-hang-timeout', '3m', '--blame-hang-dump-type', 'none') + $serialBuildProperties)
+        Invoke-DotNet -Arguments (@('test', $coreTestProject, '-c', $configuration, '--no-build', '--no-restore', '--logger', 'trx;LogFileName=core-validation.trx', '--results-directory', $resultsRoot) + $serialBuildProperties)
         & (Join-Path $PSScriptRoot 'Assert-TestResults.ps1') -ResultsDirectory $resultsRoot
     }
     Push-Location $repositoryRoot

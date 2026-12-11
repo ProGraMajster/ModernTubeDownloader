@@ -58,7 +58,14 @@
       "context": "Owning workflow",
       "test": "B1 tool version and lease",
       "note": "YtDlpProcessRunner injects the leased Deno path. Runtime availability and compatibility are owned by ToolManager.",
-      "options": "--js-runtimes --no-js-runtimes --ffmpeg-location"
+      "options": "--js-runtimes --no-js-runtimes"
+    },
+    {
+      "route": "Managed",
+      "context": "Owning workflow",
+      "test": "B1 tool version and lease",
+      "note": "The Windows adapter binds the leased FFmpeg installation directory for invocations that require FFmpeg. ffmpeg-location selects FFmpeg or its containing directory; FFprobe is validated with the tool set. Deno uses js-runtimes independently.",
+      "options": "--ffmpeg-location"
     },
     {
       "route": "Direct",

@@ -14,6 +14,7 @@
   <ItemGroup>
     <EmbeddedResource Include="InstallerMessages.json" LogicalName="InstallerMessages.json" />
     <Compile Include="..\ModernTubeDownloader\Infrastructure\DiagnosticEvent.cs" Link="Diagnostics\DiagnosticEvent.cs" />
+    <Compile Include="..\ModernTubeDownloader.Core\Infrastructure\DiagnosticCodes.cs" Link="Diagnostics\DiagnosticCodes.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(SourceRevisionId)' != ''">
     <AssemblyMetadata Include="SourceCommit" Value="$(SourceRevisionId)" />

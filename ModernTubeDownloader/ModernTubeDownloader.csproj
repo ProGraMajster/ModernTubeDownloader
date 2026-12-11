@@ -29,6 +29,7 @@
     <Compile Include="..\ModernTubeDownloader.Updater\StartupUpdateAdmission.cs" Link="Updates\StartupUpdateAdmission.cs" />
     <Compile Include="..\ModernTubeDownloader.Updater\UpdaterRequest.cs" Link="Updates\UpdaterRequest.cs" />
     <ProjectReference Include="..\ModernTubeDownloader.Authentication\ModernTubeDownloader.Authentication.csproj" />
+    <ProjectReference Include="..\ModernTubeDownloader.Core\ModernTubeDownloader.Core.csproj" />
     <ProjectReference Include="..\ModernTubeDownloader.NativeHost\ModernTubeDownloader.NativeHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
@@ -44,7 +45,6 @@
     <EmbeddedResource Include="Assets\PreviewClassic.png" LogicalName="ModernTubeDownloader.Assets.PreviewClassic.png" />
     <EmbeddedResource Include="Assets\PreviewModern.png" LogicalName="ModernTubeDownloader.Assets.PreviewModern.png" />
     <EmbeddedResource Include="Resources\Languages\*.json" />
-    <EmbeddedResource Include="Resources\YtDlpOptions.json" />
     <EmbeddedResource Include="Resources\ReleaseNotes.json" />
     <EmbeddedResource Include="Resources\HelpTopics.json" />
     <EmbeddedResource Include="WebRemote\wwwroot\*" />

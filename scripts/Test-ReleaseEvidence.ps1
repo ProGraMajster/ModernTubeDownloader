@@ -82,6 +82,7 @@ try {
                 throw 'The helper symbols archive must contain the Updater and NativeHost PDBs.'
             }
             Assert-SymbolMatches $package $mainSymbols 'ModernTubeDownloader.dll' 'ModernTubeDownloader.pdb' $true
+            Assert-SymbolMatches $package $mainSymbols 'ModernTubeDownloader.Core.dll' 'ModernTubeDownloader.Core.pdb' $true
             Assert-SymbolMatches $package $mainSymbols 'ModernTubeDownloader.Authentication.dll' 'ModernTubeDownloader.Authentication.pdb' $false
             Assert-SymbolMatches $package $helpers 'updater/ModernTubeDownloader.Updater.dll' 'ModernTubeDownloader.Updater.pdb' $true
             Assert-SymbolMatches $package $helpers 'native-host/ModernTubeDownloader.NativeHost.dll' 'ModernTubeDownloader.NativeHost.pdb' $false

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Utilities;
@@ -47,8 +48,9 @@ public sealed class SubtitleDownloadService(YtDlpProcessRunner runner, SettingsS
         if (format is not null)
             arguments.AddRange(["--sub-format", $"{format}/best", "--convert-subs", format]);
         arguments.AddRange(["--", metadata.WebpageUrl]);
-        await runner.RunAsync(arguments, standardErrorLine: line => logger.Info($"yt-dlp subtitles: {line}"),
-            cancellationToken: cancellationToken, requireFfmpeg: format is not null).ConfigureAwait(false);
+        await runner.RunManagedAsync(YtDlpOperationContract.For(YtDlpOperation.Subtitles, requiresFfmpeg: format is not null),
+            metadata.WebpageUrl, arguments, standardErrorLine: line => logger.Info($"yt-dlp subtitles: {line}"),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
         return Directory.EnumerateFiles(outputDirectory, "subtitle.*", SearchOption.TopDirectoryOnly)
             .Where(path => format is null
                 ? Path.GetExtension(path).ToLowerInvariant() is ".srt" or ".vtt" or ".ass"

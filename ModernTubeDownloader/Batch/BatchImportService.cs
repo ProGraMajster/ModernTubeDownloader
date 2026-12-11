@@ -541,16 +541,12 @@ public sealed partial class BatchImportService : IDisposable
                 {
                     var metadata = await store.MetadataAsync(session.Id, entry.Id, token) ?? throw new InvalidDataException("Batch.Error.Metadata");
                     if (string.IsNullOrWhiteSpace(metadata.WebpageUrl)) metadata.WebpageUrl = entry.Url;
-                    if (entry.Range.Validate(metadata.DurationSeconds) is not null) throw new InvalidDataException("Range.Error.Invalid");
                     var (qualityId, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preparedPreset);
                     var quality = QualityPreset.Find(qualityId);
                     var subtitles = preparedPreset?.Subtitles ?? settings.Current.SubtitleDefaults;
                     var sponsor = preparedPreset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults;
-                    if (preparedPreset is not null)
-                        DownloadOptionCompatibilityValidator.EnsureSupported(entry.Range, subtitles, sponsor, container);
-                    var item = DownloadQueueItem.FromMetadata(metadata, quality, FormatSelector.Select(metadata, quality, container), container, entry.Range,
-                        subtitles, sponsor);
-                    preparedPreset?.ApplyOutput(item);
+                    var item = DownloadPreparation.PrepareVideo(metadata, quality, container, entry.Range,
+                        subtitles, sponsor, preparedPreset);
                     item.Id = entry.Id; // Stable durable operation identity, including terminal queue jobs.
                     item.OutputDirectory = outputDirectory;
                     candidates.Add((entry, item));

@@ -2,7 +2,9 @@
 
 The release line starts at `v1.4.1`. Implement in small slices on `work/1.5.0`. Keep `master` and `v1.4.1` available as an independent hotfix base. A critical fix can branch from the released tag, qualify against 1.4.x and enter 1.5.0 through a reviewed merge or cherry-pick with the original regression test. Keep ModernFormsNext 1.12.1 pinned during foundation. Re-evaluate only a qualified stable dependency when there is a specific benefit. [Roadmap #108](https://github.com/ProGraMajster/ModernTubeDownloader/issues/108)
 
-Android is now a planned standalone downloader and an optional PC Remote client in one native app. The phone owns a separate Local queue/runtime and its own History and presets. Both execution hosts share domain rules and the typed catalog. Android and desktop/PWA have independent release gates. The current stage is an architecture and dependency review. [Android platform assessment](ANDROID-PLATFORM-ASSESSMENT.md)
+Android is now a planned standalone downloader and an optional PC Remote client in one native app. The phone owns a separate Local queue/runtime and its own History and presets. Both execution hosts share domain rules and the typed catalog. Android and desktop/PWA have independent release gates. [Android platform assessment](ANDROID-PLATFORM-ASSESSMENT.md)
+
+Stage 2A establishes the portable Core, Windows job preparation seam and version-bound option/operation contracts. Stage 2B will activate the first reviewed typed option slice across real Windows invocation contexts. Stage 2C isolates the Android runtime proof from the production mobile UI. [Stage 2A report](STAGE-2A-REPORT.md) · [Stage 2C plan](ANDROID-RUNTIME-POC-PLAN.md)
 
 ## Delivery sequence
 
@@ -14,10 +16,10 @@ Android is now a planned standalone downloader and an optional PC Remote client 
 | 4. Remaining CLI categories and local utility | #114, #115, #117, #118, then #119 | Add ordered scope and archive semantics before watchers. Add bounded transport and source/auth/runtime profiles after per-context validation. Implement the desktop-only utility workspace once its effect review, grant boundaries and native exit/output contracts are designed. #119 reconciles every public route with the tests and qualifications it requires. |
 | 5. Remote contract and security | #120 + #121, then #122 and #123 | Work can begin once #109 service seams are stable. Define capabilities, authentication, bounded paging and retry semantics. Agree on a stable trusted LAN origin and revocable pairing before PWA/mobile UI. Require installed-device and reconnect evidence before making a support claim. |
 | 6. Workflow and storage extensions | #82 → #126, #103 after resolver evidence, #19 → #128 after #114, #127 after #109 | Start persistent thumbnail policy early with owner-approved retention. Keep watchers opt-in, notify-only by default and backed by reviewed selection. Finalize backup payload types once persisted feature schemas are stable. Keep diagnostics and maintenance within authoritative services. |
-| 7. Android standalone runtime and UI | #124, #130 + #131 → #132 → #133 | Design #124/#130 from the foundation baseline. When Android work is authorized, prove self-contained tools on physical arm64 with PC unavailable. Qualify runtime identity, command outcomes and OS scheduling/publication before building full Local UI. Evaluate a native .NET Android host and experimental MFN for the UI independently of the runtime. |
+| 7. Android standalone runtime and UI | #110 → #131; #130 + #131 → #132 → #133 | Stage 2C proves self-contained tools on physical arm64 with PC unavailable and supplies the Local evidence to #124. The #124 Remote track proceeds separately. Qualify runtime identity, command outcomes and OS scheduling/publication before building full Local UI. Evaluate native .NET Android and experimental MFN for the product UI in #124 independently of the prototype. |
 | 8. Android Remote and independent gates | #120 + #121 + #124 → #125; #125 + #133 → #134; #129 desktop/PWA | Add explicit PC execution target with trusted pairing, revocation and host-scoped queue commands. Qualify Local and Remote independently within the Android candidate. Desktop/PWA can release through #129 while Android continues toward #134. |
 
-Stage labels describe delivery increments. Shared Core design, Remote contract and thumbnail work can proceed alongside the option slices once their own prerequisites are satisfied. Local runtime and queue work use #124's standalone proof, independent of Web Remote/PWA. #119 requires editor, category and Expert evidence. [Dependency graph](DEPENDENCY-GRAPH.md)
+Stage labels describe delivery increments. Shared Core work, Remote contract and thumbnail work can proceed alongside the option slices once their own prerequisites are satisfied. Local queue work uses the standalone proof from #131, independent of Web Remote/PWA. #119 requires editor, category and Expert evidence. [Dependency graph](DEPENDENCY-GRAPH.md)
 
 ## Extract Core in Windows-compatible slices (#130)
 
@@ -27,7 +29,7 @@ Stage labels describe delivery increments. Shared Core design, Remote contract a
 4. Share History projections, completed artifact semantics, structured diagnostic reasons and privacy filters. Keep Windows file-path relocation and diagnostics collectors in the host adapter. Keep Android URI grants and process/thermal evidence in its host adapter. Preserve existing Windows serialized field names, legacy snapshots and monitor dependencies.
 5. Establish the versioned DTO boundary for the Remote client. Same option/preset concepts may appear on both target screens, but effective option snapshots, file grants, authoritative queue rows, tokens and retries belong to their selected executor.
 
-[Code-level Core map](ARCHITECTURE-AUDIT.md#shared-core-and-platform-adapters-130)
+[Implemented Core seam](SHARED-CORE-ARCHITECTURE.md) · [Code-level Core map](ARCHITECTURE-AUDIT.md#shared-core-and-platform-adapters-130)
 
 ## Typed options and invocation contract (#111)
 

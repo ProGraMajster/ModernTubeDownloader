@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModernTubeDownloader" />
+    <InternalsVisibleTo Include="ModernTubeDownloader.Tests" />
+    <EmbeddedResource Include="..\ModernTubeDownloader\Resources\YtDlpOptions.json"
+                      LogicalName="ModernTubeDownloader.Core.YtDlpOptions.json" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SourceRevisionId)' != ''">
+    <AssemblyMetadata Include="SourceCommit" Value="$(SourceRevisionId)" />
+  </ItemGroup>
+</Project>

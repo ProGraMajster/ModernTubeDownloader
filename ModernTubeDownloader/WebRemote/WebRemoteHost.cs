@@ -568,9 +568,8 @@ public sealed class WebRemoteHost : IDisposable
             {
                 var playlist = await services.Metadata.AnalyzePlaylistAsync(url, timeout.Token);
                 var selection = new PlaylistSelection(playlist);
-                var candidates = selection.CreateQueueItems(preset, container, range, subtitles, sponsorBlock);
-                if (resolved is not null)
-                    foreach (var candidate in candidates) resolved.ApplyOutput(candidate);
+                var candidates = DownloadPreparation.PreparePlaylist(selection, preset, container, range,
+                    subtitles, sponsorBlock, resolved);
                 result = services.Queue.AddRangeSkippingDuplicates(candidates);
             }
             else
@@ -580,9 +579,8 @@ public sealed class WebRemoteHost : IDisposable
                     return Results.BadRequest(new { error = "live-open-in-app" });
                 if (range.Validate(metadata.DurationSeconds, MediaAvailabilityPolicy.Classify(metadata) == MediaAvailabilityKind.ActiveLive) is not null)
                     return Results.BadRequest(new { error = "invalid-range" });
-                var formats = FormatSelector.Select(metadata, preset, container);
-                var item = DownloadQueueItem.FromMetadata(metadata, preset, formats, container, range, subtitles, sponsorBlock);
-                resolved?.ApplyOutput(item);
+                var item = DownloadPreparation.PrepareVideo(metadata, preset, container, range,
+                    subtitles, sponsorBlock, resolved);
                 result = services.Queue.AddRangeSkippingDuplicates([item]);
             }
             services.Logger.Event(new(DiagnosticModule.WebRemote, DiagnosticStage.Import, DiagnosticOutcome.Completed,

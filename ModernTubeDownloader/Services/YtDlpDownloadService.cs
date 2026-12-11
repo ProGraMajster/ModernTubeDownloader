@@ -1,3 +1,4 @@
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Utilities;
@@ -83,9 +84,10 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
                 reportedFile = line[FilePrefix.Length..].Trim();
         }
 
-        await runner.RunAsync(arguments, HandleLine, null, cancellationToken,
-            requireFfmpeg: liveStartPolicy is not null || requestedRange.Mode == MediaRangeMode.Custom ||
-                sponsorBlock?.Mode != SponsorBlockMode.Off && sponsorBlock is not null).ConfigureAwait(false);
+        var operation = YtDlpOperationContract.For(liveStartPolicy is null ? YtDlpOperation.Vod : YtDlpOperation.LiveCapture,
+            requiresFfmpeg: requestedRange.Mode == MediaRangeMode.Custom || sponsorBlock is { Mode: not SponsorBlockMode.Off });
+        await runner.RunManagedAsync(operation, sourceUrl, arguments, HandleLine,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(reportedFile) && File.Exists(reportedFile))
             return Path.GetFullPath(reportedFile);

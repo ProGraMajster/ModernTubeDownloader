@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="ModernTubeDownloader.Authentication/ModernTubeDownloader.Authentication.csproj" />
+  <Project Path="ModernTubeDownloader.Core/ModernTubeDownloader.Core.csproj" />
+  <Project Path="ModernTubeDownloader.Core.Tests/ModernTubeDownloader.Core.Tests.csproj" />
   <Project Path="ModernTubeDownloader.NativeHost/ModernTubeDownloader.NativeHost.csproj" />
   <Project Path="ModernTubeDownloader.Updater/ModernTubeDownloader.Updater.csproj" />
   <Project Path="ModernTubeDownloader/ModernTubeDownloader.csproj" />
