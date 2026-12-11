@@ -19,6 +19,10 @@ The 1.4.1 column combines UI/service use observed in source and the legacy guard
 
 The Required tests column maps to the [test cards](TEST-STRATEGY.md#capability-matrix-test-cards). Validate a representative accepted value and an invalid value for each grammar where it takes an argument. Cover each alias, reset/negation, stage, key and repetition mode. For available features, verify effects and outputs after argv tests. Functional parity remains tracked under #111–#119.
 
+### Android Local and Remote capability profiles
+
+The generated rows below retain their Windows capture and route evidence. Reuse the canonical option identities and typed constraints on Android through Core. Add a separate build-qualified Android profile keyed by the packaged yt-dlp, CPython, FFmpeg/FFprobe, JS/EJS and optional dependencies, plus ABI, Android API, source and invocation context. Expose pending/unavailable reasons until #131 and #134 verify effects on a physical device. Auth, workspaces, public outputs and logs remain owned by the executing platform. A Remote Mode query uses the paired PC's published capabilities. When a chosen option is unavailable on the phone, keep the target and report the reason before admission. [Android runtime assessment](ANDROID-PLATFORM-ASSESSMENT.md#self-contained-runtime-feasibility-131)
+
 ## Dependency and conflict interpretation
 
 - **Argument ownership.** Auth, progress/JSON output, tool installation, workspace and publication are owned by managed services. Current syntactic acceptance cannot certify that an option preserves those contracts.
