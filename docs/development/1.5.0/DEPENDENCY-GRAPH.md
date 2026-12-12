@@ -29,7 +29,7 @@ flowchart LR
 | --- | --- | --- |
 | [#109](https://github.com/ProGraMajster/ModernTubeDownloader/issues/109) | — | Service/ownership baseline and targeted evidence. |
 | [#110](https://github.com/ProGraMajster/ModernTubeDownloader/issues/110) | — | Version-bound parser/help identity and reviewed catalog policy. |
-| [#111](https://github.com/ProGraMajster/ModernTubeDownloader/issues/111) | #109, #110 | Typed request/argv/result contract and migration seam. |
+| [#111](https://github.com/ProGraMajster/ModernTubeDownloader/issues/111) | #109, #110 | Stage 2B puts the typed request, argv, result, snapshot and compatibility seam into production for Windows subtitles. The remaining typed families retain their existing blockers. |
 | [#112](https://github.com/ProGraMajster/ModernTubeDownloader/issues/112) | #111 | Shared editor with catalog search and effective options. |
 | [#113](https://github.com/ProGraMajster/ModernTubeDownloader/issues/113) | #111 | Format, encoding, chapters and postprocessing. |
 | [#114](https://github.com/ProGraMajster/ModernTubeDownloader/issues/114) | #111 | Bounded playlist selection, input and archive semantics. |
@@ -44,7 +44,7 @@ flowchart LR
 | [#123](https://github.com/ProGraMajster/ModernTubeDownloader/issues/123) | #120, #121 | Bounded mobile workflows and safe opt-in notifications. |
 | [#124](https://github.com/ProGraMajster/ModernTubeDownloader/issues/124) | #109, #110 | Dual-mode ADR, staged local runtime proof and separate Remote proof when the API and TLS contracts are available. |
 | [#130](https://github.com/ProGraMajster/ModernTubeDownloader/issues/130) | #109, #110 | Platform-neutral Core and execution-target boundary. Coordinate resolver work with #111. |
-| [#131](https://github.com/ProGraMajster/ModernTubeDownloader/issues/131) | #110 | Standalone Stage 2C Python/yt-dlp/FFmpeg/FFprobe/JS/EJS proof, using #124's Local design constraints. |
+| [#131](https://github.com/ProGraMajster/ModernTubeDownloader/issues/131) | #110 | Standalone Stage 2C Python/yt-dlp/FFmpeg/FFprobe/JS/EJS proof using #124's Local design constraints and the portable policy contracts. Windows runtime receipts do not certify Android. |
 | [#132](https://github.com/ProGraMajster/ModernTubeDownloader/issues/132) | #130, #131 | Authoritative phone queue, OS lifecycle and verified artifact publication. |
 | [#133](https://github.com/ProGraMajster/ModernTubeDownloader/issues/133) | #132 | Native standalone workflows and visible, explicit execution targets. |
 | [#125](https://github.com/ProGraMajster/ModernTubeDownloader/issues/125) | #120, #121, #124 | Optional Remote Mode in the same Android app, using the PC queue. |

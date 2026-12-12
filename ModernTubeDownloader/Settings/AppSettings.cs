@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Authentication;
 
@@ -18,8 +19,14 @@ public enum AppThemeMode
     Dark
 }
 
-public sealed class AppSettings
+public sealed class AppSettings : IJsonOnDeserializing, IJsonOnDeserialized
 {
+    private readonly object legacyArgumentsGate = new();
+    private LegacyYtDlpConfiguration legacyArguments = new(string.Empty, Guid.Empty);
+    private bool loadingLegacyArguments;
+
+    void IJsonOnDeserializing.OnDeserializing() => loadingLegacyArguments = true;
+    void IJsonOnDeserialized.OnDeserialized() => loadingLegacyArguments = false;
     public CommandPaletteShortcut PaletteShortcut { get; set; }
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? AdditionalSettings { get; set; }
@@ -104,7 +111,40 @@ public sealed class AppSettings
     public bool SetFileCreationTimeFromMediaPublishDate { get; set; } = true;
     public bool SaveMetadataJsonSidecar { get; set; } = true;
     public bool DownloadThumbnail { get; set; } = true;
-    public string CustomYtDlpArguments { get; set; } = string.Empty;
+    public string CustomYtDlpArguments
+    {
+        get => LegacyArguments.Value;
+        set
+        {
+            lock (legacyArgumentsGate)
+            {
+                var normalized = value ?? string.Empty;
+                if (!string.Equals(legacyArguments.Value, normalized, StringComparison.Ordinal))
+                    legacyArguments = new(normalized, loadingLegacyArguments ? legacyArguments.Revision : Guid.NewGuid());
+            }
+        }
+    }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid CustomYtDlpArgumentsRevision
+    {
+        get => LegacyArguments.Revision;
+        private set
+        {
+            lock (legacyArgumentsGate) legacyArguments = legacyArguments with { Revision = value };
+        }
+    }
+
+    internal LegacyYtDlpConfiguration LegacyArguments
+    {
+        get { lock (legacyArgumentsGate) return legacyArguments; }
+    }
+
+    internal AppSettings CopyForPersistence()
+    {
+        lock (legacyArgumentsGate) return (AppSettings)MemberwiseClone();
+    }
+
     public SubtitleOptions SubtitleDefaults { get; set; } = new();
     public bool UseCookieFile { get; set; }
     // Null migrates old UseCookieFile; explicit None never falls back to another source.

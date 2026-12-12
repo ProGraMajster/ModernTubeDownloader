@@ -223,6 +223,14 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
         Assert.Contains("--convert-subs", subtitleArguments);
         var capturedSubtitleArguments = System.Text.Json.JsonSerializer.Deserialize<string[]>(subtitleArguments)!;
         Assert.Equal(cookiePath, capturedSubtitleArguments[Array.IndexOf(capturedSubtitleArguments, "--cookies") + 1]);
+        var referenceDirectory = Path.Combine(root, "legacy-argv-reference");
+        var legacyRunner = new YtDlpProcessRunner(new AsyncProcessRunner(services.Logger), services.Tools, services.Logger);
+        await new SubtitleDownloadService(legacyRunner, services.Settings, services.Logger).DownloadAsync(
+            metadata, item.SubtitleOptions, referenceDirectory, "mkv", CancellationToken.None);
+        var reference = System.Text.Json.JsonSerializer.Deserialize<string[]>(
+            await File.ReadAllTextAsync(Path.Combine(referenceDirectory, "subtitle-arguments.json")))!;
+        Assert.Equal(reference.SkipWhile(arg => arg != "--write-subs").TakeWhile(arg => arg != "--"),
+            capturedSubtitleArguments.SkipWhile(arg => arg != "--write-subs").TakeWhile(arg => arg != "--cookies"));
         await services.ShutdownAsync();
         services.Dispose();
         var log = string.Join('\n', Directory.EnumerateFiles(paths.LogDirectory, "*.log").Select(File.ReadAllText));

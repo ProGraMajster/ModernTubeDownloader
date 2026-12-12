@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Settings;
@@ -115,7 +116,11 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
             new(explicitQuality, explicitContainer, explicitSubtitles, explicitSponsorBlock), range);
         var directory = DownloadOutputPolicy.NormalizeDirectory(explicitDirectory ?? options.Directory ?? settings.FinalOutputDirectory);
         return new(preset.Name, preferences.Quality, preferences.Container, preferences.Subtitles,
-            preferences.SponsorBlock, directory, preferences.Output);
+            preferences.SponsorBlock, directory, preferences.Output)
+        {
+            SubtitleLevel = explicitSubtitles is not null ? YtDlpConfigurationLevel.Job
+                : options.Subtitles is not null ? YtDlpConfigurationLevel.Preset : YtDlpConfigurationLevel.Global
+        };
     }
 
     private static void ValidateOptions(DownloadPresetOptions options)

@@ -35,6 +35,9 @@ public sealed class DownloadJobExecutor(
         CancellationToken cancellationToken)
     {
         storage?.ThrowIfBlocked();
+        var legacy = settings.Current.LegacyArguments;
+        var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
+        var subtitleOptions = optionSnapshot?.Subtitles.ToOptions() ?? item.SubtitleOptions ?? new();
         // A list owns its accepted destination for every retry/restart. Legacy jobs
         // still use the global folder, captured once for this execution attempt.
         var outputDirectory = item.OutputDirectory is { Length: > 0 } destination
@@ -45,18 +48,17 @@ public sealed class DownloadJobExecutor(
         var requestedRange = item.RequestedRange ?? MediaTimeRange.Full;
         if (requestedRange.Validate(item.DurationSeconds) is { } initialRangeError)
             throw new ArgumentException(initialRangeError, nameof(item));
-        item.SubtitleOptions ??= new();
         item.SponsorBlockOptions ??= new();
-        item.SubtitleOptions.Validate();
+        subtitleOptions.Validate();
         item.SponsorBlockOptions.ToYtDlpCategories();
-        DownloadOptionCompatibilityValidator.EnsureSupported(requestedRange, item.SubtitleOptions,
+        DownloadOptionCompatibilityValidator.EnsureSupported(requestedRange, subtitleOptions,
             item.SponsorBlockOptions, item.PreferredVideoContainer);
         // A transient stream URL may have expired. Resolve formats again on every retry.
         var selection = item.AttemptCount > 1 ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
         if (selection is null)
         {
-            var metadata = await metadataService.AnalyzeAsync(item.SourceUrl, cancellationToken).ConfigureAwait(false);
+            var metadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken).ConfigureAwait(false);
             preflightMetadata = metadata;
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
                     string.Equals(metadata.LiveStatus, "is_live", StringComparison.OrdinalIgnoreCase)) is { } rangeError)
@@ -112,7 +114,7 @@ public sealed class DownloadJobExecutor(
         Directory.CreateDirectory(attemptDirectory);
         var container = FfmpegService.ChooseContainer(selection, item.PreferredVideoContainer);
         var combinedDownload = item.SponsorBlockOptions.Mode != SponsorBlockMode.Off;
-        logger.Info($"Download selection QueueItemId={item.Id} MediaId={item.VideoId} Attempt={item.AttemptCount} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={selection.VideoFormatId ?? "none"} AudioFormatId={selection.AudioFormatId ?? "none"} Range={requestedRange.DisplayText} SubtitleLanguages={string.Join(',', item.SubtitleOptions.Languages)} SubtitleSource={item.SubtitleOptions.Source} SubtitleEmbed={item.SubtitleOptions.Embed} SponsorBlockMode={item.SponsorBlockOptions.Mode} SponsorBlockCategories={string.Join(',', item.SponsorBlockOptions.Categories)} CookieFileEnabled={settings.Current.UseCookieFile}");
+        logger.Info($"Download selection QueueItemId={item.Id} MediaId={item.VideoId} Attempt={item.AttemptCount} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={selection.VideoFormatId ?? "none"} AudioFormatId={selection.AudioFormatId ?? "none"} Range={requestedRange.DisplayText} SubtitleSource={subtitleOptions.Source} SubtitleEmbed={subtitleOptions.Embed} SponsorBlockMode={item.SponsorBlockOptions.Mode} SponsorBlockCategories={string.Join(',', item.SponsorBlockOptions.Categories)} CookieFileEnabled={settings.Current.UseCookieFile}");
 
         string? videoFile = null;
         string? audioFile = null;
@@ -134,7 +136,7 @@ public sealed class DownloadJobExecutor(
                     Path.Combine(attemptDirectory, "combined"),
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
                     cancellationToken, requestedRange, item.SponsorBlockOptions,
-                    selection.RequiresMerge ? container : null).ConfigureAwait(false);
+                    selection.RequiresMerge ? container : null, legacyArguments: legacy.Value).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
             else if (!selection.AudioOnly)
@@ -151,7 +153,7 @@ public sealed class DownloadJobExecutor(
                     selection.VideoFormatId!,
                     Path.Combine(attemptDirectory, "video"),
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
-                    cancellationToken, requestedRange).ConfigureAwait(false);
+                    cancellationToken, requestedRange, legacyArguments: legacy.Value).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
 
@@ -171,7 +173,7 @@ public sealed class DownloadJobExecutor(
                     selection.AudioFormatId!,
                     Path.Combine(attemptDirectory, "audio"),
                     CreateDownloadProgress(update, DownloadStatus.DownloadingAudio, "Downloading audio"),
-                    cancellationToken, requestedRange).ConfigureAwait(false);
+                    cancellationToken, requestedRange, legacyArguments: legacy.Value).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(audioFile), true);
             }
 
@@ -225,17 +227,20 @@ public sealed class DownloadJobExecutor(
 
             IReadOnlyList<string> subtitleFiles = [];
             var subtitlesEmbedded = false;
-            if (item.SubtitleOptions.Enabled)
+            if (subtitleOptions.Enabled)
             {
                 try
                 {
                     storage?.ThrowIfBlocked();
-                    var subtitleMetadata = await metadataService.AnalyzeAsync(item.SourceUrl, cancellationToken).ConfigureAwait(false);
-                    subtitleFiles = await subtitles.DownloadAsync(subtitleMetadata, item.SubtitleOptions,
-                        Path.Combine(attemptDirectory, "subtitles"), container, cancellationToken).ConfigureAwait(false);
+                    var subtitleMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken).ConfigureAwait(false);
+                    var subtitleDirectory = Path.Combine(attemptDirectory, "subtitles");
+                    if (optionSnapshot is not null && Directory.Exists(subtitleDirectory))
+                        subtitleDirectory = Path.Combine(attemptDirectory, $"subtitles-{Guid.NewGuid():N}");
+                    subtitleFiles = await subtitles.DownloadAsync(subtitleMetadata, subtitleOptions,
+                        subtitleDirectory, container, optionSnapshot, legacy.Value, cancellationToken).ConfigureAwait(false);
                     if (subtitleFiles.Count == 0)
                         completionWarnings.Add("requested subtitles were unavailable");
-                    else if (item.SubtitleOptions.Embed && !selection.AudioOnly)
+                    else if (subtitleOptions.Embed && !selection.AudioOnly)
                     {
                         var embeddedFile = Path.Combine(attemptDirectory, $"with-subtitles.partial.{container}");
                         storage?.ThrowIfBlocked();
@@ -243,11 +248,12 @@ public sealed class DownloadJobExecutor(
                         preparedFile = embeddedFile;
                         subtitlesEmbedded = true;
                     }
-                    else if (item.SubtitleOptions.Embed)
+                    else if (subtitleOptions.Embed)
                         completionWarnings.Add("subtitles cannot be embedded in audio-only output");
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (StoragePausedException) { throw; }
+                catch (YtDlpJobOptionException) { throw; }
                 catch (Exception error) when (StorageFailureClassifier.Classify(error) != StorageFailureKind.None) { throw; }
                 catch (Exception ex)
                 {
@@ -265,7 +271,7 @@ public sealed class DownloadJobExecutor(
             }, true);
 
             var keepSubtitleSidecars = subtitleFiles.Count > 0 &&
-                (item.SubtitleOptions.KeepFiles || !subtitlesEmbedded);
+                (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             var sidecarSuffixes = keepSubtitleSidecars
                 ? subtitleFiles.Select(file => Path.GetFileName(file)["subtitle.".Length..]).ToArray()
                 : [];

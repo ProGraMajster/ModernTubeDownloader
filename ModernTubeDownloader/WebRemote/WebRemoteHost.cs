@@ -16,6 +16,7 @@ using Microsoft.Extensions.Hosting;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Services;
+using ModernTubeDownloader.Core.YtDlp;
 using SkiaSharp;
 
 namespace ModernTubeDownloader.WebRemote;
@@ -569,7 +570,7 @@ public sealed class WebRemoteHost : IDisposable
                 var playlist = await services.Metadata.AnalyzePlaylistAsync(url, timeout.Token);
                 var selection = new PlaylistSelection(playlist);
                 var candidates = DownloadPreparation.PreparePlaylist(selection, preset, container, range,
-                    subtitles, sponsorBlock, resolved);
+                    subtitles, sponsorBlock, resolved, RemoteSubtitleLevel(request.UseSubtitleDefaults, resolved));
                 result = services.Queue.AddRangeSkippingDuplicates(candidates);
             }
             else
@@ -580,7 +581,7 @@ public sealed class WebRemoteHost : IDisposable
                 if (range.Validate(metadata.DurationSeconds, MediaAvailabilityPolicy.Classify(metadata) == MediaAvailabilityKind.ActiveLive) is not null)
                     return Results.BadRequest(new { error = "invalid-range" });
                 var item = DownloadPreparation.PrepareVideo(metadata, preset, container, range,
-                    subtitles, sponsorBlock, resolved);
+                    subtitles, sponsorBlock, resolved, RemoteSubtitleLevel(request.UseSubtitleDefaults, resolved));
                 result = services.Queue.AddRangeSkippingDuplicates([item]);
             }
             services.Logger.Event(new(DiagnosticModule.WebRemote, DiagnosticStage.Import, DiagnosticOutcome.Completed,
@@ -600,6 +601,14 @@ public sealed class WebRemoteHost : IDisposable
         }
         finally { addGate.Release(); }
     }
+
+    private static YtDlpConfigurationLevel RemoteSubtitleLevel(bool? useDefaults, EffectiveDownloadPreset? preset) =>
+        useDefaults switch
+        {
+            true => YtDlpConfigurationLevel.Global,
+            false => YtDlpConfigurationLevel.Job,
+            _ => preset?.SubtitleLevel ?? YtDlpConfigurationLevel.Defaults
+        };
 
     internal static string AddErrorCode(Exception error) => DownloadFailureClassifier.Classify(error).Category switch
     {

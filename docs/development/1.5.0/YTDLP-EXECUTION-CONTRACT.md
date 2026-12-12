@@ -1,6 +1,6 @@
 # yt-dlp execution contract
 
-Stage 2A introduces shared catalog facts, operation shape and a tested in-memory option resolution contract. Windows currently executes using the established guarded argv builders. Stage 2B connects reviewed option policies and eligible typed plans to actual job snapshots and composers.
+Stage 2B connects the shared catalog, option resolver and operation contract to persisted Windows download intent. Subtitle execution uses the first typed policy. Existing builders share the managed invocation boundary across metadata, preview, VOD and LIVE.
 
 ## Catalog and capabilities
 
@@ -10,15 +10,15 @@ Stage 2A introduces shared catalog facts, operation shape and a tested in-memory
 
 ## Resolution and invocation
 
-1. `YtDlpOptionResolver` applies defaults → preset → job intent to exact approved spellings. It canonicalizes aliases, validates arity and text/integer/decimal types, preserves repeatable order, and honors explicit reset. The result carries provenance per option and rejects target/runtime mismatches, unsupported context, incompatible arguments, conflicts or unavailable tool roles.
+1. `YtDlpOptionResolver` applies app defaults → global preferences → named preset → job intent to approved spellings. It canonicalizes aliases, validates arity and types, preserves repeatable order and distinguishes clear from restore-default. The result carries provenance and rejects target/runtime mismatches, unsupported context, invalid arguments, conflicts, unmet dependencies or unavailable tool roles.
 2. The resulting `YtDlpEffectiveOptions` is immutable and bound to the selected executor. Its preview shows canonical names and typed placeholders. It excludes argument values, source URLs, executable paths and credentials. It is an option preview; platform-owned flags and secrets are composed later at execution.
-3. `YtDlpOperationContract` distinguishes single metadata, bounded source preview, playlist metadata, VOD, LIVE and subtitle contexts. Metadata returns structured JSON. VOD and LIVE expect a verified media artifact or part, and subtitles return approved sidecar artifacts. Tool roles describe yt-dlp and JS plus conditional FFmpeg. Existing Windows media verification still owns FFprobe outside the yt-dlp call.
+3. `YtDlpOperationContract` distinguishes single metadata, bounded source preview, playlist metadata, VOD, subtitle download, LIVE probe and LIVE capture. Metadata returns structured JSON. VOD and LIVE expect a verified media artifact or part, and subtitles return approved sidecar artifacts. Tool roles describe yt-dlp and JS plus conditional FFmpeg. Windows media verification owns FFprobe outside the yt-dlp call. Expert CLI is reserved for a separate local invocation boundary.
 4. Production Windows builders pass the contract and source to the runner. It requires the final managed input boundary, uses the relevant bounded output mode and holds leases for requested tools. It emits `--js-runtimes` for the leased Deno path and `--ffmpeg-location` for the FFmpeg installation when required. Authentication remains scoped to the operation, and its own adapter supplies and redacts credentials.
 
-Desktop VOD output verification, range/preset resolution, separate LIVE recovery and Remote networking/authorization still use their established paths. No accepted typed policy is active in Windows production in Stage 2A. Tests supply narrowly scoped policies to demonstrate validation and safe preview behavior.
+Windows still owns output verification, LIVE recovery, Remote networking and authorization. The persisted job snapshot carries subtitle intent and survives queue reload and retry. The executable profile is checked against the actual lease before the subtitle composer can emit options. [Snapshot contract](YTDLP-JOB-SNAPSHOT-MIGRATION.md) · [Compatibility contract](YTDLP-RUNTIME-COMPATIBILITY.md)
 
-## Stage 2B handoff
+## Adding a typed family
 
-Begin with one reviewed format or subtitle slice and generate deterministic argv only from validated snapshots plus platform-owned flags. Persist configuration intent with backward-readable versioning, consume it on retries, revalidate the actually leased runtime on change, and keep explicit error/reason codes. Extend policy grammar and dependencies per reviewed option; preserve short/long alias, repeated order and context rules. Compare Windows legacy and typed paths with fake argv capture and real media outputs where relevant. Keep raw custom arguments within the existing guard and outside Remote payloads. The Windows release parser inventory already records broader option coverage for later slices.
+Review the option grammar and dependencies, including alias and repeat behavior. Give each context explicit ownership, tool roles and expected results. Compare legacy and typed argv and qualify outputs under the exact runtime. Keep semantic facts, app policies, platform support and qualification evidence separate. [Stage 2B engine](YTDLP-OPTION-ENGINE.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)
 
 [Core execution types](../../../ModernTubeDownloader.Core/YtDlp/YtDlpEffectiveOptions.cs) · [Windows runner](../../../ModernTubeDownloader/Services/YtDlpProcessRunner.cs) · [Platform adapters](PLATFORM-ADAPTER-CONTRACTS.md)

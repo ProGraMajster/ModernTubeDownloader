@@ -1,7 +1,6 @@
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
-using ModernTubeDownloader.Utilities;
 
 namespace ModernTubeDownloader.Services;
 
@@ -19,7 +18,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         SponsorBlockOptions? sponsorBlock = null,
         string? mergeOutputFormat = null,
         LiveStartPolicy? liveStartPolicy = null,
-        string? outputTemplate = null)
+        string? outputTemplate = null,
+        string? legacyArguments = null)
     {
         requestedRange ??= MediaTimeRange.Full;
         if (requestedRange.Validate(null) is { } error)
@@ -49,30 +49,30 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
                 arguments.Add("--live-from-start");
         }
 
-        arguments.AddRange(CommandLineArgumentTokenizer.ParseSafeYtDlpArguments(settings.Current.CustomYtDlpArguments));
+        var suffix = new List<string>();
         if (requestedRange.Mode == MediaRangeMode.Custom)
         {
-            arguments.AddRange(["--download-sections", requestedRange.ToYtDlpSection()]);
+            suffix.AddRange(["--download-sections", requestedRange.ToYtDlpSection()]);
             logger.Info($"Range mode=yt-dlp-sections Requested={requestedRange.DisplayText}; no full-download fallback.");
         }
         if (sponsorBlock?.ToYtDlpCategories() is { } categories)
         {
-            arguments.AddRange([sponsorBlock.Mode == SponsorBlockMode.Mark
+            suffix.AddRange([sponsorBlock.Mode == SponsorBlockMode.Mark
                 ? "--sponsorblock-mark" : "--sponsorblock-remove", categories]);
             if (sponsorBlock.Mode == SponsorBlockMode.Mark)
-                arguments.Add("--embed-chapters");
+                suffix.Add("--embed-chapters");
         }
         if (!string.IsNullOrWhiteSpace(mergeOutputFormat))
-            arguments.AddRange(["--merge-output-format", mergeOutputFormat]);
-        arguments.AddRange([
+            suffix.AddRange(["--merge-output-format", mergeOutputFormat]);
+        suffix.AddRange([
             "-f", formatId,
             "-P", outputDirectory,
             "-o", outputTemplate ?? settings.Current.FilenameTemplate,
             "--print", $"after_move:{FilePrefix}%(filepath)s",
-            "--no-simulate",
-            "--",
-            sourceUrl
+            "--no-simulate"
         ]);
+        var composed = YtDlpInvocationComposer.Compose(arguments, legacyArguments ?? settings.Current.CustomYtDlpArguments,
+            suffix, sourceUrl);
 
         string? reportedFile = null;
         var transfer = new DownloadTransferEstimator();
@@ -86,7 +86,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
 
         var operation = YtDlpOperationContract.For(liveStartPolicy is null ? YtDlpOperation.Vod : YtDlpOperation.LiveCapture,
             requiresFfmpeg: requestedRange.Mode == MediaRangeMode.Custom || sponsorBlock is { Mode: not SponsorBlockMode.Off });
-        await runner.RunManagedAsync(operation, sourceUrl, arguments, HandleLine,
+        await runner.RunManagedAsync(operation, sourceUrl, composed, HandleLine,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(reportedFile) && File.Exists(reportedFile))

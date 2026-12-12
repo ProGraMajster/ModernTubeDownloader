@@ -76,7 +76,7 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
             LogSanitizer.RegisterCookieFilePath(Current.CookieFilePath);
             var cookieFilePath = Current.CookieFilePath = ValidateCookieSource(useCookieFile, Current.CookieFilePath);
 
-            await AtomicJsonFile.WriteAsync(paths.SettingsFile, Current, cancellationToken).ConfigureAwait(false);
+            await AtomicJsonFile.WriteAsync(paths.SettingsFile, Current.CopyForPersistence(), cancellationToken).ConfigureAwait(false);
             savedUseCookieFile = useCookieFile;
             savedCookieFilePath = cookieFilePath;
             logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Save, DiagnosticOutcome.Completed, DiagnosticLevel.Debug,

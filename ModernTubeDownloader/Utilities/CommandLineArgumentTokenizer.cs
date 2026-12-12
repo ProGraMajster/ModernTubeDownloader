@@ -22,7 +22,7 @@ public static class CommandLineArgumentTokenizer
         "--downloader", "--external-downloader", "--downloader-args", "--external-downloader-args",
         "--postprocessor-args", "--ppa", "--plugin-dirs", "--use-postprocessor",
         "--remote-components", "--enable-file-urls", "--mark-watched",
-        "--write-subs", "--no-write-subs", "--write-auto-subs", "--no-write-auto-subs",
+        "--write-subs", "--no-write-subs", "--write-auto-subs", "--no-write-auto-subs", "--all-subs",
         "--sub-langs", "--sub-format", "--convert-subs", "--embed-subs", "--no-embed-subs",
         "--sponsorblock-mark", "--sponsorblock-remove", "--no-sponsorblock",
         "--sponsorblock-api", "--sponsorblock-chapter-title", "--embed-chapters",
@@ -53,7 +53,47 @@ public static class CommandLineArgumentTokenizer
         }
     }
 
-    public static IReadOnlyList<string> ParseSafeYtDlpArguments(string? commandLine)
+    public static IReadOnlyList<string> ParseSafeYtDlpArguments(string? commandLine) => Parse(commandLine, null);
+
+    internal static LegacyArgumentReview ReviewForMigration(string? commandLine)
+    {
+        var candidates = new Dictionary<string, YtDlpOptionInput>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var conflicts = new HashSet<string>(StringComparer.Ordinal);
+        var retained = 0;
+        try
+        {
+            Parse(commandLine, (option, value) =>
+            {
+                if (option is not ("--retries" or "--fragment-retries" or "--concurrent-fragments"))
+                {
+                    retained++;
+                    return;
+                }
+                if (!seen.Add(option))
+                {
+                    conflicts.Add(option);
+                    candidates.Remove(option);
+                    return;
+                }
+                if (!int.TryParse(value, System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out var number) ||
+                    number < (option == "--concurrent-fragments" ? 1 : 0) || number > 100)
+                {
+                    retained++;
+                    return;
+                }
+                candidates.Add(option, new(option, [new YtDlpArgument.Integer(number)]));
+            });
+        }
+        catch (ArgumentException error)
+        {
+            return new([], [], 0, (error as CustomArgumentException)?.Reason ?? "invalid-quoting");
+        }
+        return new(candidates.Values.ToArray(), conflicts.Order(StringComparer.Ordinal).ToArray(), retained, null);
+    }
+
+    private static IReadOnlyList<string> Parse(string? commandLine, Action<string, string?>? observe)
     {
         var tokens = Tokenize(commandLine);
         for (var index = 0; index < tokens.Count; index++)
@@ -64,10 +104,12 @@ public static class CommandLineArgumentTokenizer
             {
                 var parts = token.Split('=', 2);
                 var group = Resolve(parts[0]);
-                Validate(group, parts.Length == 2 ? parts[1] : index + 1 < tokens.Count ? tokens[index + 1] : null);
+                var value = parts.Length == 2 ? parts[1] : index + 1 < tokens.Count ? tokens[index + 1] : null;
+                Validate(group, value);
                 if (parts.Length == 2 && group.Arity == 0) throw Reject("unexpected-value");
                 var remaining = group.Arity - (parts.Length == 2 ? 1 : 0);
                 if (index + remaining >= tokens.Count) throw Reject("missing-value");
+                observe?.Invoke(group.Name, group.Arity == 0 ? null : value);
                 index += remaining;
             }
             else if (token.StartsWith('-') && token.Length > 1)
@@ -76,10 +118,16 @@ public static class CommandLineArgumentTokenizer
                 {
                     if (Catalog.FindExact("-" + token[character]) is not { } group) throw Reject("unknown-option");
                     var attached = character + 1 < token.Length ? token[(character + 1)..] : null;
-                    Validate(group, attached ?? (index + 1 < tokens.Count ? tokens[index + 1] : null));
-                    if (group.Arity == 0) continue;
+                    var value = attached ?? (index + 1 < tokens.Count ? tokens[index + 1] : null);
+                    Validate(group, value);
+                    if (group.Arity == 0)
+                    {
+                        observe?.Invoke(group.Name, null);
+                        continue;
+                    }
                     var remaining = group.Arity - (attached is null ? 0 : 1);
                     if (index + remaining >= tokens.Count) throw Reject("missing-value");
+                    observe?.Invoke(group.Name, value);
                     index += remaining;
                     break; // Optparse consumes the rest of a short cluster as this option's value.
                 }
@@ -153,6 +201,9 @@ public static class CommandLineArgumentTokenizer
         current.Clear();
     }
 }
+
+internal sealed record LegacyArgumentReview(IReadOnlyList<YtDlpOptionInput> Candidates,
+    IReadOnlyList<string> Conflicts, int RetainedOptions, string? BlockReason);
 
 public sealed class CustomArgumentException(string reason) : ArgumentException("Custom yt-dlp arguments rejected: " + reason)
 {

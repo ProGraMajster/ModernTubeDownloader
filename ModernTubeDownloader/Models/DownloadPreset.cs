@@ -1,3 +1,5 @@
+using ModernTubeDownloader.Core.YtDlp;
+
 namespace ModernTubeDownloader.Models;
 
 internal sealed record DownloadPresetOptions(
@@ -16,6 +18,8 @@ internal sealed record DownloadPreset(Guid Id, string Name, int SchemaVersion, D
 internal sealed record EffectiveDownloadPreset(string Name, QualityPreset Quality, PreferredVideoContainer Container,
     SubtitleOptions Subtitles, SponsorBlockOptions SponsorBlock, string Directory, DownloadOutputOptions Output)
 {
+    public YtDlpConfigurationLevel SubtitleLevel { get; init; } = YtDlpConfigurationLevel.Preset;
+
     internal void ApplyOutput(DownloadQueueItem item)
     {
         item.OutputDirectory = Directory;

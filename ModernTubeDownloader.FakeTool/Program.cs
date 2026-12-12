@@ -112,6 +112,18 @@ if (arguments.Contains("--version"))
     return 0;
 }
 
+if (arguments.Contains("--help"))
+{
+    Console.WriteLine("""
+          --write-subs              Write subtitle files
+          --write-auto-subs         Write automatically generated subtitle files
+          --sub-langs LANGS         Languages of the subtitles
+          --sub-format FORMAT       Subtitle format
+          --convert-subs FORMAT     Convert subtitles
+        """);
+    return 0;
+}
+
 if (arguments.Contains("-version"))
 {
     Console.WriteLine("ffmpeg version 8.0-test");

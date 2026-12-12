@@ -546,7 +546,8 @@ public sealed partial class BatchImportService : IDisposable
                     var subtitles = preparedPreset?.Subtitles ?? settings.Current.SubtitleDefaults;
                     var sponsor = preparedPreset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults;
                     var item = DownloadPreparation.PrepareVideo(metadata, quality, container, entry.Range,
-                        subtitles, sponsor, preparedPreset);
+                        subtitles, sponsor, preparedPreset, preparedPreset?.SubtitleLevel
+                            ?? ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Global);
                     item.Id = entry.Id; // Stable durable operation identity, including terminal queue jobs.
                     item.OutputDirectory = outputDirectory;
                     candidates.Add((entry, item));

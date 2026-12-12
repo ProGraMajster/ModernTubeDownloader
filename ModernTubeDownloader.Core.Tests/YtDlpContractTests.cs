@@ -61,6 +61,60 @@ public sealed class YtDlpContractTests
     }
 
     [Fact]
+    public void FourLayersKeepExplicitEmptyAndRestoreOnlyAppDefaults()
+    {
+        var result = YtDlpOptionResolver.Resolve(catalog, Profile(), runtime, ExecutionTarget.Local, vod,
+            [Text("-r", "1M"), Text("--add-headers", "default")],
+            [Text("-r", "2M"), Text("--add-headers", "global")],
+            [Text("--limit-rate", "3M"), Text("--add-headers", "preset")],
+            [new("-r", [], RestoreDefaults: true), new("--add-headers", [], Reset: true), Text("--add-headers", "")]);
+        var plan = Assert.IsType<YtDlpEffectiveOptions>(result.Snapshot);
+        Assert.Collection(plan.Options,
+            item =>
+            {
+                Assert.Equal("--limit-rate", item.Name);
+                Assert.Equal(YtDlpConfigurationLevel.Defaults, item.Level);
+                Assert.Equal("1M", Assert.IsType<YtDlpArgument.Text>(item.Arguments[0]).Value);
+            },
+            item =>
+            {
+                Assert.Equal(YtDlpConfigurationLevel.Job, item.Level);
+                Assert.Empty(Assert.IsType<YtDlpArgument.Text>(item.Arguments[0]).Value);
+            });
+    }
+
+    [Fact]
+    public void SubtitleRulesUsePortableFactsAndRejectContradictionsOrMissingTools()
+    {
+        var reviewed = YtDlpSubtitlePolicy.Catalog;
+        Assert.Same(reviewed.FindExact("--write-subs"), reviewed.FindExact("--write-srt"));
+        Assert.Same(reviewed.FindExact("--write-auto-subs"), reviewed.FindExact("--write-automatic-subs"));
+        Assert.Equal(9, reviewed.Options.Length);
+        var subtitles = YtDlpSubtitlePolicy.Capture(new()
+        {
+            Enabled = true, Source = SubtitleSource.Automatic, Languages = ["en"], Format = SubtitleFormat.Vtt
+        }, YtDlpConfigurationLevel.Preset, Guid.Empty, false);
+        var result = YtDlpSubtitlePolicy.Resolve(subtitles, runtime, subtitles.RequiredTools, "vtt");
+        var plan = Assert.IsType<YtDlpEffectiveOptions>(result.Snapshot);
+        Assert.Contains(plan.Options, option => option.Name == "--no-write-subs");
+        Assert.Contains(plan.Options, option => option.Name == "--write-auto-subs" && option.Level == YtDlpConfigurationLevel.Preset);
+        Assert.DoesNotContain(plan.Options, option => option.Name is "--write-subs" or "--no-write-auto-subs");
+        Assert.Contains(YtDlpSubtitlePolicy.Resolve(subtitles, runtime, YtDlpToolRequirement.YtDlp, "vtt").Issues,
+            issue => issue.Issue == YtDlpOptionIssue.ToolUnavailable);
+
+        var group = Profile().Options["--limit-rate"] with { ChoiceGroup = "fixture" };
+        var profile = Profile();
+        profile = profile with { Options = profile.Options.SetItem("--limit-rate", group)
+            .SetItem("--add-headers", group with { RequiresAny = ["--limit-rate"] }) };
+        var conflict = YtDlpOptionResolver.Resolve(catalog, profile, runtime, ExecutionTarget.Local, vod, [], [], [],
+            [Text("-r", "1M"), Text("--add-headers", "header")]);
+        Assert.Contains(conflict.Issues, issue => issue.Issue == YtDlpOptionIssue.Conflict);
+        var dependency = YtDlpOptionResolver.Resolve(catalog, profile, runtime, ExecutionTarget.Local, vod, [], [], [],
+            [Text("--add-headers", "header")]);
+        Assert.Equal(YtDlpOptionIssue.MissingDependency, Assert.Single(dependency.Issues).Issue);
+    }
+
+    [Fact]
     public void ReportsUnsupportedContextsConflictsArityAndMissingToolsBeforePreview()
     {
         var profile = Profile();

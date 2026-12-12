@@ -240,6 +240,8 @@ public sealed partial class DownloadQueueService
         ValidatePriority(item.Priority);
         DownloadOptionCompatibilityValidator.EnsureSupported(item.RequestedRange, item.SubtitleOptions,
             item.SponsorBlockOptions, item.PreferredVideoContainer);
+        if (settings is not null)
+            item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item.SubtitleOptions, item.SubtitleProvenance, settings.Current.LegacyArguments);
         lock (sync)
         {
             if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
@@ -256,12 +258,18 @@ public sealed partial class DownloadQueueService
     {
         ThrowIfLoadFailed();
         ArgumentNullException.ThrowIfNull(candidates);
-        foreach (var candidate in candidates)
+        var legacy = settings?.Current.LegacyArguments;
+        var snapshots = new System.Text.Json.JsonElement?[candidates.Count];
+        for (var index = 0; index < candidates.Count; index++)
         {
+            var candidate = candidates[index];
+            ArgumentNullException.ThrowIfNull(candidate);
             EnsureVod(candidate);
             ValidatePriority(candidate.Priority);
             DownloadOptionCompatibilityValidator.EnsureSupported(candidate.RequestedRange, candidate.SubtitleOptions,
                 candidate.SponsorBlockOptions, candidate.PreferredVideoContainer);
+            if (legacy is not null)
+                snapshots[index] = YtDlpJobOptions.Capture(candidate.SubtitleOptions, candidate.SubtitleProvenance, legacy);
         }
         var added = 0;
         var duplicates = 0;
@@ -275,9 +283,9 @@ public sealed partial class DownloadQueueService
                 .Select(item => (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
                     Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions)))
                 .ToHashSet();
-            foreach (var item in candidates)
+            for (var index = 0; index < candidates.Count; index++)
             {
-                ArgumentNullException.ThrowIfNull(item);
+                var item = candidates[index];
                 // A persisted Batch entry reuses its own queue identity. Its terminal
                 // job also counts here, so a crash between admission and link journal
                 // cannot submit the same operation twice after restart.
@@ -285,6 +293,7 @@ public sealed partial class DownloadQueueService
                 var key = (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
                     Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions));
                 if (!activeKeys.Add(key)) { duplicates++; continue; }
+                if (legacy is not null) item.YtDlpOptionSnapshot = snapshots[index];
                 items.Add(item);
                 hasCustomPriority |= item.Priority != DownloadPriority.Normal;
                 revision++;

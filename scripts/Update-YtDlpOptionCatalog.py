@@ -406,12 +406,34 @@ def compare_catalogs(prior, current):
     }
 
 
+def runtime_subtitle_facts(catalog):
+    shapes = {
+        "--write-subs": 0, "--no-write-subs": 0,
+        "--write-auto-subs": 0, "--no-write-auto-subs": 0,
+        "--sub-format": 1, "--sub-langs": 1,
+        "--embed-subs": 0, "--no-embed-subs": 0, "--convert-subs": 1,
+    }
+    registrations = {group["canonical"]: group for group in catalog["groups"]}
+    groups = []
+    for name, arity in shapes.items():
+        group = registrations.get(name)
+        if not group or group["hidden"] or group["arity"] != arity:
+            raise ValueError(f"{name} requires runtime policy review")
+        groups.append({"options": group["aliases"], "arity": arity})
+    return {
+        "schemaVersion": catalog["schemaVersion"],
+        "upstreamCommit": catalog["evidence"]["upstreamCommit"],
+        "sourceSha256": catalog["evidence"]["files"]["options.py"],
+        "groups": groups,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path)
     parser.add_argument("--policy", type=Path)
     parser.add_argument("--compare", type=Path, help="Diff against previously generated catalog JSON")
-    parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    parser.add_argument("--format", choices=("json", "markdown", "runtime-subtitles"), default="json")
     parser.add_argument("--output", type=Path, help="Write UTF-8 output instead of stdout")
     args = parser.parse_args()
     evidence, files = read_evidence(args.inventory)
@@ -436,6 +458,8 @@ def main():
         if args.format != "json":
             parser.error("--compare requires JSON output")
         catalog = compare_catalogs(read_json(args.compare), catalog)
+    if args.format == "runtime-subtitles":
+        catalog = runtime_subtitle_facts(catalog)
     result = render_markdown(catalog) if args.format == "markdown" else json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"
     if args.output:
         args.output.write_text(result, encoding="utf-8", newline="\n")

@@ -255,6 +255,7 @@ public sealed partial class DownloadQueueService
         }
         else
         {
+            var legacy = settings?.Current.LegacyArguments;
             for (var index = 0; index < proposal.Length; index++)
             {
                 if (!selected.Contains(proposal[index].Id)) continue;
@@ -266,6 +267,8 @@ public sealed partial class DownloadQueueService
                     item.QualityPresetId = preset.Quality.Id;
                     item.PreferredVideoContainer = preset.Container;
                     item.SubtitleOptions = preset.Subtitles.Copy();
+                    if (legacy is not null)
+                        item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item.SubtitleOptions, preset.SubtitleLevel, legacy);
                     item.SponsorBlockOptions = preset.SponsorBlock.Copy();
                     item.SelectedFormats = null;
                     item.EstimatedSizeBytes = null;

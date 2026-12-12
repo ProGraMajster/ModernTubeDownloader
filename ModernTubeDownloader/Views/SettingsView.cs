@@ -1,3 +1,4 @@
+using System.Globalization;
 using ModernFormsNext;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Infrastructure;
@@ -1346,7 +1347,12 @@ internal sealed partial class SettingsView : UserControl
         SetOperationBusy(true);
         try
         {
-            _ = CommandLineArgumentTokenizer.ParseSafeYtDlpArguments(customArguments.Text);
+            var argumentReview = CommandLineArgumentTokenizer.ReviewForMigration(customArguments.Text);
+            if (argumentReview.BlockReason is { } blocked)
+            {
+                feedback.Text = string.Format(CultureInfo.CurrentCulture, text["YtDlp.Legacy.Blocked"], blocked);
+                return;
+            }
             if (minimumInterDownloadDelay.Value > maximumInterDownloadDelay.Value)
                 throw new ArgumentException("Minimum admission delay must not exceed maximum admission delay.");
             if (minimumLiveCheck.Value > maximumLiveCheck.Value)
@@ -1428,6 +1434,9 @@ internal sealed partial class SettingsView : UserControl
             await services.Tools.RefreshAsync();
             feedback.Text = sponsorOptions.Mode == SponsorBlockMode.Remove
                 ? text["SponsorBlock.RemoveExperimentalWarning"] : text["Settings.Saved"];
+            if (!string.IsNullOrWhiteSpace(value.CustomYtDlpArguments))
+                feedback.Text += " " + string.Format(CultureInfo.CurrentCulture, text["YtDlp.Legacy.Review"],
+                    argumentReview.Candidates.Count, argumentReview.RetainedOptions, argumentReview.Conflicts.Count);
             UiCrashDiagnostics.Record("settings.save.end");
         }
         catch (CookieFileException ex)

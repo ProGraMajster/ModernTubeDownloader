@@ -29,6 +29,8 @@ public static partial class DownloadFailureClassifier
     {
         if (error is CookieRefreshException refresh) return new(DownloadFailureCategory.Authentication, null, false,
             "Error.AuthRefresh." + refresh.Status, "Cookie refresh: " + refresh.Status, null);
+        if (error is YtDlpJobOptionException options) return new(DownloadFailureCategory.Unsupported, null, false,
+            options.MessageKey, options.Reason.ToString(), null);
         var process = error as ExternalProcessException;
         var exitCode = process?.Result?.ExitCode;
         var raw = process?.Result?.StandardErrorText ?? error.Message;

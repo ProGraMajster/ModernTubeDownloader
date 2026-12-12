@@ -1,3 +1,6 @@
+using System.Text.Json;
+using ModernTubeDownloader.Core.YtDlp;
+
 namespace ModernTubeDownloader.Models;
 
 public enum DownloadStatus
@@ -57,6 +60,9 @@ public sealed class DownloadQueueItem
     public PreferredVideoContainer PreferredVideoContainer { get; set; } = PreferredVideoContainer.Auto;
     public MediaTimeRange RequestedRange { get; set; } = MediaTimeRange.Full;
     public SubtitleOptions SubtitleOptions { get; set; } = new();
+    // Keep an unknown revision intact so a single forward-version job cannot prevent queue recovery.
+    public JsonElement? YtDlpOptionSnapshot { get; set; }
+    internal YtDlpConfigurationLevel SubtitleProvenance { get; set; } = YtDlpConfigurationLevel.Job;
     public SponsorBlockOptions SponsorBlockOptions { get; set; } = new();
     public FormatSelection? SelectedFormats { get; set; }
     public double ProgressPercent { get; set; }

@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="ModernTubeDownloader.Tests" />
     <EmbeddedResource Include="..\ModernTubeDownloader\Resources\YtDlpOptions.json"
                       LogicalName="ModernTubeDownloader.Core.YtDlpOptions.json" />
+    <EmbeddedResource Include="YtDlp\ReviewedSubtitleOptions.json" />
   </ItemGroup>
   <ItemGroup Condition="'$(SourceRevisionId)' != ''">
     <AssemblyMetadata Include="SourceCommit" Value="$(SourceRevisionId)" />

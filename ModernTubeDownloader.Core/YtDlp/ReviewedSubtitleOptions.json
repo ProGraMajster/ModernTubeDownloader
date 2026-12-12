@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
+  "sourceSha256": "a50a078d5ce8d59e9814783559a83442de15d8cc43dfb8da2cd6648ba1839672",
+  "groups": [
+    {
+      "options": [
+        "--write-subs",
+        "--write-srt"
+      ],
+      "arity": 0
+    },
+    {
+      "options": [
+        "--no-write-subs",
+        "--no-write-srt"
+      ],
+      "arity": 0
+    },
+    {
+      "options": [
+        "--write-auto-subs",
+        "--write-automatic-subs"
+      ],
+      "arity": 0
+    },
+    {
+      "options": [
+        "--no-write-auto-subs",
+        "--no-write-automatic-subs"
+      ],
+      "arity": 0
+    },
+    {
+      "options": [
+        "--sub-format"
+      ],
+      "arity": 1
+    },
+    {
+      "options": [
+        "--sub-langs",
+        "--srt-langs"
+      ],
+      "arity": 1
+    },
+    {
+      "options": [
+        "--embed-subs"
+      ],
+      "arity": 0
+    },
+    {
+      "options": [
+        "--no-embed-subs"
+      ],
+      "arity": 0
+    },
+    {
+      "options": [
+        "--convert-subs",
+        "--convert-sub",
+        "--convert-subtitles"
+      ],
+      "arity": 1
+    }
+  ]
+}

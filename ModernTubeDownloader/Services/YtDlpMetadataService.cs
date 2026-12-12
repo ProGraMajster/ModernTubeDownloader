@@ -2,7 +2,6 @@ using System.Text.Json;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
-using ModernTubeDownloader.Utilities;
 
 namespace ModernTubeDownloader.Services;
 
@@ -11,19 +10,25 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     private static readonly TimeSpan PlaylistAnalysisTimeout = TimeSpan.FromMinutes(5);
 
     public Task<VideoMetadata> AnalyzeAsync(string sourceUrl, CancellationToken cancellationToken = default)
-        => AnalyzeCoreAsync(sourceUrl, false, cancellationToken);
+        => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, settings.Current.CustomYtDlpArguments, cancellationToken);
 
     public Task<VideoMetadata> AnalyzeSourceAsync(string sourceUrl, CancellationToken cancellationToken = default)
-        => AnalyzeCoreAsync(sourceUrl, true, cancellationToken);
+        => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.SourcePreview, settings.Current.CustomYtDlpArguments, cancellationToken);
 
-    private async Task<VideoMetadata> AnalyzeCoreAsync(string sourceUrl, bool checkSource, CancellationToken cancellationToken)
+    internal Task<VideoMetadata> AnalyzeLiveAsync(string sourceUrl, CancellationToken cancellationToken)
+        => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.LiveProbe, settings.Current.CustomYtDlpArguments, cancellationToken);
+
+    internal Task<VideoMetadata> AnalyzeJobAsync(string sourceUrl, string legacyArguments, CancellationToken cancellationToken)
+        => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, legacyArguments, cancellationToken);
+
+    private async Task<VideoMetadata> AnalyzeCoreAsync(string sourceUrl, YtDlpOperation context,
+        string legacyArguments, CancellationToken cancellationToken)
     {
         if (!TryValidateSourceUrl(sourceUrl, out var normalizedUrl, out var validationError))
             throw new ArgumentException(validationError, nameof(sourceUrl));
 
-        var arguments = BuildArguments(normalizedUrl, settings.Current.CustomYtDlpArguments,
-            false, null);
-        if (checkSource)
+        var arguments = BuildArguments(normalizedUrl, legacyArguments);
+        if (context == YtDlpOperation.SourcePreview)
         {
             var bounded = arguments.ToList();
             var end = bounded.Count - 2;
@@ -32,7 +37,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             arguments = bounded;
         }
 
-        var operation = YtDlpOperationContract.For(checkSource ? YtDlpOperation.SourcePreview : YtDlpOperation.Metadata);
+        var operation = YtDlpOperationContract.For(context);
         var result = await runner.RunManagedAsync(operation, normalizedUrl, arguments,
             cancellationToken: cancellationToken).ConfigureAwait(false);
         var metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl);
@@ -85,11 +90,9 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             "--no-warnings",
             "--encoding", "utf-8"
         };
-        arguments.AddRange(CommandLineArgumentTokenizer.ParseSafeYtDlpArguments(customArguments));
-        CookieFileService.AppendCookieArguments(arguments, useCookieFile, cookieFilePath);
-        arguments.Add("--");
-        arguments.Add(normalizedUrl);
-        return arguments;
+        var suffix = new List<string>();
+        CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);
+        return YtDlpInvocationComposer.Compose(arguments, customArguments, suffix, normalizedUrl);
     }
 
     internal static IReadOnlyList<string> BuildPlaylistArguments(string normalizedUrl, string? customArguments,
@@ -100,11 +103,9 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             "--ignore-config", "--yes-playlist", "--flat-playlist", "--skip-download",
             "--dump-single-json", "--ignore-errors", "--no-warnings", "--encoding", "utf-8"
         };
-        arguments.AddRange(CommandLineArgumentTokenizer.ParseSafeYtDlpArguments(customArguments));
-        CookieFileService.AppendCookieArguments(arguments, useCookieFile, cookieFilePath);
-        arguments.Add("--");
-        arguments.Add(normalizedUrl);
-        return arguments;
+        var suffix = new List<string>();
+        CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);
+        return YtDlpInvocationComposer.Compose(arguments, customArguments, suffix, normalizedUrl);
     }
 
     public static bool IsPlaylistUrl(string sourceUrl)

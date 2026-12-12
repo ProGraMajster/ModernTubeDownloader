@@ -15,7 +15,7 @@ public sealed class YtDlpLiveAvailabilityProbe(YtDlpMetadataService metadata) : 
     {
         try
         {
-            var result = await metadata.AnalyzeAsync(sourceUrl, cancellationToken).ConfigureAwait(false);
+            var result = await metadata.AnalyzeLiveAsync(sourceUrl, cancellationToken).ConfigureAwait(false);
             DateTimeOffset? scheduledStart = result.ReleaseTimestamp is { } timestamp && timestamp > 0
                 ? DateTimeOffset.FromUnixTimeSeconds(timestamp) : null;
             return new LiveAvailabilityResult(MediaAvailabilityPolicy.Classify(result), scheduledStart);

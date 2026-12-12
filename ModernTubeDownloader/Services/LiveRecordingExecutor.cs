@@ -43,7 +43,7 @@ public sealed class LiveRecordingExecutor(
         // Auth retry wraps this entire boundary: finalize/preserve raw data before opening
         // a new part and re-extracting metadata. Never retry ffmpeg into the failed part.
         // Never reuse an expired manifest or direct media URL after a reconnect.
-        var metadata = await metadataService.AnalyzeAsync(live.SourceUrl, cancellationToken).ConfigureAwait(false);
+        var metadata = await metadataService.AnalyzeLiveAsync(live.SourceUrl, cancellationToken).ConfigureAwait(false);
         var availability = MediaAvailabilityPolicy.Classify(metadata);
         if (availability != MediaAvailabilityKind.ActiveLive)
             throw new MediaAvailabilityException(availability);

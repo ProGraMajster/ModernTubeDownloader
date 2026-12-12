@@ -1,0 +1,31 @@
+# yt-dlp option engine
+
+Stage 2B connects the existing portable resolver to new Windows VOD jobs. Subtitle Download is the first context with typed capture, runtime checks and native emission. Other contexts use the shared argument boundary and retain their existing managed builders.
+
+## Data flow
+
+1. Desktop, Batch and Web Remote resolve accepted choices through `DownloadPreparation`, the existing download preference resolver and named preset library. The winning subtitle preference and its source travel with the queue candidate. An explicit disabled value overrides inherited subtitle settings.
+2. Queue admission freezes that decision in a schema-1 snapshot. The executor reads the snapshot before work, resolves the actual container and checks the metadata for matching manual or automatic tracks.
+3. The Windows runner acquires the required tool roles from `ToolManager`. The subtitle composer uses the identity of the acquired yt-dlp, the reviewed subtitle policy and the applicable context to resolve and emit options. The process runner adds the leased tool paths and the authentication adapter supplies cookies at the existing boundary.
+4. The subtitle service collects output from an invocation-owned directory. The VOD executor and FFmpeg adapter perform embedding, final publication and History updates.
+
+The resolver accepts application defaults, global settings, named preset values and per-job values in ascending precedence. Aliases resolve to the same parser registration. Opposite flags occupy a shared choice group. A later layer replaces the earlier choice, while contradictory values within the same layer produce an error. Repeating an append-style option preserves its position. `Reset` clears the group and `RestoreDefaults` reinstates the app-default value and its provenance. Arguments can carry an explicit empty string where the specific policy allows it. Required option groups, simultaneous conflicts, tool roles, context, target and catalog identity are checked before a plan can be emitted.
+
+The first slice freezes the whole existing subtitle preference at its winning layer. It does not merge an individual language selector or format from a lower layer once a higher layer supplies its own subtitle preference. The existing editor continues to scope overrides to the chosen job or preset. Future option families can use the four-layer resolver directly with their own repeat and reset semantics.
+
+## Execution contexts
+
+| Context | Output and boundary |
+| --- | --- |
+| Single Metadata | Structured JSON for a single source. The VOD executor can rerun it with the attempt's captured compatibility settings. |
+| Playlist Metadata | Playlist JSON and playlist-owned options. |
+| Source Preview | Bounded listing, flat playlist and source-preview limits. |
+| VOD Download | Media path markers and progress. Native subtitle switches are absent. |
+| Subtitle Download | Scoped sidecar generation. This is the only context that accepts the Stage 2B typed plan. |
+| LIVE Probe | Structured metadata for the LIVE scheduler. |
+| LIVE Recording | Capture output, raw-part preservation and LIVE-owned FFmpeg behavior. |
+| Future Expert CLI | Reserved context with a separate local boundary. The managed runner rejects it. |
+
+`YtDlpInvocationComposer` places guarded legacy options between the context-owned prefix and suffix and terminates the option list before the URL. The runner validates that boundary, inserts typed tokens and credentials in their respective scopes, and preserves `AsyncProcessRunner`, Windows Job Objects and the existing diagnostic framing. Portable previews expose canonical names and argument kinds. Runtime probes and policy diagnostics omit user values and paths. Core remains on `net11.0` and does not launch a process.
+
+[Execution contract](YTDLP-EXECUTION-CONTRACT.md) · [Runtime evidence and refresh](YTDLP-RUNTIME-COMPATIBILITY.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)

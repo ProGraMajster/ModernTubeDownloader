@@ -18,6 +18,19 @@ The Batch recovery tests are part of `BatchImportTests` and `BatchDashboardPrese
 dotnet test ModernTubeDownloader.Tests/ModernTubeDownloader.Tests.csproj -c Debug --no-build --no-restore --filter 'FullyQualifiedName~BatchRecovery|FullyQualifiedName~LiveIdentityRecoveryTests|FullyQualifiedName~HistoryDashboardPresentationTests|FullyQualifiedName~WebRemotePairingTests' --logger 'trx;LogFileName=stage1-workflow-baseline.trx'
 ```
 
+## Stage 2B focused gates
+
+Run the portable contract tests and the scoped Windows tests with a temporary profile. Include queue persistence and retry, Settings and preset migration, Batch/Remote admission, History and LIVE recovery, Organizer integration, authentication redaction, process retention and FakeTool argv comparison. Use the filtered suites and receipts in the [Stage 2B report](STAGE-2B-REPORT.md#validation). The real fixture has a separate opt-in category so a routine test run needs no real executables.
+
+For the real qualification set `MTD_STAGE2B_EVIDENCE` to an isolated evidence directory and `MTD_STAGE2B_YTDLP`, `MTD_STAGE2B_FFMPEG`, `MTD_STAGE2B_FFPROBE` and `MTD_STAGE2B_DENO` to the verified executables. Prepend the fixture's FFmpeg directory to the test process PATH for the upstream HLS fixup. Use a short generated fixture on loopback. Keep the TRX, actual media results, FFprobe output and tool hashes outside the repository. Run:
+
+```powershell
+dotnet test ModernTubeDownloader.Core.Tests -c Release -m:1 /p:UseSharedCompilation=false
+dotnet test ModernTubeDownloader.Tests -c Release -m:1 /p:UseSharedCompilation=false --filter 'Fixture=Stage2BRealMedia'
+```
+
+The opt-in test asserts actual output containers, audio/video streams, expected subtitle stream codecs and sidecar behavior. A run without the evidence setting yields no real-media qualification.
+
 ## Capability matrix test cards
 
 Each public group inherits its referenced card. Run its alias, arity, value grammar and default/override tests first, then test the outcome expected by its route. VOD and metadata builders can use `ModernTubeDownloader.FakeTool` for argv/output confirmation. Real fixtures verify streams, files and native status where behavior depends on upstream execution.
