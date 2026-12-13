@@ -141,6 +141,65 @@ internal sealed class PocSession(Context context)
 
     internal void Cancel() => active?.Cancel();
 
+    internal Task WorkerLifetimeSuiteAsync() => PerformAsync("Running worker lifetime fixtures", async token =>
+    {
+        await ReadyAsync(token);
+        var metadata = await AnalyzeSourceAsync(null, "delayed", token);
+        if (metadata.Formats.Count < 2) throw new InvalidDataException("LIFETIME_ANALYSIS_FORMATS");
+        Record("LIFETIME_LONG_ANALYSIS_PASS");
+
+        var transfer = NewDirectory("operations");
+        var observed = false;
+        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            try
+            {
+                await RunAsync(new("download", Fixture: "slow"), cancellation.Token, row =>
+                {
+                    if (row.GetProperty("event").GetString() != "progress" || Number(row, "downloaded") < 8 * 1024 * 1024) return;
+                    observed = true;
+                    cancellation.Cancel();
+                }, transfer, TimeSpan.FromSeconds(25));
+            }
+            catch (OperationCanceledException) when (observed && !token.IsCancellationRequested) { }
+        }
+        if (!observed || File.Exists(Path.Combine(transfer, "media.mp4")))
+            throw new InvalidDataException("LIFETIME_TRANSFER_INVALID");
+        Record("LIFETIME_TRANSFER_CANCEL_PASS");
+
+        var ffmpeg = new WorkerRequest("lifecycle", Fixture: "ffmpeg");
+        await RunAsync(ffmpeg, token, timeout: TimeSpan.FromSeconds(80));
+        Record("LIFETIME_LONG_FFMPEG_PASS");
+        var childStarted = false;
+        var childCancelled = false;
+        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            try
+            {
+                await RunAsync(ffmpeg, cancellation.Token, row =>
+                {
+                    if (row.GetProperty("event").GetString() != "fixture-ffmpeg") return;
+                    childStarted = true;
+                    cancellation.CancelAfter(TimeSpan.FromSeconds(2));
+                });
+            }
+            catch (OperationCanceledException) when (childStarted && cancellation.IsCancellationRequested && !token.IsCancellationRequested)
+            { childCancelled = true; }
+        }
+        if (!childCancelled) throw new InvalidDataException("LIFETIME_FFMPEG_CANCEL_MISSING");
+        Record("LIFETIME_FFMPEG_CANCEL_PASS");
+
+        try
+        {
+            await RunAsync(new("lifecycle", Fixture: "wait"), token, timeout: TimeSpan.FromSeconds(2));
+            throw new InvalidDataException("LIFETIME_TIMEOUT_MISSING");
+        }
+        catch (TimeoutException error) when (error.Message == "WORKER_TIMEOUT") { }
+        Record("LIFETIME_TIMEOUT_PASS");
+        _ = await AnalyzeSourceAsync(null, "media", token);
+        Record("LIFETIME_FIXTURE_PASS");
+    });
+
     internal string Export()
     {
         var directory = NewDirectory("reports");
@@ -317,7 +376,7 @@ internal sealed class PocSession(Context context)
     }
 
     private Task RunAsync(WorkerRequest request, CancellationToken token, Action<JsonElement>? extra = null,
-        string? directory = null) =>
+        string? directory = null, TimeSpan? timeout = null) =>
         worker!.RunAsync(request, directory ?? NewDirectory("operations"), row =>
         {
             switch (row.GetProperty("event").GetString())
@@ -343,9 +402,21 @@ internal sealed class PocSession(Context context)
                 case "python-initialized":
                     Record("PYTHON_INITIALIZED", row.Clone());
                     break;
+                case "worker":
+                    Record("WORKER_STARTED", row.Clone());
+                    break;
+                case "worker-signal":
+                    Record("WORKER_SIGNAL", row.Clone());
+                    break;
+                case "worker-exit":
+                    Record("WORKER_EXIT", row.Clone());
+                    break;
+                case "fixture-ffmpeg":
+                    Record("LIFETIME_FFMPEG_STARTED", row.Clone());
+                    break;
             }
             extra?.Invoke(row);
-        }, token);
+        }, token, timeout);
 
     private string NewDirectory(string kind)
     {

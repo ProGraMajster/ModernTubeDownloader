@@ -99,6 +99,9 @@ class Fixture(SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/delayed.html":
+            time.sleep(48)
+            self.path = "/fixture.html"
         if self.path == "/slow.mp4":
             self.send_response(200)
             self.send_header("Content-Type", "video/mp4")
@@ -168,11 +171,11 @@ def finite(value):
     return value if isinstance(value, (int, float)) and math.isfinite(value) else None
 
 
-def arguments(options, address):
+def arguments(options, address, delayed=False):
     return [
         "--ignore-config", "--no-plugin-dirs", "--no-cache-dir", "--no-playlist",
         "--no-js-runtimes", "--js-runtimes", f"quickjs:{QJS}", "--ffmpeg-location", str(FFMPEG),
-        "--socket-timeout", "18", "--retries", "0", "--fragment-retries", "0",
+        "--socket-timeout", "65" if delayed else "18", "--retries", "0", "--fragment-retries", "0",
         "--quiet", "--no-color", "-o", str(WORK / "media.%(ext)s"),
         *options, "--", address,
     ]
@@ -181,7 +184,7 @@ def arguments(options, address):
 def run_media(request, address):
     import yt_dlp
 
-    parsed = yt_dlp.parse_options(arguments(request.get("options", []), address))
+    parsed = yt_dlp.parse_options(arguments(request.get("options", []), address, request.get("fixture") == "delayed"))
     parsed.ydl_opts.update(logger=Log(), progress_hooks=[tick()], remote_components=set(), ignoreerrors=False)
     host = urlsplit(address).hostname or ""
     if host in {"youtu.be", "youtube.com", "youtube-nocookie.com"} or host.endswith((".youtube.com", ".youtube-nocookie.com")):
@@ -285,6 +288,27 @@ def failure_code(error):
     return type(error).__name__
 
 
+def lifecycle_fixture(mode):
+    if mode == "wait":
+        time.sleep(20)
+        return
+    if mode != "ffmpeg":
+        raise ValueError("unsupported-operation")
+    source = ROOT / "fixture" / "combined0.ts"
+    command = [str(FFMPEG), "-nostdin", "-v", "error", "-re", "-stream_loop", "-1", "-i", str(source),
+               "-t", "48", "-vn", "-f", "null", "-"]
+    with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
+        emit("fixture-ffmpeg", pid=child.pid, pgid=os.getpgid(child.pid))
+        try:
+            status = child.wait(timeout=70)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+            raise
+        if status != 0:
+            raise subprocess.CalledProcessError(status, command)
+
+
 def main():
     started = time.monotonic()
     request = json.loads(sys.stdin.readline(131072))
@@ -295,9 +319,12 @@ def main():
                 readiness()
             elif operation == "https":
                 https_check()
+            elif operation == "lifecycle":
+                lifecycle_fixture(request.get("fixture"))
             elif operation in {"analyze", "download"}:
                 mode = request.get("fixture")
-                fixture_routes = {"media": "/fixture.html", "slow": "/slow.mp4", "combined": "/combined-master.m3u8"}
+                fixture_routes = {"media": "/fixture.html", "slow": "/slow.mp4", "combined": "/combined-master.m3u8",
+                                  "delayed": "/delayed.html"}
                 if mode in fixture_routes:
                     with fixture() as base:
                         run_media(request, base + fixture_routes[mode])

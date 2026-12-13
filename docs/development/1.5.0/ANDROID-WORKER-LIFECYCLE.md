@@ -1,0 +1,13 @@
+# Android worker lifecycle
+
+The app's foreground PoC session allows one active operation at a time. `WorkerProcess` creates one dedicated managed thread for the operation. The thread calls `ProcessBuilder` and blocks until the asynchronous protocol handling and child reaping complete. Activity recreation attaches to the same process-local session. An explicit finishing Activity requests cancellation through the same token. Production background work and durable queue ownership remain outside this PoC.
+
+The worker receives an operation ID and owner PID and launcher TID from the trusted process environment. Its initial JSON frame reports PID, PPID, process group, launcher TID and operation ID. The host checks these values and validates the process group before sending the only request. The worker establishes the group before creating descendants. Its `PR_SET_PDEATHSIG` handler records a fixed signal receipt and kills that group. The dedicated launcher stays alive through normal cancellation and reaping. The worker checks the parent process again after registering the signal to cover a startup race. A child-side cross-process `/proc` check was rejected in qualification because Android can restrict its visibility. [Linux parent-death signal semantics](https://man7.org/linux/man-pages/man2/pr_set_pdeathsig.2const.html)
+
+Managed cancellation, timeout and teardown record the request source and whether the validated group received `SIGKILL`. Before a verified handshake, only the Java process object is terminated. No Python media request can start before that handshake. The terminal record carries the exit status and any separate parent-death receipt. The kernel may terminate processes without providing an app-readable signal origin. The app publishes only files that passed the existing media and artifact checks.
+
+## Bounded hardware checks
+
+Compile `scripts/Test-AndroidWorkerParentDeath.c` with the existing Android NDK for the physical ABI, API 29, PIE and the existing 16 KiB linker alignment. Run the resulting native probe only on a selected and authorized device. The two cases have a five-second process alarm. Remove only the test file transferred for this run.
+
+The **Run worker lifetime tests** action exercises a delayed local HTTP analysis, loopback transfer progress and cancellation, a real FFmpeg audio processing child with 48 seconds of input pacing, cancellation of another identified FFmpeg child, a two-second execution deadline and a fresh analysis. It uses bundled fixture streams and publishes no user media. For the process-death case, record the active worker and force-stop only the PoC package. Confirm that the app UID has no workers and that relaunch reaches `RUNTIME_READY`.

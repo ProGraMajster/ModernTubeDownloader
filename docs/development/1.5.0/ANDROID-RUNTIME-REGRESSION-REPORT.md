@@ -26,3 +26,5 @@ PASS means the expected outcome was observed. FAIL means the executed gate diver
 | Complete a longer live audio conversion | NOT TESTED | FAIL. One run reached FFmpeg and returned `WORKER_EXIT_137`. The phase-specific cancellation retry also returned 137 before the targeted conversion. No orphaned worker or verified output was observed after either exit. |
 
 ARM64 translation on x86_64 had a Stage 2C install PASS and startup FAIL before runtime readiness. All later runtime cases there were BLOCKED by startup. The actual 16 KiB execution matrix is BLOCKED by unavailable environment. Both decisions are tracked separately in [ARM64 diagnostics](ANDROID-ARM64-DIAGNOSTICS.md). Production durable queue and background scheduling are #132 acceptance work.
+
+Stage 2C.2 passed a controlled physical 4 KiB lifecycle suite, including a real FFmpeg-phase cancel, delayed analysis and paced processing beyond the earlier retirement interval, timeout, and a forced package stop with a live worker. The two previous live audio failures remain independently recorded. [Stage 2C.2 receipts](STAGE-2C2-REPORT.md)

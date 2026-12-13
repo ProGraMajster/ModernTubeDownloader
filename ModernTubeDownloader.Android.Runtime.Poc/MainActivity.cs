@@ -18,7 +18,7 @@ public sealed class MainActivity : Activity
     private Spinner formats = null!;
     private ProgressBar progress = null!;
     private Button analyze = null!, download = null!, audio = null!, cancel = null!, fixture = null!, https = null!,
-        open = null!, share = null!, export = null!;
+        open = null!, share = null!, export = null!, lifetime = null!;
     private CheckBox subtitles = null!;
     private IReadOnlyList<string> formatIds = [];
     private VideoMetadata? shownMetadata;
@@ -61,6 +61,7 @@ public sealed class MainActivity : Activity
         open = Button(column, "Open output", () => OpenOrShare(false));
         share = Button(column, "Share output", () => OpenOrShare(true));
         fixture = Button(column, "Run on-device test fixture", Session.FixtureSuiteAsync);
+        lifetime = Button(column, "Run worker lifetime tests", Session.WorkerLifetimeSuiteAsync);
         https = Button(column, "Check HTTPS", Session.CheckHttpsAsync);
         export = Button(column, "Export diagnostics", () =>
         {
@@ -105,7 +106,7 @@ public sealed class MainActivity : Activity
                 $" · {versions.GetProperty("pageSize").GetInt32() / 1024} KiB pages\nRuntime ready";
         status.Text = Session.Status + (Session.Speed.Length > 0 ? $" · {Session.Speed}" : "");
         progress.Progress = Session.Progress;
-        url.Enabled = analyze.Enabled = fixture.Enabled = https.Enabled = !Session.Busy;
+        url.Enabled = analyze.Enabled = fixture.Enabled = lifetime.Enabled = https.Enabled = !Session.Busy;
         download.Enabled = audio.Enabled = formats.Enabled = subtitles.Enabled = !Session.Busy && Session.Metadata is not null;
         cancel.Enabled = Session.Busy;
         open.Enabled = share.Enabled = Session.Output is not null;
