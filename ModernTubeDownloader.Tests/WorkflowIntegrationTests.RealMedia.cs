@@ -64,6 +64,7 @@ public sealed partial class WorkflowIntegrationTests
             video.m3u8
             """ + "\n", token);
         await File.WriteAllTextAsync(FileIn("captions.vtt"), "WEBVTT\n\n00:00:00.000 --> 00:00:00.800\nStage 3A subtitle.\n", token);
+        await Run(ffmpeg, "-v", "error", "-i", FileIn("small.mp4"), "-frames:v", "1", FileIn("poster.jpg"));
 
         var builder = WebApplication.CreateSlimBuilder([]);
         builder.Logging.ClearProviders();
@@ -73,12 +74,18 @@ public sealed partial class WorkflowIntegrationTests
         {
             var type = Path.GetExtension(file) switch
             {
-                ".m3u8" => "application/vnd.apple.mpegurl", ".ts" => "video/mp2t", ".vtt" => "text/vtt", _ => "video/mp4"
+                ".m3u8" => "application/vnd.apple.mpegurl", ".ts" => "video/mp2t", ".vtt" => "text/vtt",
+                ".jpg" => "image/jpeg", _ => "video/mp4"
             };
             server.MapGet("/" + Path.GetFileName(file), () => Results.File(file, type, enableRangeProcessing: true));
         }
         server.MapGet("/fixture.html", () => Results.Content(
             """<title>Stage 3A</title><video src="sort.m3u8"><track kind="subtitles" src="captions.vtt" srclang="en"></video>""", "text/html"));
+        server.MapGet("/output.html", (HttpContext http) => Results.Content($$"""
+            <title>Filed media</title><meta property="og:description" content="Public description https://example.invalid/?token=CANARY">
+            <meta property="og:image" content="http://{{http.Request.Host}}/poster.jpg">
+            <video src="sort.m3u8"><track kind="subtitles" src="captions.vtt" srclang="en"></video>
+            """, "text/html"));
         await server.StartAsync(token);
         var origin = server.Urls.Single();
         var paths = AppPaths.Create(Path.Combine(root, "profile"));
@@ -114,6 +121,24 @@ public sealed partial class WorkflowIntegrationTests
                 Assert.Equal("aac", Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
                 Assert.Contains("Stage 3A subtitle.", await File.ReadAllTextAsync(Path.ChangeExtension(selected, ".en.srt"), token));
             }
+
+            var outputMetadata = await services.Metadata.AnalyzeAsync(origin + "/output.html", token);
+            var outputFile = await Queue("output-plan", outputMetadata, new(YtDlpFormatMode.Native, "b", "+res",
+                Output: new("fixture/%(title)s-%(height)s.%(ext)s", Description: true, Metadata: true, Thumbnail: true, Shortcut: true)),
+                new() { Enabled = true, Source = SubtitleSource.Manual, Languages = ["en"], Format = SubtitleFormat.Srt });
+            Assert.Equal("fixture", Path.GetFileName(Path.GetDirectoryName(outputFile)));
+            Assert.StartsWith("Filed media", Path.GetFileName(outputFile), StringComparison.Ordinal);
+            Assert.EndsWith("-64.mp4", outputFile, StringComparison.Ordinal);
+            var outputItem = services.Queue.Snapshot().Single(item => item.FinalFile == outputFile);
+            Assert.Equal(5, outputItem.Artifacts!.Value.Count(artifact => artifact.State == DownloadArtifactState.Published));
+            Assert.Contains(outputItem.Artifacts.Value, artifact => artifact is { Kind: DownloadArtifactKind.InternetShortcut, State: DownloadArtifactState.OptionalMissing });
+            Assert.True(outputItem.HasPostProcessingWarnings);
+            Assert.Contains("Public description", await File.ReadAllTextAsync(Path.ChangeExtension(outputFile, ".description"), token));
+            Assert.DoesNotContain("CANARY", await File.ReadAllTextAsync(Path.ChangeExtension(outputFile, ".description"), token));
+            Assert.DoesNotContain("http", await File.ReadAllTextAsync(Path.ChangeExtension(outputFile, ".json"), token));
+            foreach (var artifact in outputItem.Artifacts.Value.Where(artifact => artifact.State == DownloadArtifactState.Published))
+                File.Copy(artifact.Path!, Path.Combine(evidence, "output-plan-" + Path.GetFileName(artifact.Path)), true);
+            summaries.Add("Output plan: primary media, subtitle, description, safe JSON, JPEG, and one visible optional shortcut warning.");
 
             var direct = await services.Metadata.AnalyzeAsync(origin + "/large.mp4", token);
             var remux = await Queue("remux", direct,
@@ -200,7 +225,8 @@ public sealed partial class WorkflowIntegrationTests
             var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
             Assert.True(completed.Status == DownloadStatus.Completed,
                 $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
-            Assert.Equal(intent.Recode is null ? 2 : 3, completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal(intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
+                completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
             return Assert.IsType<string>(completed.FinalFile);
         }
 

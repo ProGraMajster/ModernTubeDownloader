@@ -9,6 +9,10 @@ public sealed record MediaProbeResult(double? DurationSeconds, bool HasVideo, bo
     double? StartTimeSeconds = null)
 {
     internal IReadOnlyList<string> AudioCodecs { get; init; } = [];
+    internal string? Width { get; init; }
+    internal string? Height { get; init; }
+    internal string? VideoCodec { get; init; }
+    internal string? FrameRate { get; init; }
 }
 
 public sealed partial class FfmpegService(
@@ -200,7 +204,7 @@ public sealed partial class FfmpegService(
             if (localArtifact && !VerificationFormats.ContainsKey(Path.GetExtension(filePath))) return null;
             var constraints = localArtifact ? new[] { "-protocol_whitelist", "file", "-format_whitelist", AllowedDemuxers, "-max_streams", "64" } : [];
             var result = await processRunner.RunAsync(new ProcessRunRequest(tool.FfprobePath,
-                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=codec_type,codec_name", "-of", "json", filePath])
+                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=codec_type,codec_name,width,height,avg_frame_rate", "-of", "json", filePath])
                 { CaptureCharactersPerStream = localArtifact ? 32_768 : null }, timeout.Token).ConfigureAwait(false);
             if (!result.IsSuccess || result.OutputTruncated) return null;
             using var document = JsonDocument.Parse(result.StandardOutputText);
@@ -217,10 +221,16 @@ public sealed partial class FfmpegService(
             var start = format.ValueKind == JsonValueKind.Object && format.TryGetProperty("start_time", out var startElement) &&
                 double.TryParse(startElement.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var startSeconds) &&
                 double.IsFinite(startSeconds) ? startSeconds : (double?)null;
+            var video = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
+                .FirstOrDefault(value => Text(value, "codec_type") == "video") : default;
             return new MediaProbeResult(duration, streams.Contains("video"), streams.Contains("audio"), formatName, start)
             {
                 AudioCodecs = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
-                    .Where(value => Text(value, "codec_type") == "audio").Select(value => Text(value, "codec_name") ?? "").ToArray() : []
+                    .Where(value => Text(value, "codec_type") == "audio").Select(value => Text(value, "codec_name") ?? "").ToArray() : [],
+                Width = video.ValueKind == JsonValueKind.Object && video.TryGetProperty("width", out var width) ? width.GetRawText() : null,
+                Height = video.ValueKind == JsonValueKind.Object && video.TryGetProperty("height", out var height) ? height.GetRawText() : null,
+                VideoCodec = video.ValueKind == JsonValueKind.Object ? Text(video, "codec_name") : null,
+                FrameRate = video.ValueKind == JsonValueKind.Object ? Text(video, "avg_frame_rate") : null
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

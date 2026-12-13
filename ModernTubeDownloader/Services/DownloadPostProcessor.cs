@@ -15,7 +15,7 @@ internal static class DownloadPostProcessor
         DownloadQueueItem item,
         AppSettings settings,
         IAppLogger logger,
-        Action<Exception>? storageFailure = null)
+        Action<Exception>? storageFailure = null, bool metadataAlreadyOwned = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(finalPath);
         ArgumentNullException.ThrowIfNull(item);
@@ -25,7 +25,7 @@ internal static class DownloadPostProcessor
         var warnings = new List<string>();
         string? sidecarPath = null;
 
-        if ((item.OutputOptions?.WriteSidecar ?? settings.SaveMetadataJsonSidecar) && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+        if (!metadataAlreadyOwned && (item.OutputOptions?.WriteSidecar ?? settings.SaveMetadataJsonSidecar) && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
         {
             sidecarPath = Path.ChangeExtension(finalPath, ".json");
             try

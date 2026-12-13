@@ -33,6 +33,11 @@ internal sealed class AdvancedDownloadOptionsForm : Form
     private readonly ComboBox mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio;
     private readonly TextBox mediaFormat, mediaSort, mediaQuality;
     private readonly Label mediaPreview;
+    private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
+    private readonly ComboBox outputDescription, outputMetadata, outputThumbnail;
+    private readonly CheckBox outputEnabled, outputRestrict, outputMtime, outputShortcut, outputAllThumbnails;
+    private readonly Label outputPreview;
+    private readonly VideoMetadata? outputMetadataPreview;
 
     public SubtitleOptions Subtitles { get; private set; }
     public SponsorBlockOptions SponsorBlock { get; private set; }
@@ -189,6 +194,36 @@ internal sealed class AdvancedDownloadOptionsForm : Form
             picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         foreach (var field in new[] { mediaFormat, mediaSort, mediaQuality })
             field.TextChanged += (_, _) => RefreshMediaPreview();
+        outputMetadataPreview = metadata;
+        var output = defaults.Output ?? new YtDlpOutputIntent();
+        outputEnabled = Check(text["OutputOptions.Enable"], 1500, "OutputOptionsEnabled");
+        outputEnabled.Checked = defaults.Output is not null;
+        content.Controls.Add(outputEnabled);
+        outputTemplate = MediaInput("OutputOptions.Template", 1538, output.Template);
+        outputPlaceholder = MediaInput("OutputOptions.Placeholder", 1600, output.Placeholder);
+        outputLength = MediaInput("OutputOptions.Trim", 1662, output.SegmentLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        outputRestrict = Check(text["OutputOptions.Restrict"], 1724, "OutputOptionsRestrict");
+        outputMtime = Check(text["OutputOptions.Mtime"], 1758, "OutputOptionsMtime");
+        outputShortcut = Check(text["OutputOptions.Shortcut"], 1792, "OutputOptionsShortcut");
+        outputAllThumbnails = Check(text["OutputOptions.AllThumbnails"], 2016, "OutputOptionsAllThumbnails");
+        outputRestrict.Checked = output.RestrictNames;
+        outputMtime.Checked = output.PreserveMtime;
+        outputShortcut.Checked = output.Shortcut;
+        outputAllThumbnails.Checked = output.AllThumbnails;
+        content.Controls.AddRange([outputRestrict, outputMtime, outputShortcut, outputAllThumbnails]);
+        outputDescription = MediaPicker<bool>("OutputOptions.Description", 1830, output.Description, [true, false], OptionLabel);
+        outputMetadata = MediaPicker<bool>("OutputOptions.Metadata", 1892, output.Metadata, [true, false], OptionLabel);
+        outputThumbnail = MediaPicker<bool>("OutputOptions.Thumbnail", 1954, output.Thumbnail, [true, false], OptionLabel);
+        outputPreview = AppUi.Muted(text["OutputOptions.Fields"] + " " + string.Join(", ", YtDlpOutputPolicy.Fields));
+        outputPreview.Multiline = true;
+        outputPreview.SetBounds(20, 2050, 590, 110);
+        content.Controls.Add(outputPreview);
+        foreach (var picker in new[] { outputDescription, outputMetadata, outputThumbnail })
+            picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
+        foreach (var field in new[] { outputTemplate, outputPlaceholder, outputLength })
+            field.TextChanged += (_, _) => RefreshMediaPreview();
+        foreach (var check in new[] { outputEnabled, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails })
+            check.CheckedChanged += (_, _) => RefreshMediaPreview();
         RefreshMediaPreview();
         scroll.Controls.Add(content);
 
@@ -203,6 +238,8 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         Controls.Add(root);
         root.SizeChanged += (_, _) => LayoutControls();
         LayoutControls();
+
+        string OptionLabel(bool value) => text[value ? "Preset.Enabled" : "Preset.Disabled"];
     }
 
     private CheckBox Check(string label, int top, string id)
@@ -233,7 +270,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         var width = Math.Max(540, root.ClientSize.Width);
         scroll.SetBounds(0, 0, width, Math.Max(300, root.ClientSize.Height - 74));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
-            Math.Max(520, scroll.ClientSize.Width - 36), 1502);
+            Math.Max(520, scroll.ClientSize.Width - 36), 2174);
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
@@ -287,7 +324,8 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         }
         catch (ArgumentException error)
         {
-            feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal)
+            feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
+                error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -333,7 +371,16 @@ internal sealed class AdvancedDownloadOptionsForm : Form
             native ? mediaSort.Text : null, native ? MediaValue<bool>(mediaForce) : null,
             native ? MediaValue<bool>(mediaFree) : null, MediaValue<YtDlpMediaContainer>(mediaMerge),
             MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text,
-            MediaValue<YtDlpMediaContainer>(mediaRecode)));
+            MediaValue<YtDlpMediaContainer>(mediaRecode), ReadOutput()));
+    }
+
+    private YtDlpOutputIntent? ReadOutput()
+    {
+        if (!outputEnabled.Checked) return null;
+        if (!int.TryParse(outputLength.Text, out var length)) throw new ArgumentException("OutputOptions.InvalidTemplate");
+        return YtDlpOutputPolicy.Freeze(new(outputTemplate.Text, outputPlaceholder.Text, outputRestrict.Checked, length,
+            outputMtime.Checked, MediaValue<bool>(outputDescription), MediaValue<bool>(outputMetadata), MediaValue<bool>(outputThumbnail),
+            outputShortcut.Checked, outputAllThumbnails.Checked));
     }
 
     private void RefreshMediaPreview()
@@ -342,9 +389,26 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         mediaFormat.Enabled = mode != YtDlpFormatMode.Mtd;
         mediaSort.Enabled = mediaForce.Enabled = mediaFree.Enabled = mode == YtDlpFormatMode.Native;
         mediaQuality.Enabled = MediaValue<YtDlpAudioFormat>(mediaAudio) is not null;
+        var fields = text["OutputOptions.Fields"] + " " + string.Join(", ", YtDlpOutputPolicy.Fields);
+        foreach (Control control in new Control[] { outputTemplate, outputPlaceholder, outputLength, outputDescription,
+            outputMetadata, outputThumbnail, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails }) control.Enabled = outputEnabled.Checked;
+        outputPreview.Text = fields;
         try
         {
             if (ReadMedia() is not { } intent) { mediaPreview.Text = ""; return; }
+            if (intent.Output is { } output)
+            {
+                var target = intent.Recode ?? intent.Remux ?? intent.Merge;
+                var extension = intent.Audio switch
+                {
+                    YtDlpAudioFormat.M4a or YtDlpAudioFormat.Aac or YtDlpAudioFormat.Alac or YtDlpAudioFormat.Best => "m4a",
+                    YtDlpAudioFormat.Vorbis => "ogg",
+                    { } audio => YtDlpMediaPolicy.Name(audio),
+                    _ => target is { } format ? YtDlpMediaPolicy.Name(format) : "mp4"
+                };
+                outputPreview.Text = fields + Environment.NewLine + text["OutputOptions.Preview"] + " " +
+                    YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), extension);
+            }
             var runtime = new YtDlpRuntimeIdentity(YtDlpSubtitlePolicy.Version, "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256);
             var result = YtDlpMediaPolicy.Resolve(intent, YtDlpConfigurationLevel.Job, runtime,
                 YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript | YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe, "managed");

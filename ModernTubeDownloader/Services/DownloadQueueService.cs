@@ -244,7 +244,11 @@ public sealed partial class DownloadQueueService
         DownloadOptionCompatibilityValidator.EnsureSupported(item.RequestedRange, item.SubtitleOptions,
             item.SponsorBlockOptions, item.PreferredVideoContainer);
         if (settings is not null)
+        {
             item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, settings.Current.LegacyArguments);
+            if (item.MediaIntent?.Output is not null)
+                item.OutputDirectory = DownloadOutputPolicy.NormalizeDirectory(item.OutputDirectory ?? settings.Current.FinalOutputDirectory);
+        }
         lock (sync)
         {
             if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
@@ -263,6 +267,7 @@ public sealed partial class DownloadQueueService
         ArgumentNullException.ThrowIfNull(candidates);
         var legacy = settings?.Current.LegacyArguments;
         var snapshots = new System.Text.Json.JsonElement?[candidates.Count];
+        var destinations = new string?[candidates.Count];
         for (var index = 0; index < candidates.Count; index++)
         {
             var candidate = candidates[index];
@@ -273,6 +278,8 @@ public sealed partial class DownloadQueueService
                 candidate.SponsorBlockOptions, candidate.PreferredVideoContainer);
             if (legacy is not null)
                 snapshots[index] = YtDlpJobOptions.Capture(candidate, legacy);
+            if (settings is not null && candidate.MediaIntent?.Output is not null)
+                destinations[index] = DownloadOutputPolicy.NormalizeDirectory(candidate.OutputDirectory ?? settings.Current.FinalOutputDirectory);
         }
         var added = 0;
         var duplicates = 0;
@@ -299,6 +306,7 @@ public sealed partial class DownloadQueueService
                     Media: YtDlpJobOptions.MediaForEditing(item));
                 if (!activeKeys.Add(key)) { duplicates++; continue; }
                 if (legacy is not null) item.YtDlpOptionSnapshot = snapshots[index];
+                if (destinations[index] is { } destination) item.OutputDirectory = destination;
                 items.Add(item);
                 hasCustomPriority |= item.Priority != DownloadPriority.Normal;
                 revision++;

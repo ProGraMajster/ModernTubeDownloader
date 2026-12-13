@@ -1,0 +1,7 @@
+# Windows VOD multi-artifact contract
+
+The portable artifact model carries its job and artifact identity, kind, expected format, required flag, verification/publication state, final path, length and SHA-256. The Windows journal retains workspace, original staging path and destination grant. Queue and History still use the same job ID and primary filename. History and queue rows can also carry the verified artifact results. Legacy consumers continue to see the primary result and recognizable companion filenames.
+
+The primary media is required and FFprobe-verified. Subtitle, safe JSON, description, thumbnail and shortcut sidecars are optional. Missing sidecars carry an explicit `OptionalMissing` state and a completion warning. A required file must be present, verified and published before completion. Unrelated files in a workspace are never treated as declared artifacts. The contract can represent additional media, audio tracks, chapter clips and intermediates. Each extra producer still needs its own path, validation and recovery policy.
+
+The publisher does not use a raw yt-dlp marker as authority over a final destination. It accepts only files from the owned attempt workspace, matches the output name group and records the bytes before it creates a final result. [Publication and recovery](ARTIFACT-PUBLICATION-AND-RECOVERY.md)

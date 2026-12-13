@@ -46,9 +46,9 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             "--progress-template", YtDlpProgressParser.Template,
             "--windows-filenames",
             "--trim-filenames", "180",
-            "--no-mtime",
             "--no-overwrites"
         };
+        if (media?.Intent.Output is null) arguments.Add("--no-mtime");
 
         if (liveStartPolicy is { } policy)
         {
@@ -79,12 +79,12 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         if (formatId is not null) suffix.AddRange(["-f", formatId]);
         suffix.AddRange([
             "-P", outputDirectory,
-            "-o", outputTemplate ?? settings.Current.FilenameTemplate,
+            "-o", media?.Intent.Output is not null ? "source.%(ext)s" : outputTemplate ?? settings.Current.FilenameTemplate,
             "--print", $"after_move:{FilePrefix}%(filepath)s",
             "--no-simulate"
         ]);
         var legacy = legacyArguments ?? settings.Current.CustomYtDlpArguments;
-        if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy))
+        if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy, media.Intent.Output is not null))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
         var composed = YtDlpInvocationComposer.Compose(arguments, legacy,
             suffix, sourceUrl);

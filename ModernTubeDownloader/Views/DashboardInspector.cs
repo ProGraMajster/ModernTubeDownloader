@@ -249,6 +249,9 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             var formats = DownloadPreparation.SelectFormats(metadata, q.Value, c.Value, mediaIntent);
             var snapshot = YtDlpJobOptions.Capture(subtitles,
                 ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments, mediaIntent);
+            var destination = mediaIntent?.Output is not null
+                ? DownloadOutputPolicy.NormalizeDirectory(services.Queue.Find(id)?.OutputDirectory ?? services.Settings.Current.FinalOutputDirectory)
+                : null;
             services.Queue.Update(id, item =>
             {
                 if (item.Status != DownloadStatus.Queued) throw new InvalidOperationException("Queue item is active.");
@@ -256,6 +259,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
                 item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = sponsors.Copy();
                 item.YtDlpOptionSnapshot = snapshot;
                 item.MediaIntent = mediaIntent;
+                if (destination is not null) item.OutputDirectory = destination;
             }, persist: true);
             hint.Text = services.Localization["Dashboard.OptionsSaved"];
         }

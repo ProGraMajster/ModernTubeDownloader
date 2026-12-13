@@ -36,9 +36,21 @@ public sealed class DownloadJobExecutor(
         CancellationToken cancellationToken)
     {
         storage?.ThrowIfBlocked();
+        var publisher = new DownloadArtifactPublisher(paths, storage);
+        if (await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
+        {
+            var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
+            var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
+                .Select(artifact => $"could not save {artifact.Kind}").ToList();
+            var recoveredDuration = await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);
+            await RecordCompletionAsync(item, update, primary.Path!, recoveredDuration, item.RequestedRange ?? MediaTimeRange.Full,
+                recoveredWarnings, resumed).ConfigureAwait(false);
+            return;
+        }
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var media = optionSnapshot?.Media;
+        var typedOutput = media?.Output;
         var subtitleOptions = optionSnapshot?.Subtitles.ToOptions() ?? item.SubtitleOptions ?? new();
         // A list owns its accepted destination for every retry/restart. Legacy jobs
         // still use the global folder, captured once for this execution attempt.
@@ -299,46 +311,66 @@ public sealed class DownloadJobExecutor(
 
             var keepSubtitleSidecars = subtitleFiles.Count > 0 &&
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
-            var sidecarSuffixes = keepSubtitleSidecars
-                ? subtitleFiles.Select(file => Path.GetFileName(file)["subtitle.".Length..]).ToArray()
-                : [];
-            if (item.OutputDirectory is not null && (item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar) &&
-                !string.IsNullOrWhiteSpace(item.RawMetadataJson))
-                sidecarSuffixes = [.. sidecarSuffixes, "json"];
-            if (item.OutputDirectory is not null) DownloadOutputPolicy.NormalizeDirectory(outputDirectory);
-            var conflict = item.OutputOptions is not null && (settings.Current.OverwriteExistingFiles ||
-                settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite)
-                ? Settings.FileConflictBehavior.Rename : settings.Current.ConflictBehavior;
-            var overwrite = item.OutputOptions is null && settings.Current.OverwriteExistingFiles;
-            var finalPath = FileSystemUtilities.ResolveFinalPath(
-                outputDirectory,
-                baseName,
-                container,
-                conflict,
-                overwrite,
-                sidecarSuffixes);
-            storage?.ThrowIfBlocked();
-            storage?.Preflight(outputDirectory, new FileInfo(preparedFile).Length);
-            File.Move(preparedFile, finalPath, overwrite || conflict == Settings.FileConflictBehavior.Overwrite);
-            if (!File.Exists(finalPath) || new FileInfo(finalPath).Length == 0)
-                throw new IOException("The final output file is missing or empty.");
-            if (keepSubtitleSidecars)
+            DownloadArtifact[]? artifacts = null;
+            string finalPath;
+            if (typedOutput is not null)
             {
-                foreach (var subtitleFile in subtitleFiles)
+                var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
+                    ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
+                var name = YtDlpOutputPolicy.Render(typedOutput, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
+                var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput,
+                    item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
+                    preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
+                    cancellationToken).ConfigureAwait(false);
+                artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, inputs,
+                    typedOutput.PreserveMtime, settings.Current.ConflictBehavior, cancellationToken).ConfigureAwait(false);
+                finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
+                completionWarnings.AddRange(artifacts.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
+                    .Select(artifact => $"could not save {artifact.Kind}"));
+            }
+            else
+            {
+                var sidecarSuffixes = keepSubtitleSidecars
+                    ? subtitleFiles.Select(file => Path.GetFileName(file)["subtitle.".Length..]).ToArray()
+                    : [];
+                if (item.OutputDirectory is not null && (item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar) &&
+                    !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+                    sidecarSuffixes = [.. sidecarSuffixes, "json"];
+                if (item.OutputDirectory is not null) DownloadOutputPolicy.NormalizeDirectory(outputDirectory);
+                var conflict = item.OutputOptions is not null && (settings.Current.OverwriteExistingFiles ||
+                    settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite)
+                    ? Settings.FileConflictBehavior.Rename : settings.Current.ConflictBehavior;
+                var overwrite = item.OutputOptions is null && settings.Current.OverwriteExistingFiles;
+                finalPath = FileSystemUtilities.ResolveFinalPath(
+                    outputDirectory,
+                    baseName,
+                    container,
+                    conflict,
+                    overwrite,
+                    sidecarSuffixes);
+                storage?.ThrowIfBlocked();
+                storage?.Preflight(outputDirectory, new FileInfo(preparedFile).Length);
+                File.Move(preparedFile, finalPath, overwrite || conflict == Settings.FileConflictBehavior.Overwrite);
+                if (!File.Exists(finalPath) || new FileInfo(finalPath).Length == 0)
+                    throw new IOException("The final output file is missing or empty.");
+                if (keepSubtitleSidecars)
                 {
-                    try
+                    foreach (var subtitleFile in subtitleFiles)
                     {
-                        var suffix = Path.GetFileName(subtitleFile)["subtitle.".Length..];
-                        var sidecarPath = Path.Combine(Path.GetDirectoryName(finalPath)!, $"{Path.GetFileNameWithoutExtension(finalPath)}.{suffix}");
-                        File.Copy(subtitleFile, sidecarPath,
-                            overwrite: settings.Current.OverwriteExistingFiles ||
-                                       settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite);
-                    }
-                    catch (Exception ex)
-                    {
-                        storage?.Report(ex);
-                        completionWarnings.Add("a subtitle sidecar could not be saved");
-                        logger.Error($"Subtitle sidecar could not be saved QueueItemId={item.Id}.", ex);
+                        try
+                        {
+                            var suffix = Path.GetFileName(subtitleFile)["subtitle.".Length..];
+                            var sidecarPath = Path.Combine(Path.GetDirectoryName(finalPath)!, $"{Path.GetFileNameWithoutExtension(finalPath)}.{suffix}");
+                            File.Copy(subtitleFile, sidecarPath,
+                                overwrite: settings.Current.OverwriteExistingFiles ||
+                                           settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite);
+                        }
+                        catch (Exception ex)
+                        {
+                            storage?.Report(ex);
+                            completionWarnings.Add("a subtitle sidecar could not be saved");
+                            logger.Error($"Subtitle sidecar could not be saved QueueItemId={item.Id}.", ex);
+                        }
                     }
                 }
             }
@@ -355,7 +387,9 @@ public sealed class DownloadJobExecutor(
                 {
                     Directory.CreateDirectory(paths.MetadataDirectory);
                     var metadataPath = Path.Combine(paths.MetadataDirectory, $"{FileSystemUtilities.SafeIdentifier(item.VideoId)}.json");
-                    await AtomicJsonFile.WriteRawJsonAsync(metadataPath, item.RawMetadataJson, CancellationToken.None).ConfigureAwait(false);
+                    var json = typedOutput is null ? item.RawMetadataJson : JsonSerializer.Serialize(
+                        DownloadOutputArtifacts.Fields(preflightMetadata, item), JsonDefaults.Options);
+                    await AtomicJsonFile.WriteRawJsonAsync(metadataPath, json, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -366,51 +400,11 @@ public sealed class DownloadJobExecutor(
             }
 
             var postProcessing = await DownloadPostProcessor.ProcessAsync(finalPath, item, settings.Current, logger,
-                error => storage?.Report(error)).ConfigureAwait(false);
+                error => storage?.Report(error), metadataAlreadyOwned: typedOutput is not null).ConfigureAwait(false);
             completionWarnings.AddRange(postProcessing.Warnings);
 
-            var completedAt = DateTimeOffset.Now;
-            try
-            {
-                await history.AddAsync(new DownloadHistoryEntry(
-                    item.Id,
-                    item.Title,
-                    item.SourceUrl,
-                    item.VideoId,
-                    item.Channel,
-                    QualityPreset.Find(item.QualityPresetId).DisplayName,
-                    finalPath,
-                    completedAt,
-                    "Completed",
-                    item.ThumbnailUrl,
-                    item.QualityPresetId,
-                    item.PlaylistId,
-                    item.PlaylistTitle,
-                    item.PlaylistIndex,
-                    requestedRange, DurationSeconds: finalDuration,
-                    FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger)), CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                storage?.Report(ex);
-                logger.Error($"The download completed but history could not be saved for queue item {item.Id}.", ex);
-                completionWarnings.Add("history could not be saved");
-            }
-
-            // VOD and LIVE share History: terminal observers must see the saved output record.
-            update(queueItem =>
-            {
-                queueItem.Status = DownloadStatus.Completed;
-                queueItem.StatusMessage = completionWarnings.Count == 0 ? "Completed" : $"Completed ({string.Join(", ", completionWarnings)})";
-                queueItem.StatusMessageKey = completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings";
-                queueItem.HasPostProcessingWarnings = completionWarnings.Count != 0;
-                queueItem.ProgressPercent = 100;
-                queueItem.FinalFile = finalPath;
-                queueItem.CompletedAt = completedAt;
-                queueItem.SpeedBytesPerSecond = null;
-                queueItem.Eta = null;
-                queueItem.ErrorMessage = null;
-            }, true);
+            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts)
+                .ConfigureAwait(false);
 
             if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && storage?.State.IsBlocked != true)
                 TryDeleteAttemptDirectory(attemptDirectory);
@@ -426,6 +420,57 @@ public sealed class DownloadJobExecutor(
                 TryDeleteAttemptDirectory(attemptDirectory);
             throw;
         }
+    }
+
+    private async Task RecordCompletionAsync(DownloadQueueItem item, Action<Action<DownloadQueueItem>, bool> update,
+        string finalPath, double? finalDuration, MediaTimeRange requestedRange, List<string> completionWarnings,
+        DownloadArtifact[]? artifacts)
+    {
+        var completedAt = DateTimeOffset.Now;
+        try
+        {
+            await history.AddAsync(new DownloadHistoryEntry(
+                item.Id,
+                item.Title,
+                item.SourceUrl,
+                item.VideoId,
+                item.Channel,
+                QualityPreset.Find(item.QualityPresetId).DisplayName,
+                finalPath,
+                completedAt,
+                "Completed",
+                item.ThumbnailUrl,
+                item.QualityPresetId,
+                item.PlaylistId,
+                item.PlaylistTitle,
+                item.PlaylistIndex,
+                requestedRange, DurationSeconds: finalDuration,
+                FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger))
+            { Artifacts = artifacts is null ? null : [.. artifacts] }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            storage?.Report(ex);
+            logger.Error($"The download completed but history could not be saved for queue item {item.Id}.", ex);
+            completionWarnings.Add("history could not be saved");
+        }
+
+        // VOD and LIVE share History: terminal observers must see the saved output record.
+        update(queueItem =>
+        {
+            queueItem.Status = DownloadStatus.Completed;
+            queueItem.StatusMessage = completionWarnings.Count == 0 ? "Completed" : $"Completed ({string.Join(", ", completionWarnings)})";
+            queueItem.StatusMessageKey = completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings";
+            queueItem.HasPostProcessingWarnings = completionWarnings.Count != 0;
+            queueItem.ProgressPercent = 100;
+            queueItem.FinalFile = finalPath;
+            queueItem.Artifacts = artifacts is null ? null : [.. artifacts];
+            queueItem.CompletedAt = completedAt;
+            queueItem.SpeedBytesPerSecond = null;
+            queueItem.Eta = null;
+            queueItem.ErrorMessage = null;
+        }, true);
+
     }
 
     private async Task<string> VerifyTypedMediaAsync(string path, YtDlpMediaIntent intent, CancellationToken token)

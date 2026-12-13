@@ -12,7 +12,8 @@ public enum YtDlpMediaContainer { Mp4, Mkv, Webm, Mov, Avi, Flv }
 public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd, string? Format = null,
     string? SortProgram = null, bool? ForceSort = null, bool? PreferFree = null,
     YtDlpMediaContainer? Merge = null, YtDlpMediaContainer? Remux = null,
-    YtDlpAudioFormat? Audio = null, string? AudioQuality = null, YtDlpMediaContainer? Recode = null)
+    YtDlpAudioFormat? Audio = null, string? AudioQuality = null, YtDlpMediaContainer? Recode = null,
+    YtDlpOutputIntent? Output = null)
 {
     public static YtDlpMediaIntent Default { get; } = new();
 }
@@ -37,14 +38,27 @@ public static partial class YtDlpMediaPolicy
             ["--recode-video"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
             ["--extract-audio"] = new([], contexts, RequiredTools: YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe),
             ["--audio-format"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"]),
-            ["--audio-quality"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"])
+            ["--audio-quality"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"]),
+            ["--mtime"] = new([], contexts, ChoiceGroup: "mtime"),
+            ["--no-mtime"] = new([], contexts, ChoiceGroup: "mtime"),
+            ["--write-thumbnail"] = new([], contexts, ChoiceGroup: "thumbnail"),
+            ["--no-write-thumbnail"] = new([], contexts, ChoiceGroup: "thumbnail"),
+            ["--write-all-thumbnails"] = new([], contexts, ChoiceGroup: "thumbnail"),
+            ["--convert-thumbnails"] = new([YtDlpArgumentKind.Text], contexts,
+                RequiredTools: YtDlpToolRequirement.Ffmpeg, RequiresAny: ["--write-thumbnail", "--write-all-thumbnails"])
         }.ToImmutableDictionary(StringComparer.Ordinal);
 
     public static IReadOnlySet<string> OptionNames { get; } = options.Keys.ToFrozenSet(StringComparer.Ordinal);
-    public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) || name is
+    public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) && !OwnsOutputOption(name) || name is
         "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
         "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats" or
         "--keep-video" or "--no-keep-video";
+
+    public static bool OwnsOutputOption(string name) => name is "--mtime" or "--no-mtime" or
+        "--write-description" or "--no-write-description" or
+        "--write-info-json" or "--no-write-info-json" or "--clean-info-json" or "--no-clean-info-json" or
+        "--write-thumbnail" or "--no-write-thumbnail" or "--write-all-thumbnails" or "--convert-thumbnails" or
+        "--write-link" or "--write-url-link" or "--write-webloc-link" or "--write-desktop-link" or "--write-comments" or "--no-write-comments";
 
     public static YtDlpMediaIntent? Freeze(YtDlpMediaIntent? intent)
     {
@@ -79,6 +93,7 @@ public static partial class YtDlpMediaPolicy
                 intent.Audio == YtDlpAudioFormat.Opus && !quality.EndsWith('K')))
             throw new ArgumentException("MediaOptions.QualityForCodec");
         var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality };
+        if (intent.Output is { } output) YtDlpOutputPolicy.Freeze(output);
         return normalized == YtDlpMediaIntent.Default ? null : normalized;
     }
 
@@ -107,6 +122,20 @@ public static partial class YtDlpMediaPolicy
             input.Add(Toggle("--extract-audio"));
             input.Add(Text("--audio-format", Name(audio)));
             if (intent.AudioQuality is { } quality) input.Add(Text("--audio-quality", quality));
+        }
+        if (intent.Output is { } output)
+        {
+            input.Add(Toggle(output.PreserveMtime ? "--mtime" : "--no-mtime"));
+            if (output.AllThumbnails)
+            {
+                input.Add(Toggle("--write-all-thumbnails"));
+                input.Add(Text("--convert-thumbnails", "jpg"));
+            }
+            else if (output.Thumbnail is { } thumbnail)
+            {
+                input.Add(Toggle(thumbnail ? "--write-thumbnail" : "--no-write-thumbnail"));
+                if (thumbnail) input.Add(Text("--convert-thumbnails", "jpg"));
+            }
         }
         var values = input.ToImmutable();
         var profile = new YtDlpCapabilityProfile(ExecutionTarget.Local, Catalog.Identity, runtime, available, options);
