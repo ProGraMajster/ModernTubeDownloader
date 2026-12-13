@@ -75,6 +75,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         }
         if (!string.IsNullOrWhiteSpace(mergeOutputFormat))
             suffix.AddRange(["--merge-output-format", mergeOutputFormat]);
+        if (media?.Intent.Recode is not null) suffix.Add("--keep-video");
         if (formatId is not null) suffix.AddRange(["-f", formatId]);
         suffix.AddRange([
             "-P", outputDirectory,
@@ -110,13 +111,13 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
                 cancellationToken: cancellationToken, media: media).ConfigureAwait(false);
         }
         catch (ExternalProcessException processError) when (media is not null &&
-            (media.Intent.Remux is not null || media.Intent.Merge is not null) &&
+            (media.Intent.Remux is not null || media.Intent.Merge is not null || media.Intent.Recode is not null) &&
             processError.Result?.StandardErrorText is { } details &&
             (details.Contains("not supported in container", StringComparison.OrdinalIgnoreCase) ||
              details.Contains("Could not find tag for codec", StringComparison.OrdinalIgnoreCase)))
         { throw new InvalidDataException("MediaOptions.ContainerMismatch", processError); }
         catch (ExternalProcessException processError) when (media is not null &&
-            (media.Intent.Remux is not null || media.Intent.Merge is not null) &&
+            (media.Intent.Remux is not null || media.Intent.Merge is not null || media.Intent.Recode is not null) &&
             processError.Result?.StandardErrorText.Contains("Postprocessing: Conversion failed", StringComparison.OrdinalIgnoreCase) == true)
         { throw new InvalidDataException("MediaOptions.ContainerPostprocessFailed", processError); }
 

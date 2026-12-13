@@ -153,7 +153,7 @@ public sealed class YtDlpProcessRunner(
             YtDlpAudioFormat.Best => ("libmp3lame", "mp3"), // Conversion fallback for unknown source codecs.
             _ => ((string?)null, (string?)null)
         };
-        var requiredMuxers = new[] { audioMuxer, GetMuxer(intent.Merge), GetMuxer(intent.Remux) }
+        var requiredMuxers = new[] { audioMuxer, GetMuxer(intent.Merge), GetMuxer(intent.Remux), GetMuxer(intent.Recode) }
             .OfType<string>().ToArray();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
@@ -163,16 +163,36 @@ public sealed class YtDlpProcessRunner(
                 .ConfigureAwait(false)).Contains))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
 
+        if (intent.Recode is { } recode)
+        {
+            var muxer = GetMuxer(recode)!;
+            var codecOutput = await Inspect(["-codecs"]).ConfigureAwait(false);
+            var encodable = System.Text.RegularExpressions.Regex.Matches(codecOutput, @"(?m)^\s*[D.]E[VAS][A-Z.]{3}\s+([a-z0-9_]+)\s+")
+                .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            var muxerOutput = await Inspect(["-h", $"muxer={muxer}"]).ConfigureAwait(false);
+            var defaults = System.Text.RegularExpressions.Regex.Matches(muxerOutput, @"(?m)^\s*Default (?:video|audio) codec: ([a-z0-9_]+)\.")
+                .Select(match => match.Groups[1].Value).ToArray();
+            var demuxer = recode == YtDlpMediaContainer.Webm ? "matroska" : recode == YtDlpMediaContainer.Mp4 ? "mov" : muxer;
+            if (defaults.Length < 2 || !defaults.All(encodable.Contains) ||
+                !(await ReadNames("-demuxers", @"(?m)^\s*D\s+([-a-z0-9_,]+)\s+").ConfigureAwait(false)).Contains(demuxer) ||
+                recode == YtDlpMediaContainer.Avi &&
+                !(await ReadNames("-encoders", @"(?m)^\s*V[A-Z.]{5}\s+([a-z0-9_]+)\s+").ConfigureAwait(false)).Contains("libxvid"))
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
+        }
+
         async Task<HashSet<string>> ReadNames(string flag, string pattern)
+            => System.Text.RegularExpressions.Regex.Matches(await Inspect([flag]).ConfigureAwait(false), pattern)
+                .SelectMany(row => row.Groups[1].Value.Split(',')).ToHashSet(StringComparer.Ordinal);
+
+        async Task<string> Inspect(IReadOnlyList<string> flags)
         {
             try
             {
-                var result = await processRunner.RunAsync(new ProcessRunRequest(ffmpeg.ExecutablePath, ["-hide_banner", flag])
+                var result = await processRunner.RunAsync(new ProcessRunRequest(ffmpeg.ExecutablePath, ["-hide_banner", .. flags])
                     { CaptureCharactersPerStream = 128 * 1024 }, limit.Token).ConfigureAwait(false);
                 if (!result.IsSuccess || result.OutputTruncated)
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
-                return System.Text.RegularExpressions.Regex.Matches(result.StandardOutputText, pattern)
-                    .SelectMany(row => row.Groups[1].Value.Split(',')).ToHashSet(StringComparer.Ordinal);
+                return result.StandardOutputText;
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             { throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable); }

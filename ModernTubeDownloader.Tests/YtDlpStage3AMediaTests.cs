@@ -78,4 +78,20 @@ public sealed class YtDlpStage3AMediaTests
             Assert.Equal(YtDlpJobOptionError.MediaConflict, Assert.Throws<YtDlpJobOptionException>(() =>
                 YtDlpJobOptions.Capture(subtitles, YtDlpConfigurationLevel.Job, legacy with { Value = switches }, intent)).Reason);
     }
+
+    [Fact]
+    public void RecodeCannotSilentlyReplaceRemuxOrUseTheMergeTarget()
+    {
+        var intent = new YtDlpMediaIntent(YtDlpFormatMode.Native, "b", Recode: YtDlpMediaContainer.Webm);
+        Assert.Throws<ArgumentException>(() => YtDlpMediaPolicy.Freeze(intent with { Remux = YtDlpMediaContainer.Mkv }));
+        Assert.Throws<ArgumentException>(() => YtDlpMediaPolicy.Freeze(intent with { Merge = YtDlpMediaContainer.Webm }));
+        var legacy = new LegacyYtDlpConfiguration("", Guid.NewGuid());
+        var snapshot = YtDlpJobOptions.Capture(new(), YtDlpConfigurationLevel.Job, legacy, intent);
+        var restored = YtDlpJobOptions.Read(new DownloadQueueItem { YtDlpOptionSnapshot = snapshot }, legacy)!;
+        Assert.Equal(3, restored.SchemaVersion);
+        Assert.Equal(intent, restored.Media);
+        var evidence = new YtDlpRuntimeEvidence(runtime, YtDlpReviewStatus.Reviewed, YtDlpMediaPolicy.OptionNames);
+        Assert.Equal(new[] { "--format", "b", "--recode-video", "webm" },
+            YtDlpInvocationComposer.MediaArguments(new(intent, YtDlpConfigurationLevel.Job, null), evidence, tools));
+    }
 }

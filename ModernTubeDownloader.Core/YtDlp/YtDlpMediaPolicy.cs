@@ -7,12 +7,12 @@ namespace ModernTubeDownloader.Core.YtDlp;
 
 public enum YtDlpFormatMode { Mtd, FormatId, Native }
 public enum YtDlpAudioFormat { Best, Mp3, M4a, Aac, Opus, Flac, Wav, Vorbis, Alac }
-public enum YtDlpMediaContainer { Mp4, Mkv, Webm, Mov }
+public enum YtDlpMediaContainer { Mp4, Mkv, Webm, Mov, Avi, Flv }
 
 public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd, string? Format = null,
     string? SortProgram = null, bool? ForceSort = null, bool? PreferFree = null,
     YtDlpMediaContainer? Merge = null, YtDlpMediaContainer? Remux = null,
-    YtDlpAudioFormat? Audio = null, string? AudioQuality = null)
+    YtDlpAudioFormat? Audio = null, string? AudioQuality = null, YtDlpMediaContainer? Recode = null)
 {
     public static YtDlpMediaIntent Default { get; } = new();
 }
@@ -34,6 +34,7 @@ public static partial class YtDlpMediaPolicy
             ["--no-prefer-free-formats"] = new([], contexts, ChoiceGroup: "free"),
             ["--merge-output-format"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
             ["--remux-video"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
+            ["--recode-video"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
             ["--extract-audio"] = new([], contexts, RequiredTools: YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe),
             ["--audio-format"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"]),
             ["--audio-quality"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"])
@@ -41,8 +42,9 @@ public static partial class YtDlpMediaPolicy
 
     public static IReadOnlySet<string> OptionNames { get; } = options.Keys.ToFrozenSet(StringComparer.Ordinal);
     public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) || name is
-        "--recode-video" or "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
-        "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats";
+        "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
+        "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats" or
+        "--keep-video" or "--no-keep-video";
 
     public static YtDlpMediaIntent? Freeze(YtDlpMediaIntent? intent)
     {
@@ -50,7 +52,7 @@ public static partial class YtDlpMediaPolicy
         var format = BlankToNull(intent.Format);
         var sorting = BlankToNull(intent.SortProgram);
         var quality = BlankToNull(intent.AudioQuality)?.ToUpperInvariant();
-        if (!Enum.IsDefined(intent.Mode) || !Defined(intent.Merge) || !Defined(intent.Remux) || !Defined(intent.Audio))
+        if (!Enum.IsDefined(intent.Mode) || !Defined(intent.Merge) || !Defined(intent.Remux) || !Defined(intent.Audio) || !Defined(intent.Recode))
             throw new ArgumentException("MediaOptions.InvalidChoice");
         if (intent.Mode switch
             {
@@ -65,8 +67,11 @@ public static partial class YtDlpMediaPolicy
             sorting.Split(';', StringSplitOptions.TrimEntries).Any(part => part != "reset" &&
                 part.Split(',', StringSplitOptions.TrimEntries).Any(field => !SortField().IsMatch(field))))
             throw new ArgumentException("MediaOptions.InvalidSort");
-        if (intent.Audio is null && quality is not null || intent.Audio is not null && (intent.Merge is not null || intent.Remux is not null))
+        if (intent.Audio is null && quality is not null || intent.Audio is not null &&
+            (intent.Merge is not null || intent.Remux is not null || intent.Recode is not null))
             throw new ArgumentException("MediaOptions.AudioConflict");
+        if (intent.Recode is not null && (intent.Remux is not null || intent.Recode == intent.Merge))
+            throw new ArgumentException("MediaOptions.RecodeConflict");
         if (quality is not null && (!Quality().IsMatch(quality) || quality.EndsWith('K') &&
                 (!int.TryParse(quality.AsSpan(0, quality.Length - 1), out var rate) || rate is < 16 or > 1024)))
             throw new ArgumentException("MediaOptions.InvalidQuality");
@@ -96,6 +101,7 @@ public static partial class YtDlpMediaPolicy
         if (intent.PreferFree is { } free) input.Add(Toggle(free ? "--prefer-free-formats" : "--no-prefer-free-formats"));
         if (intent.Merge is { } merge) input.Add(Text("--merge-output-format", Name(merge)));
         if (intent.Remux is { } remux) input.Add(Text("--remux-video", Name(remux)));
+        if (intent.Recode is { } recode) input.Add(Text("--recode-video", Name(recode)));
         if (intent.Audio is { } audio)
         {
             input.Add(Toggle("--extract-audio"));

@@ -1893,6 +1893,8 @@
   "MediaOptions.Free": "Preferuj wolne formaty",
   "MediaOptions.Merge": "Kontener do łączenia",
   "MediaOptions.Remux": "Zmień kontener przez kopiowanie strumieni",
+  "MediaOptions.Recode": "Zakoduj ponownie do innego kontenera",
+  "MediaOptions.RecodeConflict": "Wybierz remuks albo ponowne kodowanie. Przy ponownym kodowaniu użyj innego kontenera niż przy scalaniu.",
   "MediaOptions.Audio": "Wyodrębnij dźwięk jako",
   "MediaOptions.Quality": "Jakość audio (0–10 VBR lub bitrate, np. 128K)",
   "MediaOptions.RuntimeCheck": "Wersje yt-dlp i FFmpeg zostaną sprawdzone przy wykonaniu zadania.",
@@ -1906,6 +1908,6 @@
   "MediaOptions.MissingArtifact": "yt-dlp nie zgłosił jednego końcowego pliku.",
   "MediaOptions.InvalidArtifact": "Nie udało się potwierdzić oczekiwanego pliku multimedialnego.",
   "MediaOptions.ContainerMismatch": "Wybrane strumienie lub plik wynikowy nie pasują do żądanego kontenera. Wybierz zgodny kontener lub wyłącz wymuszanie kontenera przy scalaniu i remuksie.",
-  "MediaOptions.ContainerPostprocessFailed": "FFmpeg nie ukończył scalania lub remuksu. Spróbuj zgodnego kontenera, np. MKV, lub wyłącz wymuszanie kontenera przy scalaniu i remuksie.",
+  "MediaOptions.ContainerPostprocessFailed": "FFmpeg nie ukończył scalania, remuksu lub ponownego kodowania. Spróbuj zgodnego kontenera lub wyłącz wymuszanie konwersji.",
   "YtDlp.Job.MediaConflict": "Usuń nakładające się opcje formatów lub multimediów z własnych argumentów przed użyciem opcji typowanych."
 }

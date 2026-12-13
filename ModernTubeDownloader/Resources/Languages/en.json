@@ -1893,6 +1893,8 @@
   "MediaOptions.Free": "Prefer free formats",
   "MediaOptions.Merge": "Container for merging",
   "MediaOptions.Remux": "Remux to container (copy streams)",
+  "MediaOptions.Recode": "Re-encode to another container",
+  "MediaOptions.RecodeConflict": "Choose either remux or recode. For recode, use a different container from the merge target.",
   "MediaOptions.Audio": "Extract audio as",
   "MediaOptions.Quality": "Audio quality (0–10 VBR or bitrate, e.g. 128K)",
   "MediaOptions.RuntimeCheck": "The selected yt-dlp and FFmpeg are checked when the job runs.",
@@ -1906,6 +1908,6 @@
   "MediaOptions.MissingArtifact": "yt-dlp did not report one final media file.",
   "MediaOptions.InvalidArtifact": "The reported file could not be verified as the expected media output.",
   "MediaOptions.ContainerMismatch": "The selected streams or output file do not fit the requested container. Choose a compatible container or disable merge and remux overrides.",
-  "MediaOptions.ContainerPostprocessFailed": "FFmpeg could not finish the requested merge or remux. Try a compatible container, such as MKV, or disable the merge and remux overrides.",
+  "MediaOptions.ContainerPostprocessFailed": "FFmpeg could not finish the requested merge, remux or recode. Try a compatible container or disable the conversion override.",
   "YtDlp.Job.MediaConflict": "Remove the overlapping format or media switches from legacy custom arguments before applying the typed options."
 }

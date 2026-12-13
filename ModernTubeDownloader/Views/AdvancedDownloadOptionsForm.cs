@@ -30,7 +30,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
     private readonly Label feedback;
     private readonly Button accept;
     private readonly Button cancel;
-    private readonly ComboBox mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaAudio;
+    private readonly ComboBox mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio;
     private readonly TextBox mediaFormat, mediaSort, mediaQuality;
     private readonly Label mediaPreview;
 
@@ -176,14 +176,16 @@ internal sealed class AdvancedDownloadOptionsForm : Form
             Enum.GetValues<YtDlpMediaContainer>(), YtDlpMediaPolicy.Name);
         mediaRemux = MediaPicker<YtDlpMediaContainer>("MediaOptions.Remux", 1182, defaults.Remux,
             Enum.GetValues<YtDlpMediaContainer>(), YtDlpMediaPolicy.Name);
-        mediaAudio = MediaPicker<YtDlpAudioFormat>("MediaOptions.Audio", 1244, defaults.Audio,
+        mediaRecode = MediaPicker<YtDlpMediaContainer>("MediaOptions.Recode", 1244, defaults.Recode,
+            Enum.GetValues<YtDlpMediaContainer>(), YtDlpMediaPolicy.Name);
+        mediaAudio = MediaPicker<YtDlpAudioFormat>("MediaOptions.Audio", 1306, defaults.Audio,
             Enum.GetValues<YtDlpAudioFormat>(), YtDlpMediaPolicy.Name);
-        mediaQuality = MediaInput("MediaOptions.Quality", 1306, defaults.AudioQuality);
+        mediaQuality = MediaInput("MediaOptions.Quality", 1368, defaults.AudioQuality);
         mediaPreview = AppUi.Muted();
         mediaPreview.Multiline = true;
-        mediaPreview.SetBounds(20, 1370, 590, 58);
+        mediaPreview.SetBounds(20, 1432, 590, 58);
         content.Controls.Add(mediaPreview);
-        foreach (var picker in new[] { mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaAudio })
+        foreach (var picker in new[] { mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio })
             picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         foreach (var field in new[] { mediaFormat, mediaSort, mediaQuality })
             field.TextChanged += (_, _) => RefreshMediaPreview();
@@ -231,7 +233,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         var width = Math.Max(540, root.ClientSize.Width);
         scroll.SetBounds(0, 0, width, Math.Max(300, root.ClientSize.Height - 74));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
-            Math.Max(520, scroll.ClientSize.Width - 36), 1440);
+            Math.Max(520, scroll.ClientSize.Width - 36), 1502);
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
@@ -330,7 +332,8 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         return YtDlpMediaPolicy.Freeze(new(mode, mode != YtDlpFormatMode.Mtd ? mediaFormat.Text : null,
             native ? mediaSort.Text : null, native ? MediaValue<bool>(mediaForce) : null,
             native ? MediaValue<bool>(mediaFree) : null, MediaValue<YtDlpMediaContainer>(mediaMerge),
-            MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text));
+            MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text,
+            MediaValue<YtDlpMediaContainer>(mediaRecode)));
     }
 
     private void RefreshMediaPreview()

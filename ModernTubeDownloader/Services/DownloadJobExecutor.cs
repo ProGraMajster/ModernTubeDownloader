@@ -436,12 +436,19 @@ public sealed class DownloadJobExecutor(
             probe is null || string.IsNullOrWhiteSpace(probe.FormatName) || (!probe.HasVideo && !probe.HasAudio) ||
             intent.Audio is not null && (!probe.HasAudio || probe.HasVideo))
             throw new InvalidDataException("MediaOptions.InvalidArtifact");
-        if (intent.Remux is { } remux)
+        if ((intent.Remux ?? intent.Recode) is { } target)
         {
-            var format = remux is YtDlpMediaContainer.Mkv or YtDlpMediaContainer.Webm ? "matroska" : "mov";
-            if (extension != YtDlpMediaPolicy.Name(remux) || !probe.FormatName.Split(',').Contains(format))
+            var format = target switch
+            {
+                YtDlpMediaContainer.Mkv or YtDlpMediaContainer.Webm => "matroska",
+                YtDlpMediaContainer.Mp4 or YtDlpMediaContainer.Mov => "mov",
+                _ => YtDlpMediaPolicy.Name(target)
+            };
+            if (extension != YtDlpMediaPolicy.Name(target) || !probe.FormatName.Split(',').Contains(format))
                 throw new InvalidDataException("MediaOptions.ContainerMismatch");
         }
+        if (intent.Recode is not null && !probe.HasVideo)
+            throw new InvalidDataException("MediaOptions.InvalidArtifact");
         if (intent.Audio is { } audio && !MatchesAudioFormat(audio, extension, probe))
             throw new InvalidDataException("MediaOptions.InvalidArtifact");
         return extension;

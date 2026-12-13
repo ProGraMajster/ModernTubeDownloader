@@ -142,6 +142,14 @@ public sealed partial class WorkflowIntegrationTests
                 Assert.Equal(await Essence(FileIn("large.mp4"), stream), await Essence(retained, stream));
             summaries.Add($"Incompatible H.264/AAC to WebM: {failed.FailureMessageKey}, no publication, original stream payloads retained.");
 
+            var recoded = await Queue("recode", direct, new(YtDlpFormatMode.Native, "b", Recode: YtDlpMediaContainer.Webm));
+            using (var probe = await Probe("recode", recoded))
+            {
+                Assert.Equal(".webm", Path.GetExtension(recoded));
+                Assert.Equal("vp9", Assert.Single(Streams(probe, "video")).GetProperty("codec_name").GetString());
+                Assert.Equal("opus", Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
+            }
+
             var audio = await Queue("audio", direct, new(YtDlpFormatMode.Native, "b", Audio: YtDlpAudioFormat.M4a));
             using (var probe = await Probe("audio", audio))
             {
@@ -149,6 +157,15 @@ public sealed partial class WorkflowIntegrationTests
                 Assert.Equal("aac", Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
             }
             Assert.Equal(await Essence(FileIn("large.mp4"), "0:a:0"), await Essence(audio, "0:a:0"));
+
+            foreach (var (target, quality) in new[] { (YtDlpAudioFormat.Mp3, "4"), (YtDlpAudioFormat.Opus, "64K"), (YtDlpAudioFormat.Flac, null) })
+            {
+                var name = YtDlpMediaPolicy.Name(target);
+                var converted = await Queue(name, direct, new(YtDlpFormatMode.Native, "b", Audio: target, AudioQuality: quality));
+                using var probe = await Probe(name, converted);
+                Assert.Empty(Streams(probe, "video"));
+                Assert.Equal(name, Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
+            }
 
             var separate = await services.Metadata.AnalyzeAsync(origin + "/separate.m3u8", token);
             var videoId = Assert.Single(separate.Formats, format => format.HasVideo && !format.HasAudio).Id;
@@ -183,7 +200,7 @@ public sealed partial class WorkflowIntegrationTests
             var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
             Assert.True(completed.Status == DownloadStatus.Completed,
                 $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
-            Assert.Equal(2, completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal(intent.Recode is null ? 2 : 3, completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
             return Assert.IsType<string>(completed.FinalFile);
         }
 
