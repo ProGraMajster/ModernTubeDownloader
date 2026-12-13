@@ -1,0 +1,18 @@
+# Android runtime licensing and distribution
+
+The PoC packages verified inputs and the license files carried with the upstream archives. `runtime.json` records source URLs and SHA-256 for the input archives, exact native payload digests, the Python archive and the Android catalog. `sbom.cdx.json` is the input and known-component inventory. The APK verifier emits the digest and alignment of each native executable and library, including the CPython extensions inside the asset. The selected FFmpeg vendor archive does not give a complete versioned inventory of every statically linked dependency.
+
+| Component | License and provenance |
+| --- | --- |
+| CPython 3.14.11 | Python Software Foundation license and incorporated standard-library notices. Python.org Android release and its standard-library license accompany the payload. |
+| OpenSSL 3.5.10, SQLite 3.53.4 and CPython supporting libraries | The Python.org Android release includes OpenSSL (Apache-2.0) and SQLite (public domain). The release build lists bzip2, libffi, XZ and zstd as native inputs. Their original terms still apply to bundled code. |
+| yt-dlp Python wheel and EJS | Unlicense upstream distributions. The wheel's license, EJS notices and bundled script notices are retained. The Python wheel is used without the Windows executable's bootloader. |
+| QuickJS-ng | MIT with the pinned v0.18.0 source license. The NDK compiler produces the packaged CLI from the same commit, rather than a prebuilt desktop executable. |
+| certifi | MPL-2.0 certificate bundle with wheel notices. The bundle establishes the HTTPS trust set for the app's Python runtime. |
+| FFmpeg/FFprobe and shared libav | Pinned LGPL 2.1 archive. Its FFmpeg configuration uses shared libraries and excludes `--enable-gpl`, `--enable-nonfree` and `--enable-version3`. The archive includes the LGPL 2.1 text. |
+| FFmpeg auxiliary codecs, filters and C++ runtime | The actual configure flags name Vorbis, Opus, LAME, libaom, dav1d, libvpx, WebP, Theora, soxr, zimg, TwoLAME, OpenJPEG, OpenH264, libxml2, SVT-AV1, FriBidi, FreeType, HarfBuzz and libass. Licensing spans permissive and LGPL-family terms. The vendor release identifies its replacement libc++ as NDK r27d. Audit exact static dependency revisions, terms and notices before redistributing this bundle. |
+| App, Core and managed runtime | MTD source is MIT. The Android worker glue and read-only provider are part of the repository. .NET runtime and Android workload use their Microsoft component licenses and notices. |
+
+The proof uses the matching shared FFmpeg and CLI pair to test yt-dlp's actual execution path. A release must capture corresponding FFmpeg and codec dependency source, vendor patches, build flags and complete notices. Preserve applicable relinking and source-access rights. A narrower reproducible FFmpeg build remains a distribution candidate. Platform patent and distribution questions are independent of successful codec tests. [FFmpeg legal checklist](https://ffmpeg.org/legal.html) · [FFmpeg Android vendor release](https://github.com/tqk2811/FFmpegBuild/releases/tag/Release-Android-2026-08-06) · [CPython Android source](https://github.com/python/cpython/tree/v3.14.11/Android)
+
+Early Android runtime updates use a signed APK update from the intended distribution channel. Any future independent yt-dlp update needs a channel-specific policy review, signed trust metadata, rollback semantics, active execution retirement and new capability evidence. Treat native updates separately from interpreted package assets. The prototype only uses the immutable bundled payload. [Google Play executable code policy](https://support.google.com/googleplay/android-developer/answer/16559646)

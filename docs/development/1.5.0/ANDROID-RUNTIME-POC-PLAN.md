@@ -2,6 +2,8 @@
 
 Stage 2C is the Local Mode runtime evidence track for #131 and the corresponding Local decision in #124. It starts from the reviewed #110 inventory and the Stage 2A execution seam. Work can proceed while #124 is open for its Remote review. The experiment is a disposable native host with a minimal test entry point, built independently of ModernFormsNext, #120/#121, PWA and production Android UI. Start the experiment when implementation is authorized. [Runtime issue #131](https://github.com/ProGraMajster/ModernTubeDownloader/issues/131) · [Android ADR #124](https://github.com/ProGraMajster/ModernTubeDownloader/issues/124)
 
+The implementation and available test results are recorded in the [Stage 2C report](STAGE-2C-REPORT.md). Physical ARM64 and actual 16 KB execution remain separate qualification gates.
+
 ## Experiments and acceptance
 
 | Experiment | Deliverable and pass condition |
