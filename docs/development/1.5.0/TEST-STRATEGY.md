@@ -47,6 +47,8 @@ Retain the Stage 2B and Stage 3A opt-in fixtures with the exact yt-dlp fingerpri
 
 ## Capability matrix test cards
 
+Stage 3C records scope-specific evidence for exact runtime selection, ordered playlist admission, publication recovery, native HTTP errors and continuation, and local profiles. Record real executable, real bytes, FakeTool, negative fixture, and partial grammar independently. Keep the 17 unavailable routes distinct from work awaiting implementation. The remaining transport cases, native UI automation and storage injection are listed with the detailed results. [Stage 3C qualification](STAGE-3C-QUALIFICATION.md)
+
 Each public group inherits its referenced card. Run its alias, arity, value grammar and default/override tests first, then test the outcome expected by its route. VOD and metadata builders can use `ModernTubeDownloader.FakeTool` for argv/output confirmation. Real fixtures verify streams, files and native status where behavior depends on upstream execution.
 
 | Card | Focused coverage and acceptance |

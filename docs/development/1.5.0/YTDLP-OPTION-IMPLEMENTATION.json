@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--proxy --source-address --add-headers --no-cookies --no-cookies-from-browser --use-extractors --socket-timeout",
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
+      "evidence": ["STAGE-3C-QUALIFICATION.md", "YTDLP-NETWORK-PROFILES.md", "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"],
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
+    },
+    {
+      "groups": "--force-ipv4 --force-ipv6 --sleep-requests --sleep-interval --max-sleep-interval --sleep-subtitles --extractor-retries",
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-NETWORK-PROFILES.md"],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
+    },
+    {
       "groups": "--retries --retry-sleep --continue --no-continue --part",
       "status": "typed-real-representative",
       "stage": "3C.3",
@@ -19,7 +41,18 @@
       "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     {
-      "groups": "--concurrent-fragments --limit-rate --throttled-rate --file-access-retries --fragment-retries --buffer-size --resize-buffer --no-resize-buffer --http-chunk-size --skip-unavailable-fragments --abort-on-unavailable-fragments --keep-fragments --no-keep-fragments --no-part --hls-use-mpegts --no-hls-use-mpegts",
+      "groups": "--skip-unavailable-fragments --abort-on-unavailable-fragments --hls-use-mpegts",
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; native HLS fixture",
+      "evidence": ["STAGE-3C-QUALIFICATION.md", "YTDLP-DOWNLOAD-CONTROLS.md"],
+      "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
+    },
+    {
+      "groups": "--concurrent-fragments --limit-rate --throttled-rate --file-access-retries --fragment-retries --buffer-size --resize-buffer --no-resize-buffer --http-chunk-size --keep-fragments --no-keep-fragments --no-part --no-hls-use-mpegts",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -30,7 +63,7 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     {
-      "groups": "--write-subs --no-write-subs --write-auto-subs --no-write-auto-subs --sub-langs --sub-format --convert-subs --embed-subs --no-embed-subs",
+      "groups": "--write-subs --sub-langs --sub-format --convert-subs --embed-subs",
       "status": "typed-real-representative",
       "stage": "2B",
       "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
@@ -42,6 +75,17 @@
         "YTDLP-MEDIA-QUALIFICATION.md"
       ],
       "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    {
+      "groups": "--no-write-subs --write-auto-subs --no-write-auto-subs --no-embed-subs",
+      "status": "typed-integration",
+      "stage": "2B",
+      "values": "Typed automatic/manual controls and explicit embedding opt-out",
+      "context": "Separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-FIRST-TYPED-SLICE.md"],
+      "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     {
       "groups": "--format --format-sort --format-sort-reset --merge-output-format --remux-video --extract-audio --audio-format --audio-quality",
@@ -127,7 +171,7 @@
       "limits": "Native flags and staged-file propagation; upstream Last-Modified varies by source."
     },
     {
-      "groups": "--write-thumbnail --no-write-thumbnail --write-all-thumbnails --convert-thumbnails",
+      "groups": "--write-thumbnail --convert-thumbnails",
       "status": "typed-real-representative",
       "stage": "3B.2",
       "values": "One or up to 32 JPEG outputs; explicit disabled choice",
@@ -138,7 +182,18 @@
         "YTDLP-OUTPUT-TEMPLATES.md",
         "STAGE-3B-QUALIFICATION.md"
       ],
-      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+      "limits": "One actual JPEG verified. Other format mappings remain open."
+    },
+    {
+      "groups": "--no-write-thumbnail --write-all-thumbnails",
+      "status": "typed-integration",
+      "stage": "3B.2",
+      "values": "Explicit disable or up to 32 JPEG outputs through the managed publisher",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-OUTPUT-TEMPLATES.md"],
+      "limits": "The one-JPEG fixture supplies no multi-thumbnail proof. Required positive and negative fixtures remain open."
     },
     {
       "groups": "--write-link --write-url-link",

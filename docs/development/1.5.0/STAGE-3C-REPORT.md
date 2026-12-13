@@ -1,0 +1,23 @@
+# ModernTubeDownloader 1.5.0 Stage 3C
+
+Stage 3C adds a second reviewed stable Windows x64 yt-dlp runtime, managed selection and playlist admission, publication-backed archives, VOD transfer controls, and local network/authentication profiles. The implementation uses the existing desktop editor, job preparation, ToolManager, queue and publisher. Each slice landed as a local commit on work/1.5.0, starting at dc1307d.
+
+| Slice | Delivered | Boundary |
+|---|---|---|
+| 3C.0 | Exact-byte runtime and platform identification, newest trusted compatible selection, retained fallback and bounded retention | Declarative signed manifest is a design. Custom locations are eligible for a matching reviewed binary. |
+| 3C.1 | Ordered bounded selection, sampled preview, immutable scope, queued/History indications and playlist-local stopping | Native lazy extraction, source-specific fields and the entire native filter grammar remain separate. |
+| 3C.2 | Named import/export/search/delete, duplicate claim, explicit repeat, artifact/History/archive/queue recovery | Archive records identify media. Import provenance is preserved. Expert force-write remains separate. |
+| 3C.3 | Typed rates, fragment controls, native retry budgets, exact-runtime workspace guard and partial-result status | The native HTTP range and retry representative proof is recorded. Complete protocol, origin validator and recovery qualification remains open. |
+| 3C.4 | Local proxy/direct mode, source address, safe header, pacing, opt-out and extractors | Geo routing, impersonation, arbitrary extractor args and external downloaders still need their own policy and evidence. |
+
+Snapshot 6 is additive. Earlier snapshots and legacy argument revisions retain their established behavior and checks. The Core owns portable rules and Windows owns local paths, files, tools and credentials. See [qualification](STAGE-3C-QUALIFICATION.md), [capability matrix](YTDLP-CAPABILITY-MATRIX.md) and [per-group progress](YTDLP-OPTION-PROGRESS.json).
+
+The registry accounts for 250 public groups. There are 115 with Stage 2B through Stage 3C integration evidence and 37 classified as baseline-only. The 98 inventoried groups comprise 81 with implementation work pending and 17 planned unavailable. Among the 115 integrations, 55 have representative runtime or media evidence, 36 have typed integration evidence and 24 have bounded managed equivalence. Stage 3C.4 supersedes three baseline-only group classifications. The ledger does not encode aggregate compatibility for any source or platform.
+
+## Recommended implementation order
+
+1. Finish transfer and network fixture coverage before promoting representative behavior to compatibility claims. Keep the results attached to individual option groups and distinct execution contexts.
+2. Introduce a multi-stream topology contract for the four positive and negative video/audio multistream registrations. Model ordered selected native stream IDs, language, default disposition and container-specific validation alongside the Multi-Artifact Contract. A single MKV with two audio tracks remains one primary artifact. Separate outputs stay separate artifacts with explicit roles. Use real two-audio/two-video inputs and FFprobe checks of counts, order, dispositions, language, duration and stream-copy checksums. Seed multi-codec inputs for MP4, MKV and WebM, verify incompatible mappings leave original bytes available, and test cancellation without publication.
+3. Add the check-formats, check-all-formats and no-check-formats policies. Differentiate selected-format probes from all-format probes. Count actual requests and measure elapsed time over a deterministic origin with delayed responses and removed formats. Qualify cancellation, request/deadline limits, cache invalidation when source or network changes, and presentation of partial probe results. Use observed latency and request counts to set defaults before exposing all-format checks.
+4. Finish the Stage 3B residuals with dedicated fixtures for multiple cover/thumbnail variants, automatic subtitles, published shortcut activation, FFmpeg container/codec negotiation and the remaining unimplemented template, metadata and post-processing grammar. Keep publication and path grants in the existing publisher.
+5. Advance Basic and Advanced as two views over the same validated intent. Keep Basic focused on supported workflows and Advanced searchable with per-option limits. Implement the local Expert workspace under #118 after effect review, path and executable grants, no-secret diagnostics and cancellation contracts. Add source, import and publication regressions across both Windows shells and the scoped Remote API before #119 signs the coverage ledger.

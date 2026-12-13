@@ -85,7 +85,8 @@ public static class CommandLineArgumentTokenizer
             (ownsOutput || ownsPostprocess) && YtDlpPostprocessPolicy.OwnsOption(option) ||
             workflow?.Selection is not null && YtDlpSelectionPolicy.OwnsOption(option) ||
             workflow?.Archive is not null && YtDlpArchivePolicy.OwnsOption(option) ||
-            workflow?.Transfer is not null && YtDlpTransferPolicy.OwnsOption(option));
+            workflow?.Transfer is not null && YtDlpTransferPolicy.OwnsOption(option) ||
+            workflow?.Network is not null && YtDlpNetworkPolicy.OwnsOption(option));
         return collision;
     }
 

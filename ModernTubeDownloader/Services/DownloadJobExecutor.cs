@@ -60,7 +60,8 @@ public sealed class DownloadJobExecutor(
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
         var transfer = savedMedia?.Workflow?.Transfer;
-        var media = savedMedia is not null && transfer is null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
+        var network = savedMedia?.Workflow?.Network;
+        var media = savedMedia is not null && transfer is null && network is null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
             ? null : savedMedia;
         var typedOutput = media?.Output;
         var archiveIntent = savedMedia?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled } savedArchive ? savedArchive : null;
@@ -71,7 +72,7 @@ public sealed class DownloadJobExecutor(
         // still use the global folder, captured once for this execution attempt.
         var outputDirectory = item.OutputDirectory is { Length: > 0 } destination
             ? DownloadOutputPolicy.NormalizeDirectory(destination) : settings.Current.FinalOutputDirectory;
-        using var authenticationSession = ytDlpRunner.BeginAuthenticationSession(item.SourceUrl);
+        using var authenticationSession = YtDlpNetworkPolicy.UsesCredentials(network) ? ytDlpRunner.BeginAuthenticationSession(item.SourceUrl) : null;
         if (item.LiveSession is not null)
             throw new InvalidOperationException("LIVE sessions must use the independent LIVE subsystem.");
         var requestedRange = item.RequestedRange ?? MediaTimeRange.Full;
@@ -88,11 +89,11 @@ public sealed class DownloadJobExecutor(
         // A transient stream URL may have expired. Resolve formats again on every retry.
         var selection = media is { Mode: not YtDlpFormatMode.Mtd }
             ? new FormatSelection(null, null, "", null, false, false)
-            : item.AttemptCount > 1 ? null : item.SelectedFormats;
+            : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
         if (selection is null)
         {
-            var metadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken).ConfigureAwait(false);
+            var metadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             preflightMetadata = metadata;
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
                     string.Equals(metadata.LiveStatus, "is_live", StringComparison.OrdinalIgnoreCase)) is { } rangeError)
@@ -118,7 +119,7 @@ public sealed class DownloadJobExecutor(
         DownloadArchiveReceipt? archiveReceipt = null;
         if (archiveIntent is not null)
         {
-            preflightMetadata ??= await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken).ConfigureAwait(false);
+            preflightMetadata ??= await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             var identity = YtDlpArchivePolicy.Identify(preflightMetadata) ?? throw new InvalidDataException("Archive.IdentityUnknown");
             archiveReceipt = new(archiveIntent.Name, identity, item.Id);
         }
@@ -161,7 +162,7 @@ public sealed class DownloadJobExecutor(
         var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..(transfer is null ? 12 : 32)];
         var mayResume = transfer is null ? settings.Current.ResumeInterruptedDownloads :
             transfer.Part != false && (transfer.Continue ?? settings.Current.ResumeInterruptedDownloads) &&
-            (settings.Current.CookieSource == AuthenticationSource.None ||
+            (!YtDlpNetworkPolicy.UsesCredentials(network) || settings.Current.CookieSource == AuthenticationSource.None ||
                 settings.Current.CookieSource is null && !settings.Current.UseCookieFile);
         var sessionRoot = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
         var attemptDirectory = mayResume
@@ -319,7 +320,7 @@ public sealed class DownloadJobExecutor(
                 try
                 {
                     storage?.ThrowIfBlocked();
-                    var subtitleMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken).ConfigureAwait(false);
+                    var subtitleMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
                     var subtitleDirectory = Path.Combine(attemptDirectory, "subtitles");
                     if (optionSnapshot is not null && Directory.Exists(subtitleDirectory))
                         subtitleDirectory = Path.Combine(attemptDirectory, $"subtitles-{Guid.NewGuid():N}");

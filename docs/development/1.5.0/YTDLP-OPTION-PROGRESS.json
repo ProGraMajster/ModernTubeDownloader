@@ -5,15 +5,15 @@
   "catalog": "YTDLP-CAPABILITY-MATRIX.md#generated-inventory",
   "publicGroups": 250,
   "byStatus": {
-    "baseline-scoped": 40,
-    "inventoried": 109,
+    "baseline-scoped": 37,
+    "inventoried": 98,
     "managed-partial": 24,
     "managed-real-representative": 24,
-    "typed-integration": 26,
-    "typed-real-representative": 27
+    "typed-integration": 36,
+    "typed-real-representative": 31
   },
   "byStage": {
-    "1.4.1": 40,
+    "1.4.1": 37,
     "2B": 9,
     "3A": 12,
     "3B.1": 1,
@@ -21,9 +21,11 @@
     "3B.3": 16,
     "3C.1": 18,
     "3C.2": 4,
-    "3C.3": 21
+    "3C.3": 21,
+    "3C.4": 14
   },
   "plannedUnavailable": 17,
+  "pendingImplementation": 81,
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
     "Windows x64 stable 2026.12.12"
@@ -168,14 +170,18 @@
     "--use-extractors": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
+      "evidence": [
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
+      ],
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--default-search": {
       "targetRoute": "Typed",
@@ -462,40 +468,50 @@
     "--proxy": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
+      "evidence": [
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
+      ],
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--socket-timeout": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Local network profile",
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--source-address": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
+      "evidence": [
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
+      ],
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--impersonate": {
       "targetRoute": "Scoped",
@@ -524,26 +540,30 @@
     "--force-ipv4": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--force-ipv6": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--enable-file-urls": {
       "targetRoute": "Unavailable",
@@ -1277,47 +1297,44 @@
     "--no-write-subs": {
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
-      "status": "typed-real-representative",
+      "status": "typed-integration",
       "stage": "2B",
-      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
-      "context": "VOD and separately scoped subtitle download",
+      "values": "Typed automatic/manual controls and explicit embedding opt-out",
+      "context": "Separately scoped subtitle download",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-FIRST-TYPED-SLICE.md",
-        "YTDLP-MEDIA-QUALIFICATION.md"
+        "YTDLP-FIRST-TYPED-SLICE.md"
       ],
-      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+      "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--write-auto-subs": {
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
-      "status": "typed-real-representative",
+      "status": "typed-integration",
       "stage": "2B",
-      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
-      "context": "VOD and separately scoped subtitle download",
+      "values": "Typed automatic/manual controls and explicit embedding opt-out",
+      "context": "Separately scoped subtitle download",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-FIRST-TYPED-SLICE.md",
-        "YTDLP-MEDIA-QUALIFICATION.md"
+        "YTDLP-FIRST-TYPED-SLICE.md"
       ],
-      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+      "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--no-write-auto-subs": {
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
-      "status": "typed-real-representative",
+      "status": "typed-integration",
       "stage": "2B",
-      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
-      "context": "VOD and separately scoped subtitle download",
+      "values": "Typed automatic/manual controls and explicit embedding opt-out",
+      "context": "Separately scoped subtitle download",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-FIRST-TYPED-SLICE.md",
-        "YTDLP-MEDIA-QUALIFICATION.md"
+        "YTDLP-FIRST-TYPED-SLICE.md"
       ],
-      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+      "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--list-subs": {
       "targetRoute": "Local",
@@ -1467,32 +1484,32 @@
     "--skip-unavailable-fragments": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "typed-integration",
+      "status": "typed-real-representative",
       "stage": "3C.3",
-      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
       "context": "VOD on Windows",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64",
+      "runtime": "Reviewed Windows x64; native HLS fixture",
       "evidence": [
-        "YTDLP-DOWNLOAD-CONTROLS.md",
-        "YTDLP-RETRY-AND-RESUME.md"
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-DOWNLOAD-CONTROLS.md"
       ],
-      "limits": "Protocol-specific behavior and measured resource effects are pending."
+      "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     "--abort-on-unavailable-fragments": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "typed-integration",
+      "status": "typed-real-representative",
       "stage": "3C.3",
-      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
       "context": "VOD on Windows",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64",
+      "runtime": "Reviewed Windows x64; native HLS fixture",
       "evidence": [
-        "YTDLP-DOWNLOAD-CONTROLS.md",
-        "YTDLP-RETRY-AND-RESUME.md"
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-DOWNLOAD-CONTROLS.md"
       ],
-      "limits": "Protocol-specific behavior and measured resource effects are pending."
+      "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     "--keep-fragments": {
       "targetRoute": "Scoped",
@@ -1629,17 +1646,17 @@
     "--hls-use-mpegts": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "typed-integration",
+      "status": "typed-real-representative",
       "stage": "3C.3",
-      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
       "context": "VOD on Windows",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64",
+      "runtime": "Reviewed Windows x64; native HLS fixture",
       "evidence": [
-        "YTDLP-DOWNLOAD-CONTROLS.md",
-        "YTDLP-RETRY-AND-RESUME.md"
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-DOWNLOAD-CONTROLS.md"
       ],
-      "limits": "Protocol-specific behavior and measured resource effects are pending."
+      "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     "--no-hls-use-mpegts": {
       "targetRoute": "Scoped",
@@ -1749,14 +1766,18 @@
     "--add-headers": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
+      "evidence": [
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
+      ],
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--bidi-workaround": {
       "targetRoute": "Local",
@@ -1773,50 +1794,58 @@
     "--sleep-requests": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--sleep-interval": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--max-sleep-interval": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--sleep-subtitles": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--quiet": {
       "targetRoute": "Local",
@@ -2544,16 +2573,18 @@
     "--no-cookies": {
       "targetRoute": "Managed",
       "targetContext": "Local auth owner",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Local auth owner",
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--cookies-from-browser": {
       "targetRoute": "Managed",
@@ -2572,16 +2603,18 @@
     "--no-cookies-from-browser": {
       "targetRoute": "Managed",
       "targetContext": "Local auth owner",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Local auth owner",
+      "status": "typed-real-representative",
+      "stage": "3C.4",
+      "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
+      "context": "Local VOD job and related metadata and subtitles",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64; loopback HTTP",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "STAGE-3C-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md",
+        "YTDLP-AUTHENTICATION-AND-EXTRACTORS.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--cache-dir": {
       "targetRoute": "Local",
@@ -2632,37 +2665,35 @@
         "YTDLP-OUTPUT-TEMPLATES.md",
         "STAGE-3B-QUALIFICATION.md"
       ],
-      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+      "limits": "One actual JPEG verified. Other format mappings remain open."
     },
     "--no-write-thumbnail": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "typed-real-representative",
+      "status": "typed-integration",
       "stage": "3B.2",
-      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "values": "Explicit disable or up to 32 JPEG outputs through the managed publisher",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-OUTPUT-TEMPLATES.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "YTDLP-OUTPUT-TEMPLATES.md"
       ],
-      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+      "limits": "The one-JPEG fixture supplies no multi-thumbnail proof. Required positive and negative fixtures remain open."
     },
     "--write-all-thumbnails": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "typed-real-representative",
+      "status": "typed-integration",
       "stage": "3B.2",
-      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "values": "Explicit disable or up to 32 JPEG outputs through the managed publisher",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-OUTPUT-TEMPLATES.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "YTDLP-OUTPUT-TEMPLATES.md"
       ],
-      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+      "limits": "The one-JPEG fixture supplies no multi-thumbnail proof. Required positive and negative fixtures remain open."
     },
     "--list-thumbnails": {
       "targetRoute": "Local",
@@ -2887,17 +2918,16 @@
     "--no-embed-subs": {
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
-      "status": "typed-real-representative",
+      "status": "typed-integration",
       "stage": "2B",
-      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
-      "context": "VOD and separately scoped subtitle download",
+      "values": "Typed automatic/manual controls and explicit embedding opt-out",
+      "context": "Separately scoped subtitle download",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-FIRST-TYPED-SLICE.md",
-        "YTDLP-MEDIA-QUALIFICATION.md"
+        "YTDLP-FIRST-TYPED-SLICE.md"
       ],
-      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+      "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--embed-thumbnail": {
       "targetRoute": "Typed",
@@ -3145,7 +3175,7 @@
         "YTDLP-OUTPUT-TEMPLATES.md",
         "STAGE-3B-QUALIFICATION.md"
       ],
-      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+      "limits": "One actual JPEG verified. Other format mappings remain open."
     },
     "--split-chapters": {
       "targetRoute": "Typed",
@@ -3320,14 +3350,16 @@
     "--extractor-retries": {
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.4",
+      "values": "Bounded duration and retry count, optional IP family",
+      "context": "Local VOD job with per-operation pacing",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--allow-dynamic-mpd": {
       "targetRoute": "Scoped",

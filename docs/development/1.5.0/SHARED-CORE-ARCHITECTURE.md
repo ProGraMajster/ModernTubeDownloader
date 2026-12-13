@@ -29,6 +29,8 @@ Core intentionally holds portable decision rules rather than moving the desktop 
 
 ## Compatibility and boundary gates
 
+Stage 3C adds portable workflow intent for ordered selection, archive identity, bounded retry/transfer and nonsecret network rules. Windows keeps connection availability checks, tool leasing, process cancellation, cookie consent and storage, workspace binding, History, archive serialization and publication. Android Local Mode can reuse the pure policy and snapshot rules after its own protocol and runtime qualification. Android Remote Mode consumes the host capability contract. [Stage 3C report](STAGE-3C-REPORT.md)
+
 Moved ordinary JSON types keep their namespaces, property names, enum values, serializers and extension fields. No assembly-qualified type names are part of these persistence schemas. Settings, queue, History, named presets, LIVE, Batch and Organizer stay on their existing Windows writers. Stage 2B can plan a backward-readable schema for immutable typed options once the execution adapter is ready. Stage 2A snapshots are in memory.
 
 The portable test project verifies the target framework, assembly-reference allowlist and absence of native imports/platform attributes. Its contract tests and the normal Windows suites run through the build script. The desktop ZIP and diagnostics symbols gates require the new Core module. [Platform contracts](PLATFORM-ADAPTER-CONTRACTS.md) · [Stage 2A verification](STAGE-2A-REPORT.md)

@@ -2,6 +2,8 @@ using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Organizer;
+using System.Net;
+using System.Net.NetworkInformation;
 
 namespace ModernTubeDownloader.Services;
 
@@ -33,7 +35,7 @@ public sealed class YtDlpProcessRunner(
     internal Task<ProcessRunResult> RunManagedAsync(YtDlpOperationContract operation, string sourceUrl,
         IReadOnlyList<string> arguments, Action<string>? standardOutputLine = null,
         Action<string>? standardErrorLine = null, CancellationToken cancellationToken = default,
-        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null)
+        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null, YtDlpNetworkIntent? network = null)
     {
         if (operation.Operation == YtDlpOperation.ExpertCli)
             throw new InvalidOperationException("Expert CLI requires a separate local execution boundary.");
@@ -44,23 +46,27 @@ public sealed class YtDlpProcessRunner(
             throw new InvalidOperationException("Subtitle options require the subtitle execution context.");
         if (media is not null && operation.Operation != YtDlpOperation.Vod)
             throw new InvalidOperationException("Media options require the VOD execution context.");
+        network ??= media?.Intent.Workflow?.Network ?? subtitles?.Snapshot.Media?.Workflow?.Network;
+        if (network is not null && operation.Operation is not (YtDlpOperation.Vod or YtDlpOperation.Subtitles or YtDlpOperation.Metadata))
+            throw new InvalidOperationException("Managed network profiles require a VOD job context.");
         // HLS fixups can invoke FFmpeg even when a VOD selected just one format.
         var useFfmpeg = media is not null || operation.RequiredTools.HasFlag(YtDlpToolRequirement.Ffmpeg) ||
             operation.Operation == YtDlpOperation.Vod && toolManager.CanMerge;
         return RunWithAuthenticationAsync(arguments, boundary, sourceUrl, standardOutputLine, standardErrorLine,
             cancellationToken, useFfmpeg,
-            operation.Result == YtDlpResultKind.MetadataJson, subtitles, media);
+            operation.Result == YtDlpResultKind.MetadataJson, subtitles, media, network, operation.Operation);
     }
 
     private async Task<ProcessRunResult> RunWithAuthenticationAsync(IReadOnlyList<string> arguments, int boundary,
         string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
         CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput,
-        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null)
+        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null, YtDlpNetworkIntent? network = null,
+        YtDlpOperation context = YtDlpOperation.Metadata)
     {
         Task<ProcessRunResult> Run() => RunInvocationAsync(arguments, boundary, sourceUrl,
-            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput, subtitles, media);
+            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput, subtitles, media, network, context);
 
-        return authentication is not null && sourceUrl is not null
+        return authentication is not null && sourceUrl is not null && YtDlpNetworkPolicy.UsesCredentials(network)
             ? await authentication.ExecuteAsync(sourceUrl, Run, cancellationToken).ConfigureAwait(false)
             : await Run().ConfigureAwait(false);
     }
@@ -68,20 +74,22 @@ public sealed class YtDlpProcessRunner(
     private async Task<ProcessRunResult> RunInvocationAsync(IReadOnlyList<string> arguments, int boundary,
         string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
         CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput, YtDlpSubtitleInvocation? subtitles,
-        YtDlpMediaInvocation? media)
+        YtDlpMediaInvocation? media, YtDlpNetworkIntent? network, YtDlpOperation context)
     {
-        var typedInvocation = subtitles is not null || media is not null;
-        var requiredPolicy = media is not null ? YtDlpMediaPolicy.Id : subtitles is not null ? YtDlpSubtitlePolicy.Id : null;
+        var typedInvocation = subtitles is not null || media is not null || network is not null;
+        var requiredPolicy = network is not null ? YtDlpNetworkPolicy.Id :
+            media is not null ? YtDlpMediaPolicy.Id : subtitles is not null ? YtDlpSubtitlePolicy.Id : null;
+        ValidateLocalAddress(network);
         var binding = media?.TransferWorkspace is { } workspace ? Path.Combine(workspace, ".mtd-runtime") : null;
         var requiredDigest = binding is null ? null : ReadTransferBinding(binding);
         await using var tool = (requiredPolicy is not null
                 ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken, requiredDigest).ConfigureAwait(false) : null)
-            ?? (media is not null ? throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported)
+            ?? (media is not null || network is not null ? throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported)
                 : await AcquireAsync(ExternalToolKind.YtDlp, typedInvocation, cancellationToken).ConfigureAwait(false));
         await using var javaScriptRuntime = await AcquireAsync(ExternalToolKind.Deno, typedInvocation, cancellationToken).ConfigureAwait(false);
         await using var ffmpeg = requireFfmpeg
             ? await AcquireAsync(ExternalToolKind.Ffmpeg, typedInvocation, cancellationToken).ConfigureAwait(false) : null;
-        using var auth = sourceUrl is not null ? authentication?.Prepare(sourceUrl) : null;
+        using var auth = sourceUrl is not null && YtDlpNetworkPolicy.UsesCredentials(network) ? authentication?.Prepare(sourceUrl) : null;
         var authenticated = arguments.ToList();
         await using var executable = typedInvocation && tool.RuntimeEvidence is null ? YtDlpRuntimeVerifier.OpenLeasedExecutable(tool) : null;
         if (typedInvocation)
@@ -91,7 +99,7 @@ public sealed class YtDlpProcessRunner(
             if (ffmpeg is not null) available |= YtDlpToolRequirement.Ffmpeg;
             if (ffmpeg?.FfprobePath is { } probe && File.Exists(probe)) available |= YtDlpToolRequirement.Ffprobe;
             var typed = media is not null ? YtDlpInvocationComposer.MediaArguments(media, runtime, available)
-                : YtDlpInvocationComposer.SubtitleArguments(subtitles!, runtime, available);
+                : subtitles is not null ? YtDlpInvocationComposer.SubtitleArguments(subtitles, runtime, available) : [];
             if (media is not null)
             {
                 if (!available.HasFlag(YtDlpToolRequirement.Ffprobe))
@@ -108,6 +116,12 @@ public sealed class YtDlpProcessRunner(
             }
             authenticated.InsertRange(boundary, typed);
             boundary += typed.Count;
+            if (network is not null)
+            {
+                var routing = YtDlpNetworkPolicy.Arguments(network, context);
+                authenticated.InsertRange(boundary, routing);
+                boundary += routing.Count;
+            }
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Validate, DiagnosticOutcome.Completed,
                 ParentOperationId: ProcessLogContext.ParentOperationId, Counts: new(Code: (int)runtime.Status))
             {
@@ -133,6 +147,16 @@ public sealed class YtDlpProcessRunner(
         }
         return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken,
             auth, structuredOutput).ConfigureAwait(false);
+    }
+
+    private static void ValidateLocalAddress(YtDlpNetworkIntent? network)
+    {
+        if (network?.SourceAddress is not { } address || !IPAddress.TryParse(address, out var requested)) return;
+        if (IPAddress.IsLoopback(requested)) return;
+        if (!NetworkInterface.GetAllNetworkInterfaces().Where(adapter => adapter.OperationalStatus == OperationalStatus.Up)
+            .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
+            .Any(local => local.Address.Equals(requested)))
+            throw new InvalidDataException("Network.AddressUnavailable");
     }
 
     private static string? ReadTransferBinding(string binding)

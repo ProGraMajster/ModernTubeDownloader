@@ -23,6 +23,8 @@ On a cache miss the verifier identifies the executable and runs `--ignore-config
 
 ## Refresh a reviewed profile
 
+The embedded Windows registry admits the exact stable x64 2026.12.06 and 2026.12.12 executables for the reviewed policies. An eligible typed job uses a retained runtime if the active tool cannot fulfill the policy. A bound typed partial workspace also requires the same yt-dlp digest. Signed updates of policy metadata are designed separately from application code. [Multi-version runtime](YTDLP-MULTI-VERSION-RUNTIME.md)
+
 Capture the actual release and immutable parser files using the [matrix reproduction procedure](YTDLP-CAPABILITY-MATRIX.md#reproduce-and-refresh). Review the generated diff, alias/arity changes, post-parse validation, interactions and defaults. Export the candidate parser facts to a disposable directory:
 
 ```powershell

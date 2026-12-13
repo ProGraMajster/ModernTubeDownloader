@@ -19,6 +19,10 @@ internal sealed partial class AdvancedDownloadOptionsForm
         fragmentRetries = null!, retrySleep = null!, buffer = null!, chunk = null!;
     private ComboBox resize = null!, skipFragments = null!, keepFragments = null!, continueDownload = null!,
         part = null!, hlsMpegTs = null!;
+    private ComboBox proxyMode = null!, ipFamily = null!, extractorProfile = null!;
+    private TextBox proxyEndpoint = null!, sourceAddress = null!, socketTimeout = null!, acceptLanguage = null!,
+        sleepRequests = null!, sleepDownload = null!, maxSleepDownload = null!, sleepSubtitles = null!, extractorRetries = null!;
+    private CheckBox withoutCredentials = null!;
     private DateOnly? selectionReference;
     private int WorkflowControlsBottom { get; set; }
 
@@ -92,9 +96,37 @@ internal sealed partial class AdvancedDownloadOptionsForm
         keepFragments = Choice("Transfer.KeepFragments", transfer.KeepFragments);
         continueDownload = Choice("Transfer.Continue", transfer.Continue);
         part = Choice("Transfer.Part", transfer.Part);
+        var network = workflow?.Network ?? new();
+        Heading("Network.Title");
+        proxyMode = Picker("Network.Proxy", network.Proxy);
+        proxyEndpoint = Field("Network.Endpoint", network.ProxyEndpoint);
+        ipFamily = Picker("Network.Family", network.IpFamily);
+        sourceAddress = Field("Network.Address", network.SourceAddress);
+        socketTimeout = Field("Network.Timeout", Number(network.SocketTimeout));
+        acceptLanguage = Field("Network.Language", network.AcceptLanguage);
+        sleepRequests = Field("Network.SleepRequests", Decimal(network.SleepRequests));
+        sleepDownload = Field("Network.SleepDownload", Decimal(network.SleepDownload));
+        maxSleepDownload = Field("Network.MaxSleepDownload", Decimal(network.MaxSleepDownload));
+        sleepSubtitles = Field("Network.SleepSubtitles", Decimal(network.SleepSubtitles));
+        Heading("Network.Authentication");
+        withoutCredentials = Check(text["Network.NoCredentials"], top, "NetworkNoCredentials");
+        withoutCredentials.Checked = network.WithoutCredentials;
+        content.Controls.Add(withoutCredentials);
+        top += 42;
+        Heading("Network.Extractor");
+        extractorProfile = Picker("Network.ExtractorProfile", network.Extractor);
+        extractorRetries = Field("Network.ExtractorRetries", Number(network.ExtractorRetries));
         WorkflowControlsBottom = top + 12;
 
         static string? Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
+        static string? Decimal(decimal? value) => value?.ToString(CultureInfo.CurrentCulture);
+
+        ComboBox Picker<T>(string key, T selected) where T : struct, Enum
+        {
+            var control = MediaPicker<T>(key, top, selected, Enum.GetValues<T>(), value => text[key + "." + value], optional: false);
+            top += 62;
+            return control;
+        }
 
         void Heading(string key)
         {
@@ -132,10 +164,19 @@ internal sealed partial class AdvancedDownloadOptionsForm
             Int(fragmentRetries), Optional(retrySleep), Bytes(buffer), MediaValue<bool>(resize), Bytes(chunk),
             MediaValue<bool>(skipFragments), MediaValue<bool>(keepFragments), MediaValue<bool>(continueDownload),
             MediaValue<bool>(part), MediaValue<bool>(hlsMpegTs));
-        return YtDlpWorkflowIntent.Freeze(new(YtDlpSelectionPolicy.Freeze(scope, DateOnly.FromDateTime(DateTime.UtcNow)), archive, transfer));
+        var network = new YtDlpNetworkIntent(MediaValue<YtDlpProxyMode>(proxyMode) ?? YtDlpProxyMode.Inherit,
+            Optional(proxyEndpoint), MediaValue<YtDlpIpFamily>(ipFamily) ?? YtDlpIpFamily.System,
+            Optional(sourceAddress), Int(socketTimeout), Optional(acceptLanguage), Delay(sleepRequests), Delay(sleepDownload),
+            Delay(maxSleepDownload), Delay(sleepSubtitles), Int(extractorRetries), withoutCredentials.Checked,
+            MediaValue<YtDlpExtractorProfile>(extractorProfile) ?? YtDlpExtractorProfile.Automatic);
+        return YtDlpWorkflowIntent.Freeze(new(YtDlpSelectionPolicy.Freeze(scope, DateOnly.FromDateTime(DateTime.UtcNow)), archive, transfer, network));
     }
 
     private static string? Optional(TextBox field) => string.IsNullOrWhiteSpace(field.Text) ? null : field.Text.Trim();
+    private static decimal? Delay(TextBox field) => Optional(field) is not { } value ? null :
+        decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var seconds) ||
+        decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out seconds)
+            ? seconds : throw new ArgumentException("Network.Invalid");
     private static long? Bytes(TextBox field) => YtDlpTransferPolicy.ParseBytes(Optional(field));
     private static long? Long(TextBox field) => Optional(field) is not { } value ? null :
         long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : throw new ArgumentException("Selection.Invalid");

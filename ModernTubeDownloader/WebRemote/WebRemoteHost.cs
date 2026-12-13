@@ -465,7 +465,8 @@ public sealed class WebRemoteHost : IDisposable
 
     private async Task<IResult> ReadPresetsAsync(CancellationToken token)
     {
-        try { return Results.Json((await services.DownloadPresets.ReadAsync(token)).Select(preset => new { preset.Id, preset.Name }).ToArray()); }
+        try { return Results.Json((await services.DownloadPresets.ReadAsync(token))
+            .Where(preset => preset.Options.Media?.Workflow?.Network is null).Select(preset => new { preset.Id, preset.Name }).ToArray()); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {
             services.Logger.Error("Web Remote could not read the named presets.", error);
@@ -545,6 +546,8 @@ public sealed class WebRemoteHost : IDisposable
                 {
                     var named = (await services.DownloadPresets.ReadAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id);
                     if (named is null) return Results.Conflict(new { error = "presetUnavailable" });
+                    if (named.Options.Media?.Workflow?.Network is not null)
+                        return Results.Conflict(new { error = "presetUnavailable" });
                     resolved = DownloadPresetLibrary.Resolve(services.Settings.Current, named, range, request.Quality, explicitContainer,
                         request.UseSubtitleDefaults.HasValue ? subtitles : null, request.UseSponsorBlockDefaults.HasValue ? sponsorBlock : null);
                 }

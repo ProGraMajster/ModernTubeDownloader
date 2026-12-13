@@ -65,6 +65,8 @@ def build_registry():
         "byStatus": dict(sorted(Counter(entry["status"] for entry in public.values()).items())),
         "byStage": dict(sorted(Counter(entry["stage"] for entry in public.values() if entry["stage"]).items())),
         "plannedUnavailable": sum(entry["targetRoute"] == "Unavailable" for entry in public.values()),
+        "pendingImplementation": sum(entry["status"] == "inventoried" and entry["targetRoute"] != "Unavailable"
+                                     for entry in public.values()),
         "reviewedExecutables": overlay.get("reviewedExecutables", []),
         "groups": public,
     }

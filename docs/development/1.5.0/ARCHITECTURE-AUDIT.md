@@ -85,4 +85,6 @@ Use narrow ports at I/O seams: tool lease and execution, job persistence and art
 
 Local and remote job identity is scoped to the executor. Represent target identity separately from job ID, with a stable paired host identity and an idempotency key scoped to that host for remote mutations. Revalidate capability and target before admission. On reconnect, Remote Mode rereads the PC’s queue and permissions. It never writes into the phone’s queue or accepts local fallback on an ambiguous disconnect. Phone jobs continue independently of Remote credentials, availability and LAN permission.
 
+Stage 3C extends the shared decision layer with frozen playlist selection, archive identity, bounded transfer and nonsecret network intent. Windows retains runtime leases, consented authentication, workspace binding and recoverable publication. This split leaves Android Local Mode free to use its packaged runtime and platform storage adapters under the same intent contracts. The remaining probes and multi-track validation use the shared artifact model. [Stage 3C report](STAGE-3C-REPORT.md)
+
 [Android feasibility and framework assessment](ANDROID-PLATFORM-ASSESSMENT.md) · [Shared core issue #130](https://github.com/ProGraMajster/ModernTubeDownloader/issues/130)

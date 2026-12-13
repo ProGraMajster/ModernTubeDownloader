@@ -16,7 +16,7 @@ public sealed class PortabilityTests
         var allowed = new HashSet<string>(StringComparer.Ordinal)
         {
             "System.Runtime", "System.Collections", "System.Collections.Immutable", "System.Linq",
-            "System.Text.Json", "System.Text.RegularExpressions", "System.Memory",
+            "System.Text.Json", "System.Text.RegularExpressions", "System.Memory", "System.Net.Primitives",
             // Collection expression lowering can reference managed interop helpers.
             "System.Runtime.InteropServices"
         };

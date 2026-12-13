@@ -83,8 +83,9 @@ internal sealed class DownloadArchiveService(AppPaths paths)
         var rows = await ReadAsync(name, token).ConfigureAwait(false);
         if (!change(rows)) return;
         if (rows.Count > EntryLimit) throw new InvalidDataException("Archive.TooLarge");
-        await AtomicJsonFile.WriteRawJsonAsync(path,
-            JsonSerializer.Serialize(new Store(1, [.. rows.Values]), JsonDefaults.Options), token).ConfigureAwait(false);
+        var json = JsonSerializer.Serialize(new Store(1, [.. rows.Values]), JsonDefaults.Options);
+        if (Encoding.UTF8.GetByteCount(json) > StoreLimit) throw new InvalidDataException("Archive.TooLarge");
+        await AtomicJsonFile.WriteRawJsonAsync(path, json, token).ConfigureAwait(false);
     }
 
     private async Task<Dictionary<DownloadArchiveIdentity, DownloadArchiveEntry>> ReadAsync(string name, CancellationToken token)

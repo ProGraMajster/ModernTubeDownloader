@@ -18,11 +18,19 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     internal Task<VideoMetadata> AnalyzeLiveAsync(string sourceUrl, CancellationToken cancellationToken)
         => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.LiveProbe, settings.Current.CustomYtDlpArguments, cancellationToken);
 
-    internal Task<VideoMetadata> AnalyzeJobAsync(string sourceUrl, string legacyArguments, CancellationToken cancellationToken)
-        => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, legacyArguments, cancellationToken);
+    internal async Task<VideoMetadata> AnalyzeJobAsync(string sourceUrl, string legacyArguments, CancellationToken cancellationToken,
+        YtDlpNetworkIntent? network = null)
+    {
+        if (network is null) return await AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, legacyArguments, cancellationToken).ConfigureAwait(false);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(90));
+        try { return await AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, legacyArguments, deadline.Token, network).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        { throw new TimeoutException("Profiled job metadata analysis exceeded its deadline."); }
+    }
 
     private async Task<VideoMetadata> AnalyzeCoreAsync(string sourceUrl, YtDlpOperation context,
-        string legacyArguments, CancellationToken cancellationToken)
+        string legacyArguments, CancellationToken cancellationToken, YtDlpNetworkIntent? network = null)
     {
         if (!TryValidateSourceUrl(sourceUrl, out var normalizedUrl, out var validationError))
             throw new ArgumentException(validationError, nameof(sourceUrl));
@@ -39,7 +47,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
 
         var operation = YtDlpOperationContract.For(context);
         var result = await runner.RunManagedAsync(operation, normalizedUrl, arguments,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken, network: network).ConfigureAwait(false);
         var metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl);
         logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Match, DiagnosticOutcome.Completed,
             ParentOperationId: ProcessLogContext.ParentOperationId, Counts: new(Items: metadata.Formats.Count)));
