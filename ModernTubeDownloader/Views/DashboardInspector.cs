@@ -235,7 +235,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
     private async Task AdvancedAsync()
     {
         if (!CanEditOptions || FindForm() is not { } owner || container.SelectedItem is not Localization.LocalizedOption<PreferredVideoContainer> selected) return;
-        using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, metadata, subtitles, sponsors, selected.Value, mediaIntent);
+        using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, metadata, subtitles, sponsors, selected.Value, mediaIntent, services.Archives);
         if (await form.ShowDialog(owner) == DialogResult.OK) { subtitles = form.Subtitles; sponsors = form.SponsorBlock; mediaIntent = form.Media; RefreshText(); LayoutInspector(); }
     }
     private void ApplyOptions()

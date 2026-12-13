@@ -38,7 +38,8 @@ internal static class DownloadPreparation
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
-        var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, effectiveMedia?.Workflow?.Selection);
+        var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, effectiveMedia?.Workflow?.Selection,
+            stopOnArchive: effectiveMedia?.Workflow?.Archive?.StopOnExisting == true);
         DownloadOptionCompatibilityValidator.EnsureSupported(range, subtitles, sponsorBlock, container);
         if (subtitles is not null) YtDlpSubtitleIntent.Freeze(subtitles);
         foreach (var item in items)

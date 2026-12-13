@@ -65,7 +65,7 @@ public sealed class PlaylistSelection
         PreferredVideoContainer preferredVideoContainer = PreferredVideoContainer.Auto,
         MediaTimeRange? requestedRange = null,
         SubtitleOptions? subtitles = null,
-        SponsorBlockOptions? sponsorBlock = null, YtDlpSelectionIntent? scope = null)
+        SponsorBlockOptions? sponsorBlock = null, YtDlpSelectionIntent? scope = null, bool stopOnArchive = false)
     {
         ArgumentNullException.ThrowIfNull(preset);
         requestedRange ??= MediaTimeRange.Full;
@@ -76,7 +76,7 @@ public sealed class PlaylistSelection
         if (selectedEntries.Any(pair => requestedRange.Validate(pair.entry.DurationSeconds) is not null))
             throw new ArgumentException("The requested range exceeds at least one selected playlist entry.", nameof(requestedRange));
         var errorLimit = scope?.AbortOnError == true ? 1 : scope?.StopAfterErrors;
-        Guid? scopeId = errorLimit is not null ? Guid.NewGuid() : null;
+        Guid? scopeId = errorLimit is not null || stopOnArchive ? Guid.NewGuid() : null;
         return selectedEntries
             .Select(pair => new DownloadQueueItem
             {
@@ -94,7 +94,7 @@ public sealed class PlaylistSelection
                 PlaylistId = string.IsNullOrWhiteSpace(Playlist.Id) ? Playlist.SourceUrl : Playlist.Id,
                 PlaylistTitle = Playlist.Title,
                 PlaylistIndex = pair.entry.PlaylistIndex,
-                SelectionScopeId = scopeId, SelectionErrorLimit = errorLimit
+                SelectionScopeId = scopeId, SelectionErrorLimit = errorLimit, SelectionStopOnArchive = stopOnArchive
                 // Flat playlist entries have no formats. The existing FormatSelector runs
                 // after each entry is fully analyzed by the ordinary queue worker.
             }).ToArray();

@@ -44,7 +44,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     internal async Task<DownloadArtifact[]> PublishAsync(DownloadQueueItem item, string workspace, string destination,
         string relativeName, IReadOnlyList<ArtifactInput> inputs, bool preserveMtime, FileConflictBehavior conflict,
-        CancellationToken token)
+        CancellationToken token, DownloadArchiveReceipt? archive = null)
     {
         var full = Path.GetFullPath(Path.Combine(destination, relativeName));
         if (!OrganizerPathSafety.IsWithin(full, destination) || full.Length > 240 || inputs.Count is 0 or > 100 ||
@@ -89,7 +89,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 final, stamp.Bytes, stamp.Hash), input.Source, stage, mtime));
         }
 
-        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries]);
+        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
     }
@@ -195,6 +195,17 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     private string JournalPath(DownloadQueueItem item) => Path.Combine(paths.RootDirectory, "publications", $"{item.Id:N}-{item.JobSessionId:N}.json");
 
+    internal async Task<DownloadArchiveReceipt?> ReadCompletedArchiveReceiptAsync(DownloadQueueItem item, CancellationToken token)
+    {
+        var journal = await AtomicJsonFile.ReadAsync<Journal>(JournalPath(item), token).ConfigureAwait(false);
+        if (journal?.Archive is not { } receipt) return null;
+        if (journal.JobId != item.Id || journal.SessionId != item.JobSessionId || receipt.JobId != item.Id ||
+            !YtDlpArchivePolicy.IsName(receipt.Name) || YtDlpArchivePolicy.Identify(receipt.Identity.Provider, receipt.Identity.MediaId) != receipt.Identity ||
+            journal.Entries.Any(entry => entry.Artifact.Required && entry.Artifact.State != DownloadArtifactState.Published))
+            throw new InvalidDataException("Archive.InvalidStore");
+        return receipt;
+    }
+
     private static Task SaveAsync(string path, Journal journal, CancellationToken token)
     {
         OrganizerPathSafety.CheckAncestors(path);
@@ -234,6 +245,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         public void Dispose() { foreach (var handle in Handles.AsEnumerable().Reverse()) handle.Dispose(); }
     }
 
-    private sealed record Journal(int Version, Guid JobId, Guid SessionId, string Workspace, string Destination, Entry[] Entries);
+    private sealed record Journal(int Version, Guid JobId, Guid SessionId, string Workspace, string Destination, Entry[] Entries,
+        DownloadArchiveReceipt? Archive = null);
     private sealed record Entry(DownloadArtifact Artifact, string? Source, string? Stage, DateTime? Mtime);
 }

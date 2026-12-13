@@ -69,7 +69,8 @@ public static class CommandLineArgumentTokenizer
         Parse(commandLine, (option, _) => collision |= YtDlpMediaPolicy.OwnsLegacyOption(option) ||
             ownsOutput && YtDlpMediaPolicy.OwnsOutputOption(option) ||
             (ownsOutput || ownsPostprocess) && YtDlpPostprocessPolicy.OwnsOption(option) ||
-            workflow?.Selection is not null && YtDlpSelectionPolicy.OwnsOption(option));
+            workflow?.Selection is not null && YtDlpSelectionPolicy.OwnsOption(option) ||
+            workflow?.Archive is not null && YtDlpArchivePolicy.OwnsOption(option));
         return collision;
     }
 

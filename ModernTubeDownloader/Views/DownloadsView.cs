@@ -1000,7 +1000,7 @@ internal sealed partial class DownloadsView : UserControl
             using var form = new AdvancedDownloadOptionsForm(text, services.Settings.Current,
                 previewState == PreviewState.Analyzed ? analyzedMetadata : null,
                 currentSubtitles, currentSponsorBlock,
-                previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia);
+                previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia, services.Archives);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif

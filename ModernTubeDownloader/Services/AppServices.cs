@@ -36,6 +36,7 @@ public sealed class AppServices : IDisposable
         Queue = queue;
         Processor = processor;
         History = history;
+        Archives = new(paths);
         Thumbnails = thumbnails;
         this.httpClient = httpClient;
     }
@@ -52,6 +53,7 @@ public sealed class AppServices : IDisposable
     public DownloadQueueService Queue { get; }
     public QueueProcessor Processor { get; }
     public HistoryService History { get; }
+    internal DownloadArchiveService Archives { get; }
     internal MediaVerificationService MediaVerification { get; private set; } = null!;
     public ThumbnailCacheService Thumbnails { get; }
     public ThumbnailToolService ThumbnailTool { get; private set; } = null!;

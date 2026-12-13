@@ -246,7 +246,7 @@ public sealed partial class DownloadQueueService
         if (settings is not null)
         {
             item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, settings.Current.LegacyArguments);
-            if (item.MediaIntent?.Output is not null)
+            if (item.MediaIntent?.Output is not null || item.MediaIntent?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled })
                 item.OutputDirectory = DownloadOutputPolicy.NormalizeDirectory(item.OutputDirectory ?? settings.Current.FinalOutputDirectory);
         }
         lock (sync)
@@ -278,7 +278,8 @@ public sealed partial class DownloadQueueService
                 candidate.SponsorBlockOptions, candidate.PreferredVideoContainer);
             if (legacy is not null)
                 snapshots[index] = YtDlpJobOptions.Capture(candidate, legacy);
-            if (settings is not null && candidate.MediaIntent?.Output is not null)
+            if (settings is not null && (candidate.MediaIntent?.Output is not null ||
+                candidate.MediaIntent?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled }))
                 destinations[index] = DownloadOutputPolicy.NormalizeDirectory(candidate.OutputDirectory ?? settings.Current.FinalOutputDirectory);
         }
         var added = 0;
@@ -483,8 +484,9 @@ public sealed partial class DownloadQueueService
             if (item.ObservedTransferBytes > previousTransferBytes)
                 observedTransferBytes += Math.Min(item.ObservedTransferBytes - previousTransferBytes, long.MaxValue - observedTransferBytes);
             status = item.Status;
-            if (status == DownloadStatus.Failed && item.SelectionScopeId is { } scope && item.SelectionErrorLimit is { } limit &&
-                items.Count(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Failed) >= limit)
+            if (item.SelectionScopeId is { } scope && (status == DownloadStatus.Failed && item.SelectionErrorLimit is { } limit &&
+                items.Count(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Failed) >= limit ||
+                status == DownloadStatus.Cancelled && item.SelectionStopOnArchive && item.StatusMessageKey == "Archive.Existing"))
             {
                 foreach (var member in items.Where(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Queued))
                 {

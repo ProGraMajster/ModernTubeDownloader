@@ -50,6 +50,7 @@ public sealed class DownloadQueueItem
     public int? PlaylistIndex { get; set; }
     public Guid? SelectionScopeId { get; set; }
     public int? SelectionErrorLimit { get; set; }
+    public bool SelectionStopOnArchive { get; set; }
     public LiveSession? LiveSession { get; set; }
     public Guid JobSessionId { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = string.Empty;

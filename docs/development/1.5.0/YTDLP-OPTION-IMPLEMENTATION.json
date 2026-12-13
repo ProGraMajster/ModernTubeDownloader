@@ -252,6 +252,20 @@
         "YTDLP-PLAYLIST-SELECTION.md"
       ],
       "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
+    },
+    {
+      "groups": "--download-archive --no-download-archive --break-on-existing --no-break-on-existing",
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
+      "context": "Windows VOD, named presets and approved playlist scope",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md"
+      ],
+      "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     }
   ]
 }

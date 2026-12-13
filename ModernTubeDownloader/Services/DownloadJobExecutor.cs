@@ -29,6 +29,7 @@ public sealed class DownloadJobExecutor(
 {
     private readonly YtDlpDownloadService downloader = new(ytDlpRunner, settings, logger);
     private readonly SubtitleDownloadService subtitles = new(ytDlpRunner, settings, logger);
+    private readonly DownloadArchiveService archives = new(paths);
 
     public async Task ExecuteAsync(
         DownloadQueueItem item,
@@ -46,8 +47,11 @@ public sealed class DownloadJobExecutor(
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                 .Select(artifact => $"could not save {artifact.Kind}").ToList();
             var recoveredDuration = await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);
+            var recoveredArchive = await publisher.ReadCompletedArchiveReceiptAsync(item, cancellationToken).ConfigureAwait(false);
+            using var archiveClaim = recoveredArchive is null ? null : await archives.ClaimAsync(recoveredArchive.Name,
+                recoveredArchive.Identity, cancellationToken).ConfigureAwait(false);
             await RecordCompletionAsync(item, update, primary.Path!, recoveredDuration, item.RequestedRange ?? MediaTimeRange.Full,
-                recoveredWarnings, resumed).ConfigureAwait(false);
+                recoveredWarnings, resumed, recoveredArchive).ConfigureAwait(false);
             return;
         }
         var legacy = settings.Current.LegacyArguments;
@@ -55,6 +59,7 @@ public sealed class DownloadJobExecutor(
         var savedMedia = optionSnapshot?.Media;
         var media = savedMedia is not null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default ? null : savedMedia;
         var typedOutput = media?.Output;
+        var archiveIntent = savedMedia?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled } savedArchive ? savedArchive : null;
         var subtitleOptions = optionSnapshot?.Subtitles.ToOptions() ?? item.SubtitleOptions ?? new();
         // A list owns its accepted destination for every retry/restart. Legacy jobs
         // still use the global folder, captured once for this execution attempt.
@@ -103,6 +108,26 @@ public sealed class DownloadJobExecutor(
             // Reuse already analyzed metadata; never start another metadata process just for a size hint.
             try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(item.RawMetadataJson, JsonDefaults.Options); }
             catch (JsonException) { /* Unknown size is advisory, not a reason to reject a valid queued item. */ }
+        }
+        DownloadArchiveReceipt? archiveReceipt = null;
+        if (archiveIntent is not null)
+        {
+            preflightMetadata ??= await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken).ConfigureAwait(false);
+            var identity = YtDlpArchivePolicy.Identify(preflightMetadata) ?? throw new InvalidDataException("Archive.IdentityUnknown");
+            archiveReceipt = new(archiveIntent.Name, identity, item.Id);
+        }
+        using var claimedArchive = archiveReceipt is null ? null : await archives.ClaimAsync(archiveReceipt.Name, archiveReceipt.Identity,
+            cancellationToken).ConfigureAwait(false);
+        if (archiveIntent?.Mode == DownloadArchiveMode.SkipExisting && archiveReceipt is { } candidate &&
+            await archives.ContainsAsync(candidate.Name, candidate.Identity, cancellationToken).ConfigureAwait(false))
+        {
+            update(current =>
+            {
+                current.Status = DownloadStatus.Cancelled;
+                current.StatusMessageKey = "Archive.Existing";
+                current.StatusMessage = "Archive already contains this media";
+            }, true);
+            return;
         }
         if (preflightMetadata is not null)
         {
@@ -329,18 +354,20 @@ public sealed class DownloadJobExecutor(
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             DownloadArtifact[]? artifacts = null;
             string finalPath;
-            if (typedOutput is not null)
+            if (typedOutput is not null || archiveReceipt is not null)
             {
                 var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
                     ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
-                var name = YtDlpOutputPolicy.Render(typedOutput, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
-                var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput,
+                if (!finalProbe.HasVideo && !finalProbe.HasAudio) throw new InvalidDataException("OutputOptions.InvalidArtifact");
+                var name = typedOutput is null ? $"{baseName}.{container}" :
+                    YtDlpOutputPolicy.Render(typedOutput, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
+                var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput ?? new(),
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
                     cancellationToken).ConfigureAwait(false);
-                if (typedOutput.PreserveMtime) File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(sourceForName));
+                if (typedOutput?.PreserveMtime == true) File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(sourceForName));
                 artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, [.. inputs, .. chapterFiles],
-                    typedOutput.PreserveMtime, settings.Current.ConflictBehavior, cancellationToken).ConfigureAwait(false);
+                    typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt).ConfigureAwait(false);
                 finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
                 completionWarnings.AddRange(artifacts.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                     .Select(artifact => $"could not save {artifact.Kind}"));
@@ -417,10 +444,10 @@ public sealed class DownloadJobExecutor(
             }
 
             var postProcessing = await DownloadPostProcessor.ProcessAsync(finalPath, item, settings.Current, logger,
-                error => storage?.Report(error), metadataAlreadyOwned: typedOutput is not null).ConfigureAwait(false);
+                error => storage?.Report(error), metadataAlreadyOwned: typedOutput is not null || archiveReceipt is not null).ConfigureAwait(false);
             completionWarnings.AddRange(postProcessing.Warnings);
 
-            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts)
+            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt)
                 .ConfigureAwait(false);
 
             if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && storage?.State.IsBlocked != true)
@@ -431,7 +458,7 @@ public sealed class DownloadJobExecutor(
         {
             // Storage exhaustion must never destroy the very media/recovery files
             // needed after space is restored, even with ordinary failure cleanup off.
-            if (media is null && error is not StoragePausedException && StorageFailureClassifier.Classify(error) == StorageFailureKind.None &&
+            if (media is null && archiveReceipt is null && error is not StoragePausedException && StorageFailureClassifier.Classify(error) == StorageFailureKind.None &&
                 !settings.Current.PreservePartialDownloadsOnFailure &&
                 item.AttemptCount >= item.MaximumAttempts)
                 TryDeleteAttemptDirectory(attemptDirectory);
@@ -441,7 +468,7 @@ public sealed class DownloadJobExecutor(
 
     private async Task RecordCompletionAsync(DownloadQueueItem item, Action<Action<DownloadQueueItem>, bool> update,
         string finalPath, double? finalDuration, MediaTimeRange requestedRange, List<string> completionWarnings,
-        DownloadArtifact[]? artifacts)
+        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt)
     {
         var completedAt = DateTimeOffset.Now;
         try
@@ -469,8 +496,10 @@ public sealed class DownloadJobExecutor(
         {
             storage?.Report(ex);
             logger.Error($"The download completed but history could not be saved for queue item {item.Id}.", ex);
+            if (archiveReceipt is not null) throw;
             completionWarnings.Add("history could not be saved");
         }
+        if (archiveReceipt is not null) await archives.RecordAsync(archiveReceipt, CancellationToken.None).ConfigureAwait(false);
 
         // VOD and LIVE share History: terminal observers must see the saved output record.
         update(queueItem =>

@@ -41,6 +41,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly ComboBox postMetadata, postCover, postChapters, postSplit, postKeyframes;
     private readonly TextBox postSelection, postRemove, postTags, postMappings, postReplacements, postSponsorTitle;
     private readonly CheckBox postDisableSponsor;
+    private readonly DownloadArchiveService? archiveService;
 
     public SubtitleOptions Subtitles { get; private set; }
     public SponsorBlockOptions SponsorBlock { get; private set; }
@@ -48,11 +49,12 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
 
     public AdvancedDownloadOptionsForm(LocalizationService text, AppSettings settings, VideoMetadata? metadata,
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
-        PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null)
+        PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null)
     {
         this.text = text;
         this.settings = settings;
         this.selectedContainer = selectedContainer;
+        this.archiveService = archiveService;
         Subtitles = initialSubtitles.Copy();
         SponsorBlock = initialSponsorBlock.Copy();
         Media = initialMedia;
@@ -354,7 +356,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         {
             feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("Selection.", StringComparison.Ordinal)
+                error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }

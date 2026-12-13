@@ -109,7 +109,7 @@ internal sealed class NamedDownloadPresetsForm : Form
             using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, null,
                 editedSubtitles ?? services.Settings.Current.SubtitleDefaults,
                 editedSponsor ?? services.Settings.Current.SponsorBlockDefaults,
-                SelectedContainer() ?? services.Settings.Current.PreferredVideoContainer, editedMedia);
+                SelectedContainer() ?? services.Settings.Current.PreferredVideoContainer, editedMedia, services.Archives);
             if (await form.ShowDialog(this) != DialogResult.OK || disposed) return;
             editedSubtitles = form.Subtitles;
             editedSubtitles.AdditionalData = null;

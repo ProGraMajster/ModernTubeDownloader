@@ -6,8 +6,8 @@
   "publicGroups": 250,
   "byStatus": {
     "baseline-scoped": 40,
-    "inventoried": 134,
-    "managed-partial": 20,
+    "inventoried": 130,
+    "managed-partial": 24,
     "managed-real-representative": 24,
     "typed-integration": 10,
     "typed-real-representative": 22
@@ -19,7 +19,8 @@
     "3B.1": 1,
     "3B.2": 20,
     "3B.3": 16,
-    "3C.1": 18
+    "3C.1": 18,
+    "3C.2": 4
   },
   "plannedUnavailable": 17,
   "reviewedExecutables": [
@@ -764,26 +765,32 @@
     "--download-archive": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
+      "context": "Windows VOD, named presets and approved playlist scope",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md"
+      ],
+      "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--no-download-archive": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
+      "context": "Windows VOD, named presets and approved playlist scope",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md"
+      ],
+      "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--max-downloads": {
       "targetRoute": "Typed",
@@ -802,26 +809,32 @@
     "--break-on-existing": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
+      "context": "Windows VOD, named presets and approved playlist scope",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md"
+      ],
+      "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--no-break-on-existing": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
+      "context": "Windows VOD, named presets and approved playlist scope",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md"
+      ],
+      "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--break-per-input": {
       "targetRoute": "Typed",
