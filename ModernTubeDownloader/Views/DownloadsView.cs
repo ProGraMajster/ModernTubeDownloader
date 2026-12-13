@@ -651,6 +651,7 @@ internal sealed partial class DownloadsView : UserControl
                     playlist,
                     services.Settings.Current.DefaultQualityPresetId,
                     services.Settings.Current.PreferredVideoContainer);
+                await ApplyPlaylistScopeAsync();
                 SetPreviewState(PreviewState.PlaylistAnalyzed);
                 CapturePresetBaseline();
             }
@@ -1009,6 +1010,7 @@ internal sealed partial class DownloadsView : UserControl
             currentSponsorBlock = form.SponsorBlock;
             currentMedia = form.Media;
             explicitEnhancements = true;
+            if (previewState == PreviewState.PlaylistAnalyzed) await ApplyPlaylistScopeAsync();
             if (currentSponsorBlock.Mode == SponsorBlockMode.Remove)
                 feedback.Text = text["SponsorBlock.RemoveExperimentalWarning"];
         }
@@ -1020,6 +1022,11 @@ internal sealed partial class DownloadsView : UserControl
             else feedback.Text = text["Error.Generic"];
         }
     }
+
+    private Task ApplyPlaylistScopeAsync() => playlistPreview.ApplyScopeAsync(currentMedia?.Workflow?.Selection,
+        services.Queue.Snapshot().Where(item => item.Status is DownloadStatus.Queued or DownloadStatus.Waiting or
+            DownloadStatus.DownloadingAudio or DownloadStatus.DownloadingVideo).Select(item => item.SourceUrl),
+        services.History.Snapshot().Select(item => item.SourceUrl));
 
     private bool CanQueueWithEnhancements(MediaTimeRange range, out string error)
     {
@@ -1368,7 +1375,10 @@ internal sealed partial class DownloadsView : UserControl
             currentSponsorBlock = preset.SponsorBlock;
             if (!explicitEnhancements) currentMedia = preset.Media;
             if (playlist)
+            {
                 playlistPreview.SetOptions(preset.Quality.Id, preset.Container);
+                await ApplyPlaylistScopeAsync();
+            }
             else if (metadata is not null)
             {
                 SelectContainer(preset.Container);

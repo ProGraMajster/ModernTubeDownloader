@@ -14,6 +14,11 @@ public sealed record PlaylistEntry(
     string? Availability,
     string? ErrorReason)
 {
+    public long? Bytes { get; init; }
+    public long? EstimatedBytes { get; init; }
+    public string? UploadDate { get; init; }
+    public int? AgeLimit { get; init; }
+    public string? Uploader { get; init; }
     public bool IsAvailable => !string.IsNullOrWhiteSpace(SourceUrl) && string.IsNullOrWhiteSpace(ErrorReason) &&
         Availability is not ("private" or "deleted" or "unavailable" or "needs_auth" or "premium_only" or "subscriber_only") &&
         !Title.Equals("[Private video]", StringComparison.OrdinalIgnoreCase) &&
@@ -28,9 +33,10 @@ public sealed record PlaylistMetadata(
     string? ThumbnailUrl,
     IReadOnlyList<PlaylistEntry> Entries)
 {
+    public bool IsPartial { get; init; }
     public int EntryCount => Entries.Count;
 
-    public static PlaylistMetadata Parse(string json, string sourceUrl)
+    public static PlaylistMetadata Parse(string json, string sourceUrl, int maximumEntries = int.MaxValue)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
@@ -41,11 +47,12 @@ public sealed record PlaylistMetadata(
         if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("yt-dlp playlist metadata has no entries array.");
 
-        var entries = new List<PlaylistEntry>(entriesElement.GetArrayLength());
+        var entries = new List<PlaylistEntry>(Math.Min(entriesElement.GetArrayLength(), maximumEntries));
         var ordinal = 0;
         foreach (var element in entriesElement.EnumerateArray())
         {
             ordinal++;
+            if (ordinal > maximumEntries) break;
             if (element.ValueKind != JsonValueKind.Object)
             {
                 entries.Add(new PlaylistEntry(string.Empty, string.Empty, string.Empty, ordinal, null, null, null, "unavailable", null));
@@ -60,7 +67,11 @@ public sealed record PlaylistMetadata(
             entries.Add(new PlaylistEntry(
                 id, title, source, PositiveIndex(element, "playlist_index") ?? ordinal,
                 Number(element, "duration"), String(element, "channel") ?? String(element, "uploader"),
-                Thumbnail(element), availability, error));
+                Thumbnail(element), availability, error)
+            {
+                Bytes = Bytes(element, "filesize"), EstimatedBytes = Bytes(element, "filesize_approx"),
+                UploadDate = String(element, "upload_date"), AgeLimit = PositiveIndex(element, "age_limit"), Uploader = String(element, "uploader")
+            });
         }
 
         return new PlaylistMetadata(
@@ -68,7 +79,10 @@ public sealed record PlaylistMetadata(
             String(root, "title") ?? string.Empty,
             String(root, "channel") ?? String(root, "uploader"),
             AbsoluteHttp(String(root, "webpage_url")) ?? sourceUrl,
-            Thumbnail(root), entries);
+            Thumbnail(root), entries)
+        {
+            IsPartial = entriesElement.GetArrayLength() > maximumEntries || PositiveIndex(root, "playlist_count") > entries.Count
+        };
     }
 
     private static string EntryUrl(JsonElement entry, string id)
@@ -118,4 +132,7 @@ public sealed record PlaylistMetadata(
     private static double? Number(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var result) && double.IsFinite(result) && result >= 0
             ? result : null;
+
+    private static long? Bytes(JsonElement element, string name) => element.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var bytes) && bytes > 0 ? bytes : null;
 }

@@ -9,7 +9,7 @@ using ModernTubeDownloader.Utilities;
 
 namespace ModernTubeDownloader.Views;
 
-internal sealed class AdvancedDownloadOptionsForm : Form
+internal sealed partial class AdvancedDownloadOptionsForm : Form
 {
     private readonly LocalizationService text;
     private readonly AppSettings settings;
@@ -250,6 +250,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         foreach (var field in new[] { postSelection, postRemove, postTags, postMappings, postReplacements, postSponsorTitle })
             field.TextChanged += (_, _) => RefreshMediaPreview();
         postDisableSponsor.CheckedChanged += (_, _) => RefreshMediaPreview();
+        InitializeWorkflowControls(defaults.Workflow);
         RefreshMediaPreview();
         scroll.Controls.Add(content);
 
@@ -296,7 +297,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         var width = Math.Max(540, root.ClientSize.Width);
         scroll.SetBounds(0, 0, width, Math.Max(300, root.ClientSize.Height - 74));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
-            Math.Max(520, scroll.ClientSize.Width - 36), 2940);
+            Math.Max(520, scroll.ClientSize.Width - 36), WorkflowControlsBottom);
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
@@ -352,7 +353,8 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         catch (ArgumentException error)
         {
             feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal)
+                error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
+                error.Message.StartsWith("Selection.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -398,7 +400,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
             native ? mediaSort.Text : null, native ? MediaValue<bool>(mediaForce) : null,
             native ? MediaValue<bool>(mediaFree) : null, MediaValue<YtDlpMediaContainer>(mediaMerge),
             MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text,
-            MediaValue<YtDlpMediaContainer>(mediaRecode), ReadOutput(), ReadPostprocess()));
+            MediaValue<YtDlpMediaContainer>(mediaRecode), ReadOutput(), ReadPostprocess(), ReadWorkflow()));
     }
 
     private YtDlpPostprocessIntent? ReadPostprocess()

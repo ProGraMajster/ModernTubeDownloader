@@ -29,6 +29,7 @@ public sealed class VideoMetadata
     [JsonPropertyName("channel_id")] public string? ChannelId { get; set; }
     [JsonPropertyName("channel_url")] public string? ChannelUrl { get; set; }
     [JsonPropertyName("duration")] public double? DurationSeconds { get; set; }
+    [JsonPropertyName("filesize")] public long? FileSize { get; set; }
     [JsonPropertyName("duration_string")] public string? DurationText { get; set; }
     [JsonPropertyName("upload_date")] public string? UploadDate { get; set; }
     [JsonPropertyName("release_date")] public string? ReleaseDate { get; set; }

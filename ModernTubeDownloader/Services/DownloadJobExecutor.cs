@@ -39,7 +39,7 @@ public sealed class DownloadJobExecutor(
         var publisher = new DownloadArtifactPublisher(paths, storage);
         if (item.YtDlpOptionSnapshot is { ValueKind: JsonValueKind.Object } saved &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
-            schema.TryGetInt32(out var version) && version is 4 or 5 &&
+            schema.TryGetInt32(out var version) && version is 4 or 5 or 6 &&
             await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
         {
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
@@ -52,7 +52,8 @@ public sealed class DownloadJobExecutor(
         }
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
-        var media = optionSnapshot?.Media;
+        var savedMedia = optionSnapshot?.Media;
+        var media = savedMedia is not null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default ? null : savedMedia;
         var typedOutput = media?.Output;
         var subtitleOptions = optionSnapshot?.Subtitles.ToOptions() ?? item.SubtitleOptions ?? new();
         // A list owns its accepted destination for every retry/restart. Legacy jobs

@@ -23,9 +23,9 @@ internal static class YtDlpJobOptions
         if (YtDlpMediaPolicy.Freeze(media) is { } frozen)
         {
             if (Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value,
-                frozen.Output is not null || frozen.Postprocess?.EmbedCover == true, frozen.Postprocess is not null))
+                frozen.Output is not null || frozen.Postprocess?.EmbedCover == true, frozen.Postprocess is not null, frozen.Workflow))
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
-            snapshot = snapshot with { SchemaVersion = frozen.Postprocess is not null ? 5 : frozen.Output is not null ? 4 :
+            snapshot = snapshot with { SchemaVersion = frozen.Workflow is not null ? 6 : frozen.Postprocess is not null ? 5 : frozen.Output is not null ? 4 :
                 frozen.Recode is null && !UsesExpandedContainer(frozen) ? 2 : 3,
                 Media = frozen, MediaPolicyId = YtDlpMediaPolicy.Id,
                 MediaProvenance = mediaLevel ?? YtDlpConfigurationLevel.Job };
@@ -46,7 +46,7 @@ internal static class YtDlpJobOptions
         try
         {
             return item.YtDlpOptionSnapshot?.Deserialize<YtDlpJobSnapshot>(JsonDefaults.Options) is
-                { SchemaVersion: 2 or 3 or 4 or 5, MediaPolicyId: YtDlpMediaPolicy.Id } snapshot ? snapshot.Media : null;
+                { SchemaVersion: 2 or 3 or 4 or 5 or 6, MediaPolicyId: YtDlpMediaPolicy.Id } snapshot ? snapshot.Media : null;
         }
         catch (JsonException) { return null; }
     }
@@ -58,7 +58,7 @@ internal static class YtDlpJobOptions
         try { snapshot = json.Deserialize<YtDlpJobSnapshot>(JsonDefaults.Options); }
         catch (JsonException) { throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported); }
 
-        if (snapshot is not { SchemaVersion: 1 or 2 or 3 or 4 or 5, PolicyId: YtDlpSubtitlePolicy.Id,
+        if (snapshot is not { SchemaVersion: 1 or 2 or 3 or 4 or 5 or 6, PolicyId: YtDlpSubtitlePolicy.Id,
                 PairedHostId: null, Context: YtDlpOperation.Subtitles, Subtitles: { } intent } ||
             snapshot.Catalog != YtDlpSubtitlePolicy.Catalog.Identity || !Enum.IsDefined(snapshot.SubtitleProvenance) ||
             intent.Languages.IsDefault || snapshot.ExpectedArtifacts.IsDefault)
@@ -77,7 +77,8 @@ internal static class YtDlpJobOptions
                 if (snapshot.SchemaVersion == 2 && (media.Recode is not null || UsesExpandedContainer(media)))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
                 if (snapshot.SchemaVersion < 5 && (snapshot.SchemaVersion == 4) != (media.Output is not null) ||
-                    (snapshot.SchemaVersion == 5) != (media.Postprocess is not null))
+                    snapshot.SchemaVersion < 6 && (snapshot.SchemaVersion == 5) != (media.Postprocess is not null) ||
+                    (snapshot.SchemaVersion == 6) != (media.Workflow is not null))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
                 normalized = normalized with { SchemaVersion = snapshot.SchemaVersion, MediaPolicyId = YtDlpMediaPolicy.Id,
                     MediaProvenance = source, Media = media };
@@ -93,7 +94,7 @@ internal static class YtDlpJobOptions
             snapshot.UsesLegacyOptions && snapshot.LegacyRevision != legacy.Revision)
             throw new YtDlpJobOptionException(YtDlpJobOptionError.LegacyChanged);
         if (normalized.Media is { } intentMedia && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value,
-            intentMedia.Output is not null || intentMedia.Postprocess?.EmbedCover == true, intentMedia.Postprocess is not null))
+            intentMedia.Output is not null || intentMedia.Postprocess?.EmbedCover == true, intentMedia.Postprocess is not null, intentMedia.Workflow))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
 
         return normalized;

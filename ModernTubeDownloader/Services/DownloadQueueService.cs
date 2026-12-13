@@ -471,6 +471,7 @@ public sealed partial class DownloadQueueService
     internal void Update(Guid id, Action<DownloadQueueItem> update, bool persist = false)
     {
         DownloadStatus status;
+        var stoppedScope = false;
         lock (sync)
         {
             var item = items.FirstOrDefault(candidate => candidate.Id == id)
@@ -482,9 +483,21 @@ public sealed partial class DownloadQueueService
             if (item.ObservedTransferBytes > previousTransferBytes)
                 observedTransferBytes += Math.Min(item.ObservedTransferBytes - previousTransferBytes, long.MaxValue - observedTransferBytes);
             status = item.Status;
+            if (status == DownloadStatus.Failed && item.SelectionScopeId is { } scope && item.SelectionErrorLimit is { } limit &&
+                items.Count(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Failed) >= limit)
+            {
+                foreach (var member in items.Where(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Queued))
+                {
+                    member.Status = DownloadStatus.Cancelled;
+                    member.StatusMessageKey = "Selection.ScopeStopped";
+                    stoppedScope = true;
+                }
+                persist |= stoppedScope;
+            }
             if (persist) revision++;
         }
         Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Item, id, status));
+        if (stoppedScope) Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection));
         if (persist)
             _ = SaveSafelyAsync();
     }

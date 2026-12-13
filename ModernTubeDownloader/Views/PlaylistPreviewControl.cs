@@ -1,5 +1,7 @@
 using System.Globalization;
 using ModernFormsNext;
+using ModernTubeDownloader.Core.YtDlp;
+using ModernTubeDownloader.Batch;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Models;
@@ -34,6 +36,11 @@ internal sealed class PlaylistPreviewControl : UserControl
     private readonly Button advancedOptions;
     private readonly List<PlaylistEntryRow> rows = [];
     private PlaylistSelection? selection;
+    private YtDlpSelectionIntent? scope;
+    private PlaylistSelectionResult? scopeResult;
+    private CancellationTokenSource? scopeLifetime;
+    private bool scopeBusy;
+    private HashSet<string> queuedSources = [], historySources = [];
     private int page;
     private bool binding;
     private bool dashboard;
@@ -68,8 +75,8 @@ internal sealed class PlaylistPreviewControl : UserControl
         clearSelection = new Button { AccessibleAutomationId = "PlaylistClearSelectionButton" };
         AppUi.Secondary(selectAll);
         AppUi.Secondary(clearSelection);
-        selectAll.Click += (_, _) => { selection?.SelectAll(); RefreshSelection(); };
-        clearSelection.Click += (_, _) => { selection?.Clear(); RefreshSelection(); };
+        selectAll.Click += (_, _) => { selection?.SelectAll(); RefreshSelection(); _ = RefreshScopeAsync(); };
+        clearSelection.Click += (_, _) => { selection?.Clear(); RefreshSelection(); _ = RefreshScopeAsync(); };
 
         qualityLabel = AppUi.Muted();
         quality = new ComboBox { AccessibleAutomationId = "PlaylistQualitySelector" };
@@ -184,6 +191,12 @@ internal sealed class PlaylistPreviewControl : UserControl
         PreferredVideoContainer defaultContainer = PreferredVideoContainer.Auto)
     {
         selection = new PlaylistSelection(playlist);
+        scopeLifetime?.Cancel();
+        scope = null;
+        scopeResult = null;
+        scopeBusy = false;
+        queuedSources.Clear();
+        historySources.Clear();
         rangeEditor.Reset();
         page = 0;
         feedback.Text = string.Empty;
@@ -262,6 +275,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         if (binding || selection is null || sender is not CheckBox { Tag: int ordinal } check) return;
         selection.Set(ordinal, check.Checked);
         RefreshSelectionCount();
+        _ = RefreshScopeAsync();
     }
 
     private void RefreshSelection()
@@ -280,9 +294,13 @@ internal sealed class PlaylistPreviewControl : UserControl
     private void RefreshSelectionCount()
     {
         if (selection is null) return;
-        selectedCount.Text = text.Get("Playlist.SelectedCount", selection.SelectedCount, selection.Playlist.EntryCount);
+        selectedCount.Text = scopeResult is { } result
+            ? text.Get("Selection.Summary", result.Accepted.Count, selection.Playlist.EntryCount - result.Accepted.Count,
+                result.Outcomes.Count(outcome => outcome == SelectionDisposition.Unknown), selection.Playlist.EntryCount)
+            : text.Get("Playlist.SelectedCount", selection.SelectedCount, selection.Playlist.EntryCount);
+        if (scopeResult?.Partial == true || selection.Playlist.IsPartial) selectedCount.Text += " · " + text["Selection.Partial"];
         if (dashboard) selectedCount.Text += " · " + text[$"Quality.{SelectedPreset.Id}"] + " · " + text[$"Container.{SelectedContainer}"];
-        addSelected.Enabled = selection.SelectedCount > 0;
+        addSelected.Enabled = !scopeBusy && (scope is null ? selection.SelectedCount > 0 : scopeResult?.Accepted.Count > 0);
     }
 
     private void RefreshRowText()
@@ -290,7 +308,56 @@ internal sealed class PlaylistPreviewControl : UserControl
         if (selection is null) return;
         foreach (var row in rows)
         {
-            row.SetText(text["Playlist.Unavailable"]);
+            var known = selection.Playlist.Entries[row.Ordinal].SourceUrl;
+            var identity = known.Length == 0 ? "" : BatchImportParser.Identity(known);
+            var status = scopeResult is { } result ? text["Selection." + result.Outcomes[row.Ordinal]] : null;
+            if (queuedSources.Contains(identity)) status = Decorate(status, text["Selection.InQueue"]);
+            if (historySources.Contains(identity)) status = Decorate(status, text["Selection.InHistory"]);
+            row.SetText(text["Playlist.Unavailable"], status);
+        }
+        static string Decorate(string? left, string right) => left is null ? right : left + " · " + right;
+    }
+
+    internal Task ApplyScopeAsync(YtDlpSelectionIntent? policy, IEnumerable<string> queued, IEnumerable<string> history)
+    {
+        scope = policy;
+        queuedSources = queued.Where(url => !string.IsNullOrWhiteSpace(url)).Select(BatchImportParser.Identity).ToHashSet(StringComparer.Ordinal);
+        historySources = history.Where(url => !string.IsNullOrWhiteSpace(url)).Select(BatchImportParser.Identity).ToHashSet(StringComparer.Ordinal);
+        return RefreshScopeAsync();
+    }
+
+    private async Task RefreshScopeAsync()
+    {
+        scopeLifetime?.Cancel();
+        scopeLifetime?.Dispose();
+        scopeLifetime = null;
+        if (selection is not { } target || scope is not { } policy)
+        {
+            scopeResult = null;
+            scopeBusy = false;
+            RefreshSelectionCount();
+            RefreshRowText();
+            return;
+        }
+        var lifetime = scopeLifetime = new CancellationTokenSource();
+        var token = lifetime.Token;
+        scopeBusy = true;
+        RefreshSelectionCount();
+        try
+        {
+            var result = await target.GetPreviewAsync(policy, token);
+            if (ReferenceEquals(scopeLifetime, lifetime)) scopeResult = result;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (ArgumentException error) { if (ReferenceEquals(scopeLifetime, lifetime)) { scopeResult = null; SetFeedback(text[error.Message]); } }
+        finally
+        {
+            if (ReferenceEquals(scopeLifetime, lifetime))
+            {
+                scopeBusy = false;
+                RefreshSelectionCount();
+                RefreshRowText();
+            }
         }
     }
 
@@ -471,7 +538,8 @@ internal sealed class PlaylistPreviewControl : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { text.LanguageChanged -= LanguageChanged; pageLifetime?.Cancel(); pageLifetime?.Dispose(); pageLifetime = null; }
+        if (disposing) { text.LanguageChanged -= LanguageChanged; pageLifetime?.Cancel(); pageLifetime?.Dispose(); pageLifetime = null;
+            scopeLifetime?.Cancel(); scopeLifetime?.Dispose(); scopeLifetime = null; }
         base.Dispose(disposing);
     }
 }
@@ -558,11 +626,11 @@ internal sealed class PlaylistEntryRow : Panel
     public int Ordinal { get; }
     public CheckBox Selector { get; }
 
-    public void SetText(string unavailable)
+    public void SetText(string unavailable, string? scope = null)
     {
         title.Text = string.IsNullOrWhiteSpace(entry.Title) ? unavailable : entry.Title;
-        detail.Text = !entry.IsAvailable ? unavailable :
-            entry.DurationSeconds is { } seconds ? FormatDuration(seconds) : dashboard ? "—" : string.Empty;
+        detail.Text = scope ?? (!entry.IsAvailable ? unavailable :
+            entry.DurationSeconds is { } seconds ? FormatDuration(seconds) : dashboard ? "—" : string.Empty);
     }
 
     private static string FormatDuration(double seconds)

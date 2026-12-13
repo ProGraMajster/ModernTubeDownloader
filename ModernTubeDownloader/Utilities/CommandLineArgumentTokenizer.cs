@@ -55,12 +55,21 @@ public static class CommandLineArgumentTokenizer
 
     public static IReadOnlyList<string> ParseSafeYtDlpArguments(string? commandLine) => Parse(commandLine, null);
 
-    internal static bool UsesMediaOptions(string? commandLine, bool ownsOutput = false, bool ownsPostprocess = false)
+    internal static bool LimitsPlaylistPreview(string? commandLine)
+    {
+        var partial = false;
+        Parse(commandLine, (option, _) => partial |= YtDlpSelectionPolicy.OwnsOption(option) ||
+            option is "--playlist-start" or "--playlist-end" or "--playlist-reverse");
+        return partial;
+    }
+
+    internal static bool UsesMediaOptions(string? commandLine, bool ownsOutput = false, bool ownsPostprocess = false, YtDlpWorkflowIntent? workflow = null)
     {
         var collision = false;
         Parse(commandLine, (option, _) => collision |= YtDlpMediaPolicy.OwnsLegacyOption(option) ||
             ownsOutput && YtDlpMediaPolicy.OwnsOutputOption(option) ||
-            (ownsOutput || ownsPostprocess) && YtDlpPostprocessPolicy.OwnsOption(option));
+            (ownsOutput || ownsPostprocess) && YtDlpPostprocessPolicy.OwnsOption(option) ||
+            workflow?.Selection is not null && YtDlpSelectionPolicy.OwnsOption(option));
         return collision;
     }
 

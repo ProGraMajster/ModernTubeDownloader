@@ -58,13 +58,15 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         timeout.CancelAfter(PlaylistAnalysisTimeout);
         try
         {
+            var legacyArguments = settings.Current.CustomYtDlpArguments;
             var result = await runner.RunManagedAsync(YtDlpOperationContract.For(YtDlpOperation.PlaylistMetadata), normalizedUrl,
-                BuildPlaylistArguments(normalizedUrl, settings.Current.CustomYtDlpArguments, false, null),
+                BuildPlaylistArguments(normalizedUrl, legacyArguments, false, null),
                 cancellationToken: timeout.Token).ConfigureAwait(false);
             var json = result.StandardOutput.LastOrDefault(line => !string.IsNullOrWhiteSpace(line));
             if (string.IsNullOrWhiteSpace(json))
                 throw new InvalidDataException("yt-dlp completed without returning playlist metadata JSON.");
-            var playlist = PlaylistMetadata.Parse(json, normalizedUrl);
+            var playlist = PlaylistMetadata.Parse(json, normalizedUrl, YtDlpSelectionPolicy.Limit);
+            if (Utilities.CommandLineArgumentTokenizer.LimitsPlaylistPreview(legacyArguments)) playlist = playlist with { IsPartial = true };
             logger.Info($"Analyzed playlist id={playlist.Id}, entries={playlist.EntryCount}.");
             return playlist;
         }
@@ -101,7 +103,8 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         var arguments = new List<string>
         {
             "--ignore-config", "--yes-playlist", "--flat-playlist", "--skip-download",
-            "--dump-single-json", "--ignore-errors", "--no-warnings", "--encoding", "utf-8"
+            "--dump-single-json", "--ignore-errors", "--no-warnings", "--encoding", "utf-8",
+            "--playlist-end", (YtDlpSelectionPolicy.Limit + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
         var suffix = new List<string>();
         CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);

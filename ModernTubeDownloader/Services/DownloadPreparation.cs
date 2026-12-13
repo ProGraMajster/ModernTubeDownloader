@@ -11,6 +11,9 @@ internal static class DownloadPreparation
         YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        if (effectiveMedia?.Workflow?.Selection is { } selectionPolicy &&
+            YtDlpSelectionPolicy.EvaluateVideo(metadata, selectionPolicy) is var verdict && verdict != SelectionDisposition.Accepted)
+            throw new ArgumentException("Selection." + verdict);
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
         var formats = SelectFormats(metadata, quality, container, effectiveMedia);
@@ -35,7 +38,7 @@ internal static class DownloadPreparation
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
-        var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock);
+        var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, effectiveMedia?.Workflow?.Selection);
         DownloadOptionCompatibilityValidator.EnsureSupported(range, subtitles, sponsorBlock, container);
         if (subtitles is not null) YtDlpSubtitleIntent.Freeze(subtitles);
         foreach (var item in items)

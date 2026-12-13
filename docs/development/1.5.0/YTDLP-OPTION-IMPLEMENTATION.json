@@ -2,7 +2,10 @@
   "schemaVersion": 1,
   "version": "2026.12.06",
   "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
-  "reviewedExecutables": ["Windows x64 stable 2026.12.06", "Windows x64 stable 2026.12.12"],
+  "reviewedExecutables": [
+    "Windows x64 stable 2026.12.06",
+    "Windows x64 stable 2026.12.12"
+  ],
   "implementation": [
     {
       "groups": "--write-subs --no-write-subs --write-auto-subs --no-write-auto-subs --sub-langs --sub-format --convert-subs --embed-subs --no-embed-subs",
@@ -197,6 +200,58 @@
         "YTDLP-ADVANCED-POSTPROCESSING.md"
       ],
       "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
+    },
+    {
+      "groups": "--playlist-items --playlist-random --max-downloads",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "No start/success backfill. No negative positions on partial lists."
+    },
+    {
+      "groups": "--min-filesize --max-filesize --date --datebefore --dateafter --match-filters --no-match-filters --break-match-filters --no-break-match-filters --age-limit",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
+    },
+    {
+      "groups": "--skip-playlist-after-errors --abort-on-error --no-abort-on-error",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Final-error budget for one admitted scope",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
+    },
+    {
+      "groups": "--lazy-playlist --no-lazy-playlist",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded review or normal capped review",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
     }
   ]
 }

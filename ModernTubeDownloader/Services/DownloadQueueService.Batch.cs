@@ -37,9 +37,12 @@ public sealed partial class DownloadQueueService
     {
         DateTimeOffset? nextScheduled = null;
         nextScheduledStart = null;
+        var activeScopes = admissionOwners.Count > 0 ? items.Where(item => item.SelectionScopeId.HasValue && admissionOwners.Contains(item.Id))
+            .Select(item => item.SelectionScopeId!.Value).ToHashSet() : [];
         bool IsReady(DownloadQueueItem item)
         {
-            if (item.Status != DownloadStatus.Queued || admissionOwners.Contains(item.Id)) return false;
+            if (item.Status != DownloadStatus.Queued || admissionOwners.Contains(item.Id) ||
+                item.SelectionScopeId is { } scope && activeScopes.Contains(scope)) return false;
             if (item.ScheduledStart is not { } schedule || schedule.DueUtc <= utcNow) return true;
             if (nextScheduled is null || schedule.DueUtc < nextScheduled) nextScheduled = schedule.DueUtc;
             return false;

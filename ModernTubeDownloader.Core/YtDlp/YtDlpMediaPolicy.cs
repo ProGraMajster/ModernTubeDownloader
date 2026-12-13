@@ -13,7 +13,7 @@ public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd
     string? SortProgram = null, bool? ForceSort = null, bool? PreferFree = null,
     YtDlpMediaContainer? Merge = null, YtDlpMediaContainer? Remux = null,
     YtDlpAudioFormat? Audio = null, string? AudioQuality = null, YtDlpMediaContainer? Recode = null,
-    YtDlpOutputIntent? Output = null, YtDlpPostprocessIntent? Postprocess = null)
+    YtDlpOutputIntent? Output = null, YtDlpPostprocessIntent? Postprocess = null, YtDlpWorkflowIntent? Workflow = null)
 {
     public static YtDlpMediaIntent Default { get; } = new();
 }
@@ -100,7 +100,7 @@ public static partial class YtDlpMediaPolicy
                 intent.Audio == YtDlpAudioFormat.Opus && !quality.EndsWith('K')))
             throw new ArgumentException("MediaOptions.QualityForCodec");
         var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality,
-            Postprocess = YtDlpPostprocessPolicy.Freeze(intent.Postprocess) };
+            Postprocess = YtDlpPostprocessPolicy.Freeze(intent.Postprocess), Workflow = YtDlpWorkflowIntent.Freeze(intent.Workflow) };
         if (normalized.Postprocess?.SplitChapters == true && (normalized.Output is null || normalized.Audio is not null ||
             normalized.Remux is not null)) throw new ArgumentException("PostOptions.ChapterConflict");
         if (intent.Postprocess?.EmbedCover == true && intent.Output?.AllThumbnails == true)

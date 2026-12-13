@@ -6,8 +6,8 @@
   "publicGroups": 250,
   "byStatus": {
     "baseline-scoped": 40,
-    "inventoried": 152,
-    "managed-partial": 2,
+    "inventoried": 134,
+    "managed-partial": 20,
     "managed-real-representative": 24,
     "typed-integration": 10,
     "typed-real-representative": 22
@@ -18,7 +18,8 @@
     "3A": 12,
     "3B.1": 1,
     "3B.2": 20,
-    "3B.3": 16
+    "3B.3": 16,
+    "3C.1": 18
   },
   "plannedUnavailable": 17,
   "reviewedExecutables": [
@@ -109,26 +110,30 @@
     "--no-abort-on-error": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Final-error budget for one admitted scope",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
     },
     "--abort-on-error": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Final-error budget for one admitted scope",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
     },
     "--list-extractors": {
       "targetRoute": "Managed",
@@ -577,122 +582,142 @@
     "--playlist-items": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "No start/success backfill. No negative positions on partial lists."
     },
     "--min-filesize": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--max-filesize": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--date": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--datebefore": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--dateafter": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--match-filters": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--no-match-filters": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--break-match-filters": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--no-break-match-filters": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--no-playlist": {
       "targetRoute": "Managed",
@@ -725,14 +750,16 @@
     "--age-limit": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Known bytes, pinned dates and bounded logical predicates",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--download-archive": {
       "targetRoute": "Typed",
@@ -761,14 +788,16 @@
     "--max-downloads": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "No start/success backfill. No negative positions on partial lists."
     },
     "--break-on-existing": {
       "targetRoute": "Typed",
@@ -821,14 +850,16 @@
     "--skip-playlist-after-errors": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Final-error budget for one admitted scope",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
     },
     "--username": {
       "targetRoute": "Local",
@@ -1499,38 +1530,44 @@
     "--playlist-random": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "No start/success backfill. No negative positions on partial lists."
     },
     "--lazy-playlist": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded review or normal capped review",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
     },
     "--no-lazy-playlist": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Bounded review or normal capped review",
+      "context": "Playlist preview and validated VOD / Batch admission",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md"
+      ],
+      "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
     },
     "--hls-use-mpegts": {
       "targetRoute": "Scoped",
