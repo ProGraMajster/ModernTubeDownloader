@@ -48,8 +48,15 @@ public sealed class ToolUsageLease : IAsyncDisposable
     public string? FfprobePath { get; }
     public string? Version { get; }
     public bool Managed { get; }
+    internal FileStream? InspectedExecutable { get; init; }
+    internal YtDlpRuntimeEvidence? RuntimeEvidence { get; init; }
 
-    public ValueTask DisposeAsync() => Interlocked.Exchange(ref release, null)?.Invoke() ?? ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref release, null) is not { } complete) return;
+        try { if (InspectedExecutable is not null) await InspectedExecutable.DisposeAsync().ConfigureAwait(false); }
+        finally { await complete().ConfigureAwait(false); }
+    }
 }
 
 public sealed partial class ToolManager

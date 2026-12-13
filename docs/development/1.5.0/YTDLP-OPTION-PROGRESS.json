@@ -20,6 +20,11 @@
     "3B.2": 20,
     "3B.3": 16
   },
+  "plannedUnavailable": 17,
+  "reviewedExecutables": [
+    "Windows x64 stable 2026.12.06",
+    "Windows x64 stable 2026.12.12"
+  ],
   "groups": {
     "--help": {
       "targetRoute": "Local",

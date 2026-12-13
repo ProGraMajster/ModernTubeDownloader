@@ -28,7 +28,8 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
         { throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable); }
     }
 
-    internal async Task<YtDlpRuntimeEvidence> InspectAsync(ToolUsageLease tool, FileStream executable, CancellationToken token)
+    internal async Task<YtDlpRuntimeEvidence> InspectAsync(ToolUsageLease tool, FileStream executable, CancellationToken token,
+        string? requiredPolicy = null)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -36,11 +37,19 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
             var stamp = FileStamp.Read(executable);
             if (stamp is { } current && latest is { } cached && cached.Stamp == current &&
                 cached.Managed == tool.Managed && cached.Path.Equals(tool.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (requiredPolicy is not null && !YtDlpReviewedReleases.Allows(cached.Evidence.Identity, requiredPolicy))
+                    throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
                 return cached.Evidence;
+            }
 
             var architecture = ReadArchitecture(executable);
             executable.Position = 0;
             var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(executable, token).ConfigureAwait(false));
+            if (YtDlpReviewedReleases.IsWithdrawn(digest) || requiredPolicy is not null &&
+                !YtDlpReviewedReleases.Windows.Any(release => !release.Withdrawn && release.Architecture == architecture &&
+                    release.Sha256 == digest && release.CompatiblePolicies.Contains(requiredPolicy)))
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             YtDlpRuntimeEvidence evidence;
@@ -55,6 +64,8 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
                 var status = Classify(version, digest, tool.Managed, architecture);
                 var identity = new YtDlpRuntimeIdentity(version, approved?.Variant ??
                     $"windows-{architecture}-{(tool.Managed ? "managed-unreviewed" : "custom")}", digest);
+                if (requiredPolicy is not null && !YtDlpReviewedReleases.Allows(identity, requiredPolicy))
+                    throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
                 IReadOnlySet<string> options = approved?.CompatiblePolicies.Contains(YtDlpSubtitlePolicy.Id) == true
                     ? YtDlpSubtitlePolicy.Catalog.Options.Select(option => option.Name).ToHashSet(StringComparer.Ordinal)
                     : await InspectHelpAsync(tool, timeout.Token).ConfigureAwait(false);

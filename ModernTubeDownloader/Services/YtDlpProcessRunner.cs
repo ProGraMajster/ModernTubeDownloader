@@ -70,16 +70,20 @@ public sealed class YtDlpProcessRunner(
         YtDlpMediaInvocation? media)
     {
         var typedInvocation = subtitles is not null || media is not null;
-        await using var tool = await AcquireAsync(ExternalToolKind.YtDlp, typedInvocation, cancellationToken).ConfigureAwait(false);
+        var requiredPolicy = media is not null ? YtDlpMediaPolicy.Id : subtitles is not null ? YtDlpSubtitlePolicy.Id : null;
+        await using var tool = (requiredPolicy is not null
+                ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken).ConfigureAwait(false) : null)
+            ?? (media is not null ? throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported)
+                : await AcquireAsync(ExternalToolKind.YtDlp, typedInvocation, cancellationToken).ConfigureAwait(false));
         await using var javaScriptRuntime = await AcquireAsync(ExternalToolKind.Deno, typedInvocation, cancellationToken).ConfigureAwait(false);
         await using var ffmpeg = requireFfmpeg
             ? await AcquireAsync(ExternalToolKind.Ffmpeg, typedInvocation, cancellationToken).ConfigureAwait(false) : null;
         using var auth = sourceUrl is not null ? authentication?.Prepare(sourceUrl) : null;
         var authenticated = arguments.ToList();
-        await using var executable = typedInvocation ? YtDlpRuntimeVerifier.OpenLeasedExecutable(tool) : null;
+        await using var executable = typedInvocation && tool.RuntimeEvidence is null ? YtDlpRuntimeVerifier.OpenLeasedExecutable(tool) : null;
         if (typedInvocation)
         {
-            var runtime = await runtimeVerifier.InspectAsync(tool, executable!, cancellationToken).ConfigureAwait(false);
+            var runtime = tool.RuntimeEvidence ?? await runtimeVerifier.InspectAsync(tool, executable!, cancellationToken).ConfigureAwait(false);
             var available = YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript;
             if (ffmpeg is not null) available |= YtDlpToolRequirement.Ffmpeg;
             if (ffmpeg?.FfprobePath is { } probe && File.Exists(probe)) available |= YtDlpToolRequirement.Ffprobe;

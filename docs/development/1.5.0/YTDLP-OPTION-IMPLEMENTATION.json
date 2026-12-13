@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "version": "2026.12.06",
   "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
+  "reviewedExecutables": ["Windows x64 stable 2026.12.06", "Windows x64 stable 2026.12.12"],
   "implementation": [
     {
       "groups": "--write-subs --no-write-subs --write-auto-subs --no-write-auto-subs --sub-langs --sub-format --convert-subs --embed-subs --no-embed-subs",

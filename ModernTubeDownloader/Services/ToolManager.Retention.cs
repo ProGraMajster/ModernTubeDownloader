@@ -1,12 +1,13 @@
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Organizer;
 
 namespace ModernTubeDownloader.Services;
 
 internal sealed record ManagedToolVersion(ExternalToolKind Kind, ToolInstallationState Installation, ToolPackageOwnership Ownership);
-internal enum ToolRetentionReason { Active, Previous, Pending, InUse, Custom, Eligible, Unrecognized, Unsafe, Recovery }
+internal enum ToolRetentionReason { Active, Previous, Pending, InUse, Custom, Eligible, Unrecognized, Unsafe, Recovery, ReviewedProfile }
 internal sealed record ToolStorageRow(ExternalToolKind Kind, string Version, string? Key, long Bytes, ToolRetentionReason Reason);
 internal sealed record ToolStorageInventory(IReadOnlyList<ToolStorageRow> Rows, long Bytes, long Reclaimable, long Removed, int Errors);
 
@@ -198,6 +199,9 @@ public sealed partial class ToolManager
         if (owned is null || owned.Kind != kind || owned.Installation is null || !IsRoot(owned.Installation) ||
             owned.Ownership?.Files is not { Length: > 0 } || owned.Ownership.Directories is null)
             return ToolRetentionReason.Unrecognized;
+        if (kind == ExternalToolKind.YtDlp && YtDlpReviewedReleases.Windows.Any(release => !release.Withdrawn &&
+            release.Version == owned.Installation.Version && string.Equals(release.Sha256, owned.Installation.Sha256, StringComparison.OrdinalIgnoreCase)))
+            return ToolRetentionReason.ReviewedProfile;
         if (!durable || active is null || GetInfo(kind) is not { Installed: true, ManagedByApplication: true, Status: ToolStatus.Ready })
             return ToolRetentionReason.Recovery;
         return ToolRetentionReason.Eligible;
