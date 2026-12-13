@@ -323,7 +323,12 @@ internal sealed class PocSession(Context context)
             switch (row.GetProperty("event").GetString())
             {
                 case "diagnostic":
-                    Record(WorkerProcess.SafeCode(row.GetProperty("code").GetString()));
+                    var code = WorkerProcess.SafeCode(row.GetProperty("code").GetString());
+                    var measurements = code == "ejs-live-solved" && row.TryGetProperty("solvedChallenges", out var solved) &&
+                        solved.TryGetInt32(out var count) && count > 0
+                        ? JsonSerializer.SerializeToElement(new { solvedChallenges = count })
+                        : (JsonElement?)null;
+                    Record(code, measurements);
                     break;
                 case "progress":
                     var total = Number(row, "total");

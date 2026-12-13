@@ -13,6 +13,16 @@ adb -s NUMER_TELEFONU install 'PEŁNA_ŚCIEŻKA_DO_APK'
 
 Wybierz w ADB swój telefon i potwierdź komunikat systemowy, jeśli się pojawi. Zapisz model telefonu, wersję Androida, ABI i rozmiar strony pamięci widoczne w aplikacji.
 
+## Kwalifikacja Stage 2C.1 przez USB
+
+Podpisany pakiet `1.5.0-stage2c1` zawiera poprawioną diagnostykę EJS. Jego ścieżka i SHA-256 są w [raporcie Stage 2C.1](STAGE-2C1-REPORT.md#signed-artifacts-and-evidence). Dla potwierdzonego REDMAGIC 9 Pro zadziałał odizolowany ADB 36.0.0. Aktualizacja z zachowaniem danych PoC przeszła przez `adb -s NUMER_TELEFONU install --no-streaming -r 'PEŁNA_ŚCIEŻKA_DO_APK'` na osobnym porcie diagnostycznym. Jeśli używasz tego portu, dodaj `-P NUMER_PORTU` przed `-s`.
+
+1. W **Ustawienia → Informacje o telefonie** znajdź **Numer kompilacji** i stuknij go siedem razy, jeśli Opcje programistyczne są wyłączone. W **Opcjach programistycznych** włącz **Debugowanie USB**.
+2. Podłącz odblokowany telefon kablem z transmisją danych i zaakceptuj komunikat debugowania. Jeśli komputer nie widzi interfejsu, sprawdź tryb **Przesyłanie plików / Android Auto** w powiadomieniu USB. [Instrukcja połączenia Androida](https://developer.android.com/studio/run/device)
+3. Gdy ADB pokaże autoryzowany telefon, potwierdź jego model i zgodę na instalację tej konkretnej aplikacji. Zostaw telefon odblokowany przy pierwszym uruchomieniu, aby można było zobaczyć `Runtime ready` lub komunikat błędu.
+4. Na czas próby offline wyłącz samodzielnie Wi-Fi i transmisję danych. Kabel USB może zostać podłączony. W aplikacji wybierz **Run on-device test fixture** i zostaw ekran otwarty do `FIXTURE_PASS` lub błędu. Po odnotowaniu wyniku przywróć poprzednie połączenie internetowe.
+5. Jeśli próba wymaga kontrolowanego przerwania sieci, wyłącz ją na umówiony sygnał w trakcie wskazanej operacji i przywróć po zapisaniu stanu. Do próby otwierania i udostępniania wybierz znany odtwarzacz lub zamknij podgląd wyboru odbiorcy bez wysyłania materiału.
+
 ## Test wbudowany
 
 1. Otwórz **MTD Runtime PoC** i poczekaj na **Runtime ready**. Zapisz wersje Python, yt-dlp, FFmpeg, FFprobe, QuickJS-ng i EJS.

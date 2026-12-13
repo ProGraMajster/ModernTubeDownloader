@@ -60,15 +60,32 @@ def memory():
 
 
 class Log:
+    def __init__(self):
+        self.quickjs_requested = False
+        self.packaged_scripts = set()
+
     def debug(self, message):
-        pass
+        # yt-dlp forwards provider info and verbose trace through YoutubeDL's debug logger.
+        if message == "[youtube] [jsc:quickjs] Solving JS challenges using quickjs":
+            self.quickjs_requested = True
+            emit("diagnostic", code="ejs-challenge-requested")
+        elif script := re.fullmatch(
+            r"\[debug\] \[youtube\] \[jsc:quickjs\] Using challenge solver (core|lib) script v[0-9.]+"
+            r" \(source: python package, variant: minified\)", message
+        ):
+            name = script[1]
+            self.packaged_scripts.add(name)
+            emit("diagnostic", code=f"ejs-{name}-from-package")
+        elif self.quickjs_requested and self.packaged_scripts == {"core", "lib"}:
+            result = re.fullmatch(r"\[debug\] \[youtube\] \[jsc\] TRACE: Solved all ([1-9][0-9]{0,5}) requested JS Challenges", message)
+            if result:
+                emit("diagnostic", code="ejs-live-solved", solvedChallenges=int(result[1]))
 
     def trace(self, message):
         pass
 
     def info(self, message):
-        if "Solving JS challenges using quickjs" in message:
-            emit("diagnostic", code="ejs-challenge-requested")
+        self.debug(message)
 
     def warning(self, message):
         emit("diagnostic", code="upstream-warning")
@@ -166,6 +183,9 @@ def run_media(request, address):
 
     parsed = yt_dlp.parse_options(arguments(request.get("options", []), address))
     parsed.ydl_opts.update(logger=Log(), progress_hooks=[tick()], remote_components=set(), ignoreerrors=False)
+    host = urlsplit(address).hostname or ""
+    if host in {"youtu.be", "youtube.com", "youtube-nocookie.com"} or host.endswith((".youtube.com", ".youtube-nocookie.com")):
+        parsed.ydl_opts.update(verbose=True, extractor_args={"youtube": {"jsc_trace": ["true"]}})
     with yt_dlp.YoutubeDL(parsed.ydl_opts) as downloader:
         info = downloader.extract_info(address, download=request["operation"] == "download")
     if not info or info.get("_type") in {"playlist", "multi_video"}:

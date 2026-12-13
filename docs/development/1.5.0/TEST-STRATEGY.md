@@ -31,6 +31,12 @@ dotnet test ModernTubeDownloader.Tests -c Release -m:1 /p:UseSharedCompilation=f
 
 The opt-in test asserts actual output containers, audio/video streams, expected subtitle stream codecs and sidecar behavior. A run without the evidence setting yields no real-media qualification.
 
+## Stage 2C.1 physical gates
+
+Check the original ARM64 APK's digest, signing certificate, manifest and native layout before installing it on the explicitly confirmed USB device. Use the same APK for baseline execution. Keep physical ARM64, x86_64 emulator, translated ARM64 and actual 16 KiB results distinct. Physical startup requires `RUNTIME_READY`, a matched ABI and versions, and the actual OS page size. A later candidate needs its own digest and evidence. [Device qualification](ANDROID-PHYSICAL-DEVICE-QUALIFICATION.md) · [ARM64 diagnostics](ANDROID-ARM64-DIAGNOSTICS.md)
+
+Run the bundled fixture with both Wi-Fi and mobile data off on the handset. After restoration, run TLS verification and the direct HTTPS MDN MP4/M4A tests with the desktop downloader unavailable. For a live authorized YouTube case, require positive solver evidence for the same operation as extraction, along with format and FFprobe observations. Record cancellation and lifecycle only when the intended phase and resulting process/artifact state are observable. [Regression matrix](ANDROID-RUNTIME-REGRESSION-REPORT.md)
+
 ## Capability matrix test cards
 
 Each public group inherits its referenced card. Run its alias, arity, value grammar and default/override tests first, then test the outcome expected by its route. VOD and metadata builders can use `ModernTubeDownloader.FakeTool` for argv/output confirmation. Real fixtures verify streams, files and native status where behavior depends on upstream execution.
