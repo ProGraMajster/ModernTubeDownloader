@@ -63,6 +63,8 @@ public sealed class DownloadQueueItem
     // Keep an unknown revision intact so a single forward-version job cannot prevent queue recovery.
     public JsonElement? YtDlpOptionSnapshot { get; set; }
     internal YtDlpConfigurationLevel SubtitleProvenance { get; set; } = YtDlpConfigurationLevel.Job;
+    internal YtDlpMediaIntent? MediaIntent { get; set; }
+    internal YtDlpConfigurationLevel MediaProvenance { get; set; } = YtDlpConfigurationLevel.Job;
     public SponsorBlockOptions SponsorBlockOptions { get; set; } = new();
     public FormatSelection? SelectedFormats { get; set; }
     public double ProgressPercent { get; set; }

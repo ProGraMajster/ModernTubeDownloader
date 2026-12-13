@@ -6,7 +6,10 @@ using ModernTubeDownloader.Models;
 namespace ModernTubeDownloader.Services;
 
 public sealed record MediaProbeResult(double? DurationSeconds, bool HasVideo, bool HasAudio, string FormatName,
-    double? StartTimeSeconds = null);
+    double? StartTimeSeconds = null)
+{
+    internal IReadOnlyList<string> AudioCodecs { get; init; } = [];
+}
 
 public sealed partial class FfmpegService(
     AsyncProcessRunner processRunner,
@@ -185,7 +188,8 @@ public sealed partial class FfmpegService(
         }
     }
 
-    public async Task<MediaProbeResult?> TryProbeMediaAsync(string filePath, CancellationToken cancellationToken = default)
+    public async Task<MediaProbeResult?> TryProbeMediaAsync(string filePath, CancellationToken cancellationToken = default,
+        bool localArtifact = false)
     {
         try
         {
@@ -193,10 +197,12 @@ public sealed partial class FfmpegService(
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             await using var tool = await toolManager.AcquireAsync(ExternalToolKind.Ffmpeg, timeout.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(tool.FfprobePath)) return null;
+            if (localArtifact && !VerificationFormats.ContainsKey(Path.GetExtension(filePath))) return null;
+            var constraints = localArtifact ? new[] { "-protocol_whitelist", "file", "-format_whitelist", AllowedDemuxers, "-max_streams", "64" } : [];
             var result = await processRunner.RunAsync(new ProcessRunRequest(tool.FfprobePath,
-                ["-v", "error", "-show_entries", "format=duration,start_time,format_name:stream=codec_type", "-of", "json", filePath]),
-                timeout.Token).ConfigureAwait(false);
-            if (!result.IsSuccess) return null;
+                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=codec_type,codec_name", "-of", "json", filePath])
+                { CaptureCharactersPerStream = localArtifact ? 32_768 : null }, timeout.Token).ConfigureAwait(false);
+            if (!result.IsSuccess || result.OutputTruncated) return null;
             using var document = JsonDocument.Parse(result.StandardOutputText);
             var root = document.RootElement;
             var streams = root.TryGetProperty("streams", out var values) && values.ValueKind == JsonValueKind.Array
@@ -211,7 +217,11 @@ public sealed partial class FfmpegService(
             var start = format.ValueKind == JsonValueKind.Object && format.TryGetProperty("start_time", out var startElement) &&
                 double.TryParse(startElement.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var startSeconds) &&
                 double.IsFinite(startSeconds) ? startSeconds : (double?)null;
-            return new MediaProbeResult(duration, streams.Contains("video"), streams.Contains("audio"), formatName, start);
+            return new MediaProbeResult(duration, streams.Contains("video"), streams.Contains("audio"), formatName, start)
+            {
+                AudioCodecs = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
+                    .Where(value => Text(value, "codec_type") == "audio").Select(value => Text(value, "codec_name") ?? "").ToArray() : []
+            };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)

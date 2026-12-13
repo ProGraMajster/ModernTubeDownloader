@@ -31,6 +31,8 @@ public static partial class DownloadFailureClassifier
             "Error.AuthRefresh." + refresh.Status, "Cookie refresh: " + refresh.Status, null);
         if (error is YtDlpJobOptionException options) return new(DownloadFailureCategory.Unsupported, null, false,
             options.MessageKey, options.Reason.ToString(), null);
+        if (error is InvalidDataException or ArgumentException && error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal))
+            return new(DownloadFailureCategory.Unsupported, null, false, error.Message, error.Message, null);
         var process = error as ExternalProcessException;
         var exitCode = process?.Result?.ExitCode;
         var raw = process?.Result?.StandardErrorText ?? error.Message;

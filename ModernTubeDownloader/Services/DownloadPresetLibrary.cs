@@ -103,7 +103,8 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
 
     internal static EffectiveDownloadPreset Resolve(AppSettings settings, DownloadPreset preset, MediaTimeRange range,
         string? explicitQuality = null, PreferredVideoContainer? explicitContainer = null, SubtitleOptions? explicitSubtitles = null,
-        SponsorBlockOptions? explicitSponsorBlock = null, string? explicitDirectory = null)
+        SponsorBlockOptions? explicitSponsorBlock = null, string? explicitDirectory = null,
+        YtDlpMediaIntent? explicitMedia = null, bool hasExplicitMedia = false)
     {
         var options = preset.Options;
         ValidateOptions(options);
@@ -119,7 +120,9 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
             preferences.SponsorBlock, directory, preferences.Output)
         {
             SubtitleLevel = explicitSubtitles is not null ? YtDlpConfigurationLevel.Job
-                : options.Subtitles is not null ? YtDlpConfigurationLevel.Preset : YtDlpConfigurationLevel.Global
+                : options.Subtitles is not null ? YtDlpConfigurationLevel.Preset : YtDlpConfigurationLevel.Global,
+            Media = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? explicitMedia : options.Media),
+            MediaLevel = hasExplicitMedia ? YtDlpConfigurationLevel.Job : YtDlpConfigurationLevel.Preset
         };
     }
 
@@ -135,5 +138,6 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
             throw new InvalidDataException("Preset.Invalid");
         options.Subtitles?.Validate();
         options.SponsorBlock?.ToYtDlpCategories();
+        _ = YtDlpMediaPolicy.Freeze(options.Media);
     }
 }

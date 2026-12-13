@@ -32,7 +32,7 @@ public sealed class YtDlpProcessRunner(
     internal Task<ProcessRunResult> RunManagedAsync(YtDlpOperationContract operation, string sourceUrl,
         IReadOnlyList<string> arguments, Action<string>? standardOutputLine = null,
         Action<string>? standardErrorLine = null, CancellationToken cancellationToken = default,
-        YtDlpSubtitleInvocation? subtitles = null)
+        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null)
     {
         if (operation.Operation == YtDlpOperation.ExpertCli)
             throw new InvalidOperationException("Expert CLI requires a separate local execution boundary.");
@@ -41,18 +41,23 @@ public sealed class YtDlpProcessRunner(
             throw new InvalidOperationException("The managed yt-dlp invocation must end with its source URL.");
         if (subtitles is not null && operation.Operation != YtDlpOperation.Subtitles)
             throw new InvalidOperationException("Subtitle options require the subtitle execution context.");
+        if (media is not null && operation.Operation != YtDlpOperation.Vod)
+            throw new InvalidOperationException("Media options require the VOD execution context.");
+        // HLS fixups can invoke FFmpeg even when a VOD selected just one format.
+        var useFfmpeg = media is not null || operation.RequiredTools.HasFlag(YtDlpToolRequirement.Ffmpeg) ||
+            operation.Operation == YtDlpOperation.Vod && toolManager.CanMerge;
         return RunWithAuthenticationAsync(arguments, boundary, sourceUrl, standardOutputLine, standardErrorLine,
-            cancellationToken, operation.RequiredTools.HasFlag(YtDlpToolRequirement.Ffmpeg),
-            operation.Result == YtDlpResultKind.MetadataJson, subtitles);
+            cancellationToken, useFfmpeg,
+            operation.Result == YtDlpResultKind.MetadataJson, subtitles, media);
     }
 
     private async Task<ProcessRunResult> RunWithAuthenticationAsync(IReadOnlyList<string> arguments, int boundary,
         string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
         CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput,
-        YtDlpSubtitleInvocation? subtitles = null)
+        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null)
     {
         Task<ProcessRunResult> Run() => RunInvocationAsync(arguments, boundary, sourceUrl,
-            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput, subtitles);
+            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput, subtitles, media);
 
         return authentication is not null && sourceUrl is not null
             ? await authentication.ExecuteAsync(sourceUrl, Run, cancellationToken).ConfigureAwait(false)
@@ -61,21 +66,31 @@ public sealed class YtDlpProcessRunner(
 
     private async Task<ProcessRunResult> RunInvocationAsync(IReadOnlyList<string> arguments, int boundary,
         string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
-        CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput, YtDlpSubtitleInvocation? subtitles)
+        CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput, YtDlpSubtitleInvocation? subtitles,
+        YtDlpMediaInvocation? media)
     {
-        await using var tool = await AcquireAsync(ExternalToolKind.YtDlp, subtitles, cancellationToken).ConfigureAwait(false);
-        await using var javaScriptRuntime = await AcquireAsync(ExternalToolKind.Deno, subtitles, cancellationToken).ConfigureAwait(false);
+        var typedInvocation = subtitles is not null || media is not null;
+        await using var tool = await AcquireAsync(ExternalToolKind.YtDlp, typedInvocation, cancellationToken).ConfigureAwait(false);
+        await using var javaScriptRuntime = await AcquireAsync(ExternalToolKind.Deno, typedInvocation, cancellationToken).ConfigureAwait(false);
         await using var ffmpeg = requireFfmpeg
-            ? await AcquireAsync(ExternalToolKind.Ffmpeg, subtitles, cancellationToken).ConfigureAwait(false) : null;
+            ? await AcquireAsync(ExternalToolKind.Ffmpeg, typedInvocation, cancellationToken).ConfigureAwait(false) : null;
         using var auth = sourceUrl is not null ? authentication?.Prepare(sourceUrl) : null;
         var authenticated = arguments.ToList();
-        await using var executable = subtitles is null ? null : YtDlpRuntimeVerifier.OpenLeasedExecutable(tool);
-        if (subtitles is not null)
+        await using var executable = typedInvocation ? YtDlpRuntimeVerifier.OpenLeasedExecutable(tool) : null;
+        if (typedInvocation)
         {
             var runtime = await runtimeVerifier.InspectAsync(tool, executable!, cancellationToken).ConfigureAwait(false);
             var available = YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript;
             if (ffmpeg is not null) available |= YtDlpToolRequirement.Ffmpeg;
-            var typed = YtDlpInvocationComposer.SubtitleArguments(subtitles, runtime, available);
+            if (ffmpeg?.FfprobePath is { } probe && File.Exists(probe)) available |= YtDlpToolRequirement.Ffprobe;
+            var typed = media is not null ? YtDlpInvocationComposer.MediaArguments(media, runtime, available)
+                : YtDlpInvocationComposer.SubtitleArguments(subtitles!, runtime, available);
+            if (media is not null)
+            {
+                if (!available.HasFlag(YtDlpToolRequirement.Ffprobe))
+                    throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
+                await ValidateMediaToolsAsync(ffmpeg!, media.Intent, cancellationToken).ConfigureAwait(false);
+            }
             authenticated.InsertRange(boundary, typed);
             boundary += typed.Count;
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Validate, DiagnosticOutcome.Completed,
@@ -105,11 +120,11 @@ public sealed class YtDlpProcessRunner(
             auth, structuredOutput).ConfigureAwait(false);
     }
 
-    private async Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, YtDlpSubtitleInvocation? subtitles,
+    private async Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, bool typedInvocation,
         CancellationToken token)
     {
         try { return await toolManager.AcquireAsync(kind, token).ConfigureAwait(false); }
-        catch (InvalidOperationException) when (subtitles is not null)
+        catch (InvalidOperationException) when (typedInvocation)
         { throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable); }
     }
 
@@ -120,17 +135,68 @@ public sealed class YtDlpProcessRunner(
         var effective = new List<string>(arguments.Count + 2) { "--ffmpeg-location", Path.GetDirectoryName(ffmpegPath)! };
         effective.AddRange(arguments);
         return RunProcessAsync(ytDlpPath, effective, standardOutputLine, standardErrorLine, cancellationToken,
-            auth, structuredOutput);
+            auth, structuredOutput, Path.GetDirectoryName(ffmpegPath));
+    }
+
+    private async Task ValidateMediaToolsAsync(ToolUsageLease ffmpeg, YtDlpMediaIntent intent, CancellationToken token)
+    {
+        var (encoder, audioMuxer) = intent.Audio switch
+        {
+            YtDlpAudioFormat.Mp3 => ("libmp3lame", "mp3"),
+            YtDlpAudioFormat.Aac => ("aac", "adts"),
+            YtDlpAudioFormat.M4a => ("aac", "ipod"),
+            YtDlpAudioFormat.Opus => ("libopus", "opus"),
+            YtDlpAudioFormat.Vorbis => ("libvorbis", "ogg"),
+            YtDlpAudioFormat.Flac => ("flac", "flac"),
+            YtDlpAudioFormat.Alac => ("alac", "ipod"),
+            YtDlpAudioFormat.Wav => ("pcm_s16le", "wav"),
+            YtDlpAudioFormat.Best => ("libmp3lame", "mp3"), // Conversion fallback for unknown source codecs.
+            _ => ((string?)null, (string?)null)
+        };
+        var requiredMuxers = new[] { audioMuxer, GetMuxer(intent.Merge), GetMuxer(intent.Remux) }
+            .OfType<string>().ToArray();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        if (encoder is not null && !(await ReadNames("-encoders", @"(?m)^\s*A[A-Z.]{5}\s+([a-z0-9_]+)\s+")
+                .ConfigureAwait(false)).Contains(encoder) ||
+            requiredMuxers.Length > 0 && !requiredMuxers.All((await ReadNames("-muxers", @"(?m)^\s*E\s+([-a-z0-9_,]+)\s+")
+                .ConfigureAwait(false)).Contains))
+            throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
+
+        async Task<HashSet<string>> ReadNames(string flag, string pattern)
+        {
+            try
+            {
+                var result = await processRunner.RunAsync(new ProcessRunRequest(ffmpeg.ExecutablePath, ["-hide_banner", flag])
+                    { CaptureCharactersPerStream = 128 * 1024 }, limit.Token).ConfigureAwait(false);
+                if (!result.IsSuccess || result.OutputTruncated)
+                    throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
+                return System.Text.RegularExpressions.Regex.Matches(result.StandardOutputText, pattern)
+                    .SelectMany(row => row.Groups[1].Value.Split(',')).ToHashSet(StringComparer.Ordinal);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            { throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable); }
+            catch (ExternalProcessException)
+            { throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable); }
+        }
+
+        static string? GetMuxer(YtDlpMediaContainer? container) => container switch
+        {
+            YtDlpMediaContainer.Mkv => "matroska",
+            { } value => YtDlpMediaPolicy.Name(value),
+            _ => null
+        };
     }
 
     private async Task<ProcessRunResult> RunProcessAsync(string executablePath, IReadOnlyList<string> effectiveArguments,
         Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken,
-        AuthenticationInvocation? auth, bool structuredOutput)
+        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix = null)
     {
         var result = await processRunner.RunAsync(
             new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine, StandardErrorLine: standardErrorLine)
             {
-                OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream
+                OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,
+                SearchPathPrefix = searchPathPrefix
             },
             cancellationToken).ConfigureAwait(false);
 

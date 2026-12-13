@@ -8,7 +8,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
 {
     private const string FilePrefix = "MTD_FILE|";
 
-    public async Task<string> DownloadFormatAsync(
+    public Task<string> DownloadFormatAsync(
         string sourceUrl,
         string formatId,
         string outputDirectory,
@@ -19,7 +19,18 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         string? mergeOutputFormat = null,
         LiveStartPolicy? liveStartPolicy = null,
         string? outputTemplate = null,
-        string? legacyArguments = null)
+        string? legacyArguments = null) => DownloadAsync(sourceUrl, formatId, outputDirectory, progress, cancellationToken,
+            requestedRange, sponsorBlock, mergeOutputFormat, liveStartPolicy, outputTemplate, legacyArguments, null);
+
+    internal Task<string> DownloadMediaAsync(string sourceUrl, YtDlpMediaInvocation media, string outputDirectory,
+        IProgress<DownloadProgress>? progress, CancellationToken token, MediaTimeRange range, SponsorBlockOptions? sponsorBlock,
+        string? legacyArguments) => DownloadAsync(sourceUrl, null, outputDirectory, progress, token,
+            range, sponsorBlock, null, null, null, legacyArguments, media);
+
+    private async Task<string> DownloadAsync(string sourceUrl, string? formatId, string outputDirectory,
+        IProgress<DownloadProgress>? progress, CancellationToken cancellationToken, MediaTimeRange? requestedRange,
+        SponsorBlockOptions? sponsorBlock, string? mergeOutputFormat, LiveStartPolicy? liveStartPolicy,
+        string? outputTemplate, string? legacyArguments, YtDlpMediaInvocation? media)
     {
         requestedRange ??= MediaTimeRange.Full;
         if (requestedRange.Validate(null) is { } error)
@@ -64,16 +75,20 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         }
         if (!string.IsNullOrWhiteSpace(mergeOutputFormat))
             suffix.AddRange(["--merge-output-format", mergeOutputFormat]);
+        if (formatId is not null) suffix.AddRange(["-f", formatId]);
         suffix.AddRange([
-            "-f", formatId,
             "-P", outputDirectory,
             "-o", outputTemplate ?? settings.Current.FilenameTemplate,
             "--print", $"after_move:{FilePrefix}%(filepath)s",
             "--no-simulate"
         ]);
-        var composed = YtDlpInvocationComposer.Compose(arguments, legacyArguments ?? settings.Current.CustomYtDlpArguments,
+        var legacy = legacyArguments ?? settings.Current.CustomYtDlpArguments;
+        if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy))
+            throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
+        var composed = YtDlpInvocationComposer.Compose(arguments, legacy,
             suffix, sourceUrl);
 
+        var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? reportedFile = null;
         var transfer = new DownloadTransferEstimator();
         void HandleLine(string line)
@@ -81,13 +96,42 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             if (YtDlpProgressParser.TryParse(line, out var parsed))
                 progress?.Report(transfer.Observe(parsed));
             else if (line.StartsWith(FilePrefix, StringComparison.Ordinal))
+            {
                 reportedFile = line[FilePrefix.Length..].Trim();
+                reported.Add(reportedFile);
+            }
         }
 
         var operation = YtDlpOperationContract.For(liveStartPolicy is null ? YtDlpOperation.Vod : YtDlpOperation.LiveCapture,
             requiresFfmpeg: requestedRange.Mode == MediaRangeMode.Custom || sponsorBlock is { Mode: not SponsorBlockMode.Off });
-        await runner.RunManagedAsync(operation, sourceUrl, composed, HandleLine,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await runner.RunManagedAsync(operation, sourceUrl, composed, HandleLine,
+                cancellationToken: cancellationToken, media: media).ConfigureAwait(false);
+        }
+        catch (ExternalProcessException processError) when (media is not null &&
+            (media.Intent.Remux is not null || media.Intent.Merge is not null) &&
+            processError.Result?.StandardErrorText is { } details &&
+            (details.Contains("not supported in container", StringComparison.OrdinalIgnoreCase) ||
+             details.Contains("Could not find tag for codec", StringComparison.OrdinalIgnoreCase)))
+        { throw new InvalidDataException("MediaOptions.ContainerMismatch", processError); }
+        catch (ExternalProcessException processError) when (media is not null &&
+            (media.Intent.Remux is not null || media.Intent.Merge is not null) &&
+            processError.Result?.StandardErrorText.Contains("Postprocessing: Conversion failed", StringComparison.OrdinalIgnoreCase) == true)
+        { throw new InvalidDataException("MediaOptions.ContainerPostprocessFailed", processError); }
+
+        if (media is not null)
+        {
+            if (reported.Count != 1 || string.IsNullOrWhiteSpace(reportedFile) || !Path.IsPathFullyQualified(reportedFile))
+                throw new InvalidDataException("MediaOptions.MissingArtifact");
+            var file = Path.GetFullPath(reportedFile);
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputDirectory)) + Path.DirectorySeparatorChar;
+            if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
+                Organizer.OrganizerPathSafety.CheckAncestors(file) is not { } attributes ||
+                (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 || new FileInfo(file).Length == 0)
+                throw new InvalidDataException("MediaOptions.InvalidArtifact");
+            return file;
+        }
 
         if (!string.IsNullOrWhiteSpace(reportedFile) && File.Exists(reportedFile))
             return Path.GetFullPath(reportedFile);

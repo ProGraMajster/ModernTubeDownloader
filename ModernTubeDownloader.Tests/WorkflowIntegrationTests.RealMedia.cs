@@ -1,0 +1,221 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using ModernTubeDownloader.Core.YtDlp;
+using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Services;
+
+namespace ModernTubeDownloader.Tests;
+
+public sealed partial class WorkflowIntegrationTests
+{
+    [Fact]
+    [Trait("Fixture", "Stage3ARealMedia")]
+    public async Task RealStage3A_QueueUsesNativeSortingAndPublishesVerifiedMediaWithoutGlobalFfmpeg()
+    {
+        if (Environment.GetEnvironmentVariable("MTD_STAGE3A_EVIDENCE") is not { Length: > 0 } evidence) return;
+        var ytDlp = Tool("MTD_STAGE3A_YTDLP");
+        var ffmpeg = Tool("MTD_STAGE3A_FFMPEG");
+        var ffprobe = Tool("MTD_STAGE3A_FFPROBE");
+        var deno = Tool("MTD_STAGE3A_DENO");
+        Assert.DoesNotContain((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator),
+            path => File.Exists(Path.Combine(path, "ffmpeg.exe")));
+        var logger = new NullAppLogger();
+        var process = new AsyncProcessRunner(logger);
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var token = limit.Token;
+        Directory.CreateDirectory(evidence);
+        var mediaRoot = Path.Combine(root, "media-fixtures");
+        Directory.CreateDirectory(mediaRoot);
+        string FileIn(string name) => Path.Combine(mediaRoot, name);
+        async Task<string> Run(string executable, params string[] args)
+        {
+            var result = await process.RunAsync(new(executable, args), token);
+            Assert.True(result.IsSuccess, result.StandardErrorText);
+            return result.StandardOutputText;
+        }
+
+        foreach (var (name, size, fps, tone) in new[] { ("small", "96x64", 10, 440), ("large", "160x96", 15, 660) })
+        {
+            await Run(ffmpeg, "-v", "error", "-f", "lavfi", "-i", $"testsrc2=s={size}:r={fps}:d=1",
+                "-f", "lavfi", "-i", $"sine=frequency={tone}:duration=1", "-c:v", "libx264", "-c:a", "aac", "-shortest", FileIn(name + ".mp4"));
+            await Run(ffmpeg, "-v", "error", "-i", FileIn(name + ".mp4"), "-c", "copy", "-hls_time", "1",
+                "-hls_list_size", "0", "-f", "hls", FileIn(name + ".m3u8"));
+        }
+        foreach (var (name, input, omit) in new[] { ("video", "large", "-an"), ("polish", "small", "-vn"), ("english", "large", "-vn") })
+            await Run(ffmpeg, "-v", "error", "-i", FileIn(input + ".mp4"), omit, "-c", "copy", "-hls_time", "1",
+                "-hls_list_size", "0", "-f", "hls", FileIn(name + ".m3u8"));
+        await File.WriteAllTextAsync(FileIn("sort.m3u8"), """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=160000,RESOLUTION=96x64,FRAME-RATE=10,CODECS="avc1.64000A,mp4a.40.2"
+            small.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=330000,RESOLUTION=160x96,FRAME-RATE=15,CODECS="avc1.64000A,mp4a.40.2"
+            large.m3u8
+            """ + "\n", token);
+        await File.WriteAllTextAsync(FileIn("separate.m3u8"), """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Polish",LANGUAGE="pl",DEFAULT=NO,AUTOSELECT=YES,URI="polish.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="english.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=330000,RESOLUTION=160x96,FRAME-RATE=15,CODECS="avc1.64000A,mp4a.40.2",AUDIO="sound"
+            video.m3u8
+            """ + "\n", token);
+        await File.WriteAllTextAsync(FileIn("captions.vtt"), "WEBVTT\n\n00:00:00.000 --> 00:00:00.800\nStage 3A subtitle.\n", token);
+
+        var builder = WebApplication.CreateSlimBuilder([]);
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        foreach (var file in Directory.EnumerateFiles(mediaRoot))
+        {
+            var type = Path.GetExtension(file) switch
+            {
+                ".m3u8" => "application/vnd.apple.mpegurl", ".ts" => "video/mp2t", ".vtt" => "text/vtt", _ => "video/mp4"
+            };
+            server.MapGet("/" + Path.GetFileName(file), () => Results.File(file, type, enableRangeProcessing: true));
+        }
+        server.MapGet("/fixture.html", () => Results.Content(
+            """<title>Stage 3A</title><video src="sort.m3u8"><track kind="subtitles" src="captions.vtt" srclang="en"></video>""", "text/html"));
+        await server.StartAsync(token);
+        var origin = server.Urls.Single();
+        var paths = AppPaths.Create(Path.Combine(root, "profile"));
+        paths.EnsureCreated();
+        var settings = new SettingsService(paths, logger);
+        await settings.LoadAsync(token);
+        settings.Current.UseCustomYtDlp = settings.Current.UseCustomFfmpeg = settings.Current.UseCustomDeno = true;
+        settings.Current.CustomYtDlpPath = ytDlp;
+        settings.Current.CustomFfmpegPath = ffmpeg;
+        settings.Current.CustomFfprobePath = ffprobe;
+        settings.Current.CustomDenoPath = deno;
+        settings.Current.TemporaryDirectory = Path.Combine(root, "work");
+        settings.Current.FinalOutputDirectory = Path.Combine(root, "output");
+        settings.Current.RetryFailedDownloads = false;
+        await settings.SaveAsync(token);
+        using var services = AppServices.Create(paths);
+        var summaries = new List<string>();
+        try
+        {
+            await services.Tools.Initialization.WaitAsync(token);
+            var sort = await services.Metadata.AnalyzeAsync(origin + "/fixture.html", token);
+            Assert.Contains(sort.Formats, format => format.Width == 96);
+            Assert.Contains(sort.Formats, format => format.Width == 160);
+            var selected = await Queue("sorted", sort,
+                new(YtDlpFormatMode.Native, "b[height>2000]/b", "res; reset; +res,fps", ForceSort: true, PreferFree: false),
+                new() { Enabled = true, Source = SubtitleSource.Manual, Languages = ["en"], Format = SubtitleFormat.Srt });
+            using (var probe = await Probe("sorted", selected))
+            {
+                var video = Assert.Single(Streams(probe, "video"));
+                Assert.Equal(96, video.GetProperty("width").GetInt32());
+                Assert.Equal("10/1", video.GetProperty("r_frame_rate").GetString());
+                Assert.Equal("h264", video.GetProperty("codec_name").GetString());
+                Assert.Equal("aac", Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
+                Assert.Contains("Stage 3A subtitle.", await File.ReadAllTextAsync(Path.ChangeExtension(selected, ".en.srt"), token));
+            }
+
+            var direct = await services.Metadata.AnalyzeAsync(origin + "/large.mp4", token);
+            var remux = await Queue("remux", direct,
+                new(YtDlpFormatMode.FormatId, Assert.Single(direct.Formats).Id, Remux: YtDlpMediaContainer.Mkv));
+            using (var probe = await Probe("remux", remux))
+            {
+                Assert.Contains("matroska", probe.RootElement.GetProperty("format").GetProperty("format_name").GetString());
+                Assert.Single(Streams(probe, "video"));
+                Assert.Single(Streams(probe, "audio"));
+            }
+            foreach (var stream in new[] { "0:v:0", "0:a:0" })
+                Assert.Equal(await Essence(FileIn("large.mp4"), stream), await Essence(remux, stream));
+
+            var incompatible = DownloadPreparation.PrepareVideo(direct, QualityPreset.Find("best"), PreferredVideoContainer.Auto,
+                media: new(YtDlpFormatMode.Native, "b", Remux: YtDlpMediaContainer.Webm), hasExplicitMedia: true);
+            incompatible.OutputDirectory = Path.Combine(settings.Current.FinalOutputDirectory, "incompatible");
+            services.Queue.Add(incompatible);
+            var failed = await WaitForTerminalStateAsync(services.Queue, incompatible.Id, TimeSpan.FromSeconds(35));
+            Assert.Equal(DownloadStatus.Failed, failed.Status);
+            Assert.Contains(failed.FailureMessageKey, new[] { "MediaOptions.ContainerMismatch", "MediaOptions.ContainerPostprocessFailed" });
+            Assert.True(string.IsNullOrEmpty(failed.FinalFile));
+            Assert.False(Directory.Exists(incompatible.OutputDirectory) && Directory.EnumerateFiles(incompatible.OutputDirectory).Any());
+            var recovery = Path.Combine(settings.Current.TemporaryDirectory, "sessions", failed.JobSessionId.ToString("N"));
+            var retained = Assert.Single(Directory.GetFiles(recovery, "*.mp4", SearchOption.AllDirectories));
+            foreach (var stream in new[] { "0:v:0", "0:a:0" })
+                Assert.Equal(await Essence(FileIn("large.mp4"), stream), await Essence(retained, stream));
+            summaries.Add($"Incompatible H.264/AAC to WebM: {failed.FailureMessageKey}, no publication, original stream payloads retained.");
+
+            var audio = await Queue("audio", direct, new(YtDlpFormatMode.Native, "b", Audio: YtDlpAudioFormat.M4a));
+            using (var probe = await Probe("audio", audio))
+            {
+                Assert.Empty(Streams(probe, "video"));
+                Assert.Equal("aac", Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
+            }
+            Assert.Equal(await Essence(FileIn("large.mp4"), "0:a:0"), await Essence(audio, "0:a:0"));
+
+            var separate = await services.Metadata.AnalyzeAsync(origin + "/separate.m3u8", token);
+            var videoId = Assert.Single(separate.Formats, format => format.HasVideo && !format.HasAudio).Id;
+            var audioId = Assert.Single(separate.Formats, format => format.Id.Contains("Polish", StringComparison.OrdinalIgnoreCase)).Id;
+            var merged = await Queue("merge-polish", separate,
+                new(YtDlpFormatMode.Native, $"{videoId}+{audioId}", Merge: YtDlpMediaContainer.Mkv));
+            using (var probe = await Probe("merge-polish", merged))
+            {
+                Assert.Contains("matroska", probe.RootElement.GetProperty("format").GetProperty("format_name").GetString());
+                Assert.Single(Streams(probe, "video"));
+                Assert.Single(Streams(probe, "audio"));
+            }
+            var polishCrossings = await CrossingRate(FileIn("polish.m3u8"));
+            var englishCrossings = await CrossingRate(FileIn("english.m3u8"));
+            var selectedCrossings = await CrossingRate(merged);
+            Assert.InRange(polishCrossings, 0.018, 0.022);
+            Assert.InRange(englishCrossings, 0.028, 0.032);
+            Assert.InRange(Math.Abs(polishCrossings - selectedCrossings), 0, 0.001);
+            Assert.True(Math.Abs(englishCrossings - selectedCrossings) > 0.007);
+            summaries.Add(string.Create(CultureInfo.InvariantCulture,
+                $"Selected Polish fixture: zero-crossing rate {selectedCrossings:F6}; Polish {polishCrossings:F6}; English {englishCrossings:F6}."));
+        }
+        finally { await services.ShutdownAsync(); }
+        await File.WriteAllLinesAsync(Path.Combine(evidence, "real-media-results.txt"), summaries, token);
+
+        async Task<string> Queue(string id, VideoMetadata metadata, YtDlpMediaIntent intent, SubtitleOptions? subtitles = null)
+        {
+            var item = DownloadPreparation.PrepareVideo(metadata, QualityPreset.Find("best"), PreferredVideoContainer.Auto,
+                subtitles: subtitles, media: intent, hasExplicitMedia: true);
+            item.OutputDirectory = Path.Combine(settings.Current.FinalOutputDirectory, id);
+            services.Queue.Add(item);
+            var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
+            Assert.True(completed.Status == DownloadStatus.Completed,
+                $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
+            Assert.Equal(2, completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
+            return Assert.IsType<string>(completed.FinalFile);
+        }
+
+        async Task<JsonDocument> Probe(string id, string file)
+        {
+            var report = await Run(ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", file);
+            File.Copy(file, Path.Combine(evidence, id + Path.GetExtension(file)), true);
+            await File.WriteAllTextAsync(Path.Combine(evidence, id + ".ffprobe.json"), report, token);
+            summaries.Add($"{id}: {new FileInfo(file).Length} bytes; {Path.GetExtension(file)}");
+            return JsonDocument.Parse(report);
+        }
+
+        async Task<string> Essence(string file, string stream)
+        {
+            var output = await Run(ffmpeg, "-v", "error", "-i", file, "-map", stream,
+                "-c", "copy", "-f", "hash", "-hash", "sha256", "-");
+            var row = Assert.Single(output.Split('\n'), line => line.Contains("SHA256=", StringComparison.Ordinal));
+            return row[(row.IndexOf("SHA256=", StringComparison.Ordinal) + 7)..].Trim();
+        }
+        async Task<double> CrossingRate(string file)
+        {
+            const string label = "Zero crossings rate: ";
+            var result = await process.RunAsync(new(ffmpeg, ["-hide_banner", "-i", file, "-vn", "-af",
+                "atrim=start=0.15:end=0.75,astats=reset=0", "-f", "null", "-"]), token);
+            Assert.True(result.IsSuccess, result.StandardErrorText);
+            var row = Assert.Single(result.StandardError, line => line.Contains(label, StringComparison.Ordinal));
+            return double.Parse(row[(row.IndexOf(label, StringComparison.Ordinal) + label.Length)..],
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+        static IEnumerable<JsonElement> Streams(JsonDocument probe, string type) => probe.RootElement.GetProperty("streams")
+            .EnumerateArray().Where(stream => stream.GetProperty("codec_type").GetString() == type);
+        static string Tool(string key) => Environment.GetEnvironmentVariable(key) is { } path && Path.IsPathFullyQualified(path) && File.Exists(path)
+            ? path : throw new InvalidOperationException($"Set {key} to an existing absolute tool path.");
+    }
+}

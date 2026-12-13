@@ -11,7 +11,8 @@ public sealed partial class FfmpegService
     private static readonly Dictionary<string, string> VerificationFormats = new(StringComparer.OrdinalIgnoreCase)
     {
         [".mp4"] = "mov", [".m4a"] = "mov", [".mov"] = "mov",
-        [".mkv"] = "matroska", [".webm"] = "matroska", [".opus"] = "ogg", [".ogg"] = "ogg",
+        [".mkv"] = "matroska", [".mka"] = "matroska", [".webm"] = "matroska", [".opus"] = "ogg", [".ogg"] = "ogg",
+        [".aiff"] = "aiff",
         [".mp3"] = "mp3", [".flac"] = "flac", [".wav"] = "wav", [".avi"] = "avi", [".ts"] = "mpegts",
         [".aac"] = "aac", [".wma"] = "asf", [".wmv"] = "asf", [".m4v"] = "mov",
         [".mpg"] = "mpeg", [".mpeg"] = "mpeg", [".3gp"] = "mov", [".flv"] = "flv"

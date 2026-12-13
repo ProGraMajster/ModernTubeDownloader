@@ -37,6 +37,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
     private string? source, thumbnailUrl, finalPath, folderPath;
     private Guid? queueId;
     private SubtitleOptions subtitles = new();
+    private ModernTubeDownloader.Core.YtDlp.YtDlpMediaIntent? mediaIntent;
     private SponsorBlockOptions sponsors = new();
     private VideoMetadata? metadata;
     private bool disposed, showOptions, queued, hasSelection, thumbnailFailed;
@@ -150,6 +151,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             container.Items.Clear(); foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(new Localization.LocalizedOption<PreferredVideoContainer>(value, t["Container." + value]));
             container.SelectedIndex = (int)item.PreferredVideoContainer;
             range.SetRange(item.RequestedRange); subtitles = item.SubtitleOptions.Copy(); sponsors = item.SponsorBlockOptions.Copy();
+            mediaIntent = YtDlpJobOptions.MediaForEditing(item);
             hint.Text = t[CanEditOptions ? "Dashboard.QueuedOptions" : queued ? item.PlaylistId is not null ? "Playlist.FormatsHint" : "Dashboard.MetadataRequired" : "Dashboard.InspectorReadOnly"];
         }
         var selectedAudio = metadata?.Formats.FirstOrDefault(f => f.Id == (item.SelectedFormats?.AudioFormatId ?? item.SelectedFormats?.VideoFormatId));
@@ -233,8 +235,8 @@ internal sealed partial class DashboardInspector : AppScrollPanel
     private async Task AdvancedAsync()
     {
         if (!CanEditOptions || FindForm() is not { } owner || container.SelectedItem is not Localization.LocalizedOption<PreferredVideoContainer> selected) return;
-        using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, metadata, subtitles, sponsors, selected.Value);
-        if (await form.ShowDialog(owner) == DialogResult.OK) { subtitles = form.Subtitles; sponsors = form.SponsorBlock; RefreshText(); LayoutInspector(); }
+        using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, metadata, subtitles, sponsors, selected.Value, mediaIntent);
+        if (await form.ShowDialog(owner) == DialogResult.OK) { subtitles = form.Subtitles; sponsors = form.SponsorBlock; mediaIntent = form.Media; RefreshText(); LayoutInspector(); }
     }
     private void ApplyOptions()
     {
@@ -244,15 +246,16 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             if (!range.TryGetRange(metadata.DurationSeconds, false, out var requested, out var error)) { hint.Text = services.Localization[error!]; return; }
             var issue = DownloadOptionCompatibilityValidator.Check(requested, subtitles, sponsors, c.Value);
             if (issue != DownloadOptionIssue.None) { hint.Text = services.Localization[DownloadOptionCompatibilityValidator.MessageKey(issue)]; return; }
-            var formats = FormatSelector.Select(metadata, q.Value, c.Value);
+            var formats = DownloadPreparation.SelectFormats(metadata, q.Value, c.Value, mediaIntent);
             var snapshot = YtDlpJobOptions.Capture(subtitles,
-                ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments);
+                ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments, mediaIntent);
             services.Queue.Update(id, item =>
             {
                 if (item.Status != DownloadStatus.Queued) throw new InvalidOperationException("Queue item is active.");
                 item.QualityPresetId = q.Value.Id; item.PreferredVideoContainer = c.Value; item.SelectedFormats = formats;
                 item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = sponsors.Copy();
                 item.YtDlpOptionSnapshot = snapshot;
+                item.MediaIntent = mediaIntent;
             }, persist: true);
             hint.Text = services.Localization["Dashboard.OptionsSaved"];
         }

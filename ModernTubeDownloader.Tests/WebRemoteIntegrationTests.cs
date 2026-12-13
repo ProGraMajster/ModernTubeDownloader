@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ModernFormsNext.Testing;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
@@ -124,8 +125,9 @@ public sealed class WebRemoteIntegrationTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", services.WebRemote.Token);
 
             var directory = Path.Combine(root, "named");
+            var intent = new YtDlpMediaIntent(YtDlpFormatMode.Native, "b[height<=720]/b", "+res", Remux: YtDlpMediaContainer.Mkv);
             var preset = await services.DownloadPresets.SaveAsync(null, "Synthetic videos", new("480", PreferredVideoContainer.Mkv,
-                StoreMetadata: true, IncludeThumbnail: false, Directory: directory));
+                StoreMetadata: true, IncludeThumbnail: false, Directory: directory, Media: intent));
             using (var list = JsonDocument.Parse(await client.GetStringAsync("/api/queue/presets")))
             {
                 var row = Assert.Single(list.RootElement.EnumerateArray());
@@ -145,6 +147,9 @@ public sealed class WebRemoteIntegrationTests
             Assert.Equal(directory, job.OutputDirectory);
             Assert.True(job.OutputOptions?.StoreMetadata);
             Assert.False(job.OutputOptions?.IncludeThumbnail);
+            var snapshot = YtDlpJobOptions.Read(job, services.Settings.Current.LegacyArguments);
+            Assert.Equal(intent, snapshot?.Media);
+            Assert.Equal(YtDlpConfigurationLevel.Preset, snapshot?.MediaProvenance);
             var route = $"/api/queue/{job.Id}/priority";
             using (var foreign = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(new { priority = "High" }) })
             {
@@ -163,6 +168,7 @@ public sealed class WebRemoteIntegrationTests
             Assert.Equal(DownloadPriority.High, services.Queue.Find(job.Id)?.Priority);
             await services.DownloadPresets.RemoveAsync(preset.Id);
             Assert.Equal(directory, services.Queue.Find(job.Id)?.OutputDirectory);
+            Assert.Equal(intent, YtDlpJobOptions.Read(services.Queue.Find(job.Id)!, services.Settings.Current.LegacyArguments)?.Media);
 
             for (var index = 0; index < 35; index++)
                 services.Live.Add($"https://www.youtube.com/live/fixture-scheduled-{index}", null, "720", LiveStartPolicy.FromNow, waiting: true);

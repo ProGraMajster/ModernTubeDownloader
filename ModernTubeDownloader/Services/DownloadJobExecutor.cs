@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Utilities;
@@ -37,6 +38,7 @@ public sealed class DownloadJobExecutor(
         storage?.ThrowIfBlocked();
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
+        var media = optionSnapshot?.Media;
         var subtitleOptions = optionSnapshot?.Subtitles.ToOptions() ?? item.SubtitleOptions ?? new();
         // A list owns its accepted destination for every retry/restart. Legacy jobs
         // still use the global folder, captured once for this execution attempt.
@@ -53,8 +55,12 @@ public sealed class DownloadJobExecutor(
         item.SponsorBlockOptions.ToYtDlpCategories();
         DownloadOptionCompatibilityValidator.EnsureSupported(requestedRange, subtitleOptions,
             item.SponsorBlockOptions, item.PreferredVideoContainer);
+        if (media?.Audio is not null && (subtitleOptions.Embed || item.SponsorBlockOptions.Mode != SponsorBlockMode.Off))
+            throw new InvalidOperationException("MediaOptions.AudioConflict");
         // A transient stream URL may have expired. Resolve formats again on every retry.
-        var selection = item.AttemptCount > 1 ? null : item.SelectedFormats;
+        var selection = media is { Mode: not YtDlpFormatMode.Mtd }
+            ? new FormatSelection(null, null, "", null, false, false)
+            : item.AttemptCount > 1 ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
         if (selection is null)
         {
@@ -100,6 +106,7 @@ public sealed class DownloadJobExecutor(
         // selection; a changed format gets a different workspace without deleting
         // the old partial data.
         var formatKey = $"{selection.VideoFormatId}|{selection.AudioFormatId}|{selection.AudioOnly}";
+        if (media is not null) formatKey += "|" + JsonSerializer.Serialize(media, JsonDefaults.Options);
         var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..12];
         var sessionRoot = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
         var attemptDirectory = settings.Current.ResumeInterruptedDownloads
@@ -113,7 +120,7 @@ public sealed class DownloadJobExecutor(
             $"FormatKey={formatHash} Attempt={item.AttemptCount}");
         Directory.CreateDirectory(attemptDirectory);
         var container = FfmpegService.ChooseContainer(selection, item.PreferredVideoContainer);
-        var combinedDownload = item.SponsorBlockOptions.Mode != SponsorBlockMode.Off;
+        var combinedDownload = media is not null || item.SponsorBlockOptions.Mode != SponsorBlockMode.Off;
         logger.Info($"Download selection QueueItemId={item.Id} MediaId={item.VideoId} Attempt={item.AttemptCount} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={selection.VideoFormatId ?? "none"} AudioFormatId={selection.AudioFormatId ?? "none"} Range={requestedRange.DisplayText} SubtitleSource={subtitleOptions.Source} SubtitleEmbed={subtitleOptions.Embed} SponsorBlockMode={item.SponsorBlockOptions.Mode} SponsorBlockCategories={string.Join(',', item.SponsorBlockOptions.Categories)} CookieFileEnabled={settings.Current.UseCookieFile}");
 
         string? videoFile = null;
@@ -122,7 +129,26 @@ public sealed class DownloadJobExecutor(
         try
         {
             storage?.ThrowIfBlocked();
-            if (combinedDownload)
+            if (media is not null)
+            {
+                var extracting = media.Audio is not null;
+                var status = extracting ? DownloadStatus.DownloadingAudio : DownloadStatus.DownloadingVideo;
+                update(queueItem =>
+                {
+                    queueItem.Status = status;
+                    queueItem.StatusMessageKey = extracting ? "Queue.Detail.DownloadingAudio" : "Queue.Detail.DownloadingVideo";
+                }, true);
+                var mtdFormat = media.Mode != YtDlpFormatMode.Mtd ? null : extracting && selection.AudioFormatId is not null
+                    ? selection.AudioFormatId : string.Join('+', selection.FormatIds);
+                if (mtdFormat == "") throw new InvalidDataException("MediaOptions.InvalidFormat");
+                var request = new YtDlpMediaInvocation(media, optionSnapshot!.MediaProvenance!.Value, mtdFormat);
+                videoFile = await downloader.DownloadMediaAsync(item.SourceUrl, request, Path.Combine(attemptDirectory, "managed"),
+                    CreateDownloadProgress(update, status, "Downloading media"), cancellationToken, requestedRange,
+                    item.SponsorBlockOptions, legacy.Value).ConfigureAwait(false);
+                container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
+                update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
+            }
+            else if (combinedDownload)
             {
                 update(queueItem =>
                 {
@@ -178,7 +204,7 @@ public sealed class DownloadJobExecutor(
             }
 
             var sourceForName = videoFile ?? audioFile ?? throw new InvalidOperationException("No downloaded source file is available.");
-            if (selection.RequiresStreamProbe)
+            if (media is null && selection.RequiresStreamProbe)
             {
                 var probe = await ffmpeg.TryProbeMediaAsync(sourceForName, cancellationToken).ConfigureAwait(false);
                 if (probe is null || !probe.HasVideo || !probe.HasAudio || probe.DurationSeconds is not > 0 ||
@@ -189,7 +215,7 @@ public sealed class DownloadJobExecutor(
             var baseName = Path.GetFileNameWithoutExtension(sourceForName);
 
             string preparedFile;
-            if (!combinedDownload && selection.RequiresMerge || FfmpegService.RequiresRemux(selection, item.PreferredVideoContainer))
+            if (media is null && (!combinedDownload && selection.RequiresMerge || FfmpegService.RequiresRemux(selection, item.PreferredVideoContainer)))
             {
                 storage?.ThrowIfBlocked();
                 var allocation = new[] { videoFile, audioFile }.Where(file => file is not null).Sum(file => new FileInfo(file!).Length);
@@ -217,7 +243,7 @@ public sealed class DownloadJobExecutor(
                 preparedFile = sourceForName;
             }
 
-            if (selection.RequiresStreamProbe && preparedFile != sourceForName)
+            if (media is null && selection.RequiresStreamProbe && preparedFile != sourceForName)
             {
                 var preparedProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken).ConfigureAwait(false);
                 if (preparedProbe is null || !preparedProbe.HasVideo || !preparedProbe.HasAudio ||
@@ -240,7 +266,8 @@ public sealed class DownloadJobExecutor(
                         subtitleDirectory, container, optionSnapshot, legacy.Value, cancellationToken).ConfigureAwait(false);
                     if (subtitleFiles.Count == 0)
                         completionWarnings.Add("requested subtitles were unavailable");
-                    else if (subtitleOptions.Embed && !selection.AudioOnly)
+                    else if (subtitleOptions.Embed && !selection.AudioOnly && media?.Audio is null &&
+                        container is "mp4" or "mkv" or "webm" or "mov")
                     {
                         var embeddedFile = Path.Combine(attemptDirectory, $"with-subtitles.partial.{container}");
                         storage?.ThrowIfBlocked();
@@ -393,12 +420,52 @@ public sealed class DownloadJobExecutor(
         {
             // Storage exhaustion must never destroy the very media/recovery files
             // needed after space is restored, even with ordinary failure cleanup off.
-            if (error is not StoragePausedException && StorageFailureClassifier.Classify(error) == StorageFailureKind.None &&
+            if (media is null && error is not StoragePausedException && StorageFailureClassifier.Classify(error) == StorageFailureKind.None &&
                 !settings.Current.PreservePartialDownloadsOnFailure &&
                 item.AttemptCount >= item.MaximumAttempts)
                 TryDeleteAttemptDirectory(attemptDirectory);
             throw;
         }
+    }
+
+    private async Task<string> VerifyTypedMediaAsync(string path, YtDlpMediaIntent intent, CancellationToken token)
+    {
+        var extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+        var probe = await ffmpeg.TryProbeMediaAsync(path, token, localArtifact: true).ConfigureAwait(false);
+        if (extension is not { Length: > 0 and <= 12 } || !extension.All(char.IsAsciiLetterOrDigit) ||
+            probe is null || string.IsNullOrWhiteSpace(probe.FormatName) || (!probe.HasVideo && !probe.HasAudio) ||
+            intent.Audio is not null && (!probe.HasAudio || probe.HasVideo))
+            throw new InvalidDataException("MediaOptions.InvalidArtifact");
+        if (intent.Remux is { } remux)
+        {
+            var format = remux is YtDlpMediaContainer.Mkv or YtDlpMediaContainer.Webm ? "matroska" : "mov";
+            if (extension != YtDlpMediaPolicy.Name(remux) || !probe.FormatName.Split(',').Contains(format))
+                throw new InvalidDataException("MediaOptions.ContainerMismatch");
+        }
+        if (intent.Audio is { } audio && !MatchesAudioFormat(audio, extension, probe))
+            throw new InvalidDataException("MediaOptions.InvalidArtifact");
+        return extension;
+    }
+
+    private static bool MatchesAudioFormat(YtDlpAudioFormat audio, string extension, MediaProbeResult probe)
+    {
+        if (audio == YtDlpAudioFormat.Best) return true;
+        var (suffix, demuxers) = audio switch
+        {
+            YtDlpAudioFormat.Aac => ("m4a", new[] { "mov", "aac" }),
+            YtDlpAudioFormat.M4a or YtDlpAudioFormat.Alac => ("m4a", ["mov"]),
+            YtDlpAudioFormat.Vorbis => ("ogg", ["ogg"]),
+            YtDlpAudioFormat.Opus => ("opus", ["ogg"]),
+            _ => (YtDlpMediaPolicy.Name(audio), [YtDlpMediaPolicy.Name(audio)])
+        };
+        var codec = audio switch
+        {
+            YtDlpAudioFormat.M4a => "aac",
+            YtDlpAudioFormat.Wav => "pcm_s16le",
+            _ => YtDlpMediaPolicy.Name(audio)
+        };
+        return extension == suffix && probe.FormatName.Split(',').Intersect(demuxers).Any() &&
+            probe.AudioCodecs.Count == 1 && probe.AudioCodecs[0] == codec;
     }
 
     private static double? RequestedDuration(double? mediaDuration, MediaTimeRange range)

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Organizer;
@@ -162,7 +163,8 @@ public sealed partial class DownloadQueueService
         PreferredVideoContainer preferredVideoContainer = PreferredVideoContainer.Auto,
         MediaTimeRange? requestedRange = null,
         SubtitleOptions? subtitles = null,
-        SponsorBlockOptions? sponsorBlock = null)
+        SponsorBlockOptions? sponsorBlock = null,
+        YtDlpMediaIntent? media = null)
     {
         lock (sync)
             return items.Any(item =>
@@ -172,6 +174,7 @@ public sealed partial class DownloadQueueService
                 (item.RequestedRange ?? MediaTimeRange.Full) == (requestedRange ?? MediaTimeRange.Full) &&
                 (subtitles is null && sponsorBlock is null || EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions) ==
                     EnhancementKey(subtitles, sponsorBlock)) &&
+                YtDlpJobOptions.MediaForEditing(item) == media &&
                 item.Status is not (DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial));
     }
 
@@ -241,7 +244,7 @@ public sealed partial class DownloadQueueService
         DownloadOptionCompatibilityValidator.EnsureSupported(item.RequestedRange, item.SubtitleOptions,
             item.SponsorBlockOptions, item.PreferredVideoContainer);
         if (settings is not null)
-            item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item.SubtitleOptions, item.SubtitleProvenance, settings.Current.LegacyArguments);
+            item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, settings.Current.LegacyArguments);
         lock (sync)
         {
             if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
@@ -269,7 +272,7 @@ public sealed partial class DownloadQueueService
             DownloadOptionCompatibilityValidator.EnsureSupported(candidate.RequestedRange, candidate.SubtitleOptions,
                 candidate.SponsorBlockOptions, candidate.PreferredVideoContainer);
             if (legacy is not null)
-                snapshots[index] = YtDlpJobOptions.Capture(candidate.SubtitleOptions, candidate.SubtitleProvenance, legacy);
+                snapshots[index] = YtDlpJobOptions.Capture(candidate, legacy);
         }
         var added = 0;
         var duplicates = 0;
@@ -281,7 +284,8 @@ public sealed partial class DownloadQueueService
             var activeKeys = items
                 .Where(item => item.Status is not (DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial))
                 .Select(item => (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
-                    Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions)))
+                    Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
+                    Media: YtDlpJobOptions.MediaForEditing(item)))
                 .ToHashSet();
             for (var index = 0; index < candidates.Count; index++)
             {
@@ -291,7 +295,8 @@ public sealed partial class DownloadQueueService
                 // cannot submit the same operation twice after restart.
                 if (!existingIds.Add(item.Id)) { duplicates++; continue; }
                 var key = (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
-                    Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions));
+                    Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
+                    Media: YtDlpJobOptions.MediaForEditing(item));
                 if (!activeKeys.Add(key)) { duplicates++; continue; }
                 if (legacy is not null) item.YtDlpOptionSnapshot = snapshots[index];
                 items.Add(item);

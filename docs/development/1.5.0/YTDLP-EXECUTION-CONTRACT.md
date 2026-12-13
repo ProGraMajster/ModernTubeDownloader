@@ -17,6 +17,8 @@ Stage 2B connects the shared catalog, option resolver and operation contract to 
 
 Windows still owns output verification, LIVE recovery, Remote networking and authorization. The persisted job snapshot carries subtitle intent and survives queue reload and retry. The executable profile is checked against the actual lease before the subtitle composer can emit options. [Snapshot contract](YTDLP-JOB-SNAPSHOT-MIGRATION.md) · [Compatibility contract](YTDLP-RUNTIME-COMPATIBILITY.md)
 
+Windows Stage 3A layers the media intent into the existing VOD context. The same guard, resolver, `ToolManager` and process boundary compose its invocation. A VOD job using the typed media plan requires the actual reviewed executable, its FFmpeg/FFprobe lease and one owned media result emitted after native postprocessing. Format, extraction and remux run separately from the Stage 2B sidecar collection. [Stage 3A report](STAGE-3A-REPORT.md)
+
 ## Adding a typed family
 
 Review the option grammar and dependencies, including alias and repeat behavior. Give each context explicit ownership, tool roles and expected results. Compare legacy and typed argv and qualify outputs under the exact runtime. Keep semantic facts, app policies, platform support and qualification evidence separate. [Stage 2B engine](YTDLP-OPTION-ENGINE.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)

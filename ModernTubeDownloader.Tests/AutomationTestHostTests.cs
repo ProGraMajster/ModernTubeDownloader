@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernFormsNext.Testing;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Models;
@@ -17,6 +18,27 @@ public sealed class ModernFormsTestHostCollection;
 [Collection("ModernFormsNext TestHost")]
 public sealed class AutomationTestHostTests
 {
+    [Fact]
+    public void AdvancedMediaEditorValidatesAndAppliesAnOrderedNativeSort()
+    {
+        using var host = ModernFormsTestHost.Create();
+        using var form = new AdvancedDownloadOptionsForm(new LocalizationService("en"), new AppSettings(),
+            null, new SubtitleOptions(), new SponsorBlockOptions(), PreferredVideoContainer.Auto,
+            new(YtDlpFormatMode.Native, "bv*+ba/b", "res; reset; +res"));
+        host.Show(form, 690, 690);
+        host.ProcessPendingWork();
+        var root = Assert.Single(form.Controls.OfType<Panel>());
+        var sort = Find<TextBox>(root, "MediaOptions.Sort");
+        var apply = Find<Button>(root, "AdvancedOptionsApply");
+        sort.Text = "unknown-field";
+        apply.PerformClick();
+        Assert.NotEqual(DialogResult.OK, form.DialogResult);
+        sort.Text = "res; reset; +res,fps";
+        apply.PerformClick();
+        Assert.Equal(DialogResult.OK, form.DialogResult);
+        Assert.Equal("res; reset; +res,fps", form.Media?.SortProgram);
+    }
+
     [Theory]
     [InlineData(AppThemeMode.Dark)]
     [InlineData(AppThemeMode.Light)]

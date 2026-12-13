@@ -4,6 +4,8 @@ Stage 2A introduces `ModernTubeDownloader.Core` targeting plain `net11.0`. Windo
 
 ## Dependencies and extraction
 
+Stage 3A adds a portable `YtDlpMediaIntent` and validated policy for a Windows VOD capability profile. The existing resolver applies the chosen option plan, the existing `FormatSelector` still supplies MTD automatic IDs, and a native expression leaves selection to the reviewed tool. Windows owns leases, FFmpeg capability inspection, actual output markers and publication. Android uses its independent runtime profile and evidence. [Stage 3A contracts](STAGE-3A-REPORT.md)
+
 | Component | Stage 2A placement and use |
 | --- | --- |
 | Media models | Core holds video, format, playlist, range, quality/container, subtitle and SponsorBlock models and JSON extension-field copying. Windows serializes the same field names and retains queue/History DTO ownership. |

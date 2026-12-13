@@ -22,7 +22,7 @@ dotnet test ModernTubeDownloader.Tests/ModernTubeDownloader.Tests.csproj -c Debu
 
 Run the portable contract tests and the scoped Windows tests with a temporary profile. Include queue persistence and retry, Settings and preset migration, Batch/Remote admission, History and LIVE recovery, Organizer integration, authentication redaction, process retention and FakeTool argv comparison. Use the filtered suites and receipts in the [Stage 2B report](STAGE-2B-REPORT.md#validation). The real fixture has a separate opt-in category so a routine test run needs no real executables.
 
-For the real qualification set `MTD_STAGE2B_EVIDENCE` to an isolated evidence directory and `MTD_STAGE2B_YTDLP`, `MTD_STAGE2B_FFMPEG`, `MTD_STAGE2B_FFPROBE` and `MTD_STAGE2B_DENO` to the verified executables. Prepend the fixture's FFmpeg directory to the test process PATH for the upstream HLS fixup. Use a short generated fixture on loopback. Keep the TRX, actual media results, FFprobe output and tool hashes outside the repository. Run:
+For the real qualification set `MTD_STAGE2B_EVIDENCE` to an isolated evidence directory and `MTD_STAGE2B_YTDLP`, `MTD_STAGE2B_FFMPEG`, `MTD_STAGE2B_FFPROBE` and `MTD_STAGE2B_DENO` to the verified executables. The Stage 2B baseline prepended FFmpeg to the test PATH. On the Stage 3A branch the VOD runner supplies its leased installation to each child, so keep the test PATH free of FFmpeg to detect environmental dependencies. Use a short generated fixture on loopback. Keep the TRX, actual media results, FFprobe output and tool hashes outside the repository. Run:
 
 ```powershell
 dotnet test ModernTubeDownloader.Core.Tests -c Release -m:1 /p:UseSharedCompilation=false
@@ -36,6 +36,10 @@ The opt-in test asserts actual output containers, audio/video streams, expected 
 Check the original ARM64 APK's digest, signing certificate, manifest and native layout before installing it on the explicitly confirmed USB device. Use the same APK for baseline execution. Keep physical ARM64, x86_64 emulator, translated ARM64 and actual 16 KiB results distinct. Physical startup requires `RUNTIME_READY`, a matched ABI and versions, and the actual OS page size. A later candidate needs its own digest and evidence. [Device qualification](ANDROID-PHYSICAL-DEVICE-QUALIFICATION.md) · [ARM64 diagnostics](ANDROID-ARM64-DIAGNOSTICS.md)
 
 Run the bundled fixture with both Wi-Fi and mobile data off on the handset. After restoration, run TLS verification and the direct HTTPS MDN MP4/M4A tests with the desktop downloader unavailable. For a live authorized YouTube case, require positive solver evidence for the same operation as extraction, along with format and FFprobe observations. Record cancellation and lifecycle only when the intended phase and resulting process/artifact state are observable. [Regression matrix](ANDROID-RUNTIME-REGRESSION-REPORT.md)
+
+## Stage 3A focused gates
+
+Stage 3A uses focused resolver, runtime, persistence and host workflow tests, plus an opt-in real-media queue slice. Run `Fixture=Stage3ARealMedia` together with `Fixture=Stage2BRealMedia` using verified tool paths and a fixture test PATH with no global FFmpeg. Separate snapshot/argv correctness from verified resolution, frame rate, stream essence, codec, container, alternate audio and subtitle output. When using `--artifacts-path`, check that the test directory holds the FakeTool from that build; the legacy test copy target can otherwise select a stale repository `bin` copy. [Media qualification](YTDLP-MEDIA-QUALIFICATION.md)
 
 ## Capability matrix test cards
 

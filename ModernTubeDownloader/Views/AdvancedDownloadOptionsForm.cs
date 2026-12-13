@@ -1,4 +1,5 @@
 using ModernFormsNext;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
@@ -29,19 +30,24 @@ internal sealed class AdvancedDownloadOptionsForm : Form
     private readonly Label feedback;
     private readonly Button accept;
     private readonly Button cancel;
+    private readonly ComboBox mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaAudio;
+    private readonly TextBox mediaFormat, mediaSort, mediaQuality;
+    private readonly Label mediaPreview;
 
     public SubtitleOptions Subtitles { get; private set; }
     public SponsorBlockOptions SponsorBlock { get; private set; }
+    public YtDlpMediaIntent? Media { get; private set; }
 
     public AdvancedDownloadOptionsForm(LocalizationService text, AppSettings settings, VideoMetadata? metadata,
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
-        PreferredVideoContainer selectedContainer)
+        PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null)
     {
         this.text = text;
         this.settings = settings;
         this.selectedContainer = selectedContainer;
         Subtitles = initialSubtitles.Copy();
         SponsorBlock = initialSponsorBlock.Copy();
+        Media = initialMedia;
         Text = text["Advanced.Title"];
         AppBranding.Apply(this);
         Size = new System.Drawing.Size(690, 690);
@@ -154,6 +160,34 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         content.Controls.AddRange([subtitleHeading, subtitleEnabled, sourceLabel, subtitleSource, languagesLabel,
             subtitleLanguages, extraLanguages, formatLabel, subtitleFormat, subtitleEmbed, subtitleKeep,
             sponsorHeading, sponsorLabel, sponsorMode, sponsorCategories, sponsorWarning, authInfo]);
+        var defaults = initialMedia ?? YtDlpMediaIntent.Default;
+        var mediaHeading = AppUi.Heading(text["MediaOptions.Title"], 17f);
+        mediaHeading.SetBounds(20, 774, 590, 30);
+        content.Controls.Add(mediaHeading);
+        mediaMode = MediaPicker<YtDlpFormatMode>("MediaOptions.Mode", 810, defaults.Mode,
+            Enum.GetValues<YtDlpFormatMode>(), value => text[$"MediaOptions.Mode.{value}"], optional: false);
+        mediaFormat = MediaInput("MediaOptions.Format", 872, defaults.Format);
+        mediaSort = MediaInput("MediaOptions.Sort", 934, defaults.SortProgram);
+        mediaForce = MediaPicker<bool>("MediaOptions.Force", 996, defaults.ForceSort, [true, false],
+            value => text[value ? "Preset.Enabled" : "Preset.Disabled"]);
+        mediaFree = MediaPicker<bool>("MediaOptions.Free", 1058, defaults.PreferFree, [true, false],
+            value => text[value ? "Preset.Enabled" : "Preset.Disabled"]);
+        mediaMerge = MediaPicker<YtDlpMediaContainer>("MediaOptions.Merge", 1120, defaults.Merge,
+            Enum.GetValues<YtDlpMediaContainer>(), YtDlpMediaPolicy.Name);
+        mediaRemux = MediaPicker<YtDlpMediaContainer>("MediaOptions.Remux", 1182, defaults.Remux,
+            Enum.GetValues<YtDlpMediaContainer>(), YtDlpMediaPolicy.Name);
+        mediaAudio = MediaPicker<YtDlpAudioFormat>("MediaOptions.Audio", 1244, defaults.Audio,
+            Enum.GetValues<YtDlpAudioFormat>(), YtDlpMediaPolicy.Name);
+        mediaQuality = MediaInput("MediaOptions.Quality", 1306, defaults.AudioQuality);
+        mediaPreview = AppUi.Muted();
+        mediaPreview.Multiline = true;
+        mediaPreview.SetBounds(20, 1370, 590, 58);
+        content.Controls.Add(mediaPreview);
+        foreach (var picker in new[] { mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaAudio })
+            picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
+        foreach (var field in new[] { mediaFormat, mediaSort, mediaQuality })
+            field.TextChanged += (_, _) => RefreshMediaPreview();
+        RefreshMediaPreview();
         scroll.Controls.Add(content);
 
         feedback = AppUi.Muted();
@@ -197,7 +231,7 @@ internal sealed class AdvancedDownloadOptionsForm : Form
         var width = Math.Max(540, root.ClientSize.Width);
         scroll.SetBounds(0, 0, width, Math.Max(300, root.ClientSize.Height - 74));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
-            Math.Max(520, scroll.ClientSize.Width - 36), 770);
+            Math.Max(520, scroll.ClientSize.Width - 36), 1440);
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
@@ -233,6 +267,9 @@ internal sealed class AdvancedDownloadOptionsForm : Form
                 Categories = sponsorCategories.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
             };
             sponsorBlock.ToYtDlpCategories();
+            var media = ReadMedia();
+            if (media?.Audio is not null && (subtitles.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
+                throw new ArgumentException("MediaOptions.AudioConflict");
             var issue = DownloadOptionCompatibilityValidator.Check(MediaTimeRange.Full, subtitles,
                 sponsorBlock, selectedContainer);
             if (issue != DownloadOptionIssue.None)
@@ -242,13 +279,75 @@ internal sealed class AdvancedDownloadOptionsForm : Form
             }
             Subtitles = subtitles;
             SponsorBlock = sponsorBlock;
+            Media = media;
             DialogResult = DialogResult.OK;
             Close();
         }
-        catch (ArgumentException)
+        catch (ArgumentException error)
         {
-            feedback.Text = text["Settings.InvalidValue"];
+            feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal)
+                ? error.Message : "Settings.InvalidValue"];
         }
+    }
+
+    private ComboBox MediaPicker<T>(string key, int top, T? selected, IEnumerable<T> values, Func<T, string> label,
+        bool optional = true) where T : struct
+    {
+        var picker = Combo(top + 20, key);
+        if (optional) picker.Items.Add(new LocalizedOption<T?>(null, text["Advanced.UseDefaults"]));
+        foreach (var value in values) picker.Items.Add(new LocalizedOption<T?>(value, label(value)));
+        Select(picker, item => item is LocalizedOption<T?> option && EqualityComparer<T?>.Default.Equals(option.Value, selected));
+        AddMediaControl(key, top, picker);
+        return picker;
+    }
+
+    private TextBox MediaInput(string key, int top, string? value)
+    {
+        var field = new AppThemeTextBox { AccessibleAutomationId = key, Text = value ?? "" };
+        AppUi.Input(field);
+        field.SetBounds(20, top + 20, 590, 36);
+        AddMediaControl(key, top, field);
+        return field;
+    }
+
+    private void AddMediaControl(string key, int top, Control control)
+    {
+        var label = AppUi.Muted();
+        label.Text = text[key];
+        label.SetBounds(20, top, 590, 20);
+        control.AccessibleName = label.Text;
+        content.Controls.AddRange([label, control]);
+    }
+
+    private static T? MediaValue<T>(ComboBox picker) where T : struct =>
+        (picker.SelectedItem as LocalizedOption<T?>)?.Value;
+
+    private YtDlpMediaIntent? ReadMedia()
+    {
+        var mode = MediaValue<YtDlpFormatMode>(mediaMode) ?? YtDlpFormatMode.Mtd;
+        var native = mode == YtDlpFormatMode.Native;
+        var audio = MediaValue<YtDlpAudioFormat>(mediaAudio);
+        return YtDlpMediaPolicy.Freeze(new(mode, mode != YtDlpFormatMode.Mtd ? mediaFormat.Text : null,
+            native ? mediaSort.Text : null, native ? MediaValue<bool>(mediaForce) : null,
+            native ? MediaValue<bool>(mediaFree) : null, MediaValue<YtDlpMediaContainer>(mediaMerge),
+            MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text));
+    }
+
+    private void RefreshMediaPreview()
+    {
+        var mode = MediaValue<YtDlpFormatMode>(mediaMode) ?? YtDlpFormatMode.Mtd;
+        mediaFormat.Enabled = mode != YtDlpFormatMode.Mtd;
+        mediaSort.Enabled = mediaForce.Enabled = mediaFree.Enabled = mode == YtDlpFormatMode.Native;
+        mediaQuality.Enabled = MediaValue<YtDlpAudioFormat>(mediaAudio) is not null;
+        try
+        {
+            if (ReadMedia() is not { } intent) { mediaPreview.Text = ""; return; }
+            var runtime = new YtDlpRuntimeIdentity(YtDlpSubtitlePolicy.Version, "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256);
+            var result = YtDlpMediaPolicy.Resolve(intent, YtDlpConfigurationLevel.Job, runtime,
+                YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript | YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe, "managed");
+            mediaPreview.Text = text["MediaOptions.RuntimeCheck"] + Environment.NewLine + result.Snapshot?.RedactedPreview();
+        }
+        catch (ArgumentException error) { mediaPreview.Text = text[error.Message]; }
     }
 
     private void UpdateSponsorWarning()

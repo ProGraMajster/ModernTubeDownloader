@@ -267,12 +267,13 @@ public sealed partial class DownloadQueueService
                     item.QualityPresetId = preset.Quality.Id;
                     item.PreferredVideoContainer = preset.Container;
                     item.SubtitleOptions = preset.Subtitles.Copy();
-                    if (legacy is not null)
-                        item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item.SubtitleOptions, preset.SubtitleLevel, legacy);
+                    item.SubtitleProvenance = preset.SubtitleLevel;
                     item.SponsorBlockOptions = preset.SponsorBlock.Copy();
                     item.SelectedFormats = null;
                     item.EstimatedSizeBytes = null;
                     (preset with { Directory = item.OutputDirectory ?? preset.Directory }).ApplyOutput(item);
+                    if (legacy is not null)
+                        item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, legacy);
                 }
                 else ResetForRetry(item);
                 proposal[index] = item;

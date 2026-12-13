@@ -23,7 +23,12 @@ public sealed record YtDlpSubtitleIntent(bool Enabled, SubtitleSource Source, Im
 public sealed record YtDlpJobSnapshot(int SchemaVersion, string PolicyId, YtDlpCatalogIdentity Catalog,
     Guid? PairedHostId, YtDlpOperation Context, YtDlpConfigurationLevel SubtitleProvenance, YtDlpSubtitleIntent Subtitles,
     YtDlpToolRequirement RequiredTools, ImmutableArray<YtDlpResultKind> ExpectedArtifacts, Guid LegacyRevision,
-    bool UsesLegacyOptions);
+    bool UsesLegacyOptions)
+{
+    public YtDlpMediaIntent? Media { get; init; }
+    public YtDlpConfigurationLevel? MediaProvenance { get; init; }
+    public string? MediaPolicyId { get; init; }
+}
 
 public static class YtDlpSubtitlePolicy
 {

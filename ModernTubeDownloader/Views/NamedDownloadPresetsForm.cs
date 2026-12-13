@@ -1,4 +1,5 @@
 using ModernFormsNext;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
@@ -27,6 +28,7 @@ internal sealed class NamedDownloadPresetsForm : Form
     private Guid? editingId;
     private SubtitleOptions? editedSubtitles;
     private SponsorBlockOptions? editedSponsor;
+    private YtDlpMediaIntent? editedMedia;
     private bool loading, working, disposed;
 
     internal DownloadPreset? SelectedPreset { get; private set; }
@@ -107,15 +109,16 @@ internal sealed class NamedDownloadPresetsForm : Form
             using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, null,
                 editedSubtitles ?? services.Settings.Current.SubtitleDefaults,
                 editedSponsor ?? services.Settings.Current.SponsorBlockDefaults,
-                SelectedContainer() ?? services.Settings.Current.PreferredVideoContainer);
+                SelectedContainer() ?? services.Settings.Current.PreferredVideoContainer, editedMedia);
             if (await form.ShowDialog(this) != DialogResult.OK || disposed) return;
             editedSubtitles = form.Subtitles;
             editedSubtitles.AdditionalData = null;
             editedSponsor = form.SponsorBlock;
             editedSponsor.AdditionalData = null;
+            editedMedia = form.Media;
             RefreshButtons();
         };
-        resetEnhancements.Click += (_, _) => { editedSubtitles = null; editedSponsor = null; RefreshButtons(); };
+        resetEnhancements.Click += (_, _) => { editedSubtitles = null; editedSponsor = null; editedMedia = null; RefreshButtons(); };
         preview.Click += async (_, _) => await PreviewAsync();
         use.Click += (_, _) => { SelectedPreset = Current; Close(); };
         close.Click += (_, _) => Close();
@@ -147,6 +150,9 @@ internal sealed class NamedDownloadPresetsForm : Form
         if (subtitles.Enabled) lines[includeDirectory ? 3 : 2] += " · " + string.Join(", ", subtitles.Languages);
         if (sponsor.Mode != SponsorBlockMode.Off)
             lines[includeDirectory ? 4 : 3] += $" · {text[$"SponsorBlockMode.{sponsor.Mode}"]} · {string.Join(", ", sponsor.Categories)}";
+        if (preset.Media is { } media)
+            lines.Add($"{text["MediaOptions.Title"]} · {text[$"MediaOptions.Mode.{media.Mode}"]}" +
+                (media.Audio is { } audio ? $" · {YtDlpMediaPolicy.Name(audio)}" : ""));
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -267,6 +273,7 @@ internal sealed class NamedDownloadPresetsForm : Form
         quality.SelectedIndex = options.Quality is { } id ? QualityPreset.All.ToList().FindIndex(value => value.Id == id) + 1 : 0;
         container.SelectedIndex = options.Container is { } value ? Array.IndexOf(containers, value) + 1 : 0;
         editedSubtitles = options.Subtitles;
+        editedMedia = options.Media;
         editedSponsor = options.SponsorBlock;
         var values = new bool?[] { options.StoreMetadata, options.WriteSidecar, options.UsePublishDate, options.IncludeThumbnail };
         for (var index = 0; index < flags.Length; index++) flags[index].SelectedIndex = values[index] switch { true => 1, false => 2, _ => 0 };
@@ -279,7 +286,7 @@ internal sealed class NamedDownloadPresetsForm : Form
     private DownloadPresetOptions ReadOptions() => new(
         quality.SelectedIndex > 0 ? QualityPreset.All[quality.SelectedIndex - 1].Id : null,
         SelectedContainer(), editedSubtitles, editedSponsor, Flag(0), Flag(1), Flag(2), Flag(3),
-        string.IsNullOrWhiteSpace(directory.Text) ? null : directory.Text.Trim());
+        string.IsNullOrWhiteSpace(directory.Text) ? null : directory.Text.Trim(), editedMedia);
 
     private void RefreshButtons()
     {

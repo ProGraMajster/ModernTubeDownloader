@@ -312,13 +312,14 @@ public sealed partial class BatchImportService : IDisposable
                         {
                             var preset = session.PreparedPreset;
                             var (quality, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preset);
-                            var format = FormatSelector.Select(metadata, QualityPreset.Find(quality), container);
+                            var format = DownloadPreparation.SelectFormats(metadata, QualityPreset.Find(quality), container, preset?.Media);
                             entry.EstimatedSizeBytes = MediaSizeEstimator.Estimate(metadata, format, entry.Range);
                             entry.DurationSeconds = metadata.DurationSeconds;
                             await store.SaveMetadataAsync(session.Id, entry.Id, metadata, token);
                             entry.HasMetadata = true;
                             entry.Status = queue.ContainsPendingOrActive(metadata.Id, quality, container, entry.Range,
-                                preset?.Subtitles ?? settings.Current.SubtitleDefaults, preset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults)
+                                preset?.Subtitles ?? settings.Current.SubtitleDefaults, preset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults,
+                                preset?.Media)
                                 ? BatchEntryStatus.Duplicate : BatchEntryStatus.Ready;
                         }
                     }

@@ -4,6 +4,7 @@ using ModernTubeDownloader.Utilities;
 namespace ModernTubeDownloader.Services;
 
 internal sealed record YtDlpSubtitleInvocation(YtDlpJobSnapshot Snapshot, string? Format);
+internal sealed record YtDlpMediaInvocation(YtDlpMediaIntent Intent, YtDlpConfigurationLevel Level, string? MtdFormat);
 
 internal static class YtDlpInvocationComposer
 {
@@ -42,5 +43,18 @@ internal static class YtDlpInvocationComposer
             }
         }
         return tokens;
+    }
+
+    internal static IReadOnlyList<string> MediaArguments(YtDlpMediaInvocation request,
+        YtDlpRuntimeEvidence runtime, YtDlpToolRequirement available)
+    {
+        if (runtime.Status != YtDlpReviewStatus.Reviewed)
+            throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
+        var result = YtDlpMediaPolicy.Resolve(request.Intent, request.Level, runtime.Identity, available, request.MtdFormat);
+        if (result.Snapshot is not { } effective)
+            throw new YtDlpJobOptionException(result.Issues.Any(issue => issue.Issue == YtDlpOptionIssue.ToolUnavailable)
+                ? YtDlpJobOptionError.ComponentsUnavailable : YtDlpJobOptionError.SnapshotUnsupported);
+        return effective.Options.SelectMany(option => new[] { option.Name }.Concat(option.Arguments.Select(argument =>
+            argument is YtDlpArgument.Text text ? text.Value : throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported)))).ToArray();
     }
 }

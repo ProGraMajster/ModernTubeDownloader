@@ -6,7 +6,7 @@ using ModernTubeDownloader.Settings;
 
 namespace ModernTubeDownloader.Services;
 
-internal enum YtDlpJobOptionError { SnapshotUnsupported, LegacyChanged, RuntimeUnsupported, ComponentsUnavailable }
+internal enum YtDlpJobOptionError { SnapshotUnsupported, LegacyChanged, RuntimeUnsupported, ComponentsUnavailable, MediaConflict }
 
 internal sealed class YtDlpJobOptionException(YtDlpJobOptionError reason) : InvalidOperationException(reason.ToString())
 {
@@ -17,8 +17,32 @@ internal sealed class YtDlpJobOptionException(YtDlpJobOptionError reason) : Inva
 internal static class YtDlpJobOptions
 {
     internal static JsonElement Capture(SubtitleOptions options, YtDlpConfigurationLevel level,
-        LegacyYtDlpConfiguration legacy) =>
-        JsonSerializer.SerializeToElement(YtDlpSubtitlePolicy.Capture(options, level, legacy.Revision, legacy.IsActive), JsonDefaults.Options);
+        LegacyYtDlpConfiguration legacy, YtDlpMediaIntent? media = null, YtDlpConfigurationLevel? mediaLevel = null)
+    {
+        var snapshot = YtDlpSubtitlePolicy.Capture(options, level, legacy.Revision, legacy.IsActive);
+        if (YtDlpMediaPolicy.Freeze(media) is { } frozen)
+        {
+            if (Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value))
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
+            snapshot = snapshot with { SchemaVersion = 2, Media = frozen, MediaPolicyId = YtDlpMediaPolicy.Id,
+                MediaProvenance = mediaLevel ?? YtDlpConfigurationLevel.Job };
+        }
+        return JsonSerializer.SerializeToElement(snapshot, JsonDefaults.Options);
+    }
+
+    internal static JsonElement Capture(DownloadQueueItem item, LegacyYtDlpConfiguration legacy) =>
+        Capture(item.SubtitleOptions, item.SubtitleProvenance, legacy, item.MediaIntent, item.MediaProvenance);
+
+    internal static YtDlpMediaIntent? MediaForEditing(DownloadQueueItem item)
+    {
+        if (item.MediaIntent is { } prepared) return prepared;
+        try
+        {
+            return item.YtDlpOptionSnapshot?.Deserialize<YtDlpJobSnapshot>(JsonDefaults.Options) is
+                { SchemaVersion: 2, MediaPolicyId: YtDlpMediaPolicy.Id } snapshot ? snapshot.Media : null;
+        }
+        catch (JsonException) { return null; }
+    }
 
     internal static YtDlpJobSnapshot? Read(DownloadQueueItem item, LegacyYtDlpConfiguration legacy)
     {
@@ -27,7 +51,7 @@ internal static class YtDlpJobOptions
         try { snapshot = json.Deserialize<YtDlpJobSnapshot>(JsonDefaults.Options); }
         catch (JsonException) { throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported); }
 
-        if (snapshot is not { SchemaVersion: 1, PolicyId: YtDlpSubtitlePolicy.Id,
+        if (snapshot is not { SchemaVersion: 1 or 2, PolicyId: YtDlpSubtitlePolicy.Id,
                 PairedHostId: null, Context: YtDlpOperation.Subtitles, Subtitles: { } intent } ||
             snapshot.Catalog != YtDlpSubtitlePolicy.Catalog.Identity || !Enum.IsDefined(snapshot.SubtitleProvenance) ||
             intent.Languages.IsDefault || snapshot.ExpectedArtifacts.IsDefault)
@@ -38,6 +62,16 @@ internal static class YtDlpJobOptions
         {
             normalized = YtDlpSubtitlePolicy.Capture(intent.ToOptions(), snapshot.SubtitleProvenance,
                 snapshot.LegacyRevision, snapshot.UsesLegacyOptions);
+            if (snapshot.SchemaVersion == 2)
+            {
+                if (snapshot.MediaPolicyId != YtDlpMediaPolicy.Id || snapshot.MediaProvenance is not { } source ||
+                    !Enum.IsDefined(source) || YtDlpMediaPolicy.Freeze(snapshot.Media) is not { } media)
+                    throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
+                normalized = normalized with { SchemaVersion = 2, MediaPolicyId = YtDlpMediaPolicy.Id,
+                    MediaProvenance = source, Media = media };
+            }
+            else if (snapshot.Media is not null || snapshot.MediaPolicyId is not null || snapshot.MediaProvenance is not null)
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
         }
         catch (ArgumentException) { throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported); }
         if (normalized.RequiredTools != snapshot.RequiredTools ||
@@ -46,6 +80,8 @@ internal static class YtDlpJobOptions
         if (snapshot.UsesLegacyOptions != legacy.IsActive ||
             snapshot.UsesLegacyOptions && snapshot.LegacyRevision != legacy.Revision)
             throw new YtDlpJobOptionException(YtDlpJobOptionError.LegacyChanged);
+        if (normalized.Media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value))
+            throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
 
         return normalized;
     }

@@ -102,6 +102,7 @@ internal sealed partial class DownloadsView : UserControl
     private VideoMetadata? analyzedMetadata;
     private SubtitleOptions currentSubtitles = new();
     private YtDlpConfigurationLevel currentSubtitleLevel = YtDlpConfigurationLevel.Global;
+    private YtDlpMediaIntent? currentMedia;
     private EffectiveDownloadPreset? preparedPreset;
     private string? presetBaselineQuality;
     private PreferredVideoContainer presetBaselineContainer;
@@ -632,6 +633,7 @@ internal sealed partial class DownloadsView : UserControl
         explicitEnhancements = false;
         currentSubtitles = services.Settings.Current.SubtitleDefaults.Copy();
         currentSubtitleLevel = YtDlpConfigurationLevel.Global;
+        currentMedia = null;
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
         SetPreviewState(PreviewState.Analyzing);
 
@@ -774,6 +776,7 @@ internal sealed partial class DownloadsView : UserControl
         previewImage.Image = null;
         currentSubtitles = services.Settings.Current.SubtitleDefaults.Copy();
         currentSubtitleLevel = YtDlpConfigurationLevel.Global;
+        currentMedia = null;
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
         quality.SelectedIndex = -1;
         quality.Items.Clear();
@@ -899,7 +902,7 @@ internal sealed partial class DownloadsView : UserControl
                 return;
             }
             if (services.Queue.ContainsPendingOrActive(analyzedMetadata.Id, selected.Value.Id, SelectedContainer(),
-                    requestedRange, currentSubtitles, currentSponsorBlock))
+                    requestedRange, currentSubtitles, currentSponsorBlock, currentMedia))
             {
                 feedback.Text = text["Downloads.AlreadyQueued"];
                 return;
@@ -911,7 +914,8 @@ internal sealed partial class DownloadsView : UserControl
                 return;
             }
             var item = DownloadPreparation.PrepareVideo(analyzedMetadata, selected.Value, selectedContainer,
-                requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel);
+                requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
+                currentMedia, explicitEnhancements);
             if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text)) return;
             if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
             {
@@ -946,7 +950,8 @@ internal sealed partial class DownloadsView : UserControl
             }
             var candidates = DownloadPreparation.PreparePlaylist(selection,
                 playlistPreview.SelectedPreset, playlistPreview.SelectedContainer,
-                requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel);
+                requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
+                currentMedia, explicitEnhancements);
             if (!await ConfirmHistoryDuplicatesAsync(candidates.Select(item => item.SourceUrl), text["Batch.Add"])) return;
             var result = services.Queue.AddRangeSkippingDuplicates(candidates);
             var unavailable = selection.Playlist.Entries.Count(entry => !entry.IsAvailable);
@@ -994,7 +999,7 @@ internal sealed partial class DownloadsView : UserControl
             using var form = new AdvancedDownloadOptionsForm(text, services.Settings.Current,
                 previewState == PreviewState.Analyzed ? analyzedMetadata : null,
                 currentSubtitles, currentSponsorBlock,
-                previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer());
+                previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif
@@ -1002,6 +1007,7 @@ internal sealed partial class DownloadsView : UserControl
             currentSubtitles = form.Subtitles;
             currentSubtitleLevel = YtDlpConfigurationLevel.Job;
             currentSponsorBlock = form.SponsorBlock;
+            currentMedia = form.Media;
             explicitEnhancements = true;
             if (currentSponsorBlock.Mode == SponsorBlockMode.Remove)
                 feedback.Text = text["SponsorBlock.RemoveExperimentalWarning"];
@@ -1339,7 +1345,7 @@ internal sealed partial class DownloadsView : UserControl
             var explicitContainer = currentContainer != presetBaselineContainer ? currentContainer : (PreferredVideoContainer?)null;
             var preset = DownloadPresetLibrary.Resolve(services.Settings.Current, selected, range,
                 explicitQuality, explicitContainer, explicitEnhancements ? currentSubtitles : null,
-                explicitEnhancements ? currentSponsorBlock : null);
+                explicitEnhancements ? currentSponsorBlock : null, explicitMedia: currentMedia, hasExplicitMedia: explicitEnhancements);
             if (metadata is not null)
             {
                 var available = FormatSelector.GetAvailablePresets(metadata, preset.Container);
@@ -1360,6 +1366,7 @@ internal sealed partial class DownloadsView : UserControl
             currentSubtitles = preset.Subtitles;
             currentSubtitleLevel = preset.SubtitleLevel;
             currentSponsorBlock = preset.SponsorBlock;
+            if (!explicitEnhancements) currentMedia = preset.Media;
             if (playlist)
                 playlistPreview.SetOptions(preset.Quality.Id, preset.Container);
             else if (metadata is not null)

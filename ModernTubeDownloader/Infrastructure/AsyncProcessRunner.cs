@@ -29,6 +29,12 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
 
         foreach (var argument in request.Arguments)
             startInfo.ArgumentList.Add(argument);
+        if (request.SearchPathPrefix is { } toolDirectory)
+        {
+            startInfo.Environment.TryGetValue("PATH", out var inheritedPath);
+            startInfo.Environment["PATH"] = string.IsNullOrEmpty(inheritedPath)
+                ? toolDirectory : toolDirectory + Path.PathSeparator + inheritedPath;
+        }
 
         var operation = Guid.NewGuid();
         var parent = ProcessLogContext.ParentOperationId;

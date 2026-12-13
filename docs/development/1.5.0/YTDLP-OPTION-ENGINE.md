@@ -20,12 +20,14 @@ The first slice freezes the whole existing subtitle preference at its winning la
 | Single Metadata | Structured JSON for a single source. The VOD executor can rerun it with the attempt's captured compatibility settings. |
 | Playlist Metadata | Playlist JSON and playlist-owned options. |
 | Source Preview | Bounded listing, flat playlist and source-preview limits. |
-| VOD Download | Media path markers and progress. Native subtitle switches are absent. |
+| VOD Download | Media path markers and progress. The Stage 3A scope resolves a typed media plan. Subtitle switches remain in the scoped subtitle invocation. |
 | Subtitle Download | Scoped sidecar generation. This is the only context that accepts the Stage 2B typed plan. |
 | LIVE Probe | Structured metadata for the LIVE scheduler. |
 | LIVE Recording | Capture output, raw-part preservation and LIVE-owned FFmpeg behavior. |
 | Future Expert CLI | Reserved context with a separate local boundary. The managed runner rejects it. |
 
 `YtDlpInvocationComposer` places guarded legacy options between the context-owned prefix and suffix and terminates the option list before the URL. The runner validates that boundary, inserts typed tokens and credentials in their respective scopes, and preserves `AsyncProcessRunner`, Windows Job Objects and the existing diagnostic framing. Portable previews expose canonical names and argument kinds. Runtime probes and policy diagnostics omit user values and paths. Core remains on `net11.0` and does not launch a process.
+
+The Stage 3A media policy binds to the same pinned parser catalog and exact executable. Repeated sort calls and reset tokens travel through the resolved array in order. The media path requires one postprocessing marker in its owned workspace. Overlapping legacy registrations are rejected only for a job using the typed media scope. [Format selection](YTDLP-FORMAT-SELECTION.md) · [Container and tool ownership](YTDLP-CONTAINER-AND-REMUX.md)
 
 [Execution contract](YTDLP-EXECUTION-CONTRACT.md) · [Runtime evidence and refresh](YTDLP-RUNTIME-COMPATIBILITY.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)

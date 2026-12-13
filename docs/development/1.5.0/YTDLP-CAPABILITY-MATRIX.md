@@ -23,6 +23,18 @@ The Required tests column maps to the [test cards](TEST-STRATEGY.md#capability-m
 
 The generated inventory preserves the captured 1.4.1 behavior and planned routes. New job snapshots in 1.5.0 activate nine groups for scoped subtitles: manual and automatic write/negate, languages, format, conversion and managed embed/negate. The known Windows x64 binary enables the reviewed route. Fallback retains the advertised historical subset. Supported value grammars, artifacts and qualification limits are recorded separately. [Typed subtitle mapping](YTDLP-FIRST-TYPED-SLICE.md) · [Runtime evidence and catalog refresh](YTDLP-RUNTIME-COMPATIBILITY.md)
 
+### Stage 3A Windows activation
+
+Stage 3A activates 12 public groups on the reviewed Windows VOD target. Exact aliases use the existing pinned catalog. One-option group counts describe policy integration; qualification is per behavior and media case. [Stage 3A report](STAGE-3A-REPORT.md)
+
+| Policy | Groups | Evidence route |
+| --- | --- | --- |
+| Choice and repeated sort | `--format`, `--format-sort`, `--format-sort-reset` | MTD automatic remains an app-owned route. Native sorting selected one of two HLS variants after a fallback and reset. Exact ID selection ran on the MP4-to-MKV fixture. |
+| Format preference flags | `--format-sort-force`, `--no-format-sort-force`, `--prefer-free-formats`, `--no-prefer-free-formats` | Explicit typed opposing choices. The real sort fixture supplies force and no-free; the other directions are bounded by the same profile. A full container preference differential suite remains open. |
+| Container operations | `--merge-output-format`, `--remux-video` | One reviewed target each. Qualification probes a merged MKV, checks individual encoded stream hashes for MP4-to-MKV remux and verifies original stream retention after an incompatible WebM remux. |
+| Audio | `--extract-audio`, `--audio-format`, `--audio-quality` | One target and reviewed quality input. The real M4A case exercises extraction and source-stream preservation; additional audio outputs, bitrates, and VBR settings require per-codec media fixtures. |
+| Inventoried, pending managed activation | `--check-formats`, `--check-all-formats`, `--no-check-formats`, `--video-multistreams`, `--no-video-multistreams`, `--audio-multistreams`, `--no-audio-multistreams`, `--recode-video` | Advanced processing and output contracts remain open. No Windows Stage 3A route implies Android support. |
+
 ### Android Local and Remote capability profiles
 
 The generated rows below retain their Windows capture and route evidence. Reuse the canonical option identities and typed constraints on Android through Core. Add a separate build-qualified Android profile keyed by the packaged yt-dlp, CPython, FFmpeg/FFprobe, JS/EJS and optional dependencies, plus ABI, Android API, source and invocation context. Expose pending/unavailable reasons until #131 and #134 verify effects on a physical device. Auth, workspaces, public outputs and logs remain owned by the executing platform. A Remote Mode query uses the paired PC's published capabilities. When a chosen option is unavailable on the phone, keep the target and report the reason before admission. [Android runtime assessment](ANDROID-PLATFORM-ASSESSMENT.md#self-contained-runtime-feasibility-131)

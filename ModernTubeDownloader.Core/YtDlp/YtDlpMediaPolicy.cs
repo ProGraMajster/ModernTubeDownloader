@@ -1,0 +1,132 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+using ModernTubeDownloader.Models;
+
+namespace ModernTubeDownloader.Core.YtDlp;
+
+public enum YtDlpFormatMode { Mtd, FormatId, Native }
+public enum YtDlpAudioFormat { Best, Mp3, M4a, Aac, Opus, Flac, Wav, Vorbis, Alac }
+public enum YtDlpMediaContainer { Mp4, Mkv, Webm, Mov }
+
+public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd, string? Format = null,
+    string? SortProgram = null, bool? ForceSort = null, bool? PreferFree = null,
+    YtDlpMediaContainer? Merge = null, YtDlpMediaContainer? Remux = null,
+    YtDlpAudioFormat? Audio = null, string? AudioQuality = null)
+{
+    public static YtDlpMediaIntent Default { get; } = new();
+}
+
+public static partial class YtDlpMediaPolicy
+{
+    public const string Id = "mtd-windows-media-v1";
+    public static YtDlpOptionCatalog Catalog => YtDlpOptionCatalog.ReviewedLegacy;
+    private static readonly ImmutableHashSet<YtDlpOperation> contexts = [YtDlpOperation.Vod];
+    private static readonly ImmutableDictionary<string, YtDlpOptionPolicy> options =
+        new Dictionary<string, YtDlpOptionPolicy>(StringComparer.Ordinal)
+        {
+            ["--format"] = TextPolicy(),
+            ["--format-sort"] = new([YtDlpArgumentKind.Text], contexts, Repeatable: true),
+            ["--format-sort-reset"] = new([], contexts, Repeatable: true),
+            ["--format-sort-force"] = new([], contexts, ChoiceGroup: "force"),
+            ["--no-format-sort-force"] = new([], contexts, ChoiceGroup: "force"),
+            ["--prefer-free-formats"] = new([], contexts, ChoiceGroup: "free"),
+            ["--no-prefer-free-formats"] = new([], contexts, ChoiceGroup: "free"),
+            ["--merge-output-format"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
+            ["--remux-video"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
+            ["--extract-audio"] = new([], contexts, RequiredTools: YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe),
+            ["--audio-format"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"]),
+            ["--audio-quality"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"])
+        }.ToImmutableDictionary(StringComparer.Ordinal);
+
+    public static IReadOnlySet<string> OptionNames { get; } = options.Keys.ToFrozenSet(StringComparer.Ordinal);
+    public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) || name is
+        "--recode-video" or "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
+        "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats";
+
+    public static YtDlpMediaIntent? Freeze(YtDlpMediaIntent? intent)
+    {
+        if (intent is null) return null;
+        var format = BlankToNull(intent.Format);
+        var sorting = BlankToNull(intent.SortProgram);
+        var quality = BlankToNull(intent.AudioQuality)?.ToUpperInvariant();
+        if (!Enum.IsDefined(intent.Mode) || !Defined(intent.Merge) || !Defined(intent.Remux) || !Defined(intent.Audio))
+            throw new ArgumentException("MediaOptions.InvalidChoice");
+        if (intent.Mode switch
+            {
+                YtDlpFormatMode.Mtd => format is not null,
+                YtDlpFormatMode.FormatId => format is null or { Length: > 80 } || !FormatId().IsMatch(format),
+                _ => format is null or { Length: > 240 } || !Selection().IsMatch(format) ||
+                    format.Split('/', '+').Any(term => term.Split('[', 2)[0].TrimEnd('*') is "all" or "mergeall")
+            }) throw new ArgumentException("MediaOptions.InvalidFormat");
+        if (intent.Mode != YtDlpFormatMode.Native && (sorting is not null || intent.ForceSort is not null || intent.PreferFree is not null))
+            throw new ArgumentException("MediaOptions.SortRequiresNative");
+        if (sorting is { Length: > 320 } || sorting is not null &&
+            sorting.Split(';', StringSplitOptions.TrimEntries).Any(part => part != "reset" &&
+                part.Split(',', StringSplitOptions.TrimEntries).Any(field => !SortField().IsMatch(field))))
+            throw new ArgumentException("MediaOptions.InvalidSort");
+        if (intent.Audio is null && quality is not null || intent.Audio is not null && (intent.Merge is not null || intent.Remux is not null))
+            throw new ArgumentException("MediaOptions.AudioConflict");
+        if (quality is not null && (!Quality().IsMatch(quality) || quality.EndsWith('K') &&
+                (!int.TryParse(quality.AsSpan(0, quality.Length - 1), out var rate) || rate is < 16 or > 1024)))
+            throw new ArgumentException("MediaOptions.InvalidQuality");
+        if (quality is not null && (intent.Audio is YtDlpAudioFormat.Flac or YtDlpAudioFormat.Alac or YtDlpAudioFormat.Wav ||
+                intent.Audio == YtDlpAudioFormat.Opus && !quality.EndsWith('K')))
+            throw new ArgumentException("MediaOptions.QualityForCodec");
+        var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality };
+        return normalized == YtDlpMediaIntent.Default ? null : normalized;
+    }
+
+    public static YtDlpOptionResolution Resolve(YtDlpMediaIntent intent, YtDlpConfigurationLevel level,
+        YtDlpRuntimeIdentity runtime, YtDlpToolRequirement available, string? mtdFormat)
+    {
+        intent = Freeze(intent) ?? throw new ArgumentException("MediaOptions.InvalidChoice");
+        var input = ImmutableArray.CreateBuilder<YtDlpOptionInput>();
+        var selector = intent.Mode switch
+        {
+            YtDlpFormatMode.Mtd => mtdFormat,
+            // Bare tokens such as mp4 and best are interpreted as native selectors.
+            YtDlpFormatMode.FormatId => $"b*[format_id={intent.Format}]",
+            _ => intent.Format
+        };
+        if (selector is not null) input.Add(Text("--format", selector));
+        foreach (var step in intent.SortProgram?.Split(';', StringSplitOptions.TrimEntries) ?? [])
+            input.Add(step == "reset" ? Toggle("--format-sort-reset") : Text("--format-sort", step));
+        if (intent.ForceSort is { } force) input.Add(Toggle(force ? "--format-sort-force" : "--no-format-sort-force"));
+        if (intent.PreferFree is { } free) input.Add(Toggle(free ? "--prefer-free-formats" : "--no-prefer-free-formats"));
+        if (intent.Merge is { } merge) input.Add(Text("--merge-output-format", Name(merge)));
+        if (intent.Remux is { } remux) input.Add(Text("--remux-video", Name(remux)));
+        if (intent.Audio is { } audio)
+        {
+            input.Add(Toggle("--extract-audio"));
+            input.Add(Text("--audio-format", Name(audio)));
+            if (intent.AudioQuality is { } quality) input.Add(Text("--audio-quality", quality));
+        }
+        var values = input.ToImmutable();
+        var profile = new YtDlpCapabilityProfile(ExecutionTarget.Local, Catalog.Identity, runtime, available, options);
+        return YtDlpOptionResolver.Resolve(Catalog, profile, runtime, ExecutionTarget.Local,
+            YtDlpOperationContract.For(YtDlpOperation.Vod, requiresFfmpeg: true),
+            At(YtDlpConfigurationLevel.Defaults), At(YtDlpConfigurationLevel.Global),
+            At(YtDlpConfigurationLevel.Preset), At(YtDlpConfigurationLevel.Job));
+
+        ImmutableArray<YtDlpOptionInput> At(YtDlpConfigurationLevel source) => source == level ? values : [];
+    }
+
+    public static string Name<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
+    private static bool Defined<T>(T? value) where T : struct, Enum => value is null || Enum.IsDefined(value.Value);
+    private static string? BlankToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static YtDlpOptionPolicy TextPolicy(YtDlpToolRequirement tools = YtDlpToolRequirement.None) =>
+        new([YtDlpArgumentKind.Text], contexts, RequiredTools: tools);
+    private static YtDlpOptionInput Text(string spelling, string value) => new(spelling, [new YtDlpArgument.Text(value)]);
+    private static YtDlpOptionInput Toggle(string spelling) => new(spelling, []);
+
+    private const string Term = @"[a-zA-Z0-9][a-zA-Z0-9._-]*\*?(?:\[(?:(?:height|width|fps|tbr|abr|vbr)(?:<=|>=|=|<|>)[0-9]{1,6}(?:\.[0-9]{1,3})?|(?:vcodec|acodec|ext|language|dynamic_range)(?:=|!=|\^=)[a-zA-Z0-9._-]{1,30})\])*";
+    [GeneratedRegex(@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FormatId();
+    [GeneratedRegex(@"\A" + Term + "(?:\\+" + Term + ")?(?:/" + Term + "(?:\\+" + Term + ")?)*\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Selection();
+    [GeneratedRegex(@"\A\+?(?:res|width|height|fps|br|tbr|vbr|abr|asr|channels|vcodec|acodec|codec|hdr|lang|quality|ext|vext|aext|size|filesize|fs_approx|proto|source|id|hasvid|hasaud|ie_pref)(?:[:~][a-zA-Z0-9._-]{1,20})?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex SortField();
+    [GeneratedRegex(@"\A(?:[0-9](?:\.[0-9]{1,2})?|10(?:\.0{1,2})?|[0-9]{2,4}K)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Quality();
+}
