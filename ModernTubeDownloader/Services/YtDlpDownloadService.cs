@@ -49,6 +49,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             "--no-overwrites"
         };
         if (media?.Intent.Output is null) arguments.Add("--no-mtime");
+        if (liveStartPolicy is null && media?.Intent.Workflow?.Transfer is null)
+            arguments.Add("--abort-on-unavailable-fragments");
 
         if (liveStartPolicy is { } policy)
         {
@@ -86,7 +88,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         ]);
         var legacy = legacyArguments ?? settings.Current.CustomYtDlpArguments;
         if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy,
-            media.Intent.Output is not null || media.Intent.Postprocess?.EmbedCover == true, media.Intent.Postprocess is not null))
+            media.Intent.Output is not null || media.Intent.Postprocess?.EmbedCover == true, media.Intent.Postprocess is not null,
+            media.Intent.Workflow))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
         var composed = YtDlpInvocationComposer.Compose(arguments, legacy,
             suffix, sourceUrl);

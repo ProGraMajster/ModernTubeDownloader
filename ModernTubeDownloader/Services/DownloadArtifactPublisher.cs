@@ -36,6 +36,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         var journal = await AtomicJsonFile.ReadAsync<Journal>(path, token).ConfigureAwait(false);
         if (journal is null) return null;
         if (journal.Version != Version || journal.JobId != item.Id || journal.SessionId != item.JobSessionId ||
+            journal.Partial && journal.Archive is not null ||
             journal.Entries.Length is 0 or > 100 || journal.Entries.Count(entry => entry.Artifact.Kind == DownloadArtifactKind.PrimaryMedia) != 1)
             throw new InvalidDataException("OutputOptions.InvalidJournal");
         using var gate = await gates.AcquireAsync(journal.Destination, token).ConfigureAwait(false);
@@ -44,8 +45,9 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     internal async Task<DownloadArtifact[]> PublishAsync(DownloadQueueItem item, string workspace, string destination,
         string relativeName, IReadOnlyList<ArtifactInput> inputs, bool preserveMtime, FileConflictBehavior conflict,
-        CancellationToken token, DownloadArchiveReceipt? archive = null)
+        CancellationToken token, DownloadArchiveReceipt? archive = null, bool partial = false)
     {
+        if (partial && archive is not null) throw new InvalidDataException("Transfer.PartialArchive");
         var full = Path.GetFullPath(Path.Combine(destination, relativeName));
         if (!OrganizerPathSafety.IsWithin(full, destination) || full.Length > 240 || inputs.Count is 0 or > 100 ||
             inputs.Count(input => input.Kind == DownloadArtifactKind.PrimaryMedia && input.Required) != 1)
@@ -89,7 +91,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 final, stamp.Bytes, stamp.Hash), input.Source, stage, mtime));
         }
 
-        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive);
+        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
     }
@@ -195,6 +197,12 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     private string JournalPath(DownloadQueueItem item) => Path.Combine(paths.RootDirectory, "publications", $"{item.Id:N}-{item.JobSessionId:N}.json");
 
+    internal async Task<bool> IsPartialPublicationAsync(DownloadQueueItem item, CancellationToken token)
+    {
+        var journal = await AtomicJsonFile.ReadAsync<Journal>(JournalPath(item), token).ConfigureAwait(false);
+        return journal?.Partial == true;
+    }
+
     internal async Task<DownloadArchiveReceipt?> ReadCompletedArchiveReceiptAsync(DownloadQueueItem item, CancellationToken token)
     {
         var journal = await AtomicJsonFile.ReadAsync<Journal>(JournalPath(item), token).ConfigureAwait(false);
@@ -246,6 +254,6 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
     }
 
     private sealed record Journal(int Version, Guid JobId, Guid SessionId, string Workspace, string Destination, Entry[] Entries,
-        DownloadArchiveReceipt? Archive = null);
+        DownloadArchiveReceipt? Archive = null, bool Partial = false);
     private sealed record Entry(DownloadArtifact Artifact, string? Source, string? Stage, DateTime? Mtime);
 }

@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using ModernTubeDownloader.Models;
 
@@ -49,12 +50,22 @@ public static partial class YtDlpMediaPolicy
             ["--force-keyframes-at-cuts"] = new([], contexts, ChoiceGroup: "keyframes"),
             ["--no-force-keyframes-at-cuts"] = new([], contexts, ChoiceGroup: "keyframes"),
             ["--no-sponsorblock"] = new([], contexts),
-            ["--sponsorblock-chapter-title"] = TextPolicy()
+            ["--sponsorblock-chapter-title"] = TextPolicy(),
+            ["--concurrent-fragments"] = TextPolicy(), ["--limit-rate"] = TextPolicy(), ["--throttled-rate"] = TextPolicy(),
+            ["--retries"] = TextPolicy(), ["--file-access-retries"] = TextPolicy(), ["--fragment-retries"] = TextPolicy(),
+            ["--retry-sleep"] = new([YtDlpArgumentKind.Text], contexts, Repeatable: true), ["--buffer-size"] = TextPolicy(),
+            ["--http-chunk-size"] = TextPolicy(),
+            ["--resize-buffer"] = FlagPolicy("resize"), ["--no-resize-buffer"] = FlagPolicy("resize"),
+            ["--skip-unavailable-fragments"] = FlagPolicy("missing"), ["--abort-on-unavailable-fragments"] = FlagPolicy("missing"),
+            ["--keep-fragments"] = FlagPolicy("keep"), ["--no-keep-fragments"] = FlagPolicy("keep"),
+            ["--continue"] = FlagPolicy("continue"), ["--no-continue"] = FlagPolicy("continue"),
+            ["--part"] = FlagPolicy("part"), ["--no-part"] = FlagPolicy("part"),
+            ["--hls-use-mpegts"] = FlagPolicy("hls-ts"), ["--no-hls-use-mpegts"] = FlagPolicy("hls-ts")
         }.ToImmutableDictionary(StringComparer.Ordinal);
 
     public static IReadOnlySet<string> OptionNames { get; } = options.Keys.ToFrozenSet(StringComparer.Ordinal);
     public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) && !OwnsOutputOption(name) &&
-        !YtDlpPostprocessPolicy.OwnsOption(name) || name is
+        !YtDlpPostprocessPolicy.OwnsOption(name) && !YtDlpTransferPolicy.OwnsOption(name) || name is
         "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
         "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats" or
         "--keep-video" or "--no-keep-video";
@@ -154,6 +165,24 @@ public static partial class YtDlpMediaPolicy
             if (post.DisableSponsorBlock) input.Add(Toggle("--no-sponsorblock"));
             if (post.SponsorChapterTitle is { } title) input.Add(Text("--sponsorblock-chapter-title", title));
         }
+        if (intent.Workflow?.Transfer is { } transfer)
+        {
+            AddNumber("--concurrent-fragments", transfer.ConcurrentFragments);
+            AddNumber("--limit-rate", transfer.RateBytes);
+            AddNumber("--throttled-rate", transfer.ThrottledBytes);
+            AddNumber("--retries", transfer.HttpRetries);
+            AddNumber("--file-access-retries", transfer.FileRetries);
+            AddNumber("--fragment-retries", transfer.FragmentRetries);
+            AddNumber("--buffer-size", transfer.BufferBytes);
+            AddNumber("--http-chunk-size", transfer.HttpChunkBytes);
+            foreach (var delay in YtDlpTransferPolicy.RetryExpressions(transfer.RetrySleep)) input.Add(Text("--retry-sleep", delay));
+            AddChoice(transfer.ResizeBuffer, "--resize-buffer", "--no-resize-buffer");
+            AddChoice(transfer.SkipMissingFragments ?? false, "--skip-unavailable-fragments", "--abort-on-unavailable-fragments");
+            AddChoice(transfer.KeepFragments, "--keep-fragments", "--no-keep-fragments");
+            AddChoice(transfer.Part == false ? false : transfer.Continue, "--continue", "--no-continue");
+            AddChoice(transfer.Part, "--part", "--no-part");
+            AddChoice(transfer.HlsMpegTs, "--hls-use-mpegts", "--no-hls-use-mpegts");
+        }
         var values = input.ToImmutable();
         var profile = new YtDlpCapabilityProfile(ExecutionTarget.Local, Catalog.Identity, runtime, available, options);
         return YtDlpOptionResolver.Resolve(Catalog, profile, runtime, ExecutionTarget.Local,
@@ -162,6 +191,16 @@ public static partial class YtDlpMediaPolicy
             At(YtDlpConfigurationLevel.Preset), At(YtDlpConfigurationLevel.Job));
 
         ImmutableArray<YtDlpOptionInput> At(YtDlpConfigurationLevel source) => source == level ? values : [];
+
+        void AddNumber(string name, long? number)
+        {
+            if (number is { } value) input.Add(Text(name, value.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        void AddChoice(bool? choice, string positive, string negative)
+        {
+            if (choice is { } enabled) input.Add(Toggle(enabled ? positive : negative));
+        }
     }
 
     public static string Name<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
@@ -169,6 +208,7 @@ public static partial class YtDlpMediaPolicy
     private static string? BlankToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static YtDlpOptionPolicy TextPolicy(YtDlpToolRequirement tools = YtDlpToolRequirement.None) =>
         new([YtDlpArgumentKind.Text], contexts, RequiredTools: tools);
+    private static YtDlpOptionPolicy FlagPolicy(string group) => new([], contexts, ChoiceGroup: group);
     private static YtDlpOptionInput Text(string spelling, string value) => new(spelling, [new YtDlpArgument.Text(value)]);
     private static YtDlpOptionInput Toggle(string spelling) => new(spelling, []);
 

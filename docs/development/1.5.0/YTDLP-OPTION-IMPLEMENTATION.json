@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--retries --retry-sleep --continue --no-continue --part",
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "evidence": ["YTDLP-RETRY-AND-RESUME.md"],
+      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
+    },
+    {
+      "groups": "--concurrent-fragments --limit-rate --throttled-rate --file-access-retries --fragment-retries --buffer-size --resize-buffer --no-resize-buffer --http-chunk-size --skip-unavailable-fragments --abort-on-unavailable-fragments --keep-fragments --no-keep-fragments --no-part --hls-use-mpegts --no-hls-use-mpegts",
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-DOWNLOAD-CONTROLS.md", "YTDLP-RETRY-AND-RESUME.md"],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
+    },
+    {
       "groups": "--write-subs --no-write-subs --write-auto-subs --no-write-auto-subs --sub-langs --sub-format --convert-subs --embed-subs --no-embed-subs",
       "status": "typed-real-representative",
       "stage": "2B",

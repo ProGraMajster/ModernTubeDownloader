@@ -1,4 +1,5 @@
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Services;
@@ -226,7 +227,8 @@ public sealed class QueueProcessor : IDisposable
         var executionStarted = false;
         try
         {
-            var maxAttempts = settings.Current.RetryFailedDownloads
+            var transfer = YtDlpJobOptions.MediaForEditing(item)?.Workflow?.Transfer;
+            var maxAttempts = settings.Current.RetryFailedDownloads && !YtDlpTransferPolicy.ControlsRetries(transfer)
                 ? 1 + settings.Current.AdditionalRetryAttempts : 1;
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
@@ -237,7 +239,8 @@ public sealed class QueueProcessor : IDisposable
                     current.AttemptCount = attempt;
                     current.MaximumAttempts = maxAttempts;
                     current.RetryDelaySeconds = 0;
-                    if (!settings.Current.ResumeInterruptedDownloads) current.TemporaryFiles.Clear();
+                    if (transfer?.Part == false || !(transfer?.Continue ?? settings.Current.ResumeInterruptedDownloads))
+                        current.TemporaryFiles.Clear();
                     current.FinalFile = null;
                     current.ProgressPercent = 0;
                 }, true);

@@ -4,7 +4,8 @@ using ModernTubeDownloader.Utilities;
 namespace ModernTubeDownloader.Services;
 
 internal sealed record YtDlpSubtitleInvocation(YtDlpJobSnapshot Snapshot, string? Format);
-internal sealed record YtDlpMediaInvocation(YtDlpMediaIntent Intent, YtDlpConfigurationLevel Level, string? MtdFormat);
+internal sealed record YtDlpMediaInvocation(YtDlpMediaIntent Intent, YtDlpConfigurationLevel Level, string? MtdFormat,
+    string? TransferWorkspace = null);
 
 internal static class YtDlpInvocationComposer
 {

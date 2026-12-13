@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ModernTubeDownloader.Authentication;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
@@ -51,15 +52,20 @@ public sealed class DownloadJobExecutor(
             using var archiveClaim = recoveredArchive is null ? null : await archives.ClaimAsync(recoveredArchive.Name,
                 recoveredArchive.Identity, cancellationToken).ConfigureAwait(false);
             await RecordCompletionAsync(item, update, primary.Path!, recoveredDuration, item.RequestedRange ?? MediaTimeRange.Full,
-                recoveredWarnings, resumed, recoveredArchive).ConfigureAwait(false);
+                recoveredWarnings, resumed, recoveredArchive,
+                await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
             return;
         }
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
-        var media = savedMedia is not null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default ? null : savedMedia;
+        var transfer = savedMedia?.Workflow?.Transfer;
+        var media = savedMedia is not null && transfer is null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
+            ? null : savedMedia;
         var typedOutput = media?.Output;
         var archiveIntent = savedMedia?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled } savedArchive ? savedArchive : null;
+        var partial = transfer?.SkipMissingFragments ?? CommandLineArgumentTokenizer.AllowsMissingFragments(legacy.Value);
+        if (partial && archiveIntent is not null) throw new InvalidDataException("Transfer.PartialArchive");
         var subtitleOptions = optionSnapshot?.Subtitles.ToOptions() ?? item.SubtitleOptions ?? new();
         // A list owns its accepted destination for every retry/restart. Legacy jobs
         // still use the global folder, captured once for this execution attempt.
@@ -149,16 +155,23 @@ public sealed class DownloadJobExecutor(
         // the old partial data.
         var formatKey = $"{selection.VideoFormatId}|{selection.AudioFormatId}|{selection.AudioOnly}";
         if (media is not null) formatKey += "|" + JsonSerializer.Serialize(media, JsonDefaults.Options);
-        var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..12];
+        if (transfer is not null)
+            formatKey += "|" + JsonSerializer.Serialize(new { item.SourceUrl, item.VideoId, item.YtDlpOptionSnapshot, item.RequestedRange },
+                JsonDefaults.Options);
+        var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..(transfer is null ? 12 : 32)];
+        var mayResume = transfer is null ? settings.Current.ResumeInterruptedDownloads :
+            transfer.Part != false && (transfer.Continue ?? settings.Current.ResumeInterruptedDownloads) &&
+            (settings.Current.CookieSource == AuthenticationSource.None ||
+                settings.Current.CookieSource is null && !settings.Current.UseCookieFile);
         var sessionRoot = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
-        var attemptDirectory = settings.Current.ResumeInterruptedDownloads
+        var attemptDirectory = mayResume
             ? Path.Combine(sessionRoot, $"formats-{formatHash}")
             : Path.Combine(sessionRoot, $"attempt-{item.AttemptCount:D2}-{Guid.NewGuid():N}");
-        var resumablePart = settings.Current.ResumeInterruptedDownloads && Directory.Exists(attemptDirectory) &&
-            Directory.EnumerateFiles(attemptDirectory, "*.part", SearchOption.AllDirectories).Any();
+        var partialDirectory = media is null ? attemptDirectory : Path.Combine(attemptDirectory, "managed");
+        var resumablePart = mayResume && Directory.Exists(partialDirectory) && Directory.EnumerateFiles(partialDirectory, "*.part").Any();
         logger.Info($"VOD workspace QueueItemId={item.Id} JobSessionId={item.JobSessionId} " +
             $"ResumePossible={resumablePart} ResumeReason={(resumablePart ? "MatchingFormatPartial" :
-                settings.Current.ResumeInterruptedDownloads ? "NoMatchingFormatPartial" : "DisabledBySetting")} " +
+                mayResume ? "NoMatchingFormatPartial" : "DisabledByPolicy")} " +
             $"FormatKey={formatHash} Attempt={item.AttemptCount}");
         Directory.CreateDirectory(attemptDirectory);
         var container = FfmpegService.ChooseContainer(selection, item.PreferredVideoContainer);
@@ -183,8 +196,14 @@ public sealed class DownloadJobExecutor(
                 var mtdFormat = media.Mode != YtDlpFormatMode.Mtd ? null : extracting && selection.AudioFormatId is not null
                     ? selection.AudioFormatId : string.Join('+', selection.FormatIds);
                 if (mtdFormat == "") throw new InvalidDataException("MediaOptions.InvalidFormat");
-                var request = new YtDlpMediaInvocation(media, optionSnapshot!.MediaProvenance!.Value, mtdFormat);
-                videoFile = await downloader.DownloadMediaAsync(item.SourceUrl, request, Path.Combine(attemptDirectory, "managed"),
+                var workspace = Path.Combine(attemptDirectory, "managed");
+                var invocationIntent = transfer is null ? media : media with
+                {
+                    Workflow = media.Workflow! with { Transfer = transfer with { Continue = mayResume } }
+                };
+                var request = new YtDlpMediaInvocation(invocationIntent, optionSnapshot!.MediaProvenance!.Value, mtdFormat,
+                    transfer is not null && mayResume ? workspace : null);
+                videoFile = await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace,
                     CreateDownloadProgress(update, status, "Downloading media"), cancellationToken, requestedRange,
                     sponsorBlock, legacy.Value).ConfigureAwait(false);
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
@@ -352,9 +371,10 @@ public sealed class DownloadJobExecutor(
 
             var keepSubtitleSidecars = subtitleFiles.Count > 0 &&
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
+            var usesJournal = typedOutput is not null || archiveReceipt is not null || partial && optionSnapshot is { SchemaVersion: 6 };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
-            if (typedOutput is not null || archiveReceipt is not null)
+            if (usesJournal)
             {
                 var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
                     ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
@@ -367,7 +387,7 @@ public sealed class DownloadJobExecutor(
                     cancellationToken).ConfigureAwait(false);
                 if (typedOutput?.PreserveMtime == true) File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(sourceForName));
                 artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, [.. inputs, .. chapterFiles],
-                    typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt).ConfigureAwait(false);
+                    typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt, partial).ConfigureAwait(false);
                 finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
                 completionWarnings.AddRange(artifacts.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                     .Select(artifact => $"could not save {artifact.Kind}"));
@@ -444,13 +464,13 @@ public sealed class DownloadJobExecutor(
             }
 
             var postProcessing = await DownloadPostProcessor.ProcessAsync(finalPath, item, settings.Current, logger,
-                error => storage?.Report(error), metadataAlreadyOwned: typedOutput is not null || archiveReceipt is not null).ConfigureAwait(false);
+                error => storage?.Report(error), metadataAlreadyOwned: usesJournal).ConfigureAwait(false);
             completionWarnings.AddRange(postProcessing.Warnings);
 
-            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt)
+            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt, partial)
                 .ConfigureAwait(false);
 
-            if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && storage?.State.IsBlocked != true)
+            if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && transfer?.KeepFragments != true && storage?.State.IsBlocked != true)
                 TryDeleteAttemptDirectory(attemptDirectory);
         }
         catch (OperationCanceledException) { throw; }
@@ -468,7 +488,7 @@ public sealed class DownloadJobExecutor(
 
     private async Task RecordCompletionAsync(DownloadQueueItem item, Action<Action<DownloadQueueItem>, bool> update,
         string finalPath, double? finalDuration, MediaTimeRange requestedRange, List<string> completionWarnings,
-        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt)
+        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt, bool partial)
     {
         var completedAt = DateTimeOffset.Now;
         try
@@ -482,13 +502,13 @@ public sealed class DownloadJobExecutor(
                 QualityPreset.Find(item.QualityPresetId).DisplayName,
                 finalPath,
                 completedAt,
-                "Completed",
+                partial ? "Partial" : "Completed",
                 item.ThumbnailUrl,
                 item.QualityPresetId,
                 item.PlaylistId,
                 item.PlaylistTitle,
                 item.PlaylistIndex,
-                requestedRange, DurationSeconds: finalDuration,
+                requestedRange, DurationSeconds: finalDuration, WasPartial: partial,
                 FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger))
             { Artifacts = artifacts is null ? null : [.. artifacts] }, CancellationToken.None).ConfigureAwait(false);
         }
@@ -504,9 +524,11 @@ public sealed class DownloadJobExecutor(
         // VOD and LIVE share History: terminal observers must see the saved output record.
         update(queueItem =>
         {
-            queueItem.Status = DownloadStatus.Completed;
-            queueItem.StatusMessage = completionWarnings.Count == 0 ? "Completed" : $"Completed ({string.Join(", ", completionWarnings)})";
-            queueItem.StatusMessageKey = completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings";
+            queueItem.Status = partial ? DownloadStatus.Partial : DownloadStatus.Completed;
+            queueItem.StatusMessage = partial ? "Potentially incomplete: missing fragments were allowed" :
+                completionWarnings.Count == 0 ? "Completed" : $"Completed ({string.Join(", ", completionWarnings)})";
+            queueItem.StatusMessageKey = partial ? "Transfer.PotentiallyIncomplete" :
+                completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings";
             queueItem.HasPostProcessingWarnings = completionWarnings.Count != 0;
             queueItem.ProgressPercent = 100;
             queueItem.FinalFile = finalPath;

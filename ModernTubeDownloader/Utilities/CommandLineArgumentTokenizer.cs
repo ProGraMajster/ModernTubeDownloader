@@ -45,6 +45,9 @@ public static class CommandLineArgumentTokenizer
     {
         // Resolve aliases to their shared optparse option identity, never echo an attached credential.
         if (group.Spellings.Any(ForbiddenOptions.Contains)) throw Reject("managed:" + group.Name);
+        if (group.Name is "--retries" or "--file-access-retries" or "--fragment-retries" or "--extractor-retries" &&
+            string.Equals(value, "infinite", StringComparison.OrdinalIgnoreCase))
+            throw Reject("unbounded-retries");
         if (group.Spellings.Contains("--add-headers", StringComparer.Ordinal) || group.Spellings.Contains("--add-header", StringComparer.Ordinal))
         {
             var name = (value ?? "").Split(':', 2)[0].Trim();
@@ -63,6 +66,17 @@ public static class CommandLineArgumentTokenizer
         return partial;
     }
 
+    internal static bool AllowsMissingFragments(string? commandLine)
+    {
+        var allow = false;
+        Parse(commandLine, (option, _) =>
+        {
+            if (option == "--skip-unavailable-fragments") allow = true;
+            if (option == "--abort-on-unavailable-fragments") allow = false;
+        });
+        return allow;
+    }
+
     internal static bool UsesMediaOptions(string? commandLine, bool ownsOutput = false, bool ownsPostprocess = false, YtDlpWorkflowIntent? workflow = null)
     {
         var collision = false;
@@ -70,7 +84,8 @@ public static class CommandLineArgumentTokenizer
             ownsOutput && YtDlpMediaPolicy.OwnsOutputOption(option) ||
             (ownsOutput || ownsPostprocess) && YtDlpPostprocessPolicy.OwnsOption(option) ||
             workflow?.Selection is not null && YtDlpSelectionPolicy.OwnsOption(option) ||
-            workflow?.Archive is not null && YtDlpArchivePolicy.OwnsOption(option));
+            workflow?.Archive is not null && YtDlpArchivePolicy.OwnsOption(option) ||
+            workflow?.Transfer is not null && YtDlpTransferPolicy.OwnsOption(option));
         return collision;
     }
 

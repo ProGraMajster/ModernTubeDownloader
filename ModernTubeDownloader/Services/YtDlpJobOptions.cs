@@ -22,6 +22,9 @@ internal static class YtDlpJobOptions
         var snapshot = YtDlpSubtitlePolicy.Capture(options, level, legacy.Revision, legacy.IsActive);
         if (YtDlpMediaPolicy.Freeze(media) is { } frozen)
         {
+            if (frozen.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled } &&
+                (frozen.Workflow.Transfer?.SkipMissingFragments ?? Utilities.CommandLineArgumentTokenizer.AllowsMissingFragments(legacy.Value)))
+                throw new ArgumentException("Transfer.PartialArchive");
             if (Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value,
                 frozen.Output is not null || frozen.Postprocess?.EmbedCover == true, frozen.Postprocess is not null, frozen.Workflow))
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);

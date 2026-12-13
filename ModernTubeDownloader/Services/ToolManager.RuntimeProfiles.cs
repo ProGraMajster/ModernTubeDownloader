@@ -7,7 +7,7 @@ namespace ModernTubeDownloader.Services;
 public sealed partial class ToolManager
 {
     internal async Task<ToolUsageLease?> AcquireReviewedYtDlpAsync(string policy, YtDlpRuntimeVerifier verifier,
-        CancellationToken token)
+        CancellationToken token, string? requiredDigest = null)
     {
         await Start().WaitAsync(token).ConfigureAwait(false);
         await toolAdmission.WaitAsync(token).ConfigureAwait(false);
@@ -49,6 +49,8 @@ public sealed partial class ToolManager
                     {
                         handle = YtDlpRuntimeVerifier.OpenLeasedExecutable(probe);
                         var evidence = await verifier.InspectAsync(probe, handle, token, policy).ConfigureAwait(false);
+                        if (requiredDigest is not null && !string.Equals(evidence.Identity.Sha256, requiredDigest, StringComparison.OrdinalIgnoreCase))
+                            continue;
                         if (best is { } verified && ParseRuntimeVersion(evidence.Identity.Version) <=
                             ParseRuntimeVersion(verified.Evidence.Identity.Version)) continue;
                         best?.Handle.Dispose();

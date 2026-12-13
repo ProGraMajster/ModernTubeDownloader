@@ -1,6 +1,7 @@
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Organizer;
 
 namespace ModernTubeDownloader.Services;
 
@@ -71,8 +72,10 @@ public sealed class YtDlpProcessRunner(
     {
         var typedInvocation = subtitles is not null || media is not null;
         var requiredPolicy = media is not null ? YtDlpMediaPolicy.Id : subtitles is not null ? YtDlpSubtitlePolicy.Id : null;
+        var binding = media?.TransferWorkspace is { } workspace ? Path.Combine(workspace, ".mtd-runtime") : null;
+        var requiredDigest = binding is null ? null : ReadTransferBinding(binding);
         await using var tool = (requiredPolicy is not null
-                ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken).ConfigureAwait(false) : null)
+                ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken, requiredDigest).ConfigureAwait(false) : null)
             ?? (media is not null ? throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported)
                 : await AcquireAsync(ExternalToolKind.YtDlp, typedInvocation, cancellationToken).ConfigureAwait(false));
         await using var javaScriptRuntime = await AcquireAsync(ExternalToolKind.Deno, typedInvocation, cancellationToken).ConfigureAwait(false);
@@ -94,6 +97,14 @@ public sealed class YtDlpProcessRunner(
                 if (!available.HasFlag(YtDlpToolRequirement.Ffprobe))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable);
                 await ValidateMediaToolsAsync(ffmpeg!, media.Intent, cancellationToken).ConfigureAwait(false);
+                if (binding is not null && requiredDigest is null)
+                {
+                    if (runtime.Identity.Sha256 is not { Length: 64 } digest)
+                        throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
+                    await using var receipt = new FileStream(binding, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    await receipt.WriteAsync(System.Text.Encoding.ASCII.GetBytes(digest), cancellationToken).ConfigureAwait(false);
+                    receipt.Flush(flushToDisk: true);
+                }
             }
             authenticated.InsertRange(boundary, typed);
             boundary += typed.Count;
@@ -122,6 +133,23 @@ public sealed class YtDlpProcessRunner(
         }
         return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken,
             auth, structuredOutput).ConfigureAwait(false);
+    }
+
+    private static string? ReadTransferBinding(string binding)
+    {
+        if (OrganizerPathSafety.CheckAncestors(binding) is null)
+        {
+            if (Directory.Exists(Path.GetDirectoryName(binding)) && Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(binding)!).Any())
+                throw new InvalidDataException("Transfer.InvalidWorkspace");
+            return null;
+        }
+        using var file = new FileStream(binding, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (file.Length != 64) throw new InvalidDataException("Transfer.InvalidWorkspace");
+        Span<byte> bytes = stackalloc byte[64];
+        file.ReadExactly(bytes);
+        var digest = System.Text.Encoding.ASCII.GetString(bytes);
+        if (!digest.All(Uri.IsHexDigit)) throw new InvalidDataException("Transfer.InvalidWorkspace");
+        return digest;
     }
 
     private async Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, bool typedInvocation,

@@ -6,11 +6,11 @@
   "publicGroups": 250,
   "byStatus": {
     "baseline-scoped": 40,
-    "inventoried": 130,
+    "inventoried": 109,
     "managed-partial": 24,
     "managed-real-representative": 24,
-    "typed-integration": 10,
-    "typed-real-representative": 22
+    "typed-integration": 26,
+    "typed-real-representative": 27
   },
   "byStage": {
     "1.4.1": 40,
@@ -20,7 +20,8 @@
     "3B.2": 20,
     "3B.3": 16,
     "3C.1": 18,
-    "3C.2": 4
+    "3C.2": 4,
+    "3C.3": 21
   },
   "plannedUnavailable": 17,
   "reviewedExecutables": [
@@ -1363,182 +1364,225 @@
     "--concurrent-fragments": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--limit-rate": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--throttled-rate": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--retries": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "evidence": [
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--file-access-retries": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--fragment-retries": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--retry-sleep": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "evidence": [
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--skip-unavailable-fragments": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--abort-on-unavailable-fragments": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--keep-fragments": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--no-keep-fragments": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--buffer-size": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--resize-buffer": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--no-resize-buffer": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--http-chunk-size": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--playlist-random": {
       "targetRoute": "Typed",
@@ -1585,26 +1629,32 @@
     "--hls-use-mpegts": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--no-hls-use-mpegts": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--download-sections": {
       "targetRoute": "Direct",
@@ -2248,50 +2298,59 @@
     "--continue": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "evidence": [
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--no-continue": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "evidence": [
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--part": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3C.3",
+      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "evidence": [
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--no-part": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3C.3",
+      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-DOWNLOAD-CONTROLS.md",
+        "YTDLP-RETRY-AND-RESUME.md"
+      ],
+      "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--mtime": {
       "targetRoute": "Typed",
