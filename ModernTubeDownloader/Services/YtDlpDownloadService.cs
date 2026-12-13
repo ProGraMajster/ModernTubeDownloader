@@ -76,6 +76,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         if (!string.IsNullOrWhiteSpace(mergeOutputFormat))
             suffix.AddRange(["--merge-output-format", mergeOutputFormat]);
         if (media?.Intent.Recode is not null) suffix.Add("--keep-video");
+        if (media?.Intent.Postprocess?.EmbedCover == true) suffix.AddRange(["-o", "thumbnail:source.%(ext)s"]);
         if (formatId is not null) suffix.AddRange(["-f", formatId]);
         suffix.AddRange([
             "-P", outputDirectory,
@@ -84,7 +85,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             "--no-simulate"
         ]);
         var legacy = legacyArguments ?? settings.Current.CustomYtDlpArguments;
-        if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy, media.Intent.Output is not null))
+        if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy,
+            media.Intent.Output is not null || media.Intent.Postprocess?.EmbedCover == true, media.Intent.Postprocess is not null))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
         var composed = YtDlpInvocationComposer.Compose(arguments, legacy,
             suffix, sourceUrl);

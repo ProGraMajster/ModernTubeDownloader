@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "version": "2026.12.06",
+  "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
+  "implementation": [
+    {
+      "groups": "--write-subs --no-write-subs --write-auto-subs --no-write-auto-subs --sub-langs --sub-format --convert-subs --embed-subs --no-embed-subs",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    {
+      "groups": "--format --format-sort --format-sort-reset --merge-output-format --remux-video --extract-audio --audio-format --audio-quality",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    {
+      "groups": "--format-sort-force --no-format-sort-force --prefer-free-formats --no-prefer-free-formats",
+      "status": "typed-integration",
+      "stage": "3A",
+      "values": "Explicit complementary switches",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md"
+      ],
+      "limits": "Real fixture exercises force and no-free; differential testing remains open."
+    },
+    {
+      "groups": "--recode-video",
+      "status": "typed-real-representative",
+      "stage": "3B.1",
+      "values": "One target from MP4, MOV, MKV, WebM, AVI and FLV",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-RECODE-AND-CODEC-POLICY.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 to WebM verified; matching extension skips native recode. Hardware and conditional mappings deferred."
+    },
+    {
+      "groups": "--output --paths --output-na-placeholder --restrict-filenames --no-restrict-filenames --windows-filenames --trim-filenames",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    {
+      "groups": "--write-description --no-write-description --write-info-json --no-write-info-json --clean-info-json",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
+    },
+    {
+      "groups": "--mtime --no-mtime",
+      "status": "typed-integration",
+      "stage": "3B.2",
+      "values": "Carry source modification time or use current download timestamp",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md"
+      ],
+      "limits": "Native flags and staged-file propagation; upstream Last-Modified varies by source."
+    },
+    {
+      "groups": "--write-thumbnail --no-write-thumbnail --write-all-thumbnails --convert-thumbnails",
+      "status": "typed-real-representative",
+      "stage": "3B.2",
+      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+    },
+    {
+      "groups": "--write-link --write-url-link",
+      "status": "managed-partial",
+      "stage": "3B.2",
+      "values": "Windows URL shortcut for a recognized public YouTube watch ID",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Loopback fixture verifies safe refusal. Separate live shortcut-open check remains."
+    },
+    {
+      "groups": "--embed-thumbnail --no-embed-thumbnail --embed-metadata --no-embed-metadata --parse-metadata --replace-in-metadata",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    {
+      "groups": "--embed-chapters --no-embed-chapters --split-chapters --no-split-chapters",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
+    },
+    {
+      "groups": "--remove-chapters --no-remove-chapters",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to eight numeric MP4 removal intervals with explicit re-encoding consent",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Native numeric-only removal was a no-op on the pinned fixture. Managed removal verifies duration and excludes subtitles or remux."
+    },
+    {
+      "groups": "--force-keyframes-at-cuts --no-force-keyframes-at-cuts",
+      "status": "typed-integration",
+      "stage": "3B.3",
+      "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
+    },
+    {
+      "groups": "--no-sponsorblock --sponsorblock-chapter-title",
+      "status": "typed-integration",
+      "stage": "3B.3",
+      "values": "Explicit disable and literal title with category/name tokens",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md"
+      ],
+      "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
+    }
+  ]
+}

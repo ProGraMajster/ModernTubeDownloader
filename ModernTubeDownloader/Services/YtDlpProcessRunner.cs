@@ -138,7 +138,7 @@ public sealed class YtDlpProcessRunner(
             auth, structuredOutput, Path.GetDirectoryName(ffmpegPath));
     }
 
-    private async Task ValidateMediaToolsAsync(ToolUsageLease ffmpeg, YtDlpMediaIntent intent, CancellationToken token)
+    internal async Task ValidateMediaToolsAsync(ToolUsageLease ffmpeg, YtDlpMediaIntent intent, CancellationToken token)
     {
         var (encoder, audioMuxer) = intent.Audio switch
         {

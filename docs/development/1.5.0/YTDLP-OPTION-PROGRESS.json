@@ -1,0 +1,3279 @@
+{
+  "schemaVersion": 1,
+  "version": "2026.12.06",
+  "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
+  "catalog": "YTDLP-CAPABILITY-MATRIX.md#generated-inventory",
+  "publicGroups": 250,
+  "byStatus": {
+    "baseline-scoped": 40,
+    "inventoried": 152,
+    "managed-partial": 2,
+    "managed-real-representative": 24,
+    "typed-integration": 10,
+    "typed-real-representative": 22
+  },
+  "byStage": {
+    "1.4.1": 40,
+    "2B": 9,
+    "3A": 12,
+    "3B.1": 1,
+    "3B.2": 20,
+    "3B.3": 16
+  },
+  "groups": {
+    "--help": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--version": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--update": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-update": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--update-to": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ignore-errors": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-abort-on-error": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--abort-on-error": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--list-extractors": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--extractor-descriptions": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--use-extractors": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--default-search": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ignore-config": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-config-locations": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--config-locations": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--plugin-dirs": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-plugin-dirs": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--js-runtimes": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-js-runtimes": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--remote-components": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-remote-components": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--flat-playlist": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-flat-playlist": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--live-from-start": {
+      "targetRoute": "Direct",
+      "targetContext": "LIVE and explicit capture",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "LIVE and explicit capture",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-live-from-start": {
+      "targetRoute": "Direct",
+      "targetContext": "LIVE and explicit capture",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "LIVE and explicit capture",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--wait-for-video": {
+      "targetRoute": "Managed",
+      "targetContext": "LIVE only",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "LIVE only",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-wait-for-video": {
+      "targetRoute": "Managed",
+      "targetContext": "LIVE only",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "LIVE only",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--mark-watched": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-mark-watched": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--color": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--compat-options": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--alias": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--preset-alias": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--proxy": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--socket-timeout": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local network profile",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--source-address": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--impersonate": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--list-impersonate-targets": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--force-ipv4": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--force-ipv6": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--enable-file-urls": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--geo-verification-proxy": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--xff": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--playlist-items": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--min-filesize": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--max-filesize": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--date": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--datebefore": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--dateafter": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--match-filters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-match-filters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--break-match-filters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-break-match-filters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-playlist": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--yes-playlist": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--age-limit": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--download-archive": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-download-archive": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--max-downloads": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--break-on-existing": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-break-on-existing": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--break-per-input": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-break-per-input": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--skip-playlist-after-errors": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--username": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--password": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--twofactor": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--netrc": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--netrc-location": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--netrc-cmd": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--video-password": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ap-mso": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ap-username": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ap-password": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ap-list-mso": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--client-certificate": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--client-certificate-key": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--client-certificate-password": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--format": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--format-sort": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--format-sort-reset": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--format-sort-force": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3A",
+      "values": "Explicit complementary switches",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md"
+      ],
+      "limits": "Real fixture exercises force and no-free; differential testing remains open."
+    },
+    "--no-format-sort-force": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3A",
+      "values": "Explicit complementary switches",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md"
+      ],
+      "limits": "Real fixture exercises force and no-free; differential testing remains open."
+    },
+    "--video-multistreams": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-video-multistreams": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--audio-multistreams": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-audio-multistreams": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--prefer-free-formats": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3A",
+      "values": "Explicit complementary switches",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md"
+      ],
+      "limits": "Real fixture exercises force and no-free; differential testing remains open."
+    },
+    "--no-prefer-free-formats": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3A",
+      "values": "Explicit complementary switches",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md"
+      ],
+      "limits": "Real fixture exercises force and no-free; differential testing remains open."
+    },
+    "--check-formats": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--check-all-formats": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-check-formats": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--list-formats": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--merge-output-format": {
+      "targetRoute": "Direct",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--write-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--no-write-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--write-auto-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--no-write-auto-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--list-subs": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sub-format": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--sub-langs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--concurrent-fragments": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--limit-rate": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--throttled-rate": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--retries": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--file-access-retries": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--fragment-retries": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--retry-sleep": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--skip-unavailable-fragments": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--abort-on-unavailable-fragments": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--keep-fragments": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-keep-fragments": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--buffer-size": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--resize-buffer": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-resize-buffer": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--http-chunk-size": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--playlist-random": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--lazy-playlist": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-lazy-playlist": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--hls-use-mpegts": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-hls-use-mpegts": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--download-sections": {
+      "targetRoute": "Direct",
+      "targetContext": "VOD/Batch",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "VOD/Batch",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--downloader": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local named context",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--downloader-args": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--encoding": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local named context",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--legacy-server-connect": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-check-certificates": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--prefer-insecure": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--add-headers": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--bidi-workaround": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sleep-requests": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sleep-interval": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--max-sleep-interval": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sleep-subtitles": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--quiet": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-quiet": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-warnings": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Standalone desktop",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--simulate": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-simulate": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ignore-no-formats-error": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-ignore-no-formats-error": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--skip-download": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--print": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Standalone desktop",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--print-to-file": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--dump-json": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--dump-single-json": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--force-write-archive": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--newline": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-progress": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--progress": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--console-title": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--progress-template": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--progress-delta": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--verbose": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--dump-pages": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--write-pages": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--print-traffic": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--batch-file": {
+      "targetRoute": "Managed",
+      "targetContext": "Batch preview and canonical admission",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Batch preview and canonical admission",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-batch-file": {
+      "targetRoute": "Managed",
+      "targetContext": "Batch preview and canonical admission",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Batch preview and canonical admission",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--paths": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--output": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--output-na-placeholder": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--restrict-filenames": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--no-restrict-filenames": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--windows-filenames": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--no-windows-filenames": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--trim-filenames": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
+    },
+    "--no-overwrites": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--force-overwrites": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-force-overwrites": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--continue": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-continue": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--part": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-part": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--mtime": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3B.2",
+      "values": "Carry source modification time or use current download timestamp",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md"
+      ],
+      "limits": "Native flags and staged-file propagation; upstream Last-Modified varies by source."
+    },
+    "--no-mtime": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "typed-integration",
+      "stage": "3B.2",
+      "values": "Carry source modification time or use current download timestamp",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md"
+      ],
+      "limits": "Native flags and staged-file propagation; upstream Last-Modified varies by source."
+    },
+    "--write-description": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
+    },
+    "--no-write-description": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
+    },
+    "--write-info-json": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
+    },
+    "--no-write-info-json": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
+    },
+    "--write-playlist-metafiles": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-write-playlist-metafiles": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--clean-info-json": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "managed-real-representative",
+      "stage": "3B.2",
+      "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
+    },
+    "--no-clean-info-json": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--write-comments": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-write-comments": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--load-info-json": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--cookies": {
+      "targetRoute": "Managed",
+      "targetContext": "Local auth owner",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local auth owner",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-cookies": {
+      "targetRoute": "Managed",
+      "targetContext": "Local auth owner",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local auth owner",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--cookies-from-browser": {
+      "targetRoute": "Managed",
+      "targetContext": "Local auth owner",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local auth owner",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-cookies-from-browser": {
+      "targetRoute": "Managed",
+      "targetContext": "Local auth owner",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Local auth owner",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--cache-dir": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-cache-dir": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--rm-cache-dir": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--write-thumbnail": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "typed-real-representative",
+      "stage": "3B.2",
+      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+    },
+    "--no-write-thumbnail": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "typed-real-representative",
+      "stage": "3B.2",
+      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+    },
+    "--write-all-thumbnails": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3B.2",
+      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+    },
+    "--list-thumbnails": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--write-link": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-partial",
+      "stage": "3B.2",
+      "values": "Windows URL shortcut for a recognized public YouTube watch ID",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Loopback fixture verifies safe refusal. Separate live shortcut-open check remains."
+    },
+    "--write-url-link": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-partial",
+      "stage": "3B.2",
+      "values": "Windows URL shortcut for a recognized public YouTube watch ID",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Loopback fixture verifies safe refusal. Separate live shortcut-open check remains."
+    },
+    "--write-webloc-link": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--write-desktop-link": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--extract-audio": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--audio-format": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--audio-quality": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--remux-video": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3A",
+      "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "STAGE-3A-REPORT.md",
+        "YTDLP-MEDIA-QUALIFICATION.md",
+        "YTDLP-RECODE-AND-CODEC-POLICY.md"
+      ],
+      "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
+    },
+    "--recode-video": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3B.1",
+      "values": "One target from MP4, MOV, MKV, WebM, AVI and FLV",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-RECODE-AND-CODEC-POLICY.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 to WebM verified; matching extension skips native recode. Hardware and conditional mappings deferred."
+    },
+    "--postprocessor-args": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--keep-video": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-keep-video": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--post-overwrites": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-post-overwrites": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--embed-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--no-embed-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--embed-thumbnail": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    "--no-embed-thumbnail": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    "--embed-metadata": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    "--no-embed-metadata": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    "--embed-chapters": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
+    },
+    "--no-embed-chapters": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
+    },
+    "--embed-info-json": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-embed-info-json": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--parse-metadata": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    "--replace-in-metadata": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "No arbitrary native regex or metadata writing outside the artifact."
+    },
+    "--xattrs": {
+      "targetRoute": "Unavailable",
+      "targetContext": "Windows managed installation",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--concat-playlist": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--fixup": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ffmpeg-location": {
+      "targetRoute": "Managed",
+      "targetContext": "Owning workflow",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "Owning workflow",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--exec": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-exec": {
+      "targetRoute": "Local",
+      "targetContext": "Standalone desktop",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--convert-subs": {
+      "targetRoute": "Direct",
+      "targetContext": "Subtitles and eligible VOD",
+      "status": "typed-real-representative",
+      "stage": "2B",
+      "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
+      "context": "VOD and separately scoped subtitle download",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-FIRST-TYPED-SLICE.md",
+        "YTDLP-MEDIA-QUALIFICATION.md"
+      ],
+      "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
+    },
+    "--convert-thumbnails": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-real-representative",
+      "stage": "3B.2",
+      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "One actual JPEG verified, multi-thumbnail fixture and other mappings remain open."
+    },
+    "--split-chapters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
+    },
+    "--no-split-chapters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
+    },
+    "--remove-chapters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to eight numeric MP4 removal intervals with explicit re-encoding consent",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Native numeric-only removal was a no-op on the pinned fixture. Managed removal verifies duration and excludes subtitles or remux."
+    },
+    "--no-remove-chapters": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "managed-real-representative",
+      "stage": "3B.3",
+      "values": "Up to eight numeric MP4 removal intervals with explicit re-encoding consent",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Native numeric-only removal was a no-op on the pinned fixture. Managed removal verifies duration and excludes subtitles or remux."
+    },
+    "--force-keyframes-at-cuts": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3B.3",
+      "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
+    },
+    "--no-force-keyframes-at-cuts": {
+      "targetRoute": "Typed",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3B.3",
+      "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3B-QUALIFICATION.md"
+      ],
+      "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
+    },
+    "--use-postprocessor": {
+      "targetRoute": "Unavailable",
+      "targetContext": "None in MTD",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sponsorblock-mark": {
+      "targetRoute": "Direct",
+      "targetContext": "VOD/Batch",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "VOD/Batch",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sponsorblock-remove": {
+      "targetRoute": "Direct",
+      "targetContext": "VOD/Batch",
+      "status": "baseline-scoped",
+      "stage": "1.4.1",
+      "values": "Existing workflow controls",
+      "context": "VOD/Batch",
+      "platform": "Windows",
+      "runtime": "1.4.1 reviewed baseline",
+      "evidence": [
+        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+      ],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--sponsorblock-chapter-title": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "typed-integration",
+      "stage": "3B.3",
+      "values": "Explicit disable and literal title with category/name tokens",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md"
+      ],
+      "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
+    },
+    "--no-sponsorblock": {
+      "targetRoute": "Direct",
+      "targetContext": "VOD/Batch",
+      "status": "typed-integration",
+      "stage": "3B.3",
+      "values": "Explicit disable and literal title with category/name tokens",
+      "context": "VOD",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-ADVANCED-POSTPROCESSING.md"
+      ],
+      "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
+    },
+    "--sponsorblock-api": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--extractor-retries": {
+      "targetRoute": "Typed",
+      "targetContext": "Local network profile",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--allow-dynamic-mpd": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--ignore-dynamic-mpd": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--hls-split-discontinuity": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--no-hls-split-discontinuity": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    },
+    "--extractor-args": {
+      "targetRoute": "Scoped",
+      "targetContext": "Local named context",
+      "status": "inventoried",
+      "stage": null,
+      "values": null,
+      "context": null,
+      "platform": null,
+      "runtime": null,
+      "evidence": [],
+      "limits": "See the referenced matrix row and its qualification card."
+    }
+  }
+}

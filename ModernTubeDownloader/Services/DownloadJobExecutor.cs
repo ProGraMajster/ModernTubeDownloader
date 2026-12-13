@@ -37,7 +37,10 @@ public sealed class DownloadJobExecutor(
     {
         storage?.ThrowIfBlocked();
         var publisher = new DownloadArtifactPublisher(paths, storage);
-        if (await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
+        if (item.YtDlpOptionSnapshot is { ValueKind: JsonValueKind.Object } saved &&
+            saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
+            schema.TryGetInt32(out var version) && version is 4 or 5 &&
+            await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
         {
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
@@ -62,12 +65,13 @@ public sealed class DownloadJobExecutor(
         var requestedRange = item.RequestedRange ?? MediaTimeRange.Full;
         if (requestedRange.Validate(item.DurationSeconds) is { } initialRangeError)
             throw new ArgumentException(initialRangeError, nameof(item));
-        item.SponsorBlockOptions ??= new();
+        var sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, item.SponsorBlockOptions) ?? new();
         subtitleOptions.Validate();
-        item.SponsorBlockOptions.ToYtDlpCategories();
+        sponsorBlock.ToYtDlpCategories();
         DownloadOptionCompatibilityValidator.EnsureSupported(requestedRange, subtitleOptions,
-            item.SponsorBlockOptions, item.PreferredVideoContainer);
-        if (media?.Audio is not null && (subtitleOptions.Embed || item.SponsorBlockOptions.Mode != SponsorBlockMode.Off))
+            sponsorBlock, item.PreferredVideoContainer);
+        YtDlpPostprocessPolicy.ValidateJob(media, requestedRange, subtitleOptions, sponsorBlock);
+        if (media?.Audio is not null && (subtitleOptions.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
             throw new InvalidOperationException("MediaOptions.AudioConflict");
         // A transient stream URL may have expired. Resolve formats again on every retry.
         var selection = media is { Mode: not YtDlpFormatMode.Mtd }
@@ -132,8 +136,8 @@ public sealed class DownloadJobExecutor(
             $"FormatKey={formatHash} Attempt={item.AttemptCount}");
         Directory.CreateDirectory(attemptDirectory);
         var container = FfmpegService.ChooseContainer(selection, item.PreferredVideoContainer);
-        var combinedDownload = media is not null || item.SponsorBlockOptions.Mode != SponsorBlockMode.Off;
-        logger.Info($"Download selection QueueItemId={item.Id} MediaId={item.VideoId} Attempt={item.AttemptCount} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={selection.VideoFormatId ?? "none"} AudioFormatId={selection.AudioFormatId ?? "none"} Range={requestedRange.DisplayText} SubtitleSource={subtitleOptions.Source} SubtitleEmbed={subtitleOptions.Embed} SponsorBlockMode={item.SponsorBlockOptions.Mode} SponsorBlockCategories={string.Join(',', item.SponsorBlockOptions.Categories)} CookieFileEnabled={settings.Current.UseCookieFile}");
+        var combinedDownload = media is not null || sponsorBlock.Mode != SponsorBlockMode.Off;
+        logger.Info($"Download selection QueueItemId={item.Id} MediaId={item.VideoId} Attempt={item.AttemptCount} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={selection.VideoFormatId ?? "none"} AudioFormatId={selection.AudioFormatId ?? "none"} Range={requestedRange.DisplayText} SubtitleSource={subtitleOptions.Source} SubtitleEmbed={subtitleOptions.Embed} SponsorBlockMode={sponsorBlock.Mode} SponsorBlockCategories={string.Join(',', sponsorBlock.Categories)} CookieFileEnabled={settings.Current.UseCookieFile}");
 
         string? videoFile = null;
         string? audioFile = null;
@@ -156,7 +160,7 @@ public sealed class DownloadJobExecutor(
                 var request = new YtDlpMediaInvocation(media, optionSnapshot!.MediaProvenance!.Value, mtdFormat);
                 videoFile = await downloader.DownloadMediaAsync(item.SourceUrl, request, Path.Combine(attemptDirectory, "managed"),
                     CreateDownloadProgress(update, status, "Downloading media"), cancellationToken, requestedRange,
-                    item.SponsorBlockOptions, legacy.Value).ConfigureAwait(false);
+                    sponsorBlock, legacy.Value).ConfigureAwait(false);
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
@@ -173,7 +177,7 @@ public sealed class DownloadJobExecutor(
                 videoFile = await downloader.DownloadFormatAsync(item.SourceUrl, format,
                     Path.Combine(attemptDirectory, "combined"),
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
-                    cancellationToken, requestedRange, item.SponsorBlockOptions,
+                    cancellationToken, requestedRange, sponsorBlock,
                     selection.RequiresMerge ? container : null, legacyArguments: legacy.Value).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
@@ -301,6 +305,17 @@ public sealed class DownloadJobExecutor(
                 }
             }
 
+            IReadOnlyList<ArtifactInput> chapterFiles = [];
+            if (media?.Postprocess is { } advanced)
+            {
+                storage?.ThrowIfBlocked();
+                preparedFile = await ffmpeg.RemoveIntervalsAsync(preparedFile, attemptDirectory, advanced, cancellationToken).ConfigureAwait(false);
+                preparedFile = await ffmpeg.ApplyAdvancedAsync(preparedFile, attemptDirectory, preflightMetadata, item,
+                    advanced, cancellationToken).ConfigureAwait(false);
+                chapterFiles = await ffmpeg.SplitChaptersAsync(preparedFile, attemptDirectory, preflightMetadata,
+                    advanced, cancellationToken).ConfigureAwait(false);
+            }
+
             update(queueItem =>
             {
                 queueItem.Status = DownloadStatus.Finalizing;
@@ -322,7 +337,8 @@ public sealed class DownloadJobExecutor(
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
                     cancellationToken).ConfigureAwait(false);
-                artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, inputs,
+                if (typedOutput.PreserveMtime) File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(sourceForName));
+                artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, [.. inputs, .. chapterFiles],
                     typedOutput.PreserveMtime, settings.Current.ConflictBehavior, cancellationToken).ConfigureAwait(false);
                 finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
                 completionWarnings.AddRange(artifacts.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)

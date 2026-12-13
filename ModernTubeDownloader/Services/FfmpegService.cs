@@ -204,13 +204,14 @@ public sealed partial class FfmpegService(
             if (localArtifact && !VerificationFormats.ContainsKey(Path.GetExtension(filePath))) return null;
             var constraints = localArtifact ? new[] { "-protocol_whitelist", "file", "-format_whitelist", AllowedDemuxers, "-max_streams", "64" } : [];
             var result = await processRunner.RunAsync(new ProcessRunRequest(tool.FfprobePath,
-                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=codec_type,codec_name,width,height,avg_frame_rate", "-of", "json", filePath])
+                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=codec_type,codec_name,width,height,avg_frame_rate:stream_disposition=attached_pic", "-of", "json", filePath])
                 { CaptureCharactersPerStream = localArtifact ? 32_768 : null }, timeout.Token).ConfigureAwait(false);
             if (!result.IsSuccess || result.OutputTruncated) return null;
             using var document = JsonDocument.Parse(result.StandardOutputText);
             var root = document.RootElement;
             var streams = root.TryGetProperty("streams", out var values) && values.ValueKind == JsonValueKind.Array
-                ? values.EnumerateArray().Select(value => value.TryGetProperty("codec_type", out var type) ? type.GetString() : null).ToArray()
+                ? values.EnumerateArray().Where(value => !localArtifact || !IsAttachedPicture(value))
+                    .Select(value => value.TryGetProperty("codec_type", out var type) ? type.GetString() : null).ToArray()
                 : [];
             var format = root.TryGetProperty("format", out var formatElement) ? formatElement : default;
             var duration = format.ValueKind == JsonValueKind.Object && format.TryGetProperty("duration", out var durationElement) &&
@@ -222,7 +223,7 @@ public sealed partial class FfmpegService(
                 double.TryParse(startElement.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var startSeconds) &&
                 double.IsFinite(startSeconds) ? startSeconds : (double?)null;
             var video = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
-                .FirstOrDefault(value => Text(value, "codec_type") == "video") : default;
+                .FirstOrDefault(value => Text(value, "codec_type") == "video" && (!localArtifact || !IsAttachedPicture(value))) : default;
             return new MediaProbeResult(duration, streams.Contains("video"), streams.Contains("audio"), formatName, start)
             {
                 AudioCodecs = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()

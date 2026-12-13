@@ -225,7 +225,8 @@ public sealed partial class DownloadOrganizerService
             foreach (var match in journal.Matches)
             foreach (var file in match.Files) { EnsureCurrentReferences(match); ValidateFile(journal, match, file); await VerifyAsync(file.Destination, file, token).ConfigureAwait(false); }
             EnsureStoresAvailable();
-            var changes = journal.Matches.ToDictionary(match => match.MediaPath!, match => match.Files[0].Destination, OrganizerPathSafety.Comparer);
+            var changes = journal.Matches.SelectMany(match => match.Files).Where(file => !file.CopyOnly)
+                .ToDictionary(file => file.Source, file => file.Destination, OrganizerPathSafety.Comparer);
             await history.RelocatePathsAsync(changes, token).ConfigureAwait(false);
             observer?.Checkpoint("AfterHistory", count);
             await queue.RelocateCompletedPathsAsync(changes, token).ConfigureAwait(false);
@@ -274,7 +275,8 @@ public sealed partial class DownloadOrganizerService
             foreach (var match in journal.Matches)
             foreach (var file in match.Files) { EnsureCurrentReferences(match); ValidateFile(journal, match, file); await VerifyAsync(file.Source, file, token).ConfigureAwait(false); }
             EnsureStoresAvailable(); observer?.Checkpoint("BeforeUndoReferences", completed);
-            var changes = journal.Matches.ToDictionary(match => match.Files[0].Destination, match => match.MediaPath!, OrganizerPathSafety.Comparer);
+            var changes = journal.Matches.SelectMany(match => match.Files).Where(file => !file.CopyOnly)
+                .ToDictionary(file => file.Destination, file => file.Source, OrganizerPathSafety.Comparer);
             await history.RelocatePathsAsync(changes, token).ConfigureAwait(false);
             observer?.Checkpoint("AfterUndoHistory", completed);
             await queue.RelocateCompletedPathsAsync(changes, token).ConfigureAwait(false);
@@ -415,12 +417,17 @@ public sealed partial class DownloadOrganizerService
         journal.ScanRoot = DirectoryFor(journal.ScanRoot, "Organizer.Source", mustExist: true, allowRoot: true);
         if (IsProtected(journal.ScanRoot)) throw new IOException("Organizer.Error.OutsideRoot");
         var destinations = new HashSet<string>(OrganizerPathSafety.Comparer);
+        var movedSources = new HashSet<string>(OrganizerPathSafety.Comparer);
         foreach (var match in journal.Matches)
         {
             if (match.MediaPath is null || match.Files.Count is < 1 or > 200 || !OrganizerPathSafety.Comparer.Equals(match.MediaPath, match.Files[0].Source))
                 throw new IOException("Organizer.Error.Journal");
             foreach (var file in match.Files)
-            { ValidateFile(journal, match, file); if (!destinations.Add(file.Destination)) throw new IOException("Organizer.Reason.Collision"); }
+            {
+                ValidateFile(journal, match, file);
+                if (!destinations.Add(file.Destination) || !file.CopyOnly && !movedSources.Add(file.Source))
+                    throw new IOException("Organizer.Reason.Collision");
+            }
         }
     }
     private void ValidateFile(OrganizerJournal journal, OrganizerMatch match, OrganizerFile file)

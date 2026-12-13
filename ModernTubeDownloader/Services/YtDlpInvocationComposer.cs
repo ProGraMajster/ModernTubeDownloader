@@ -48,7 +48,7 @@ internal static class YtDlpInvocationComposer
     internal static IReadOnlyList<string> MediaArguments(YtDlpMediaInvocation request,
         YtDlpRuntimeEvidence runtime, YtDlpToolRequirement available)
     {
-        if (runtime.Status != YtDlpReviewStatus.Reviewed)
+        if (runtime.Status != YtDlpReviewStatus.Reviewed || !YtDlpReviewedReleases.Allows(runtime.Identity, YtDlpMediaPolicy.Id))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
         var result = YtDlpMediaPolicy.Resolve(request.Intent, request.Level, runtime.Identity, available, request.MtdFormat);
         if (result.Snapshot is not { } effective)

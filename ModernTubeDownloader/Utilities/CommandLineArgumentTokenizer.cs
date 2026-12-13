@@ -55,11 +55,12 @@ public static class CommandLineArgumentTokenizer
 
     public static IReadOnlyList<string> ParseSafeYtDlpArguments(string? commandLine) => Parse(commandLine, null);
 
-    internal static bool UsesMediaOptions(string? commandLine, bool ownsOutput = false)
+    internal static bool UsesMediaOptions(string? commandLine, bool ownsOutput = false, bool ownsPostprocess = false)
     {
         var collision = false;
         Parse(commandLine, (option, _) => collision |= YtDlpMediaPolicy.OwnsLegacyOption(option) ||
-            ownsOutput && YtDlpMediaPolicy.OwnsOutputOption(option));
+            ownsOutput && YtDlpMediaPolicy.OwnsOutputOption(option) ||
+            (ownsOutput || ownsPostprocess) && YtDlpPostprocessPolicy.OwnsOption(option));
         return collision;
     }
 

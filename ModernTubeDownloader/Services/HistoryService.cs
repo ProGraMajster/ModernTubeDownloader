@@ -219,7 +219,7 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
             var lookup = new Dictionary<string, string>(replacements, StringComparer.OrdinalIgnoreCase);
             List<DownloadHistoryEntry> next;
             lock (sync) next = entries.Select(entry => lookup.TryGetValue(entry.FinalPath, out var path)
-                ? entry with { FinalPath = path } : entry).ToList();
+                ? entry with { FinalPath = path, Artifacts = DownloadArtifactPublisher.Relocate(entry.Artifacts, lookup) } : entry).ToList();
             await WriteHistoryAsync(next, cancellationToken).ConfigureAwait(false);
             hasObservedFile = true;
             Publish(next);

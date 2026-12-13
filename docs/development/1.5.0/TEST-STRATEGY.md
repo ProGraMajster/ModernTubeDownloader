@@ -41,6 +41,10 @@ Run the bundled fixture with both Wi-Fi and mobile data off on the handset. Afte
 
 Stage 3A uses focused resolver, runtime, persistence and host workflow tests, plus an opt-in real-media queue slice. Run `Fixture=Stage3ARealMedia` together with `Fixture=Stage2BRealMedia` using verified tool paths and a fixture test PATH with no global FFmpeg. Separate snapshot/argv correctness from verified resolution, frame rate, stream essence, codec, container, alternate audio and subtitle output. When using `--artifacts-path`, check that the test directory holds the FakeTool from that build; the legacy test copy target can otherwise select a stale repository `bin` copy. [Media qualification](YTDLP-MEDIA-QUALIFICATION.md)
 
+## Stage 3B focused gates
+
+Retain the Stage 2B and Stage 3A opt-in fixtures with the exact yt-dlp fingerprint, absolute tool paths and no global FFmpeg on PATH. The current real-media fixture also probes recode, audio transcodes, cover art, tags, chapters, removals and typed sidecars. Keep the current FakeTool next to the test assembly and verify its help or digest after each rebuild. Use the organizer and publication fixtures for Windows names, recovery and canonical references. Record removable or secondary-volume cases separately. Validate the public coverage join with `Update-YtDlpOptionProgress.py --check`. [Stage 3B qualification](STAGE-3B-QUALIFICATION.md)
+
 ## Capability matrix test cards
 
 Each public group inherits its referenced card. Run its alias, arity, value grammar and default/override tests first, then test the outcome expected by its route. VOD and metadata builders can use `ModernTubeDownloader.FakeTool` for argv/output confirmation. Real fixtures verify streams, files and native status where behavior depends on upstream execution.

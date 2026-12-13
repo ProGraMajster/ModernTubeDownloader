@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Organizer;
 using Xunit.Abstractions;
 using Fixture = ModernTubeDownloader.Tests.OrganizerTests.Fixture;
@@ -75,6 +76,34 @@ public sealed class OrganizerPathRegressionTests(ITestOutputHelper output)
         await service.UndoAsync(operation.Id);
         Assert.All(match.Files, file => Assert.Equal(file.Sha256, Hash(file.Source)));
         Assert.Equal(movedSource, Assert.Single(f.History.Snapshot()).FinalPath);
+    }
+
+    [Fact]
+    public async Task DeclaredChapterAndSafeJsonFollowTheirPrimaryInBothCanonicalStores()
+    {
+        await using var f = new Fixture();
+        var original = await f.SeedAsync(sidecar: false);
+        var chapter = Path.ChangeExtension(original.FinalPath, ".chapter-01.mp4");
+        var metadata = Path.ChangeExtension(original.FinalPath, ".json");
+        await File.WriteAllTextAsync(chapter, "verified clip");
+        await File.WriteAllTextAsync(metadata, "{\"id\":\"1\",\"title\":\"Public metadata\"}");
+        DownloadArtifact Member(DownloadArtifactKind kind, string format, string path) => new(Guid.NewGuid(), original.QueueItemId,
+            kind, format, true, DownloadArtifactState.Published, path, new FileInfo(path).Length, Hash(path));
+        var enriched = original with { Artifacts = [Member(DownloadArtifactKind.PrimaryMedia, "mp4", original.FinalPath),
+            Member(DownloadArtifactKind.Chapter, "mp4", chapter), Member(DownloadArtifactKind.Metadata, "json", metadata)] };
+        await f.History.AddAsync(enriched);
+        f.Queue.Update(original.QueueItemId, item => item.Artifacts = enriched.Artifacts, persist: true);
+        var service = f.Service();
+        var plan = await f.PlanAsync(service);
+        var match = Assert.Single(plan.Matches);
+        Assert.Equal(OrganizerMatchStatus.Found, match.Status);
+        Assert.Equal(3, match.Files.Count);
+        var operation = await service.MoveSelectedAsync(plan, [match.Id]);
+        var movedPaths = match.Files.Select(file => file.Destination).ToArray();
+        Assert.Equal(movedPaths, Assert.Single(f.History.Snapshot()).Artifacts!.Value.Select(artifact => artifact.Path));
+        Assert.Equal(movedPaths, Assert.Single(f.Queue.Snapshot()).Artifacts!.Value.Select(artifact => artifact.Path));
+        await service.UndoAsync(operation.Id);
+        Assert.Equal(enriched.Artifacts!.Value.ToArray(), Assert.Single(f.History.Snapshot()).Artifacts!.Value.ToArray());
     }
 
     [Fact]

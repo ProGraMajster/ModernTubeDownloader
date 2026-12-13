@@ -19,6 +19,8 @@ Windows still owns output verification, LIVE recovery, Remote networking and aut
 
 Windows Stage 3A layers the media intent into the existing VOD context. The same guard, resolver, `ToolManager` and process boundary compose its invocation. A VOD job using the typed media plan requires the actual reviewed executable, its FFmpeg/FFprobe lease and one owned media result emitted after native postprocessing. Format, extraction and remux run separately from the Stage 2B sidecar collection. [Stage 3A report](STAGE-3A-REPORT.md)
 
+For Stage 3B, the native primary marker remains singular. Declared Windows producers add verified subtitle, thumbnail, metadata, chapter and companion results in the owned workspace. Required artifacts must pass verification and publication. Optional missing artifacts carry a warning. Finalization writes per-file checkpoints, then updates canonical History and queue state. [Result contract](MULTI-ARTIFACT-CONTRACT.md) · [Recovery](ARTIFACT-PUBLICATION-AND-RECOVERY.md)
+
 ## Adding a typed family
 
 Review the option grammar and dependencies, including alias and repeat behavior. Give each context explicit ownership, tool roles and expected results. Compare legacy and typed argv and qualify outputs under the exact runtime. Keep semantic facts, app policies, platform support and qualification evidence separate. [Stage 2B engine](YTDLP-OPTION-ENGINE.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)

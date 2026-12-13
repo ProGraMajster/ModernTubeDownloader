@@ -506,7 +506,11 @@ public sealed partial class DownloadQueueService
                     throw new IOException("Organizer.Error.Active");
                 snapshot = items.Select(item => item.PersistenceCopy()).ToArray();
                 foreach (var item in snapshot)
-                    if (item.FinalFile is { } file && lookup.TryGetValue(file, out var destination)) item.FinalFile = destination;
+                    if (item.FinalFile is { } file && lookup.TryGetValue(file, out var destination))
+                    {
+                        item.FinalFile = destination;
+                        item.Artifacts = DownloadArtifactPublisher.Relocate(item.Artifacts, lookup);
+                    }
                 writingRevision = revision;
             }
             try { await WriteQueueAsync(snapshot, token).ConfigureAwait(false); }
@@ -514,7 +518,11 @@ public sealed partial class DownloadQueueService
             lock (sync)
             {
                 foreach (var item in items)
-                    if (item.Status == DownloadStatus.Completed && item.FinalFile is { } file && lookup.TryGetValue(file, out var destination)) item.FinalFile = destination;
+                    if (item.Status == DownloadStatus.Completed && item.FinalFile is { } file && lookup.TryGetValue(file, out var destination))
+                    {
+                        item.FinalFile = destination;
+                        item.Artifacts = DownloadArtifactPublisher.Relocate(item.Artifacts, lookup);
+                    }
                 revision++;
                 // Concurrent queue changes were not in this snapshot; keep them dirty.
                 if (writingRevision + 1 == revision) savedRevision = revision;

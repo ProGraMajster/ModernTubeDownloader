@@ -30,4 +30,6 @@ The first slice freezes the whole existing subtitle preference at its winning la
 
 The Stage 3A media policy binds to the same pinned parser catalog and exact executable. Repeated sort calls and reset tokens travel through the resolved array in order. The media path requires one postprocessing marker in its owned workspace. Overlapping legacy registrations are rejected only for a job using the typed media scope. [Format selection](YTDLP-FORMAT-SELECTION.md) · [Container and tool ownership](YTDLP-CONTAINER-AND-REMUX.md)
 
+Stage 3B extends the same intent and assembler. Reviewed native recode, thumbnail, timestamp and SponsorBlock choices use the resolver. Managed naming, portable metadata edits and verified chapter artifacts use explicit application policies rather than duplicate flags. Additional artifact producers hand verified paths to the existing VOD executor. Legacy aliases, including split-track aliases, are checked against the selected typed scope before execution. [Stage 3B report](STAGE-3B-REPORT.md)
+
 [Execution contract](YTDLP-EXECUTION-CONTRACT.md) · [Runtime evidence and refresh](YTDLP-RUNTIME-COMPATIBILITY.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)

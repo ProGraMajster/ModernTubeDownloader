@@ -124,6 +124,12 @@ if (arguments.Contains("--help"))
     return 0;
 }
 
+if (arguments.Contains("-encoders"))
+{
+    Console.WriteLine(" A..... aac                  AAC (Advanced Audio Coding)");
+    return 0;
+}
+
 if (arguments.Contains("-version"))
 {
     Console.WriteLine("ffmpeg version 8.0-test");

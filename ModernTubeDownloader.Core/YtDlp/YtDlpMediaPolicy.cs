@@ -13,7 +13,7 @@ public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd
     string? SortProgram = null, bool? ForceSort = null, bool? PreferFree = null,
     YtDlpMediaContainer? Merge = null, YtDlpMediaContainer? Remux = null,
     YtDlpAudioFormat? Audio = null, string? AudioQuality = null, YtDlpMediaContainer? Recode = null,
-    YtDlpOutputIntent? Output = null)
+    YtDlpOutputIntent? Output = null, YtDlpPostprocessIntent? Postprocess = null)
 {
     public static YtDlpMediaIntent Default { get; } = new();
 }
@@ -45,16 +45,23 @@ public static partial class YtDlpMediaPolicy
             ["--no-write-thumbnail"] = new([], contexts, ChoiceGroup: "thumbnail"),
             ["--write-all-thumbnails"] = new([], contexts, ChoiceGroup: "thumbnail"),
             ["--convert-thumbnails"] = new([YtDlpArgumentKind.Text], contexts,
-                RequiredTools: YtDlpToolRequirement.Ffmpeg, RequiresAny: ["--write-thumbnail", "--write-all-thumbnails"])
+                RequiredTools: YtDlpToolRequirement.Ffmpeg, RequiresAny: ["--write-thumbnail", "--write-all-thumbnails"]),
+            ["--force-keyframes-at-cuts"] = new([], contexts, ChoiceGroup: "keyframes"),
+            ["--no-force-keyframes-at-cuts"] = new([], contexts, ChoiceGroup: "keyframes"),
+            ["--no-sponsorblock"] = new([], contexts),
+            ["--sponsorblock-chapter-title"] = TextPolicy()
         }.ToImmutableDictionary(StringComparer.Ordinal);
 
     public static IReadOnlySet<string> OptionNames { get; } = options.Keys.ToFrozenSet(StringComparer.Ordinal);
-    public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) && !OwnsOutputOption(name) || name is
+    public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) && !OwnsOutputOption(name) &&
+        !YtDlpPostprocessPolicy.OwnsOption(name) || name is
         "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
         "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats" or
         "--keep-video" or "--no-keep-video";
 
     public static bool OwnsOutputOption(string name) => name is "--mtime" or "--no-mtime" or
+        "--output" or "--paths" or "--output-na-placeholder" or "--restrict-filenames" or "--no-restrict-filenames" or
+        "--windows-filenames" or "--no-windows-filenames" or "--trim-filenames" or "--write-playlist-metafiles" or "--no-write-playlist-metafiles" or
         "--write-description" or "--no-write-description" or
         "--write-info-json" or "--no-write-info-json" or "--clean-info-json" or "--no-clean-info-json" or
         "--write-thumbnail" or "--no-write-thumbnail" or "--write-all-thumbnails" or "--convert-thumbnails" or
@@ -92,7 +99,12 @@ public static partial class YtDlpMediaPolicy
         if (quality is not null && (intent.Audio is YtDlpAudioFormat.Flac or YtDlpAudioFormat.Alac or YtDlpAudioFormat.Wav ||
                 intent.Audio == YtDlpAudioFormat.Opus && !quality.EndsWith('K')))
             throw new ArgumentException("MediaOptions.QualityForCodec");
-        var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality };
+        var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality,
+            Postprocess = YtDlpPostprocessPolicy.Freeze(intent.Postprocess) };
+        if (normalized.Postprocess?.SplitChapters == true && (normalized.Output is null || normalized.Audio is not null ||
+            normalized.Remux is not null)) throw new ArgumentException("PostOptions.ChapterConflict");
+        if (intent.Postprocess?.EmbedCover == true && intent.Output?.AllThumbnails == true)
+            throw new ArgumentException("PostOptions.CoverConflict");
         if (intent.Output is { } output) YtDlpOutputPolicy.Freeze(output);
         return normalized == YtDlpMediaIntent.Default ? null : normalized;
     }
@@ -124,18 +136,23 @@ public static partial class YtDlpMediaPolicy
             if (intent.AudioQuality is { } quality) input.Add(Text("--audio-quality", quality));
         }
         if (intent.Output is { } output)
-        {
             input.Add(Toggle(output.PreserveMtime ? "--mtime" : "--no-mtime"));
-            if (output.AllThumbnails)
-            {
-                input.Add(Toggle("--write-all-thumbnails"));
-                input.Add(Text("--convert-thumbnails", "jpg"));
-            }
-            else if (output.Thumbnail is { } thumbnail)
-            {
-                input.Add(Toggle(thumbnail ? "--write-thumbnail" : "--no-write-thumbnail"));
-                if (thumbnail) input.Add(Text("--convert-thumbnails", "jpg"));
-            }
+        if (intent.Output?.AllThumbnails == true)
+        {
+            input.Add(Toggle("--write-all-thumbnails"));
+            input.Add(Text("--convert-thumbnails", "jpg"));
+        }
+        else if ((intent.Postprocess?.EmbedCover == true ? true : intent.Output?.Thumbnail) is { } thumbnail)
+        {
+            input.Add(Toggle(thumbnail ? "--write-thumbnail" : "--no-write-thumbnail"));
+            if (thumbnail) input.Add(Text("--convert-thumbnails", "jpg"));
+        }
+        if (intent.Postprocess is { } post)
+        {
+            if (post.RemoveChapters is null or "off" && post.ForceKeyframes is { } keyframes)
+                input.Add(Toggle(keyframes ? "--force-keyframes-at-cuts" : "--no-force-keyframes-at-cuts"));
+            if (post.DisableSponsorBlock) input.Add(Toggle("--no-sponsorblock"));
+            if (post.SponsorChapterTitle is { } title) input.Add(Text("--sponsorblock-chapter-title", title));
         }
         var values = input.ToImmutable();
         var profile = new YtDlpCapabilityProfile(ExecutionTarget.Local, Catalog.Identity, runtime, available, options);

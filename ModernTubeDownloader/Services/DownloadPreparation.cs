@@ -11,6 +11,8 @@ internal static class DownloadPreparation
         YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
+        YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
         var formats = SelectFormats(metadata, quality, container, effectiveMedia);
         if (range?.Validate(metadata.DurationSeconds) is { } rangeError)
             throw new ArgumentException(rangeError, nameof(range));
@@ -30,10 +32,12 @@ internal static class DownloadPreparation
         SubtitleOptions? subtitles = null, SponsorBlockOptions? sponsorBlock = null, EffectiveDownloadPreset? preset = null,
         YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false)
     {
+        var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
+        YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
         var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock);
         DownloadOptionCompatibilityValidator.EnsureSupported(range, subtitles, sponsorBlock, container);
         if (subtitles is not null) YtDlpSubtitleIntent.Freeze(subtitles);
-        var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         foreach (var item in items)
         {
             item.SubtitleProvenance = subtitleLevel ?? preset?.SubtitleLevel ??

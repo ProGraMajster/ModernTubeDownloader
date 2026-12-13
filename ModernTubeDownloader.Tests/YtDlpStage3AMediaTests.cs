@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ModernTubeDownloader.Core.YtDlp;
+using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
@@ -93,5 +94,36 @@ public sealed class YtDlpStage3AMediaTests
         var evidence = new YtDlpRuntimeEvidence(runtime, YtDlpReviewStatus.Reviewed, YtDlpMediaPolicy.OptionNames);
         Assert.Equal(new[] { "--format", "b", "--recode-video", "webm" },
             YtDlpInvocationComposer.MediaArguments(new(intent, YtDlpConfigurationLevel.Job, null), evidence, tools));
+    }
+
+    [Fact]
+    public async Task MissingInstalledEncoderFailsBeforeDownload()
+    {
+        var tool = Path.Combine(AppContext.BaseDirectory, "ModernTubeDownloader.FakeTool.exe");
+        var logger = new NullAppLogger();
+        var runner = new YtDlpProcessRunner(new AsyncProcessRunner(logger), null!, logger);
+        await using var lease = new ToolUsageLease(ExternalToolKind.Ffmpeg, tool, null, () => ValueTask.CompletedTask);
+        var failure = await Assert.ThrowsAsync<YtDlpJobOptionException>(() => runner.ValidateMediaToolsAsync(lease,
+            new(Audio: YtDlpAudioFormat.Mp3, AudioQuality: "4"), CancellationToken.None));
+        Assert.Equal(YtDlpJobOptionError.ComponentsUnavailable, failure.Reason);
+    }
+
+    [Fact]
+    public void AdvancedIntentFreezesRulesAndRejectsLegacyOverlap()
+    {
+        var post = new YtDlpPostprocessIntent(EmbedMetadata: true, TagValues: "title=Draft",
+            TagReplacements: "title|Draft|Final", RemoveChapters: "10.25-11;12-15", ForceKeyframes: true);
+        Assert.Equal("Final", YtDlpPostprocessPolicy.ApplyTags(post, new Dictionary<string, string?>())["title"]);
+        Assert.Equal(new[] { (10.25m, 11m), (12m, 15m) }, YtDlpPostprocessPolicy.RemovalIntervals(post.RemoveChapters));
+        Assert.Equal(new[] { 1, 3, 4 }, YtDlpPostprocessPolicy.SelectChapters("1,3-4"));
+        Assert.Throws<ArgumentException>(() => YtDlpPostprocessPolicy.SelectChapters("1-64"));
+        Assert.Throws<ArgumentException>(() => YtDlpPostprocessPolicy.Freeze(post with { TagValues = "http_headers=secret" }));
+        var media = new YtDlpMediaIntent(Postprocess: post);
+        var legacy = new LegacyYtDlpConfiguration("", Guid.NewGuid());
+        var snapshot = YtDlpJobOptions.Capture(new(), YtDlpConfigurationLevel.Job, legacy, media);
+        Assert.Equal(5, YtDlpJobOptions.Read(new DownloadQueueItem { YtDlpOptionSnapshot = snapshot }, legacy)!.SchemaVersion);
+        Assert.Throws<YtDlpJobOptionException>(() => YtDlpJobOptions.Capture(new(), YtDlpConfigurationLevel.Job,
+            legacy with { Value = "--split-tracks" }, media));
+        Assert.Equal(YtDlpReviewStatus.UnreviewedBuild, YtDlpRuntimeVerifier.Classify(runtime.Version, runtime.Sha256, true, "arm64"));
     }
 }

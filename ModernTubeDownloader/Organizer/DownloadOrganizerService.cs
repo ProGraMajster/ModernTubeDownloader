@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ModernTubeDownloader.Batch;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
@@ -560,8 +561,26 @@ public sealed partial class DownloadOrganizerService : IDisposable
             match.VerifiedVideoId = ids.SingleOrDefault();
             match.Files.Add(await DescribeForPlanAsync(media, Path.Combine(match.DestinationDirectory, Path.GetFileName(media)), false, lookup, token).ConfigureAwait(false));
             var hasJson = false;
+            var declared = historyRecords.SelectMany(entry => entry.Artifacts ?? [])
+                .Concat(queueRecords.SelectMany(item => item.Artifacts ?? []))
+                .Where(artifact => artifact.State == DownloadArtifactState.Published).Distinct().ToArray();
+            foreach (var artifact in declared)
+            {
+                if (artifact.Path is not { } source || !OrganizerPathSafety.Comparer.Equals(Path.GetDirectoryName(source), Path.GetDirectoryName(media)) ||
+                    (artifact.Kind == DownloadArtifactKind.PrimaryMedia ? !OrganizerPathSafety.Comparer.Equals(source, media) :
+                        !source.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("Organizer.Error.Changed");
+                var existing = match.Files.Find(file => OrganizerPathSafety.Comparer.Equals(file.Source, source));
+                var described = existing ?? await DescribeForPlanAsync(source,
+                    Path.Combine(match.DestinationDirectory, Path.GetFileName(source)), false, lookup, token).ConfigureAwait(false);
+                if (described.Length != artifact.Bytes || !string.Equals(described.Sha256, artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Organizer.Error.Changed");
+                if (existing is null) match.Files.Add(described);
+                if (artifact.Kind == DownloadArtifactKind.Metadata) hasJson = true;
+            }
             foreach (var json in new[] { stem + ".json", stem + ".info.json" }.Where(files.Contains))
             {
+                if (match.Files.Any(file => OrganizerPathSafety.Comparer.Equals(file.Source, json))) continue;
                 var evidence = await ReadPlanSidecarAsync(json, lookup, token).ConfigureAwait(false);
                 if (evidence is null || evidence.Identity != match.Identity ||
                     match.VerifiedVideoId is { } expectedId && evidence.VideoId != expectedId)
@@ -580,7 +599,8 @@ public sealed partial class DownloadOrganizerService : IDisposable
             }
             if (!hasJson && plan.RequireJson) throw new IOException("Organizer.Error.JsonMissing");
             foreach (var file in lookup.CompanionsByStem.GetValueOrDefault(stem) ?? [])
-                match.Files.Add(await DescribeForPlanAsync(file, Path.Combine(match.DestinationDirectory, Path.GetFileName(file)), false, lookup, token).ConfigureAwait(false));
+                if (!match.Files.Any(owned => OrganizerPathSafety.Comparer.Equals(owned.Source, file)))
+                    match.Files.Add(await DescribeForPlanAsync(file, Path.Combine(match.DestinationDirectory, Path.GetFileName(file)), false, lookup, token).ConfigureAwait(false));
             match.SourceOutcome = (OrganizerMatchStatus.Found, hasJson ? "Organizer.Reason.Verified" : "Organizer.Reason.JsonOptional");
             ApplyTargetOutcome(match);
         }

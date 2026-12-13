@@ -1,0 +1,11 @@
+# Stage 3B qualification
+
+Use the existing pinned Windows yt-dlp, Deno and FFmpeg/FFprobe from the Stage 2B setup. Set absolute executable paths and an isolated evidence root through the existing `MTD_STAGE3A_*` and `MTD_STAGE2B_*` fixture variables. Keep the process PATH free of global FFmpeg. Use the FakeTool from the same artifacts directory and verify its `--help` before running the targeted filter.
+
+| Slice | Evidence |
+| --- | --- |
+| 3B.1 | 10/10 focused tests, including actual H.264/AAC → VP9/Opus WebM, native sort, MP4 → MKV stream hashes, compatible AAC extraction, MP3 VBR, Opus bitrate and FLAC. The incompatible WebM remux retained the encoded source. `stage3b1.trx`, `real-media/`. |
+| 3B.2 | 17/17 focused tests. The queue published MP4, SRT, JPEG, description and safe JSON as one result set. A shortcut for a non-eligible source produced an optional warning. Template tests rejected unsafe syntax; the publication test replayed a staged checkpoint and preserved a case-insensitive collision. `stage3b2-final.trx`, `real-media-b2/`. |
+| 3B.3 | The final Windows run passed 91/91 and Core passed 12/12. The real fixture verified an attached JPEG and preserved H.264 payload, edited tags, two chapter clips of 1.53 s and 1.60 s, and an MP4 shortened from 4.13 s to 1.77 s. The primary retained two embedded chapters and one chapter track. Separate tests covered explicit recode consent, the missing encoder gate, managed updater lease activation, Organizer bundle move and undo, History, Batch, Remote and the Stage 2B subtitle fixtures. |
+
+Final receipts are `stage3b-final-v2.trx`, `stage3b-core-final.trx`, `real-media-final-v2/` and `real-subtitles-final-v2/` under `%TEMP%\MTD-1.5.0-Stage3B-20261213`. Release build reported zero warnings and errors. The test executable matched the freshly built FakeTool by SHA-256. The fixtures use generated media on loopback and an isolated profile. The physical Organizer test found no configured second volume and returned before copy qualification. The phone, live SponsorBlock endpoint, removable volumes, sudden power loss, native Windows DPI/accessibility, hardware encoders and additional yt-dlp releases require separate qualification.

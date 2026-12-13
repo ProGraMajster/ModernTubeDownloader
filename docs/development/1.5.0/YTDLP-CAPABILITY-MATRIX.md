@@ -35,6 +35,10 @@ Stage 3A activates 12 public groups on the reviewed Windows VOD target. Exact al
 | Audio | `--extract-audio`, `--audio-format`, `--audio-quality` | One target and reviewed quality input. The real M4A case exercises extraction and source-stream preservation; additional audio outputs, bitrates, and VBR settings require per-codec media fixtures. |
 | Inventoried, pending managed activation | `--check-formats`, `--check-all-formats`, `--no-check-formats`, `--video-multistreams`, `--no-video-multistreams`, `--audio-multistreams`, `--no-audio-multistreams`, `--recode-video` | Advanced processing and output contracts remain open. No Windows Stage 3A route implies Android support. |
 
+### Stage 3B implementation accounting
+
+The generated [per-group progress registry](YTDLP-OPTION-PROGRESS.json) joins all 250 public groups to the implementation scope tracked in [the evidence overlay](YTDLP-OPTION-IMPLEMENTATION.json). It distinguishes representative file evidence, integration checks, managed equivalents, baseline behavior and inventory. Regenerate it with `py -3 scripts/Update-YtDlpOptionProgress.py --output docs/development/1.5.0/YTDLP-OPTION-PROGRESS.json`, then run the same script with `--check`. The pinned parser facts remain below. [Stage 3B qualification](STAGE-3B-QUALIFICATION.md)
+
 ### Android Local and Remote capability profiles
 
 The generated rows below retain their Windows capture and route evidence. Reuse the canonical option identities and typed constraints on Android through Core. Add a separate build-qualified Android profile keyed by the packaged yt-dlp, CPython, FFmpeg/FFprobe, JS/EJS and optional dependencies, plus ABI, Android API, source and invocation context. Expose pending/unavailable reasons until #131 and #134 verify effects on a physical device. Auth, workspaces, public outputs and logs remain owned by the executing platform. A Remote Mode query uses the paired PC's published capabilities. When a chosen option is unavailable on the phone, keep the target and report the reason before admission. [Android runtime assessment](ANDROID-PLATFORM-ASSESSMENT.md#self-contained-runtime-feasibility-131)

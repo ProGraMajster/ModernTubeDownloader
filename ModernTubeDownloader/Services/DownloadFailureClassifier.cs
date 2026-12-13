@@ -32,7 +32,8 @@ public static partial class DownloadFailureClassifier
         if (error is YtDlpJobOptionException options) return new(DownloadFailureCategory.Unsupported, null, false,
             options.MessageKey, options.Reason.ToString(), null);
         if (error is InvalidDataException or ArgumentException && error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
-            error is InvalidDataException or IOException or ArgumentException && error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal))
+            error is InvalidDataException or IOException or ArgumentException &&
+            (error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal)))
             return new(DownloadFailureCategory.Unsupported, null, false, error.Message, error.Message, null);
         var process = error as ExternalProcessException;
         var exitCode = process?.Result?.ExitCode;

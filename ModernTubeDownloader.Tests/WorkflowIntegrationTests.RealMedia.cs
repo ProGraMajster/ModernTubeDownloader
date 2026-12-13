@@ -65,6 +65,21 @@ public sealed partial class WorkflowIntegrationTests
             """ + "\n", token);
         await File.WriteAllTextAsync(FileIn("captions.vtt"), "WEBVTT\n\n00:00:00.000 --> 00:00:00.800\nStage 3A subtitle.\n", token);
         await Run(ffmpeg, "-v", "error", "-i", FileIn("small.mp4"), "-frames:v", "1", FileIn("poster.jpg"));
+        await File.WriteAllTextAsync(FileIn("chapters.ffmeta"), """
+            ;FFMETADATA1
+            [CHAPTER]
+            TIMEBASE=1/1000
+            START=0
+            END=1500
+            title=First part
+            [CHAPTER]
+            TIMEBASE=1/1000
+            START=1500
+            END=3100
+            title=Second part
+            """ + "\n", token);
+        await Run(ffmpeg, "-v", "error", "-stream_loop", "3", "-i", FileIn("large.mp4"), "-f", "ffmetadata", "-i", FileIn("chapters.ffmeta"),
+            "-map", "0:v", "-map", "0:a", "-map_chapters", "1", "-c", "copy", FileIn("chapters.mp4"));
 
         var builder = WebApplication.CreateSlimBuilder([]);
         builder.Logging.ClearProviders();
@@ -139,6 +154,51 @@ public sealed partial class WorkflowIntegrationTests
             foreach (var artifact in outputItem.Artifacts.Value.Where(artifact => artifact.State == DownloadArtifactState.Published))
                 File.Copy(artifact.Path!, Path.Combine(evidence, "output-plan-" + Path.GetFileName(artifact.Path)), true);
             summaries.Add("Output plan: primary media, subtitle, description, safe JSON, JPEG, and one visible optional shortcut warning.");
+
+            var decorated = await Queue("decorated", outputMetadata, new(YtDlpFormatMode.Native, "b", "+res",
+                Output: new("decorated.%(ext)s"), Postprocess: new(EmbedMetadata: true, EmbedCover: true,
+                    TagValues: "title=Draft demonstration\nalbum=Local fixture", TagReplacements: "title|Draft|Final")));
+            using (var probe = await Probe("decorated", decorated))
+            {
+                var videos = Streams(probe, "video");
+                Assert.Single(videos, video => video.GetProperty("disposition").GetProperty("attached_pic").GetInt32() == 1);
+                Assert.Single(videos, video => video.GetProperty("codec_name").GetString() == "h264");
+                Assert.Equal("Final demonstration", probe.RootElement.GetProperty("format").GetProperty("tags").GetProperty("title").GetString());
+                Assert.Equal("Local fixture", probe.RootElement.GetProperty("format").GetProperty("tags").GetProperty("album").GetString());
+            }
+            Assert.Equal(await Essence(selected, "0:v:0"), await Essence(decorated, "0:v:0"));
+
+            var chapterMetadata = await services.Metadata.AnalyzeAsync(origin + "/chapters.mp4", token);
+            var chapterPrimary = await Queue("chapters", chapterMetadata, new(YtDlpFormatMode.Native, "b",
+                Output: new("primary.%(ext)s"), Postprocess: new(EmbedChapters: true, SplitChapters: true, ChapterSelection: "1-2")));
+            using (var probe = await Probe("chapters", chapterPrimary))
+            {
+                Assert.Equal(2, probe.RootElement.GetProperty("chapters").GetArrayLength());
+                Assert.Single(Streams(probe, "data"));
+            }
+            var clips = services.Queue.Snapshot().Single(item => item.FinalFile == chapterPrimary).Artifacts!.Value
+                .Where(artifact => artifact.Kind == DownloadArtifactKind.Chapter).OrderBy(artifact => artifact.Path).ToArray();
+            Assert.Equal(2, clips.Length);
+            for (var index = 0; index < clips.Length; index++)
+            {
+                Assert.True(clips[index].Required);
+                using var clip = await Probe($"chapter-{index + 1}", clips[index].Path!);
+                Assert.Single(Streams(clip, "video"));
+                Assert.Single(Streams(clip, "audio"));
+                var clipDuration = double.Parse(clip.RootElement.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture);
+                Assert.InRange(clipDuration, index == 0 ? 1.4 : 1.5, index == 0 ? 1.7 : 1.8);
+            }
+            var removed = await Queue("removed", chapterMetadata, new(YtDlpFormatMode.Native, "b",
+                Output: new("removed.%(ext)s"), Postprocess: new(RemoveChapters: "0.7-3.1", ForceKeyframes: true)));
+            using (var probe = await Probe("removed", removed))
+            {
+                var duration = double.Parse(probe.RootElement.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture);
+                Assert.InRange(duration, 1.4, 2.1);
+            }
+            var unapprovedCut = Assert.Throws<ArgumentException>(() => DownloadPreparation.PrepareVideo(chapterMetadata, QualityPreset.Find("best"), PreferredVideoContainer.Auto,
+                media: new(YtDlpFormatMode.Native, "b", Output: new("unchanged.%(ext)s"),
+                    Postprocess: new(RemoveChapters: "1-2")), hasExplicitMedia: true));
+            Assert.Equal("PostOptions.RemovalRequiresRecode", unapprovedCut.Message);
 
             var direct = await services.Metadata.AnalyzeAsync(origin + "/large.mp4", token);
             var remux = await Queue("remux", direct,
@@ -225,14 +285,14 @@ public sealed partial class WorkflowIntegrationTests
             var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
             Assert.True(completed.Status == DownloadStatus.Completed,
                 $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
-            Assert.Equal(intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
+            Assert.Equal(intent.Postprocess is not null ? 5 : intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
                 completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
             return Assert.IsType<string>(completed.FinalFile);
         }
 
         async Task<JsonDocument> Probe(string id, string file)
         {
-            var report = await Run(ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", file);
+            var report = await Run(ffprobe, "-v", "error", "-show_streams", "-show_chapters", "-show_format", "-of", "json", file);
             File.Copy(file, Path.Combine(evidence, id + Path.GetExtension(file)), true);
             await File.WriteAllTextAsync(Path.Combine(evidence, id + ".ffprobe.json"), report, token);
             summaries.Add($"{id}: {new FileInfo(file).Length} bytes; {Path.GetExtension(file)}");

@@ -51,10 +51,11 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
                 if (!versionOutput.IsSuccess || version.Length is 0 or > 64 ||
                     !version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
-                var status = Classify(version, digest, tool.Managed);
-                var identity = new YtDlpRuntimeIdentity(version, status == YtDlpReviewStatus.Reviewed
-                    ? "windows-x64-official" : $"windows-{architecture}-{(tool.Managed ? "managed-unreviewed" : "custom")}", digest);
-                IReadOnlySet<string> options = status == YtDlpReviewStatus.Reviewed
+                var approved = YtDlpReviewedReleases.Find(version, architecture, digest);
+                var status = Classify(version, digest, tool.Managed, architecture);
+                var identity = new YtDlpRuntimeIdentity(version, approved?.Variant ??
+                    $"windows-{architecture}-{(tool.Managed ? "managed-unreviewed" : "custom")}", digest);
+                IReadOnlySet<string> options = approved?.CompatiblePolicies.Contains(YtDlpSubtitlePolicy.Id) == true
                     ? YtDlpSubtitlePolicy.Catalog.Options.Select(option => option.Name).ToHashSet(StringComparer.Ordinal)
                     : await InspectHelpAsync(tool, timeout.Token).ConfigureAwait(false);
                 evidence = new(identity, status, options);
@@ -90,9 +91,9 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
         catch (BadImageFormatException) { return "unknown"; }
     }
 
-    internal static YtDlpReviewStatus Classify(string version, string digest, bool managed)
+    internal static YtDlpReviewStatus Classify(string version, string digest, bool managed, string architecture = "x64")
     {
-        if (version == YtDlpSubtitlePolicy.Version && digest == YtDlpSubtitlePolicy.WindowsX64Sha256)
+        if (YtDlpReviewedReleases.Find(version, architecture, digest) is not null)
             return YtDlpReviewStatus.Reviewed;
         if (!managed) return YtDlpReviewStatus.Custom;
         if (Version.TryParse(version, out var actual) && Version.TryParse(YtDlpSubtitlePolicy.Version, out var known))

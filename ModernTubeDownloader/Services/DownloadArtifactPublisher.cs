@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -21,6 +22,11 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 {
     private static readonly AtomicJsonFile.PathGateRegistry gates = new();
     private const int Version = 1;
+
+    internal static ImmutableArray<DownloadArtifact>? Relocate(ImmutableArray<DownloadArtifact>? artifacts,
+        IReadOnlyDictionary<string, string> changes) => artifacts is { } entries ?
+        [.. entries.Select(entry => entry.Path is { } path && changes.TryGetValue(path, out var destination)
+            ? entry with { Path = destination } : entry)] : null;
 
     internal async Task<DownloadArtifact[]?> ResumeAsync(DownloadQueueItem item, CancellationToken token)
     {
@@ -101,14 +107,31 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
             if (artifact is { State: DownloadArtifactState.OptionalMissing, Required: false }) continue;
             if (entry.Source is not { } source || !OrganizerPathSafety.IsWithin(source, journal.Workspace) ||
                 artifact.Path is not { } final || !OrganizerPathSafety.Comparer.Equals(Path.GetDirectoryName(final), journal.Destination) ||
-                entry.Stage != Path.Combine(journal.Destination, $".mtd-{artifact.Id:N}.partial"))
+                entry.Stage is not { } staged || !OrganizerPathSafety.Comparer.Equals(Path.GetDirectoryName(staged), journal.Destination) ||
+                !ValidStageName(Path.GetFileName(staged), artifact.Id))
                 throw new InvalidDataException("OutputOptions.InvalidJournal");
             OrganizerPathSafety.LocalPath(final);
             if (artifact.State == DownloadArtifactState.Verified)
             {
-                if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
-                if (OrganizerPathSafety.CheckAncestors(source) is null) throw new FileNotFoundException("OutputOptions.InvalidArtifact");
-                await StageAsync(entry, token).ConfigureAwait(false);
+                try
+                {
+                    if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
+                    if (OrganizerPathSafety.CheckAncestors(source) is null) throw new FileNotFoundException("OutputOptions.InvalidArtifact");
+                    if (OrganizerPathSafety.CheckAncestors(staged) is not null)
+                    {
+                        entry = entry with { Stage = Path.Combine(journal.Destination, $".mtd-{artifact.Id:N}-{Guid.NewGuid():N}.partial") };
+                        journal.Entries[index] = entry;
+                        await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
+                    }
+                    await StageAsync(entry, token).ConfigureAwait(false);
+                }
+                catch (Exception error) when (!artifact.Required && error is not StoragePausedException &&
+                    error is (IOException or UnauthorizedAccessException) && StorageFailureClassifier.Classify(error) == StorageFailureKind.None)
+                {
+                    journal.Entries[index] = entry with { Artifact = artifact with { State = DownloadArtifactState.OptionalMissing, Path = null } };
+                    await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
+                    continue;
+                }
                 entry = entry with { Artifact = artifact with { State = DownloadArtifactState.Staged } };
                 journal.Entries[index] = entry;
                 await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
@@ -132,9 +155,6 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
     private async Task StageAsync(Entry entry, CancellationToken token)
     {
         var stage = entry.Stage!;
-        // A crash before the staged checkpoint can leave a verified or partial copy.
-        // Recreate only this journal-owned staging name; the source remains intact.
-        if (OrganizerPathSafety.CheckAncestors(stage) is not null) File.Delete(stage);
         storage?.Preflight(Path.GetDirectoryName(stage)!, entry.Artifact.Bytes!.Value);
         using var sourceParent = HoldDirectory(Path.GetDirectoryName(entry.Source!)!, create: false);
         await using (var source = new FileStream(entry.Source!, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
@@ -150,6 +170,13 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     private static bool FindDestination(string path) => Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(path)!)
         .Any(file => OrganizerPathSafety.Comparer.Equals(file, path));
+
+    private static bool ValidStageName(string name, Guid artifact)
+    {
+        var prefix = $".mtd-{artifact:N}";
+        return name == prefix + ".partial" || name.StartsWith(prefix + "-", StringComparison.Ordinal) && name.EndsWith(".partial", StringComparison.Ordinal) &&
+            Guid.TryParseExact(name[(prefix.Length + 1)..^".partial".Length], "N", out _);
+    }
 
     private static async Task VerifyAsync(string path, DownloadArtifact artifact, CancellationToken token)
     {

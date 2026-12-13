@@ -244,9 +244,11 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         try
         {
             if (!range.TryGetRange(metadata.DurationSeconds, false, out var requested, out var error)) { hint.Text = services.Localization[error!]; return; }
-            var issue = DownloadOptionCompatibilityValidator.Check(requested, subtitles, sponsors, c.Value);
+            var effectiveSponsor = ModernTubeDownloader.Core.YtDlp.YtDlpPostprocessPolicy.ResolveSponsorBlock(mediaIntent, sponsors);
+            var issue = DownloadOptionCompatibilityValidator.Check(requested, subtitles, effectiveSponsor, c.Value);
             if (issue != DownloadOptionIssue.None) { hint.Text = services.Localization[DownloadOptionCompatibilityValidator.MessageKey(issue)]; return; }
             var formats = DownloadPreparation.SelectFormats(metadata, q.Value, c.Value, mediaIntent);
+            ModernTubeDownloader.Core.YtDlp.YtDlpPostprocessPolicy.ValidateJob(mediaIntent, requested, subtitles, effectiveSponsor);
             var snapshot = YtDlpJobOptions.Capture(subtitles,
                 ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments, mediaIntent);
             var destination = mediaIntent?.Output is not null
@@ -256,7 +258,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             {
                 if (item.Status != DownloadStatus.Queued) throw new InvalidOperationException("Queue item is active.");
                 item.QualityPresetId = q.Value.Id; item.PreferredVideoContainer = c.Value; item.SelectedFormats = formats;
-                item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = sponsors.Copy();
+                item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = effectiveSponsor?.Copy() ?? new();
                 item.YtDlpOptionSnapshot = snapshot;
                 item.MediaIntent = mediaIntent;
                 if (destination is not null) item.OutputDirectory = destination;

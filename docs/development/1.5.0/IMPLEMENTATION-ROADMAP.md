@@ -23,7 +23,7 @@ Stage labels describe delivery increments. Shared Core work, Remote contract and
 
 The scoped Windows Stage 3 implementation can proceed from the Stage 2B typed-option contract and its evidence. Keep the physical Android runtime decision, live YouTube, 16 KiB and distribution gates under #124/#131/#134. Each Windows option route still needs its own invocation and artifact tests. [Stage 2C.1 report](STAGE-2C1-REPORT.md) · [Windows Stage 2B evidence](STAGE-2B-REPORT.md#validation)
 
-Stage 3A integrates Windows VOD format selection, sort, audio and single-artifact merge/remux. Stage 3B expands the output contracts, explicit recode and advanced processing before enabling multistream and costly format probes. Stage 2C.2 strengthens the physical Android worker lifecycle independently. [Stage 3A report](STAGE-3A-REPORT.md) · [Android Stage 2C.2 report](STAGE-2C2-REPORT.md)
+Stage 3A integrates Windows VOD format selection, sort, audio and single-artifact merge/remux. Stage 3B adds explicit recode, typed output, resumable multi-artifact publication and scoped post-processing. Stage 3C starts with selection and archive, then qualifies download controls and network options. Multistream and costly format probes still need dedicated artifact and cost tests. Stage 2C.2 strengthens the physical Android worker lifecycle independently. [Stage 3B report](STAGE-3B-REPORT.md) · [Android Stage 2C.2 report](STAGE-2C2-REPORT.md)
 
 ## Extract Core in Windows-compatible slices (#130)
 
