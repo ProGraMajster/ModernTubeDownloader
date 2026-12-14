@@ -86,7 +86,8 @@ public static class CommandLineArgumentTokenizer
             workflow?.Selection is not null && YtDlpSelectionPolicy.OwnsOption(option) ||
             workflow?.Archive is not null && YtDlpArchivePolicy.OwnsOption(option) ||
             workflow?.Transfer is not null && YtDlpTransferPolicy.OwnsOption(option) ||
-            workflow?.Network is not null && YtDlpNetworkPolicy.OwnsOption(option));
+            workflow?.Network is not null && YtDlpNetworkPolicy.OwnsOption(option) ||
+            workflow?.ScopedMedia is not null && YtDlpScopedMediaIntent.OwnsOption(option));
         return collision;
     }
 

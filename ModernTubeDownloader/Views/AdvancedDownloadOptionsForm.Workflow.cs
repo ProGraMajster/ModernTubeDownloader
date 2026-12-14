@@ -24,6 +24,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         sleepRequests = null!, sleepDownload = null!, maxSleepDownload = null!, sleepSubtitles = null!, extractorRetries = null!;
     private CheckBox withoutCredentials = null!;
     private ComboBox streamVideo = null!, streamAudio = null!, formatAvailability = null!;
+    private ComboBox mediaFixup = null!, dynamicDash = null!, splitHls = null!;
     private DateOnly? selectionReference;
     private int WorkflowControlsBottom { get; set; }
 
@@ -129,6 +130,12 @@ internal sealed partial class AdvancedDownloadOptionsForm
         formatAvailability = MediaPicker<YtDlpFormatAvailability>("MediaOptions.Availability", top, workflow?.Streams?.Availability,
             Enum.GetValues<YtDlpFormatAvailability>(), value => text["MediaOptions.Availability." + value]);
         top += 62;
+        Heading("MediaOptions.Protocol");
+        mediaFixup = MediaPicker<YtDlpFixup>("MediaOptions.Fixup", top, workflow?.ScopedMedia?.Fixup,
+            Enum.GetValues<YtDlpFixup>(), value => text["MediaOptions.Fixup." + value]);
+        top += 62;
+        dynamicDash = Choice("MediaOptions.DynamicDash", workflow?.ScopedMedia?.DynamicDash);
+        splitHls = Choice("MediaOptions.SplitHls", workflow?.ScopedMedia?.SplitHls);
         WorkflowControlsBottom = top + 12;
 
         static string? Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
@@ -184,7 +191,9 @@ internal sealed partial class AdvancedDownloadOptionsForm
             MediaValue<YtDlpExtractorProfile>(extractorProfile) ?? YtDlpExtractorProfile.Automatic);
         var streams = new YtDlpStreamIntent(MediaValue<bool>(streamVideo), MediaValue<bool>(streamAudio),
             MediaValue<YtDlpFormatAvailability>(formatAvailability));
-        return YtDlpWorkflowIntent.Freeze(new(YtDlpSelectionPolicy.Freeze(scope, DateOnly.FromDateTime(DateTime.UtcNow)), archive, transfer, network, streams));
+        var scoped = new YtDlpScopedMediaIntent(MediaValue<YtDlpFixup>(mediaFixup), MediaValue<bool>(dynamicDash), MediaValue<bool>(splitHls));
+        return YtDlpWorkflowIntent.Freeze(new(YtDlpSelectionPolicy.Freeze(scope, DateOnly.FromDateTime(DateTime.UtcNow)), archive,
+            transfer, network, streams, scoped));
     }
 
     private static string? Optional(TextBox field) => string.IsNullOrWhiteSpace(field.Text) ? null : field.Text.Trim();

@@ -6,10 +6,10 @@
   "publicGroups": 250,
   "byStatus": {
     "baseline-scoped": 37,
-    "inventoried": 92,
-    "managed-partial": 28,
+    "inventoried": 84,
+    "managed-partial": 31,
     "managed-real-representative": 24,
-    "typed-integration": 38,
+    "typed-integration": 43,
     "typed-real-representative": 31
   },
   "byStage": {
@@ -24,10 +24,11 @@
     "3C.3": 17,
     "3C.4": 14,
     "3D.0": 4,
-    "3D.1": 6
+    "3D.1": 6,
+    "3D.2": 8
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 75,
+  "pendingImplementation": 67,
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
     "Windows x64 stable 2026.12.12"
@@ -252,14 +253,16 @@
     "--no-plugin-dirs": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3D.2",
+      "context": "Reviewed managed invocation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Clear plugin/component settings and runtime defaults before adding leased Deno",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
     },
     "--js-runtimes": {
       "targetRoute": "Managed",
@@ -278,14 +281,16 @@
     "--no-js-runtimes": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3D.2",
+      "context": "Reviewed managed invocation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Clear plugin/component settings and runtime defaults before adding leased Deno",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
     },
     "--remote-components": {
       "targetRoute": "Unavailable",
@@ -302,14 +307,16 @@
     "--no-remote-components": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3D.2",
+      "context": "Reviewed managed invocation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Clear plugin/component settings and runtime defaults before adding leased Deno",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
     },
     "--flat-playlist": {
       "targetRoute": "Managed",
@@ -3112,14 +3119,16 @@
     "--fixup": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.2",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Three repair choices and complementary manifest switches",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--ffmpeg-location": {
       "targetRoute": "Managed",
@@ -3376,50 +3385,58 @@
     "--allow-dynamic-mpd": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.2",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Three repair choices and complementary manifest switches",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--ignore-dynamic-mpd": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.2",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Three repair choices and complementary manifest switches",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--hls-split-discontinuity": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.2",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Three repair choices and complementary manifest switches",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--no-hls-split-discontinuity": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.2",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Three repair choices and complementary manifest switches",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md"
+      ],
+      "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--extractor-args": {
       "targetRoute": "Scoped",

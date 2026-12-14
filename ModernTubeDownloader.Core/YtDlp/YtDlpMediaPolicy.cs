@@ -31,6 +31,9 @@ public static partial class YtDlpMediaPolicy
             ["--video-multistreams"] = FlagPolicy("multiple-video"), ["--no-video-multistreams"] = FlagPolicy("multiple-video"),
             ["--audio-multistreams"] = FlagPolicy("multiple-audio"), ["--no-audio-multistreams"] = FlagPolicy("multiple-audio"),
             ["--check-formats"] = FlagPolicy("availability"), ["--no-check-formats"] = FlagPolicy("availability"),
+            ["--fixup"] = TextPolicy(YtDlpToolRequirement.Ffmpeg),
+            ["--allow-dynamic-mpd"] = FlagPolicy("dynamic-dash"), ["--ignore-dynamic-mpd"] = FlagPolicy("dynamic-dash"),
+            ["--hls-split-discontinuity"] = FlagPolicy("split-hls"), ["--no-hls-split-discontinuity"] = FlagPolicy("split-hls"),
             ["--format-sort"] = new([YtDlpArgumentKind.Text], contexts, Repeatable: true),
             ["--format-sort-reset"] = new([], contexts, Repeatable: true),
             ["--format-sort-force"] = new([], contexts, ChoiceGroup: "force"),
@@ -68,7 +71,7 @@ public static partial class YtDlpMediaPolicy
 
     public static IReadOnlySet<string> OptionNames { get; } = options.Keys.ToFrozenSet(StringComparer.Ordinal);
     public static bool OwnsLegacyOption(string name) => OptionNames.Contains(name) && !OwnsOutputOption(name) &&
-        !YtDlpPostprocessPolicy.OwnsOption(name) && !YtDlpTransferPolicy.OwnsOption(name) || name is
+        !YtDlpPostprocessPolicy.OwnsOption(name) && !YtDlpTransferPolicy.OwnsOption(name) && !YtDlpScopedMediaIntent.OwnsOption(name) || name is
         "--video-multistreams" or "--no-video-multistreams" or "--audio-multistreams" or
         "--no-audio-multistreams" or "--check-formats" or "--check-all-formats" or "--no-check-formats" or
         "--keep-video" or "--no-keep-video";
@@ -153,6 +156,13 @@ public static partial class YtDlpMediaPolicy
             AddChoice(topology.Audio, "--audio-multistreams", "--no-audio-multistreams");
             if (topology.Availability is { } availability)
                 input.Add(Toggle(availability == YtDlpFormatAvailability.Selected ? "--check-formats" : "--no-check-formats"));
+        }
+        if (intent.Workflow?.ScopedMedia is { } scope)
+        {
+            if (scope.Fixup is { } fixup)
+                input.Add(Text("--fixup", fixup == YtDlpFixup.DetectOrWarn ? "detect_or_warn" : Name(fixup)));
+            AddChoice(scope.DynamicDash, "--allow-dynamic-mpd", "--ignore-dynamic-mpd");
+            AddChoice(scope.SplitHls, "--hls-split-discontinuity", "--no-hls-split-discontinuity");
         }
         foreach (var step in intent.SortProgram?.Split(';', StringSplitOptions.TrimEntries) ?? [])
             input.Add(step == "reset" ? Toggle("--format-sort-reset") : Text("--format-sort", step));

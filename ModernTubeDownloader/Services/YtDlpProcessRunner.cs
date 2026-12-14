@@ -91,10 +91,12 @@ public sealed class YtDlpProcessRunner(
             ? await AcquireAsync(ExternalToolKind.Ffmpeg, typedInvocation, cancellationToken).ConfigureAwait(false) : null;
         using var auth = sourceUrl is not null && YtDlpNetworkPolicy.UsesCredentials(network) ? authentication?.Prepare(sourceUrl) : null;
         var authenticated = arguments.ToList();
+        var reviewedRuntime = false;
         await using var executable = typedInvocation && tool.RuntimeEvidence is null ? YtDlpRuntimeVerifier.OpenLeasedExecutable(tool) : null;
         if (typedInvocation)
         {
             var runtime = tool.RuntimeEvidence ?? await runtimeVerifier.InspectAsync(tool, executable!, cancellationToken).ConfigureAwait(false);
+            reviewedRuntime = runtime.Status == YtDlpReviewStatus.Reviewed;
             var available = YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript;
             if (ffmpeg is not null) available |= YtDlpToolRequirement.Ffmpeg;
             if (ffmpeg?.FfprobePath is { } probe && File.Exists(probe)) available |= YtDlpToolRequirement.Ffprobe;
@@ -139,7 +141,7 @@ public sealed class YtDlpProcessRunner(
         }
         Action<string>? safeError = standardErrorLine is null ? null : line => standardErrorLine(auth?.Redact(line) ?? line);
         Action<string>? safeOutput = standardOutputLine is null ? null : line => standardOutputLine(auth?.SanitizeOutput(line) ?? line);
-        var effectiveArguments = BuildEffectiveArguments(javaScriptRuntime.ExecutablePath, authenticated);
+        var effectiveArguments = BuildEffectiveArguments(javaScriptRuntime.ExecutablePath, authenticated, reviewedRuntime);
         if (ffmpeg is not null)
         {
             return await RunWithFfmpegAsync(ffmpeg.ExecutablePath, tool.ExecutablePath, effectiveArguments,
@@ -288,10 +290,13 @@ public sealed class YtDlpProcessRunner(
         return result;
     }
 
-    internal static IReadOnlyList<string> BuildEffectiveArguments(string denoPath, IReadOnlyList<string> arguments)
+    internal static IReadOnlyList<string> BuildEffectiveArguments(string denoPath, IReadOnlyList<string> arguments,
+        bool reviewedRuntime = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(denoPath);
-        var effective = new List<string>(arguments.Count + 2) { "--js-runtimes", $"deno:{denoPath}" };
+        var effective = new List<string>(arguments.Count + 5);
+        if (reviewedRuntime) effective.AddRange(["--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes"]);
+        effective.AddRange(["--js-runtimes", $"deno:{denoPath}"]);
         effective.AddRange(arguments);
         return effective;
     }

@@ -61,6 +61,7 @@ public sealed class DownloadJobExecutor(
         var transfer = savedMedia?.Workflow?.Transfer;
         var network = savedMedia?.Workflow?.Network;
         var media = savedMedia is not null && transfer is null && network is null && savedMedia.Workflow?.Streams is null &&
+            savedMedia.Workflow?.ScopedMedia is null &&
             savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
             ? null : savedMedia;
         var typedOutput = media?.Output;

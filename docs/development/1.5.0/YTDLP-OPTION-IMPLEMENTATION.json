@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--fixup --allow-dynamic-mpd --ignore-dynamic-mpd --hls-split-discontinuity --no-hls-split-discontinuity",
+      "status": "typed-integration",
+      "stage": "3D.2",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Three repair choices and complementary manifest switches",
+      "evidence": ["YTDLP-REMAINING-CAPABILITIES.md"],
+      "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
+    },
+    {
+      "groups": "--no-plugin-dirs --no-remote-components --no-js-runtimes",
+      "status": "managed-partial",
+      "stage": "3D.2",
+      "context": "Reviewed managed invocation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Clear plugin/component settings and runtime defaults before adding leased Deno",
+      "evidence": ["YTDLP-REMAINING-CAPABILITIES.md"],
+      "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
+    },
+    {
       "groups": "--video-multistreams --audio-multistreams",
       "status": "typed-real-representative",
       "stage": "3D.1",

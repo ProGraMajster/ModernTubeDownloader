@@ -68,7 +68,7 @@ public static partial class YtDlpNetworkPolicy
     {
         if (Freeze(intent) is not { } normalized) return [];
         intent = normalized;
-        var arguments = new List<string> { "--no-plugin-dirs" };
+        var arguments = new List<string>();
         if (intent.Proxy != YtDlpProxyMode.Inherit) Add("--proxy", intent.ProxyEndpoint ?? string.Empty);
         if (intent.SourceAddress is { } ip) Add("--source-address", ip);
         else if (intent.IpFamily != YtDlpIpFamily.System) arguments.Add(intent.IpFamily == YtDlpIpFamily.IPv4 ? "--force-ipv4" : "--force-ipv6");
