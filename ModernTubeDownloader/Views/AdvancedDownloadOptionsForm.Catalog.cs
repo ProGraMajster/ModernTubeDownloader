@@ -10,13 +10,18 @@ internal sealed partial class AdvancedDownloadOptionsForm
     private readonly ComboBox catalogMode = new() { AccessibleAutomationId = "DownloadOptionsLevel" };
     private readonly ComboBox categoryPicker = new() { AccessibleAutomationId = "DownloadOptionsCategory" };
     private readonly Label optionContext = AppUi.Muted();
+    private readonly CheckBox changedOnly = new() { AccessibleAutomationId = "AdvancedChangedOnly" };
+    private readonly Button resetEdit = new() { AccessibleAutomationId = "AdvancedResetEdit" };
     private readonly Dictionary<Control, (string Key, Control Editor)> catalogFields = new();
+    private readonly Dictionary<Control, object> openingValues = new();
     private readonly List<(int Start, string Key, bool Basic)> workflowCategories = [];
     private CatalogCategory[] categories = [];
     private CatalogCategory? currentCategory;
     private Control? lastMatch;
     private bool currentBasic;
+    private bool showingChanges;
     private bool switchingCategory;
+    private Control? focusedEditor;
 
     private void InitializeCatalog()
     {
@@ -38,6 +43,19 @@ internal sealed partial class AdvancedDownloadOptionsForm
         AppUi.Input(categoryPicker);
         catalogMode.AccessibleName = text["Advanced.Level"];
         categoryPicker.AccessibleName = text["Advanced.Category"];
+        changedOnly.Text = text["Advanced.ChangedOnly"];
+        changedOnly.AccessibleName = changedOnly.Text;
+        AppUi.BindForeground(changedOnly);
+        resetEdit.Text = text["Appearance.ResetToken"];
+        resetEdit.Enabled = false;
+        AppUi.Secondary(resetEdit);
+        foreach (var editor in controls.Where(control => ReadEditor(control) is not null))
+        {
+            openingValues.Add(editor, ReadEditor(editor)!);
+            editor.GotFocus += (_, _) => ReviewEditor(editor);
+        }
+        changedOnly.CheckedChanged += (_, _) => SelectCatalogCategory(currentCategory);
+        resetEdit.Click += (_, _) => ResetCurrentEditor();
         catalogMode.Items.Add(text["Advanced.Basic"]);
         catalogMode.Items.Add(text["Advanced.Advanced"]);
         catalogMode.SelectedIndexChanged += (_, _) => SelectCatalogCategory();
@@ -56,33 +74,46 @@ internal sealed partial class AdvancedDownloadOptionsForm
 
     private void SelectCatalogCategory(CatalogCategory? requested = null)
     {
-        var choices = categories.Where(category => catalogMode.SelectedIndex == 1 || category.Basic).ToArray();
+        var advanced = catalogMode.SelectedIndex == 1;
+        changedOnly.Enabled = advanced;
+        var choices = categories.Where(category => advanced || category.Basic).ToArray();
+        if (advanced && changedOnly.Checked)
+        {
+            var edited = choices.Where(category => category.Rows.Any(IsChanged)).ToArray();
+            if (edited.Length > 0) choices = edited;
+        }
         var selected = requested is not null && choices.Contains(requested) ? requested : choices[0];
         switchingCategory = true;
         categoryPicker.Items.Clear();
         foreach (var category in choices) categoryPicker.Items.Add(new LocalizedOption<CatalogCategory>(category, text[category.Key]));
         categoryPicker.SelectedIndex = Array.IndexOf(choices, selected);
         switchingCategory = false;
-        ShowCatalogCategory(selected);
+        ShowCatalogCategory(selected, refresh: true);
     }
 
-    private void ShowCatalogCategory(CatalogCategory category)
+    private void ShowCatalogCategory(CatalogCategory category, bool refresh = false)
     {
         var basic = catalogMode.SelectedIndex == 0;
-        if (currentCategory?.Equals(category) == true && currentBasic == basic) return;
+        var changed = !basic && changedOnly.Checked;
+        if (!refresh && currentCategory?.Equals(category) == true && currentBasic == basic && showingChanges == changed) return;
         currentCategory = category;
         currentBasic = basic;
+        showingChanges = changed;
+        focusedEditor = null;
+        resetEdit.Enabled = false;
         content.Controls.Clear();
-        foreach (var row in category.Rows.Where(row => !basic || IsBasicRow(category, row)))
+        var top = 12;
+        foreach (var row in category.Rows.Where(row => (!basic || IsBasicRow(category, row)) && (!changed || IsChanged(row))))
         {
-            row.Control.Top = row.Top + 12 - (basic && category.Key == "MediaOptions.Title" && row.Top >= 532 ? 372 : 0);
+            row.Control.Top = changed ? top : row.Top + 12 - (basic && category.Key == "MediaOptions.Title" && row.Top >= 532 ? 372 : 0);
+            top = row.Control.Bottom + 4;
             content.Controls.Add(row.Control);
         }
-        optionContext.Text = text[category.Key];
+        optionContext.Text = content.Controls.Count == 0 ? text["Advanced.NoChanges"] : text[category.Key];
         if (scroll.Parent is not null)
         {
             LayoutControls();
-            scroll.ScrollControlIntoView(category.Rows[0].Control);
+            if (content.Controls.Count > 0) scroll.ScrollControlIntoView(content.Controls[0]);
         }
     }
 
@@ -95,7 +126,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
             System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
         var rows = categories.SelectMany(category => category.Rows.Select(row => (category, row)));
         var aliasesOnly = term.StartsWith('-');
-        var targets = rows.Where(item => item.row.Control is Label or CheckBox &&
+        var targets = rows.Where(item => (!showingChanges || IsChanged(item.row)) && item.row.Control is Label or CheckBox &&
                 (Contains(Aliases(item.row.Control)) || !aliasesOnly &&
                     (Contains(item.row.Control.Text) || item.row == item.category.Rows[0] && Contains(text[item.category.Key]))))
             .ToArray();
@@ -110,11 +141,50 @@ internal sealed partial class AdvancedDownloadOptionsForm
         SelectCatalogCategory(target.category);
         lastMatch = target.row.Control;
         var aliases = Aliases(target.row.Control);
-        optionContext.Text = string.IsNullOrEmpty(aliases) ? target.row.Control.Text ?? "" :
-            $"{target.row.Control.Text}  ·  {aliases}";
         feedback.Text = string.Empty;
-        if (catalogFields.TryGetValue(target.row.Control, out var field) && field.Editor.CanSelect) field.Editor.Select();
+        var editor = EditorFor(target.row.Control);
+        if (editor.CanSelect) editor.Select();
+        if (openingValues.ContainsKey(editor)) ReviewEditor(editor);
+        else optionContext.Text = string.IsNullOrEmpty(aliases) ? target.row.Control.Text ?? "" : $"{target.row.Control.Text}  ·  {aliases}";
         scroll.ScrollControlIntoView(target.row.Control);
+    }
+
+    private Control EditorFor(Control control) => catalogFields.TryGetValue(control, out var field) ? field.Editor : control;
+
+    private bool IsChanged(CatalogRow row)
+    {
+        var editor = EditorFor(row.Control);
+        return openingValues.TryGetValue(editor, out var value) && !Equals(value, ReadEditor(editor));
+    }
+
+    private static object? ReadEditor(Control editor) => editor switch
+    {
+        TextBox box => box.Text,
+        ComboBox picker => picker.SelectedIndex,
+        CheckBox check => check.Checked,
+        _ => null
+    };
+
+    private void ReviewEditor(Control editor)
+    {
+        focusedEditor = editor;
+        resetEdit.Enabled = true;
+        var label = catalogFields.FirstOrDefault(entry => entry.Value.Editor == editor).Key;
+        var name = label?.Text ?? editor.Text;
+        var aliases = label is null ? null : Aliases(label);
+        optionContext.Text = string.IsNullOrEmpty(aliases) ? name : $"{name}  ·  {aliases}";
+    }
+
+    private void ResetCurrentEditor()
+    {
+        if (focusedEditor is not { } editor || !openingValues.TryGetValue(editor, out var value)) return;
+        switch (editor)
+        {
+            case TextBox box when value is string textValue: box.Text = textValue; break;
+            case ComboBox picker when value is int selected: picker.SelectedIndex = selected; break;
+            case CheckBox check when value is bool enabled: check.Checked = enabled; break;
+        }
+        if (showingChanges) SelectCatalogCategory(currentCategory);
     }
 
     private static bool IsBasicRow(CatalogCategory category, CatalogRow row) =>
@@ -144,6 +214,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["Network.Proxy"] = "--proxy", ["Network.Address"] = "--source-address", ["Network.Timeout"] = "--socket-timeout",
         ["Network.Language"] = "--add-headers", ["Network.ExtractorProfile"] = "--use-extractors",
         ["OutputOptions.Template"] = "--output", ["OutputOptions.Thumbnail"] = "--write-thumbnail --no-write-thumbnail",
+        ["OutputOptions.ThumbnailFormat"] = "--convert-thumbnails",
         ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters"
     };
 

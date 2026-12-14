@@ -275,7 +275,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         accept.Click += (_, _) => Apply();
         cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
         InitializeCatalog();
-        root.Controls.AddRange([catalogMode, categoryPicker, optionSearch, findOption, optionContext, scroll, feedback, accept, cancel]);
+        root.Controls.AddRange([catalogMode, categoryPicker, optionSearch, findOption, optionContext, changedOnly, resetEdit,
+            scroll, feedback, accept, cancel]);
         Controls.Add(root);
         root.SizeChanged += (_, _) => LayoutControls();
         LayoutControls();
@@ -313,8 +314,10 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         categoryPicker.SetBounds(204, 8, width - 220, 36);
         optionSearch.SetBounds(16, 52, Math.Max(250, width - 162), 34);
         findOption.SetBounds(width - 136, 52, 120, 34);
-        optionContext.SetBounds(16, 93, width - 32, 25);
-        scroll.SetBounds(0, 120, width, Math.Max(220, root.ClientSize.Height - 194));
+        optionContext.SetBounds(16, 133, width - 32, 25);
+        changedOnly.SetBounds(16, 91, width - 156, 36);
+        resetEdit.SetBounds(width - 131, 92, 115, 34);
+        scroll.SetBounds(0, 160, width, Math.Max(220, root.ClientSize.Height - 234));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
             Math.Max(500, scroll.ClientSize.Width - 36),
             content.Controls.Cast<Control>().Select(control => control.Bottom + 18).DefaultIfEmpty(100).Max());

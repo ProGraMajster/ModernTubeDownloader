@@ -9,7 +9,7 @@ public enum AppTextToken { BaseText, SmallText, Caption, Body, BodyStrong, Subti
 public static class AppTypography
 {
     private static readonly SkiaSharp.SKTypeface semibold = SkiaSharp.SKTypeface.FromFamilyName("Segoe UI", new SkiaSharp.SKFontStyle(600, 5, SkiaSharp.SKFontStyleSlant.Upright));
-    private sealed record Binding(float Size, FontStyle Style, bool Semibold = false);
+    private sealed record Binding(float Size, FontStyle Style, bool Semibold = false, string Family = "Segoe UI");
     private static readonly ConditionalWeakTable<Control, Binding> bindings = new();
     private static readonly ConditionalWeakTable<Control, int?[]> classicStateSizes = new();
     private sealed record Presentation(bool Dashboard);
@@ -33,6 +33,7 @@ public static class AppTypography
     }
     public static void Bind(Control control, AppTextToken token) => Bind(control, LogicalSize(token), token is AppTextToken.BodyStrong or AppTextToken.Subtitle or AppTextToken.Title or AppTextToken.Hero ? FontStyle.Bold : FontStyle.Regular);
     internal static void BindSemibold(Control control, float size) => BindRecipe(control, new(size, FontStyle.Regular, Semibold: true));
+    internal static void BindMonospace(Control control) => BindRecipe(control, new(10.5f, FontStyle.Regular, Family: "Consolas"));
     // MFN infers Bold from a weight-600 typeface, then TextMeasurer promotes it to
     // 700. These Downloads labels explicitly request 600, using the same public
     // Unicode painter/measurement path with no extra Bold flag.
@@ -53,7 +54,7 @@ public static class AppTypography
         if (dashboard) classicStateSizes.GetValue(control, _ => styles.Select(s => s.FontSize).ToArray());
         // MFN exposes effective integer font sizes. Passing the fractional recipe again
         // would raise FontChanged on every refresh, although no rendered metric changed.
-        var font = new Font("Segoe UI", Math.Max(1, (int)Math.Round(binding.Size * factor * Scale)), binding.Style);
+        var font = new Font(binding.Family, Math.Max(1, (int)Math.Round(binding.Size * factor * Scale)), binding.Style);
         var changed = !control.Font.Equals(font);
         control.Font = font;
         // A FontChanged callback can dispose/rebind this target or switch its owner.

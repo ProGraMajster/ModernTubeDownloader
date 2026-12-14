@@ -31,6 +31,27 @@ public sealed partial class ExperiencePresentationTests
     }
 
     [Fact]
+    public void Stage3EFeaturesHaveExplicitResourcesInEveryPublishedLocale()
+    {
+        string[] keys =
+        [
+            "Advanced.ChangedOnly", "Advanced.NoChanges", "Expert.ImportConfig", "Expert.ReviewConfig",
+            "Expert.ClearConfig", "Expert.ManagedDeno", "Expert.DenoUnavailable", "Expert.ConfigReviewNeeded",
+            "Expert.ConfigChanged", "Expert.ConfigScope", "Expert.ReportInvalid", "Expert.ConsoleLayout",
+            "OutputOptions.Thumbnail", "OutputOptions.AllThumbnails", "OutputOptions.ThumbnailFormat",
+            "OutputOptions.ThumbnailFormatRequiresOutput", "Transfer.Continue", "Transfer.UnverifiedResume",
+            "Transfer.UnverifiedHttpResponse", "Transfer.UnverifiedHttpRedirect"
+        ];
+        var catalog = new LocalizationService("en");
+        foreach (var language in catalog.AvailableLanguages)
+        {
+            var resources = catalog.GetResources(language);
+            Assert.All(keys, key => Assert.True(resources.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value),
+                $"{language}: {key}"));
+        }
+    }
+
+    [Fact]
     public async Task Stage3DExpertWindowReviewsArgumentsBeforeRun()
     {
         using var fixture = new Fixture();
@@ -46,11 +67,15 @@ public sealed partial class ExperiencePresentationTests
             var root = form.Controls.OfType<Panel>().Single();
             var input = Find<TextBox>(root, "ExpertArguments");
             var run = Find<Button>(root, "ExpertRun");
+            var stdout = Find<TextBox>(root, "ExpertStdout");
             Assert.True(Find<ComboBox>(root, "ExpertCatalog").Right < Find<Button>(root, "ExpertInsert").Left);
             Ui(host, () => input.Text = "--config-locations ignored.txt");
             Assert.False(run.Enabled);
             Ui(host, () => input.Text = "--list-formats https://example.invalid/video");
             Assert.True(run.Enabled);
+            var initialWidth = stdout.Width;
+            Click(host, root, "ExpertConsoleLayout");
+            Pump(host, () => stdout.Width > initialWidth);
             if (Environment.GetEnvironmentVariable("MTD_STAGE3D_UI") is { Length: > 0 } evidence)
             {
                 Directory.CreateDirectory(evidence);
@@ -93,6 +118,10 @@ public sealed partial class ExperiencePresentationTests
             {
                 editor.Text = "128K";
                 mode.SelectedIndex = 1;
+                Find<CheckBox>(root, "AdvancedChangedOnly").Checked = true;
+                Assert.DoesNotContain(Descendants(root).OfType<ComboBox>(), control => control.AccessibleAutomationId == "MediaOptions.Remux");
+                Assert.Equal("128K", Find<TextBox>(root, "MediaOptions.Quality").Text);
+                Find<CheckBox>(root, "AdvancedChangedOnly").Checked = false;
                 Find<ComboBox>(root, "DownloadOptionsCategory").SelectedIndex = 4;
                 mode.SelectedIndex = 0;
             });
@@ -104,6 +133,8 @@ public sealed partial class ExperiencePresentationTests
                 using var capture = modal.CaptureRenderedSnapshot();
                 File.WriteAllBytes(System.IO.Path.Combine(evidence, $"options-{language}-{(int)(scale * 100)}.png"), capture.EncodePng());
             }
+            Click(host, root, "AdvancedResetEdit");
+            Assert.Equal("96K", Find<TextBox>(root, "MediaOptions.Quality").Text);
             Ui(host, form.Close);
             Pump(host, () => modal.IsClosed);
             host.Dispatcher.ThrowUnhandledExceptions();

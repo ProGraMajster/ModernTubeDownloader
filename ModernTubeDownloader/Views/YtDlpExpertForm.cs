@@ -10,8 +10,9 @@ internal sealed class YtDlpExpertForm : Form
     private readonly AppServices services;
     private readonly YtDlpExpertService expert;
     private readonly Panel surface = new() { Dock = DockStyle.Fill };
-    private readonly TextBox command = new AppThemeTextBox { Text = "--help", MultiLine = true, AccessibleAutomationId = "ExpertArguments" };
-    private readonly TextBox preview = new AppThemeTextBox { ReadOnly = true, MultiLine = true, ScrollBars = ScrollBars.Vertical };
+    private readonly TextBox command = new AppThemeTextBox { Text = "--help", MultiLine = true, ScrollBars = ScrollBars.Both,
+        AccessibleAutomationId = "ExpertArguments" };
+    private readonly TextBox preview = new AppThemeTextBox { ReadOnly = true, MultiLine = true, ScrollBars = ScrollBars.Both };
     private readonly TextBox stdout = ConsoleBox("ExpertStdout"), stderr = ConsoleBox("ExpertStderr");
     private readonly TextBox search = new AppThemeTextBox { AccessibleAutomationId = "ExpertOptionSearch" };
     private readonly TextBox consoleSearch = new AppThemeTextBox { AccessibleAutomationId = "ExpertConsoleSearch" };
@@ -20,6 +21,7 @@ internal sealed class YtDlpExpertForm : Form
     private readonly Label outputHeading = AppUi.Muted("stdout"), errorHeading = AppUi.Muted("stderr");
     private readonly Button browse = new(), add = new(), run = new(), cancel = new(), export = new(), find = new();
     private readonly Button import = new(), recheck = new(), forget = new();
+    private readonly Button paneSize = new() { AccessibleAutomationId = "ExpertConsoleLayout" };
     private readonly CheckBox deno = new() { AccessibleAutomationId = "ExpertManagedDeno" };
     private string[] versions = [];
     private CancellationTokenSource? active;
@@ -28,6 +30,7 @@ internal sealed class YtDlpExpertForm : Form
     private string? configPath;
     private YtDlpExpertConfiguration? config;
     private bool reviewing;
+    private int layoutMode;
     private bool closed;
 
     internal YtDlpExpertForm(AppServices services)
@@ -43,6 +46,7 @@ internal sealed class YtDlpExpertForm : Form
         ExperienceVisual.ApplyWindow(this);
         AppUi.BindBackground(surface);
         foreach (var control in new Control[] { command, preview, stdout, stderr, runtime, catalog, search, consoleSearch }) AppUi.Input(control);
+        foreach (var editor in new[] { command, preview, stdout, stderr }) AppTypography.BindMonospace(editor);
         explanation.Text = T("Expert.Description");
         explanation.Multiline = true;
         facts.Multiline = true;
@@ -64,6 +68,7 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(import, "Expert.ImportConfig");
         LabelButton(recheck, "Expert.ReviewConfig");
         LabelButton(forget, "Expert.ClearConfig");
+        LabelButton(paneSize, "Expert.ConsoleLayout");
         deno.Text = T("Expert.ManagedDeno");
         deno.AccessibleName = deno.Text;
         AppUi.Primary(run);
@@ -72,6 +77,7 @@ internal sealed class YtDlpExpertForm : Form
         command.TextChanged += (_, _) => { config = null; Review(); };
         deno.CheckedChanged += (_, _) => Review();
         search.TextChanged += (_, _) => Filter();
+        search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; InsertSelected(); } };
         browse.Click += async (_, _) =>
         {
             var picker = new FolderBrowserDialog { Title = T("Expert.Folder"), InitialDirectory = folder };
@@ -79,23 +85,12 @@ internal sealed class YtDlpExpertForm : Form
             folder = selected;
             workingDirectory.Text = selected;
         };
-        add.Click += (_, _) =>
-        {
-            if (catalog.SelectedItem is not CatalogItem item) return;
-            command.Text = item.Definition.Name + (item.Definition.Name switch
-            {
-                "--print" => " title",
-                "--print-to-file" => " title " + YtDlpExpertPolicy.ReportName,
-                "--compat-options" => " list-formats --list-formats",
-                "--color" => " never",
-                _ => ""
-            });
-            command.Select();
-        };
+        add.Click += (_, _) => InsertSelected();
         run.Click += async (_, _) => await RunAsync();
         cancel.Click += (_, _) => active?.Cancel();
         export.Click += async (_, _) => await ExportAsync();
         find.Click += (_, _) => FindConsole();
+        paneSize.Click += (_, _) => { layoutMode = (layoutMode + 1) % 3; Arrange(); };
         import.Click += async (_, _) =>
         {
             var picker = new OpenFileDialog { Title = T("Expert.ImportConfig") };
@@ -122,7 +117,7 @@ internal sealed class YtDlpExpertForm : Form
         };
         Closed += (_, _) => { closed = true; active?.Cancel(); };
         surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add, command, preview, run, cancel, export,
-            consoleSearch, find, outputHeading, errorHeading, stdout, stderr, facts]);
+            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -139,7 +134,34 @@ internal sealed class YtDlpExpertForm : Form
                      .OrderBy(item => item.Name, StringComparer.Ordinal))
             catalog.Items.Add(new CatalogItem(option));
         if (catalog.Items.Count > 0) catalog.SelectedIndex = 0;
-        add.Enabled = catalog.Items.Count > 0;
+        add.Enabled = active is null && !reviewing && catalog.Items.Count > 0;
+    }
+
+    private void InsertSelected()
+    {
+        if (active is not null || reviewing || catalog.SelectedItem is not CatalogItem item) return;
+        var option = item.Definition.Name + (item.Definition.Name switch
+        {
+            "--print" => " title",
+            "--print-to-file" => " title " + YtDlpExpertPolicy.ReportName,
+            "--compat-options" => " list-formats --list-formats",
+            "--color" => " never",
+            _ => ""
+        });
+        if (command.Text == "--help") command.Text = option;
+        else
+        {
+            var input = command.Text;
+            var start = Math.Clamp(command.SelectionStart, 0, input.Length);
+            var end = Math.Clamp(command.SelectionEnd, start, input.Length);
+            var before = input[..start];
+            var after = input[end..];
+            var prefix = before.Length > 0 && !char.IsWhiteSpace(before[^1]) ? " " : "";
+            var suffix = after.Length > 0 && !char.IsWhiteSpace(after[0]) ? " " : "";
+            command.Text = before + prefix + option + suffix + after;
+            command.SelectionStart = command.SelectionEnd = start + prefix.Length + option.Length;
+        }
+        command.Select();
     }
 
     private void Review()
@@ -262,6 +284,10 @@ internal sealed class YtDlpExpertForm : Form
         var width = Math.Max(620, surface.ClientSize.Width);
         var height = Math.Max(540, surface.ClientSize.Height);
         var pane = (width - 48) / 2;
+        var consoleWidth = width - 46;
+        var outputWidth = layoutMode switch { 1 => consoleWidth * 3 / 5, 2 => consoleWidth * 2 / 5, _ => consoleWidth / 2 };
+        var errorWidth = consoleWidth - outputWidth;
+        var split = 28 + outputWidth;
         explanation.SetBounds(16, 8, width - 32, 35);
         runtime.SetBounds(16, 50, 140, 32);
         browse.SetBounds(166, 50, 150, 32);
@@ -281,10 +307,11 @@ internal sealed class YtDlpExpertForm : Form
         export.SetBounds(218, 315, 170, 35);
         consoleSearch.SetBounds(398, 315, width - 520, 35);
         find.SetBounds(width - 112, 315, 96, 35);
-        outputHeading.SetBounds(16, 358, pane, 24);
-        errorHeading.SetBounds(28 + pane, 358, pane, 24);
-        stdout.SetBounds(16, 386, pane, height - 451);
-        stderr.SetBounds(28 + pane, 386, pane, height - 451);
+        paneSize.SetBounds(width - 147, 355, 131, 30);
+        outputHeading.SetBounds(16, 359, outputWidth, 24);
+        errorHeading.SetBounds(split, 359, Math.Max(36, errorWidth - 131), 24);
+        stdout.SetBounds(16, 390, outputWidth, height - 455);
+        stderr.SetBounds(split, 390, errorWidth, height - 455);
         facts.SetBounds(16, height - 56, width - 32, 52);
     }
 
