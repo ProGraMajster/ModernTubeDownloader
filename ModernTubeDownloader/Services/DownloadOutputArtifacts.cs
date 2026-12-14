@@ -58,24 +58,32 @@ internal static partial class DownloadOutputArtifacts
         if (intent.Thumbnail == true || intent.AllThumbnails)
         {
             var native = Path.Combine(workspace, "managed");
+            var extension = intent.ThumbnailExtension();
+            var expected = intent.ThumbnailFormat switch
+            {
+                YtDlpThumbnailFormat.Png => SkiaSharp.SKEncodedImageFormat.Png,
+                YtDlpThumbnailFormat.Webp => SkiaSharp.SKEncodedImageFormat.Webp,
+                _ => SkiaSharp.SKEncodedImageFormat.Jpeg
+            };
             var candidates = intent.AllThumbnails && OrganizerPathSafety.CheckAncestors(native, directoriesOnly: true) is not null
-                ? Directory.EnumerateFiles(native, "source*.jpg").Order(StringComparer.OrdinalIgnoreCase).Take(33).ToArray()
-                : [Path.Combine(native, "source.jpg")];
+                ? Directory.EnumerateFiles(native, $"source*.{extension}").Order(StringComparer.OrdinalIgnoreCase).Take(33).ToArray()
+                : [Path.Combine(native, $"source.{extension}")];
             var count = 0;
             foreach (var file in candidates.Take(32))
             {
+                token.ThrowIfCancellationRequested();
                 if (OrganizerPathSafety.CheckAncestors(file) is not { } attributes || (attributes & FileAttributes.Directory) != 0) continue;
                 using var input = File.OpenRead(file);
                 using var image = input.Length is > 0 and <= 16_777_216 ? SkiaSharp.SKCodec.Create(input) : null;
-                if (image is not null && image.EncodedFormat == SkiaSharp.SKEncodedImageFormat.Jpeg &&
+                if (image is not null && image.EncodedFormat == expected &&
                     (long)image.Info.Width * image.Info.Height is > 0 and <= 16_000_000)
-                    inputs.Add(new(DownloadArtifactKind.Thumbnail, "jpg", file,
+                    inputs.Add(new(DownloadArtifactKind.Thumbnail, extension, file,
                         Qualifier: intent.AllThumbnails ? $"thumbnail-{++count:D2}" : null));
             }
             if (count < candidates.Length && intent.AllThumbnails ||
                 !intent.AllThumbnails && !inputs.Any(input => input.Kind == DownloadArtifactKind.Thumbnail))
-                inputs.Add(new(DownloadArtifactKind.Thumbnail, "jpg", null));
-            else if (candidates.Length == 0) inputs.Add(new(DownloadArtifactKind.Thumbnail, "jpg", null));
+                inputs.Add(new(DownloadArtifactKind.Thumbnail, extension, null));
+            else if (candidates.Length == 0) inputs.Add(new(DownloadArtifactKind.Thumbnail, extension, null));
         }
         if (intent.Shortcut)
         {

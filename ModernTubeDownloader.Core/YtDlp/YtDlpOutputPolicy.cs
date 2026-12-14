@@ -3,9 +3,20 @@ using System.Text.RegularExpressions;
 
 namespace ModernTubeDownloader.Core.YtDlp;
 
+public enum YtDlpThumbnailFormat { Png, Webp }
+
 public sealed record YtDlpOutputIntent(string Template = "%(title)s [%(id)s].%(ext)s", string Placeholder = "NA",
     bool RestrictNames = false, int SegmentLength = 100, bool PreserveMtime = false,
-    bool? Description = null, bool? Metadata = null, bool? Thumbnail = null, bool Shortcut = false, bool AllThumbnails = false);
+    bool? Description = null, bool? Metadata = null, bool? Thumbnail = null, bool Shortcut = false, bool AllThumbnails = false,
+    YtDlpThumbnailFormat? ThumbnailFormat = null)
+{
+    public string ThumbnailExtension() => ThumbnailFormat switch
+    {
+        YtDlpThumbnailFormat.Png => "png",
+        YtDlpThumbnailFormat.Webp => "webp",
+        _ => "jpg"
+    };
+}
 
 public enum DownloadArtifactKind { PrimaryMedia, AdditionalMedia, AudioTrack, Subtitle, Thumbnail, Metadata, Description, Chapter, InternetShortcut, Intermediate, Recovery }
 public enum DownloadArtifactState { Verified, Staged, Published, OptionalMissing }
@@ -21,6 +32,8 @@ public static partial class YtDlpOutputPolicy
 
     public static YtDlpOutputIntent Freeze(YtDlpOutputIntent intent)
     {
+        if (intent.ThumbnailFormat is { } format && (!Enum.IsDefined(format) || !intent.AllThumbnails && intent.Thumbnail != true))
+            throw new ArgumentException("OutputOptions.ThumbnailFormatRequiresOutput");
         if (intent.Template is null || intent.Template.Length is 0 or > 240 ||
             intent.Placeholder is null || intent.Placeholder.Length is 0 or > 24 || intent.Placeholder.Any(Unsafe) ||
             intent.SegmentLength is < 24 or > 160 || intent.AllThumbnails && intent.Thumbnail == false)

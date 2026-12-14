@@ -19,7 +19,7 @@
     "2B": 9,
     "3A": 12,
     "3B.1": 1,
-    "3B.2": 20,
+    "3B.2": 18,
     "3B.3": 16,
     "3C.1": 18,
     "3C.2": 4,
@@ -29,7 +29,8 @@
     "3D.1": 6,
     "3D.2": 8,
     "3D.4": 21,
-    "3E.1": 1
+    "3E.1": 1,
+    "3E.2": 2
   },
   "plannedUnavailable": 17,
   "pendingImplementation": 51,
@@ -2734,16 +2735,16 @@
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
       "status": "typed-real-representative",
-      "stage": "3B.2",
-      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "stage": "3E.2",
+      "values": "JPEG default; fixed PNG/WebP target; one or up to 32 verified outputs",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
       "evidence": [
         "YTDLP-OUTPUT-TEMPLATES.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "YTDLP-CAPABILITY-COMPLETION.md"
       ],
-      "limits": "One actual JPEG verified. Other format mappings remain open."
+      "limits": "Single output qualified for each format. Conversion maps, bulk non-JPEG output and alternate cover formats need separate qualification."
     },
     "--no-write-thumbnail": {
       "targetRoute": "Managed",
@@ -3249,16 +3250,16 @@
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "status": "typed-real-representative",
-      "stage": "3B.2",
-      "values": "One or up to 32 JPEG outputs; explicit disabled choice",
+      "stage": "3E.2",
+      "values": "JPEG default; fixed PNG/WebP target; one or up to 32 verified outputs",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
       "evidence": [
         "YTDLP-OUTPUT-TEMPLATES.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "YTDLP-CAPABILITY-COMPLETION.md"
       ],
-      "limits": "One actual JPEG verified. Other format mappings remain open."
+      "limits": "Single output qualified for each format. Conversion maps, bulk non-JPEG output and alternate cover formats need separate qualification."
     },
     "--split-chapters": {
       "targetRoute": "Typed",

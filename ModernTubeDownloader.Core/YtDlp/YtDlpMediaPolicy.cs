@@ -131,7 +131,8 @@ public static partial class YtDlpMediaPolicy
         }
         if (normalized.Postprocess?.SplitChapters == true && (normalized.Output is null || normalized.Audio is not null ||
             normalized.Remux is not null)) throw new ArgumentException("PostOptions.ChapterConflict");
-        if (intent.Postprocess?.EmbedCover == true && intent.Output?.AllThumbnails == true)
+        if (intent.Postprocess?.EmbedCover == true && intent.Output is { } coverOutput &&
+            (coverOutput.AllThumbnails || coverOutput.ThumbnailFormat is not null))
             throw new ArgumentException("PostOptions.CoverConflict");
         if (intent.Output is { } output) YtDlpOutputPolicy.Freeze(output);
         return normalized == YtDlpMediaIntent.Default ? null : normalized;
@@ -182,12 +183,12 @@ public static partial class YtDlpMediaPolicy
         if (intent.Output?.AllThumbnails == true)
         {
             input.Add(Toggle("--write-all-thumbnails"));
-            input.Add(Text("--convert-thumbnails", "jpg"));
+            input.Add(Text("--convert-thumbnails", intent.Output.ThumbnailExtension()));
         }
         else if ((intent.Postprocess?.EmbedCover == true ? true : intent.Output?.Thumbnail) is { } thumbnail)
         {
             input.Add(Toggle(thumbnail ? "--write-thumbnail" : "--no-write-thumbnail"));
-            if (thumbnail) input.Add(Text("--convert-thumbnails", "jpg"));
+            if (thumbnail) input.Add(Text("--convert-thumbnails", intent.Output?.ThumbnailExtension() ?? "jpg"));
         }
         if (intent.Postprocess is { } post)
         {

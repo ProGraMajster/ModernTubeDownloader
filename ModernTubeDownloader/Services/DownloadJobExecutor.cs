@@ -40,7 +40,7 @@ public sealed class DownloadJobExecutor(
         var publisher = new DownloadArtifactPublisher(paths, storage);
         if (item.YtDlpOptionSnapshot is { ValueKind: JsonValueKind.Object } saved &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
-            schema.TryGetInt32(out var version) && version is 4 or 5 or 6 or 7 &&
+            schema.TryGetInt32(out var version) && version is >= 4 and <= 8 &&
             await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
         {
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
@@ -381,7 +381,7 @@ public sealed class DownloadJobExecutor(
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var usesJournal = verifiedSource is not null || typedOutput is not null || archiveReceipt is not null || media?.Workflow?.Streams?.Multiple == true ||
-                partial && optionSnapshot is { SchemaVersion: 6 or 7 };
+                partial && optionSnapshot is { SchemaVersion: >= 6 and <= 8 };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
             if (usesJournal)

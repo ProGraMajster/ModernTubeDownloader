@@ -36,7 +36,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly TextBox mediaFormat, mediaSort, mediaQuality;
     private readonly Label mediaPreview;
     private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
-    private readonly ComboBox outputDescription, outputMetadata, outputThumbnail;
+    private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat;
     private readonly CheckBox outputEnabled, outputRestrict, outputMtime, outputShortcut, outputAllThumbnails;
     private readonly Label outputPreview;
     private readonly VideoMetadata? outputMetadataPreview;
@@ -221,11 +221,13 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         outputDescription = MediaPicker<bool>("OutputOptions.Description", 1830, output.Description, [true, false], OptionLabel);
         outputMetadata = MediaPicker<bool>("OutputOptions.Metadata", 1892, output.Metadata, [true, false], OptionLabel);
         outputThumbnail = MediaPicker<bool>("OutputOptions.Thumbnail", 1954, output.Thumbnail, [true, false], OptionLabel);
+        outputThumbnailFormat = MediaPicker<YtDlpThumbnailFormat>("OutputOptions.ThumbnailFormat", 2049,
+            output.ThumbnailFormat, Enum.GetValues<YtDlpThumbnailFormat>(), value => value == YtDlpThumbnailFormat.Png ? "PNG" : "WebP");
         outputPreview = AppUi.Muted(text["OutputOptions.Fields"] + " " + string.Join(", ", YtDlpOutputPolicy.Fields));
         outputPreview.Multiline = true;
-        outputPreview.SetBounds(20, 2050, 590, 110);
+        outputPreview.SetBounds(20, 2112, 590, 60);
         content.Controls.Add(outputPreview);
-        foreach (var picker in new[] { outputDescription, outputMetadata, outputThumbnail })
+        foreach (var picker in new[] { outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat })
             picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         foreach (var field in new[] { outputTemplate, outputPlaceholder, outputLength })
             field.TextChanged += (_, _) => RefreshMediaPreview();
@@ -438,7 +440,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         if (!int.TryParse(outputLength.Text, out var length)) throw new ArgumentException("OutputOptions.InvalidTemplate");
         return YtDlpOutputPolicy.Freeze(new(outputTemplate.Text, outputPlaceholder.Text, outputRestrict.Checked, length,
             outputMtime.Checked, MediaValue<bool>(outputDescription), MediaValue<bool>(outputMetadata), MediaValue<bool>(outputThumbnail),
-            outputShortcut.Checked, outputAllThumbnails.Checked));
+            outputShortcut.Checked, outputAllThumbnails.Checked,
+            outputThumbnailFormat.Enabled ? MediaValue<YtDlpThumbnailFormat>(outputThumbnailFormat) : null));
     }
 
     private void RefreshMediaPreview()
@@ -450,6 +453,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         var fields = text["OutputOptions.Fields"] + " " + string.Join(", ", YtDlpOutputPolicy.Fields);
         foreach (Control control in new Control[] { outputTemplate, outputPlaceholder, outputLength, outputDescription,
             outputMetadata, outputThumbnail, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails }) control.Enabled = outputEnabled.Checked;
+        outputThumbnailFormat.Enabled = outputEnabled.Checked && (outputAllThumbnails.Checked || MediaValue<bool>(outputThumbnail) == true);
         outputPreview.Text = fields;
         postSelection.Enabled = MediaValue<bool>(postSplit) == true;
         postTags.Enabled = postMappings.Enabled = postReplacements.Enabled = MediaValue<bool>(postMetadata) == true;

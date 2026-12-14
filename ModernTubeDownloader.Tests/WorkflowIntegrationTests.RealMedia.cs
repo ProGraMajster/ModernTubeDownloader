@@ -164,6 +164,23 @@ public sealed partial class WorkflowIntegrationTests
                 File.Copy(artifact.Path!, Path.Combine(evidence, "output-plan-" + Path.GetFileName(artifact.Path)), true);
             summaries.Add("Output plan: primary media, subtitle, description, safe JSON, JPEG, and one visible optional shortcut warning.");
 
+            foreach (var (format, expected) in new[] { (YtDlpThumbnailFormat.Png, SkiaSharp.SKEncodedImageFormat.Png),
+                         (YtDlpThumbnailFormat.Webp, SkiaSharp.SKEncodedImageFormat.Webp) })
+            {
+                var name = format.ToString().ToLowerInvariant();
+                var file = await Queue($"thumbnail-{name}", outputMetadata, new(YtDlpFormatMode.Native, "b",
+                    Output: new($"thumbnail-{name}.%(ext)s", Thumbnail: true, ThumbnailFormat: format)));
+                var job = services.Queue.Snapshot().Single(item => item.FinalFile == file);
+                Assert.Equal(8, job.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
+                var image = Assert.Single(job.Artifacts!.Value, artifact => artifact.Kind == DownloadArtifactKind.Thumbnail);
+                Assert.Equal(DownloadArtifactState.Published, image.State);
+                Assert.Equal(name, image.Format);
+                using var encoded = File.OpenRead(image.Path!);
+                using var decoded = SkiaSharp.SKCodec.Create(encoded);
+                Assert.Equal(expected, decoded.EncodedFormat);
+                summaries.Add($"Published {name} thumbnail with verified encoded format and snapshot 8.");
+            }
+
             var decorated = await Queue("decorated", outputMetadata, new(YtDlpFormatMode.Native, "b", "+res",
                 Output: new("decorated.%(ext)s"), Postprocess: new(EmbedMetadata: true, EmbedCover: true,
                     TagValues: "title=Draft demonstration\nalbum=Local fixture", TagReplacements: "title|Draft|Final")));
@@ -309,7 +326,8 @@ public sealed partial class WorkflowIntegrationTests
             var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
             Assert.True(completed.Status == DownloadStatus.Completed,
                 $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
-            Assert.Equal(intent.Workflow is { Streams: not null } or { ScopedMedia: not null } ? 7 :
+            Assert.Equal(intent.Output?.ThumbnailFormat is not null ? 8 :
+                intent.Workflow is { Streams: not null } or { ScopedMedia: not null } ? 7 :
                 intent.Workflow is not null ? 6 : intent.Postprocess is not null ? 5 : intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
                 completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
             return Assert.IsType<string>(completed.FinalFile);
