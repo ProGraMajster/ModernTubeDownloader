@@ -41,6 +41,7 @@ internal sealed partial class AlphaForm
                 embedCaptions = false;
             }
             setupAddress = candidate;
+            setupFixture = null;
             HideKeyboard();
             ShowSetup();
         }
@@ -135,7 +136,7 @@ internal sealed partial class AlphaForm
         var page = new MobileFlow(Card) { Dock = DockStyle.Fill };
         page.SetScale(ReadFontScale());
         page.Add(Caption("ModernTubeDownloader", 16, bold: true), 41);
-        page.Add(Caption("0.1.0-alpha.2", muted: true), 33);
+        page.Add(Caption("0.1.0-alpha.3", muted: true), 33);
         page.Add(Caption(L("Local mode · ModernFormsNext 1.12.1", "Tryb lokalny · ModernFormsNext 1.12.1"), wrap: true), 54);
         var close = ActionButton(L("Close", "Zamknij"), "CloseAbout", primary: true);
         close.Click += (_, _) => dialog.Close();

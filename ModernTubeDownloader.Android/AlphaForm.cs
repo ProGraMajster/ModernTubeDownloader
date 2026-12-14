@@ -13,7 +13,7 @@ internal sealed partial class AlphaForm : Form
     private readonly PageHost host = new();
     private readonly PictureBox icon = new() { SizeMode = PictureBoxSizeMode.Zoom };
     private readonly Label brand = new() { Text = "ModernTubeDownloader" };
-    private readonly Label edition = new() { Text = "Android Alpha  ·  0.1.0-alpha.2" };
+    private readonly Label edition = new() { Text = "Android Alpha  ·  0.1.0-alpha.3" };
     private readonly Button[] tabs = new Button[4];
     private readonly SKBitmap? logo;
     private readonly CancellationTokenSource lifetime = new();
@@ -64,6 +64,7 @@ internal sealed partial class AlphaForm : Form
         };
         application.HostChanged += OnHostChanged;
         application.Runtime.Changed += OnRuntimeChanged;
+        application.Queue.Changed += OnRuntimeChanged;
         ApplyTheme();
         Navigate(tab);
     }
@@ -107,6 +108,7 @@ internal sealed partial class AlphaForm : Form
     {
         diagnosticText = null;
         renderRuntime = null;
+        queueView = null;
         ReleaseThumbnail();
         var old = host.Page;
         var view = create();
@@ -250,6 +252,7 @@ internal sealed partial class AlphaForm : Form
         {
             application.HostChanged -= OnHostChanged;
             application.Runtime.Changed -= OnRuntimeChanged;
+            application.Queue.Changed -= OnRuntimeChanged;
             renderRuntime = null;
             ReleaseThumbnail();
             languageMenu?.Dispose();

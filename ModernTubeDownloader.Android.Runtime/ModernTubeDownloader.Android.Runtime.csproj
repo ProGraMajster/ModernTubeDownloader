@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(QueueQualification)' == 'true'">
+    <DefineConstants>$(DefineConstants);QUEUE_QUALIFICATION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ModernTubeDownloader.Core/ModernTubeDownloader.Core.csproj" />
   </ItemGroup>

@@ -4,7 +4,7 @@ using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Android.Runtime;
 
-public enum QueueCheckpoint { Claimed, Verified, Journaled, Published }
+public enum QueueCheckpoint { Claimed, Transfer, Verified, Journaled, Published }
 
 public sealed record QueueProgress(DownloadAttempt Owner, RuntimeStage Phase, DownloadTransfer? Transfer);
 
@@ -86,9 +86,10 @@ public sealed class LocalDownloadQueue
         {
             lock (updateGate)
             {
-                // Publication replay uses only durably journaled bytes. It can recover a prior write failure too.
-                if (Snapshot.Error is not null && Snapshot.Jobs.Any(job => DownloadJobTransitions.IsActive(job.State)))
-                    Recover(db);
+                bool reconcile;
+                lock (stateGate) reconcile = Snapshot.Error is not null && active is null;
+                // Read the database even when a write failure prevented the UI from seeing a durable claim.
+                if (reconcile) Recover(db);
                 Refresh(db, state => state with { Paused = false, Error = null });
             }
         }).ConfigureAwait(false);
@@ -208,17 +209,24 @@ public sealed class LocalDownloadQueue
                 var lease = runtime.Lease ?? throw new InvalidOperationException(runtime.Snapshot.Error ?? "QUEUE_RUNTIME_UNAVAILABLE");
                 using var token = new CancellationTokenSource();
                 LocalDownloadJob? job;
-                DownloadAttempt owner;
+                DownloadAttempt owner = default;
                 lock (updateGate)
                 {
                     lock (stateGate)
                     {
                         if (!foreground || Snapshot.Paused) return;
                         job = db.Claim(lease);
-                        if (job is null) return;
-                        owner = new(job.Request.JobId, job.AttemptId!.Value);
-                        active = owner;
-                        activeCancellation = token;
+                        if (job is not null)
+                        {
+                            owner = new(job.Request.JobId, job.AttemptId!.Value);
+                            active = owner;
+                            activeCancellation = token;
+                        }
+                    }
+                    if (job is null)
+                    {
+                        Refresh(db);
+                        return;
                     }
                     Refresh(db, state => state with { Progress = new(owner, RuntimeStage.Preparing, null) });
                 }
@@ -331,6 +339,8 @@ public sealed class LocalDownloadQueue
         Update(state => active == owner && state.Progress?.Owner == owner
             ? state with { Progress = new(owner, update.Stage, update.Transfer) }
             : state);
+        if (update.Stage == RuntimeStage.Downloading && update.Transfer?.Bytes > 0)
+            checkpoint?.Invoke(QueueCheckpoint.Transfer, owner);
     }
 
     private void Update(Func<LocalQueueSnapshot, LocalQueueSnapshot> change)

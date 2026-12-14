@@ -17,6 +17,8 @@ Alpha A now has a signed ModernFormsNext 1.12.1 UI package running on x86_64 API
 
 Alpha B connects the ModernFormsNext host to the shared Android runtime and adds one process-owned local operation. Alpha C should define the persisted request and result schema, add transactional admission and test interruption recovery on the shared adapter before expanding scheduling or public storage. Physical ARM64 and actual 16 KiB execution remain qualification gates for Android distribution. [Alpha B report](ANDROID-ALPHA-B-REPORT.md)
 
+Alpha C implements the SQLite queue, foreground claim and journaled publication. Emulator qualification exercised destructive process interruptions in the isolated test profile, including recovery of a previously published output. Local scheduling and recovery now have distinct queue, runtime and publication boundaries. Alpha D starts with durable public storage and History integration, using the Alpha C completion receipts before adding background scheduling. The Windows release track remains independent. [Alpha C report](ANDROID-ALPHA-C-REPORT.md)
+
 ## Host and framework boundary
 
 The Alpha host owns the Activity, navigation, input and rendering. The runtime adapter owns subprocess and native worker lifetime, package identity and device diagnostics. The Android storage and scheduler adapters own content URIs, foreground work, durable claims, Keystore and notifications. Share canonical job/preset data, queue transitions, formats, metadata projection, validation and structured diagnostic events with Windows. Apply Android-specific capabilities before local admission. Remote uses the paired host's advertised capabilities and own authorization.

@@ -17,7 +17,8 @@ public sealed partial class RuntimeSession
         var selected = metadata.Formats.First(item => item.Id == plan.Format.Split('+')[0]);
         var resolution = selected.Width is int width && selected.Height is int height ? $"{width}×{height}" : null;
         return new(LocalDownloadRequest.CurrentVersion, jobId, source, metadata.ExtractorKey ?? metadata.Extractor,
-            metadata.Id, metadata.Title, resolution, chosen.Length == 0 ? "automatic" : "exact", plan, fixture);
+            metadata.Id, metadata.Title, resolution, chosen.Length == 0 ? "automatic" : "exact", plan, fixture,
+            StableThumbnail(metadata.ThumbnailUrl));
     }
 
     internal Task AnalyzeFixtureForQueueAsync(string fixture) =>
@@ -30,7 +31,7 @@ public sealed partial class RuntimeSession
             Publish(Snapshot with { Metadata = metadata });
         });
 
-    internal bool HasQueueAnalysisFor(string source, string? fixture) =>
+    public bool HasQueueAnalysisFor(string source, string? fixture) =>
         fixture is null ? HasAnalysisFor(source) : string.Equals(ValidateFixture(fixture), Volatile.Read(ref analyzedUrl), StringComparison.Ordinal);
 
     internal Task ExecuteJobAsync(LocalDownloadRequest request, DownloadAttempt owner, string workspace, CancellationToken queueToken) =>
@@ -76,6 +77,13 @@ public sealed partial class RuntimeSession
         return source;
     }
 
-    private static string ValidateFixture(string fixture) => fixture is "media" or "combined" or "delayed"
+    private static string ValidateFixture(string fixture) => fixture is "media" or "media-slow" or "combined" or "delayed"
         ? $"fixture:{fixture}" : throw new ArgumentException("QUEUE_FIXTURE_MISMATCH");
+
+    private static string? StableThumbnail(string? candidate)
+    {
+        if (candidate is null) return null;
+        try { return ValidateDurableSource(candidate); }
+        catch (ArgumentException) { return null; }
+    }
 }

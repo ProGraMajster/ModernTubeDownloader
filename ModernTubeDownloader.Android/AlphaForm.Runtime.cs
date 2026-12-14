@@ -13,9 +13,11 @@ internal sealed partial class AlphaForm
     private Action<RuntimeSnapshot>? renderRuntime;
     private int runtimeUpdatePending;
     private string setupAddress = "", selectedFormat = "";
-    private bool embedCaptions;
+    private bool embedCaptions, enqueuePending;
+    private string? setupFixture;
 
     private RuntimeSession Runtime => application.Runtime;
+    private LocalDownloadQueue Queue => application.Queue;
 
     private void OnRuntimeChanged()
     {
@@ -27,7 +29,11 @@ internal sealed partial class AlphaForm
         });
     }
 
-    private void RefreshRuntimeView() => renderRuntime?.Invoke(Runtime.Snapshot);
+    private void RefreshRuntimeView()
+    {
+        renderRuntime?.Invoke(Runtime.Snapshot);
+        queueView?.Render(Queue.Snapshot);
+    }
 
     private void HideKeyboard()
     {
@@ -43,7 +49,7 @@ internal sealed partial class AlphaForm
         var status = Caption("", 11, muted: true, wrap: true);
         status.AccessibleAutomationId = "RuntimeStatus";
         var retry = ActionButton(L("Retry runtime setup", "Ponów przygotowanie"), "RetryRuntime");
-        retry.Click += (_, _) => _ = Runtime.InitializeAsync();
+        retry.Click += async (_, _) => await QueueCommandAsync(Queue.WarmRuntimeAsync, status);
         page.Add(status, 65);
         page.Add(retry, 43);
         renderRuntime = snapshot =>
@@ -77,7 +83,7 @@ internal sealed partial class AlphaForm
     }
 
     private VideoMetadata? MetadataForSetup(RuntimeSnapshot snapshot) =>
-        Runtime.HasAnalysisFor(setupAddress) ? snapshot.Metadata : null;
+        Runtime.HasQueueAnalysisFor(setupAddress, setupFixture) ? snapshot.Metadata : null;
 
     private Control DownloadSetup()
     {
@@ -85,20 +91,20 @@ internal sealed partial class AlphaForm
         var metadata = MetadataForSetup(snapshot);
         var page = new MobileFlow(Surface);
         page.Add(Caption(L("Download setup", "Konfiguracja pobierania"), 21, bold: true), 40);
-        var sourceHost = new Uri(setupAddress).Host;
+        var sourceHost = setupFixture is null ? new Uri(setupAddress).Host : "Loopback fixture";
         var back = ActionButton(L("Edit address", "Edytuj adres"), "EditAddress");
         back.Click += (_, _) => Navigate(AlphaTab.Home);
         var analyze = ActionButton(metadata is null ? L("Analyze", "Analizuj") : L("Analyze again", "Analizuj ponownie"),
             "AnalyzeSource", primary: metadata is null);
-        analyze.Click += (_, _) =>
-        {
-            selectedFormat = "";
-            embedCaptions = false;
-            _ = Runtime.AnalyzeAsync(setupAddress);
-        };
         page.AddPair(back, analyze, 45);
         var status = Caption("", 11, muted: true, wrap: true);
         status.AccessibleAutomationId = "AnalysisStatus";
+        analyze.Click += async (_, _) =>
+        {
+            selectedFormat = "";
+            embedCaptions = false;
+            await QueueCommandAsync(() => Queue.AnalyzeAsync(setupAddress, setupFixture), status);
+        };
         var cancel = ActionButton(L("Cancel analysis", "Anuluj analizę"), "CancelAnalysis");
         cancel.Click += (_, _) =>
         {
@@ -129,7 +135,9 @@ internal sealed partial class AlphaForm
             analyze.Enabled = current.Ready && !current.Busy;
             cancel.Visible = current.Busy && current.Operation == RuntimeOperation.Analyze;
             status.Visible = metadata is null || current.Busy || current.Error is not null;
-            var message = !current.Ready
+            var message = current.Busy && current.Attempt is not null
+                ? L("Analysis waits for the current queue job", "Analiza czeka na zakończenie zadania z kolejki")
+                : !current.Ready
                 ? (current.Error is null ? StageText(current.Stage) : RuntimeSummary(current))
                 : current.Operation == RuntimeOperation.Analyze ? StageText(current.Stage) : L("Source", "Źródło");
             SetLabel(status, sourceHost + " · " + message + (current.Ready && current.Error is { } error ? $" ({error})" : ""));
@@ -164,19 +172,30 @@ internal sealed partial class AlphaForm
             captions.Click += (_, _) => { embedCaptions = !embedCaptions; ShowSetup(); };
             page.Add(captions, 46);
         }
-        var video = ActionButton(L("Download video", "Pobierz wideo"), "DownloadVideo", primary: true);
-        var audio = ActionButton(L("Extract M4A", "Wyodrębnij M4A"), "DownloadAudio");
+        var video = ActionButton(L("Queue video", "Dodaj wideo do kolejki"), "QueueVideo", primary: true);
+        var audio = ActionButton(L("Queue audio · M4A", "Dodaj audio · M4A"), "QueueAudio");
         video.Enabled = chosen is null ? available.Any(format => format.HasVideo || !format.HasAudio) : chosen.HasVideo || !chosen.HasAudio;
         audio.Enabled = chosen is null ? available.Any(format => format.HasAudio || !format.HasVideo) : chosen.HasAudio || !chosen.HasVideo;
-        video.Click += (_, _) => StartDownload(false);
-        audio.Click += (_, _) => StartDownload(true);
+        var feedback = Caption("", 11, muted: true, wrap: true);
+        var videoId = Guid.NewGuid();
+        var audioId = Guid.NewGuid();
+        video.Click += async (_, _) => await Enqueue(false, videoId);
+        audio.Click += async (_, _) => await Enqueue(true, audioId);
         page.Add(video, 46);
         page.Add(audio, 46);
-        void StartDownload(bool extract)
+        page.Add(feedback, 42);
+
+        async Task Enqueue(bool extract, Guid ticket)
         {
-            if (Runtime.Snapshot.Busy) return;
-            _ = Runtime.DownloadAsync(setupAddress, metadata, extract, selectedFormat, embedCaptions && !extract);
-            Navigate(AlphaTab.Downloads);
+            if (enqueuePending) return;
+            enqueuePending = true;
+            try
+            {
+                if (await QueueCommandAsync(() => Queue.EnqueueAsync(ticket, setupAddress, metadata, extract,
+                    selectedFormat, embedCaptions && !extract, setupFixture), feedback) && !feedback.Disposing)
+                    Navigate(AlphaTab.Downloads);
+            }
+            finally { enqueuePending = false; }
         }
     }
 
@@ -239,74 +258,28 @@ internal sealed partial class AlphaForm
         public void DiscardContainer(Control row) => row.Dispose();
     }
 
-    private Control DownloadList()
+    private async Task<bool> QueueCommandAsync(Func<Task> action, Label feedback)
     {
-        var page = new MobileFlow(Surface);
-        page.Add(Caption(L("Downloads", "Pobrane"), 22, bold: true), 43);
-        var title = Caption("", 17, bold: true, wrap: true);
-        var stage = Caption("", 13, bold: true, wrap: true);
-        stage.AccessibleAutomationId = "DownloadStatus";
-        var metrics = Caption("", 12, muted: true, wrap: true);
-        metrics.AccessibleAutomationId = "DownloadMetrics";
-        var bar = new ProgressBar { Maximum = 100, AccessibleAutomationId = "DownloadProgress",
-            AccessibleName = L("Transfer progress", "Postęp transferu") };
-        var cancel = ActionButton(L("Cancel", "Anuluj"), "CancelDownload");
-        var verified = Caption("", 12, wrap: true);
-        verified.AccessibleAutomationId = "VerificationResult";
-        var open = ActionButton(L("Open file", "Otwórz plik"), "OpenOutput", primary: true);
-        var share = ActionButton(L("Share file", "Udostępnij plik"), "ShareOutput");
-        var sharingError = Caption("", 11, muted: true, wrap: true);
-        page.Add(title, 56);
-        page.Add(stage, 45);
-        page.Add(bar, 16);
-        page.Add(metrics, 45);
-        page.Add(cancel, 44);
-        page.Add(verified, 53);
-        page.Add(open, 45);
-        page.Add(share, 45);
-        page.Add(sharingError, 39);
-        var shownId = 0;
-        cancel.Click += (_, _) => Runtime.Cancel(shownId);
-        open.Click += (_, _) => SendOutput(false);
-        share.Click += (_, _) => SendOutput(true);
-        renderRuntime = snapshot =>
+        try
         {
-            shownId = snapshot.Id;
-            var operation = snapshot.Operation is RuntimeOperation.Analyze or RuntimeOperation.Download;
-            SetLabel(title, operation ? snapshot.Title ?? snapshot.SourceHost : L("No download yet", "Brak pobrania"));
-            SetLabel(stage, operation ? StageText(snapshot.Stage) + (snapshot.Error is { } error ? $" ({error})" : "") : "");
-            stage.Visible = operation;
-            var transfer = snapshot.Stage == RuntimeStage.Downloading ? snapshot.Transfer : null;
-            bar.Visible = transfer?.Percent is not null;
-            bar.Value = transfer?.Percent ?? 0;
-            metrics.Visible = transfer is not null;
-            if (transfer is not null)
+            await action();
+            return true;
+        }
+        catch (Exception error)
+        {
+            if (!feedback.Disposing)
             {
-                var total = transfer.Total is > 0 ? $" / {ByteCount(transfer.Total.Value)}" : "";
-                var speed = transfer.BytesPerSecond is > 0 ? $" · {ByteCount(transfer.BytesPerSecond.Value)}/s" : "";
-                var eta = transfer.SecondsRemaining is >= 0 and < 86400
-                    ? $" · ETA {TimeSpan.FromSeconds(transfer.SecondsRemaining.Value):g}" : "";
-                SetLabel(metrics, $"{ByteCount(transfer.Bytes)}{total}{speed}{eta}");
+                var message = error.Message switch
+                {
+                    "QUEUE_RUNTIME_BUSY" => L("The runtime is in use. Try analysis after the current job.", "Runtime jest zajęty. Spróbuj po zakończeniu bieżącego zadania."),
+                    "QUEUE_SOURCE_REQUIRES_PUBLIC_LINK" => L("Use a stable public link without private parameters.",
+                        "Użyj stałego publicznego adresu bez prywatnych parametrów."),
+                    _ => L("Queue command failed", "Operacja kolejki nie powiodła się") +
+                        (error.Message.StartsWith("QUEUE_", StringComparison.Ordinal) ? $" ({error.Message})" : "")
+                };
+                SetLabel(feedback, message);
             }
-            cancel.Visible = operation && snapshot.Busy;
-            verified.Visible = open.Visible = share.Visible = snapshot.Output is not null;
-            sharingError.Visible = false;
-            if (snapshot.Output is { } artifact)
-                SetLabel(verified, L("Verified by FFprobe", "Zweryfikowano przez FFprobe") +
-                    $" · {artifact.Name} · {ByteCount(artifact.Bytes)}");
-        };
-        RefreshRuntimeView();
-        return page;
-
-        void SendOutput(bool send)
-        {
-            if (Runtime.Snapshot.Output is not { } output ||
-                AndroidWindowKit.Current.ActivityTracker.CurrentActivity is not { } activity) return;
-            sharingError.Visible = !VerifiedOutputProvider.Open(activity, output, send,
-                send ? L("Share file", "Udostępnij plik") : L("Open file", "Otwórz plik"));
-            if (sharingError.Visible) SetLabel(sharingError,
-                L("The verified file is unavailable or no compatible app is installed.",
-                    "Zweryfikowany plik jest niedostępny lub brak zgodnej aplikacji."));
+            return false;
         }
     }
 

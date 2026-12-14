@@ -24,6 +24,10 @@ internal sealed class LocalQueuePublisher(string files)
         var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
         stream.Flush(true);
         FlushDirectory(output.Directory);
+        var jobDirectory = Path.GetDirectoryName(output.Directory)!;
+        FlushDirectory(jobDirectory);
+        FlushDirectory(Path.GetDirectoryName(jobDirectory)!);
+        FlushDirectory(files);
         return new(plan.OutputFormat, output.Name, output.Bytes, sha);
     }
 

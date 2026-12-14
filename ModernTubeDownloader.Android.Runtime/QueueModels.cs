@@ -14,7 +14,7 @@ public sealed record QueueDownloadPlan(YtDlpCatalogIdentity Catalog, QueueRuntim
     string OutputFormat, bool Subtitles, bool Audio, bool NeedsAudio);
 
 public sealed record LocalDownloadRequest(int Version, Guid JobId, string Source, string? Extractor, string? MediaId,
-    string Title, string? Resolution, string Selection, QueueDownloadPlan Plan, string? Fixture = null)
+    string Title, string? Resolution, string Selection, QueueDownloadPlan Plan, string? Fixture = null, string? Thumbnail = null)
 {
     public const int CurrentVersion = 1;
     [JsonIgnore] public ExecutionTarget Target => ExecutionTarget.Local;

@@ -7,7 +7,7 @@ using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Android.Runtime;
 
-internal sealed class LocalQueueStore : IDisposable
+internal sealed partial class LocalQueueStore : IDisposable
 {
     private const int Schema = 1;
     private const string Selection = """
@@ -297,6 +297,7 @@ internal sealed class LocalQueueStore : IDisposable
 
     private sealed class PreserveCorruption : Java.Lang.Object, IDatabaseErrorHandler
     {
-        public void OnCorruption(SQLiteDatabase? database) => throw new InvalidDataException("QUEUE_CORRUPT");
+        // SQLite surfaces the corruption to the caller. The default handler would delete the file.
+        public void OnCorruption(SQLiteDatabase? database) { }
     }
 }

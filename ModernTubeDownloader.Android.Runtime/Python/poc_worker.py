@@ -116,10 +116,22 @@ class Fixture(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def copyfile(self, source, outputfile):
+        if not self.server.pace_media or not self.path.endswith((".m4s", ".ts")):
+            return super().copyfile(source, outputfile)
+        try:
+            while chunk := source.read(256):
+                outputfile.write(chunk)
+                outputfile.flush()
+                time.sleep(0.20)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
 
 @contextmanager
-def fixture():
+def fixture(pace_media=False):
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Fixture, directory=ROOT / "fixture")) as server:
+        server.pace_media = pace_media
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -345,10 +357,11 @@ def main():
                 lifecycle_fixture(request.get("fixture"))
             elif operation in {"analyze", "download"}:
                 mode = request.get("fixture")
-                fixture_routes = {"media": "/fixture.html", "slow": "/slow.mp4", "combined": "/combined-master.m3u8",
+                fixture_routes = {"media": "/fixture.html", "media-slow": "/fixture.html",
+                                  "slow": "/slow.mp4", "combined": "/combined-master.m3u8",
                                   "delayed": "/delayed.html"}
                 if mode in fixture_routes:
-                    with fixture() as base:
+                    with fixture(pace_media=(mode == "media-slow" and operation == "download")) as base:
                         run_media(request, base + fixture_routes[mode])
                 else:
                     address = request["url"]
