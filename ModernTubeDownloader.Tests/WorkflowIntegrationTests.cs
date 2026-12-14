@@ -714,7 +714,7 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
     }
 
     [Fact]
-    public async Task Transient503_ResumesVodPartInStableFormatWorkspace()
+    public async Task Transient503_RetriesLegacyVodWithoutAppendingUnverifiedPart()
     {
         var paths = AppPaths.Create(Path.Combine(root, "resume-vod"));
         await SaveCustomToolSettingsAsync(paths);
@@ -736,9 +736,10 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
         var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(20));
         Assert.Equal(DownloadStatus.Completed, completed.Status);
         Assert.Equal(2, completed.AttemptCount);
-        Assert.Contains("first-fragments|later-fragments", await File.ReadAllTextAsync(completed.FinalFile!));
+        Assert.DoesNotContain("first-fragments|later-fragments", await File.ReadAllTextAsync(completed.FinalFile!));
         var sessionRoot = Path.Combine(paths.RootDirectory, "temp", "sessions", item.JobSessionId.ToString("N"));
-        Assert.Single(Directory.GetDirectories(sessionRoot));
+        Assert.Equal(2, Directory.GetDirectories(sessionRoot).Length);
+        Assert.Single(Directory.EnumerateFiles(sessionRoot, "*.part", SearchOption.AllDirectories));
         await services.ShutdownAsync();
         services.Dispose();
         Assert.True(ReadDiagnosticEvents(paths).Count(row => row.Module == DiagnosticModule.Downloads &&

@@ -151,29 +151,18 @@ public sealed class DownloadJobExecutor(
         FileSystemUtilities.EnsureWritableDirectory(settings.Current.TemporaryDirectory);
         FileSystemUtilities.EnsureWritableDirectory(outputDirectory);
 
-        // A format-specific directory is stable across retries and restarts. yt-dlp's
-        // default .part/.ytdl continuation can only be reused with the same stream
-        // selection; a changed format gets a different workspace without deleting
-        // the old partial data.
         var formatKey = $"{selection.VideoFormatId}|{selection.AudioFormatId}|{selection.AudioOnly}";
         if (media is not null) formatKey += "|" + JsonSerializer.Serialize(media, JsonDefaults.Options);
         if (transfer is not null)
             formatKey += "|" + JsonSerializer.Serialize(new { item.SourceUrl, item.VideoId, item.YtDlpOptionSnapshot, item.RequestedRange },
                 JsonDefaults.Options);
-        var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..(transfer is null ? 12 : 32)];
-        // A runtime receipt is a tool identity, not a validator for response bytes.
-        // Never feed retained typed transfer data into a fresh native process.
-        var mayResume = transfer is null && settings.Current.ResumeInterruptedDownloads;
+        var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..32];
         var sessionRoot = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
-        var attemptDirectory = mayResume
-            ? Path.Combine(sessionRoot, $"formats-{formatHash}")
-            : Path.Combine(sessionRoot, $"attempt-{item.AttemptCount:D2}-{Guid.NewGuid():N}");
-        var partialDirectory = media is null ? attemptDirectory : Path.Combine(attemptDirectory, "managed");
-        var resumablePart = mayResume && Directory.Exists(partialDirectory) && Directory.EnumerateFiles(partialDirectory, "*.part").Any();
+        var attemptDirectory = Path.Combine(sessionRoot, $"attempt-{item.AttemptCount:D2}-{Guid.NewGuid():N}");
+        var verifiedSource = media is null ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, media, requestedRange,
+            subtitleOptions, sponsorBlock, legacy.Value);
         logger.Info($"VOD workspace QueueItemId={item.Id} JobSessionId={item.JobSessionId} " +
-            $"ResumePossible={resumablePart} ResumeReason={(resumablePart ? "MatchingFormatPartial" :
-                mayResume ? "NoMatchingFormatPartial" : "DisabledByPolicy")} " +
-            $"FormatKey={formatHash} Attempt={item.AttemptCount}");
+            $"VerifiedHttp={verifiedSource is not null} FormatKey={formatHash} Attempt={item.AttemptCount}");
         Directory.CreateDirectory(attemptDirectory);
         var container = FfmpegService.ChooseContainer(selection, item.PreferredVideoContainer);
         var combinedDownload = media is not null || sponsorBlock.Mode != SponsorBlockMode.Off;
@@ -207,9 +196,12 @@ public sealed class DownloadJobExecutor(
                 };
                 var request = new YtDlpMediaInvocation(invocationIntent, optionSnapshot!.MediaProvenance!.Value, mtdFormat,
                     transfer is not null ? workspace : null);
-                videoFile = await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace,
-                    CreateDownloadProgress(update, status, "Downloading media"), cancellationToken, requestedRange,
-                    sponsorBlock, legacy.Value).ConfigureAwait(false);
+                var progress = CreateDownloadProgress(update, status, "Downloading media");
+                videoFile = verifiedSource is not null
+                    ? await new VerifiedHttpTransfer(storage).DownloadAsync(verifiedSource, Path.Combine(sessionRoot, $"origin-{formatHash}"),
+                        attemptDirectory, progress, cancellationToken).ConfigureAwait(false)
+                    : await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace, progress,
+                        cancellationToken, requestedRange, sponsorBlock, legacy.Value).ConfigureAwait(false);
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
@@ -388,7 +380,7 @@ public sealed class DownloadJobExecutor(
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
-            var usesJournal = typedOutput is not null || archiveReceipt is not null || media?.Workflow?.Streams?.Multiple == true ||
+            var usesJournal = verifiedSource is not null || typedOutput is not null || archiveReceipt is not null || media?.Workflow?.Streams?.Multiple == true ||
                 partial && optionSnapshot is { SchemaVersion: 6 or 7 };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
@@ -534,7 +526,7 @@ public sealed class DownloadJobExecutor(
         {
             storage?.Report(ex);
             logger.Error($"The download completed but history could not be saved for queue item {item.Id}.", ex);
-            if (archiveReceipt is not null) throw;
+            if (artifacts is not null || archiveReceipt is not null) throw;
             completionWarnings.Add("history could not be saved");
         }
         if (archiveReceipt is not null) await archives.RecordAsync(archiveReceipt, CancellationToken.None).ConfigureAwait(false);

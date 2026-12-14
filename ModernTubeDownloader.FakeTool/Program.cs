@@ -431,7 +431,7 @@ if (arguments.Contains("-f"))
     if (sourceUrl.Contains("id=resume503", StringComparison.OrdinalIgnoreCase))
     {
         var partial = Path.Combine(outputDirectory, "Integration Sample [resume503].mp4.part");
-        var marker = Path.Combine(outputDirectory, ".synthetic-resume-503");
+        var marker = Path.Combine(Directory.GetParent(outputDirectory)!.Parent!.FullName, ".synthetic-resume-503");
         if (!File.Exists(marker))
         {
             await File.WriteAllBytesAsync(partial, Encoding.UTF8.GetBytes("first-fragments|"));
@@ -439,14 +439,13 @@ if (arguments.Contains("-f"))
             Console.Error.WriteLine("ERROR: HTTP Error 503: Service Unavailable");
             return 1;
         }
-        if (!File.Exists(partial))
-        {
-            Console.Error.WriteLine("ERROR: Resume data was not preserved");
-            return 2;
-        }
-        await File.AppendAllTextAsync(partial, "later-fragments");
         var resumed = Path.Combine(outputDirectory, "Integration Sample [resume503].mp4");
-        File.Move(partial, resumed, overwrite: true);
+        if (File.Exists(partial))
+        {
+            await File.AppendAllTextAsync(partial, "later-fragments");
+            File.Move(partial, resumed, overwrite: true);
+        }
+        else await File.WriteAllTextAsync(resumed, "fresh-representation");
         Console.WriteLine($"MTD_FILE|{resumed}");
         return 0;
     }

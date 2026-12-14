@@ -65,6 +65,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         }
 
         var suffix = new List<string>();
+        if (liveStartPolicy is null && media?.Intent.Workflow?.Transfer is null)
+            suffix.AddRange(["--no-continue", "--retries", "0", "--fragment-retries", "0", "--http-chunk-size", "0"]);
         if (requestedRange.Mode == MediaRangeMode.Custom)
         {
             suffix.AddRange(["--download-sections", requestedRange.ToYtDlpSection()]);

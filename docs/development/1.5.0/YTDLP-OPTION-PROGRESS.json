@@ -25,10 +25,11 @@
     "3C.2": 4,
     "3C.3": 17,
     "3C.4": 14,
-    "3D.0": 4,
+    "3D.0": 3,
     "3D.1": 6,
     "3D.2": 8,
-    "3D.4": 21
+    "3D.4": 21,
+    "3E.1": 1
   },
   "plannedUnavailable": 17,
   "pendingImplementation": 51,
@@ -1490,7 +1491,7 @@
       "evidence": [
         "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
+      "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     "--file-access-retries": {
       "targetRoute": "Typed",
@@ -1519,7 +1520,7 @@
       "evidence": [
         "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
+      "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     "--retry-sleep": {
       "targetRoute": "Typed",
@@ -1652,7 +1653,7 @@
       "evidence": [
         "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
+      "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     "--playlist-random": {
       "targetRoute": "Typed",
@@ -2402,15 +2403,15 @@
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "status": "managed-partial",
-      "stage": "3D.0",
-      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
-      "context": "VOD on Windows",
+      "stage": "3E.1",
+      "values": "Explicit continuation of an unauthenticated direct media response with a strong ETag and verified durable prefix.",
+      "context": "Typed VOD on Windows. Explicit direct networking, best single representation, no other transfer controls or postprocessing.",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64",
+      "runtime": "Managed HTTP transfer with managed media verification; native VOD starts from a fresh workspace.",
       "evidence": [
-        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
+        "YTDLP-TRANSFER-INTEGRITY.md"
       ],
-      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
+      "limits": "Same-origin redirects restart, weak validators never permit append. HLS, DASH and authenticated/proxied bodies start over and retain partials."
     },
     "--no-continue": {
       "targetRoute": "Scoped",

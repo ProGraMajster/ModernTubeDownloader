@@ -118,7 +118,18 @@
       "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     {
-      "groups": "--continue --retries --fragment-retries --http-chunk-size",
+      "groups": "--continue",
+      "status": "managed-partial",
+      "stage": "3E.1",
+      "values": "Explicit continuation of an unauthenticated direct media response with a strong ETag and verified durable prefix.",
+      "context": "Typed VOD on Windows. Explicit direct networking, best single representation, no other transfer controls or postprocessing.",
+      "platform": "Windows",
+      "runtime": "Managed HTTP transfer with managed media verification; native VOD starts from a fresh workspace.",
+      "evidence": ["YTDLP-TRANSFER-INTEGRITY.md"],
+      "limits": "Same-origin redirects restart, weak validators never permit append. HLS, DASH and authenticated/proxied bodies start over and retain partials."
+    },
+    {
+      "groups": "--retries --fragment-retries --http-chunk-size",
       "status": "managed-partial",
       "stage": "3D.0",
       "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
@@ -126,7 +137,7 @@
       "platform": "Windows",
       "runtime": "Reviewed Windows x64",
       "evidence": ["YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"],
-      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
+      "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     {
       "groups": "--skip-unavailable-fragments --abort-on-unavailable-fragments --hls-use-mpegts",

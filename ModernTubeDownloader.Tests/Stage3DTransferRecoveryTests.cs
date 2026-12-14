@@ -13,9 +13,11 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed partial class WorkflowIntegrationTests
 {
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Fixture", "Stage3DRecovery")]
-    public async Task Stage3DRecoveryReopensPersistedQueueAndStartsFromZeroAfterSameLengthOriginChange()
+    public async Task Stage3DRecoveryReopensPersistedQueueAndStartsFromZeroAfterSameLengthOriginChange(bool direct)
     {
         if (Environment.GetEnvironmentVariable("MTD_STAGE3D_RECOVERY") is not { Length: > 0 } evidence) return;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(80));
@@ -74,8 +76,13 @@ public sealed partial class WorkflowIntegrationTests
         settings.Current.FinalOutputDirectory = Path.Combine(root, "output");
         settings.Current.ResumeInterruptedDownloads = true;
         settings.Current.RetryFailedDownloads = true;
+        if (direct) settings.Current.AdditionalRetryAttempts = 0;
         await settings.SaveAsync(token);
-        var item = Prepare("origin");
+        var item = direct ? DownloadPreparation.PrepareVideo(
+            new() { Id = "direct", Title = "direct", WebpageUrl = $"{address}/clip.mp4" },
+            QualityPreset.Find("best"), PreferredVideoContainer.Auto,
+            media: new(YtDlpFormatMode.Native, "b", Workflow: new(Transfer: new(Continue: true),
+                Network: new(Proxy: YtDlpProxyMode.Direct, WithoutCredentials: true))), hasExplicitMedia: true) : Prepare("origin");
         string retained;
         string hash;
         using (var first = AppServices.Create(paths))
@@ -103,7 +110,8 @@ public sealed partial class WorkflowIntegrationTests
             Assert.True(completed.Status == DownloadStatus.Completed, completed.FailureTechnicalSummary);
             Assert.Equal(replacement, await File.ReadAllBytesAsync(completed.FinalFile!, token));
             Assert.Equal(hash, Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(retained, token))));
-            Assert.All(requests.Skip(before), value => Assert.Equal("", value));
+            if (direct) Assert.Equal($"bytes={new FileInfo(retained).Length}-", Assert.Single(requests.Skip(before)));
+            else Assert.All(requests.Skip(before), value => Assert.Equal("", value));
             Assert.Single(restarted.History.Snapshot(), row => row.QueueItemId == item.Id);
             var limited = Prepare("limited", retries: null);
             restarted.Queue.Add(limited);
@@ -114,7 +122,7 @@ public sealed partial class WorkflowIntegrationTests
             await restarted.ShutdownAsync();
         }
         Directory.CreateDirectory(evidence);
-        await File.WriteAllTextAsync(Path.Combine(evidence, "queue-origin-change.txt"),
+        await File.WriteAllTextAsync(Path.Combine(evidence, direct ? "queue-verified-origin-change.txt" : "queue-origin-change.txt"),
             $"Persisted job reopened. Both sources were {length} bytes. Old prefix SHA-256={hash}. Replacement requests={requests.Count - before}. 429 requests={rejected}.", token);
 
         DownloadQueueItem Prepare(string endpoint, int? retries = 2) => DownloadPreparation.PrepareVideo(

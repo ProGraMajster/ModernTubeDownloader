@@ -105,7 +105,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         keepFragments = Choice("Transfer.KeepFragments", transfer.KeepFragments);
         continueDownload = Choice("Transfer.Continue", transfer.Continue);
         part = Choice("Transfer.Part", transfer.Part);
-        httpRetries.Enabled = fragmentRetries.Enabled = chunk.Enabled = continueDownload.Enabled = false;
+        httpRetries.Enabled = fragmentRetries.Enabled = chunk.Enabled = false;
         var network = workflow?.Network ?? new();
         Heading("Network.Title");
         proxyMode = Picker("Network.Proxy", network.Proxy);
