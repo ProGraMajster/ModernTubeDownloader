@@ -10,9 +10,9 @@ public static class YtDlpReviewedReleases
     public static ImmutableArray<YtDlpReviewedRelease> Windows { get; } =
     [
         new(YtDlpSubtitlePolicy.Version, "x64", "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256,
-            [YtDlpSubtitlePolicy.Id, YtDlpMediaPolicy.Id, YtDlpNetworkPolicy.Id]),
+            [YtDlpSubtitlePolicy.Id, YtDlpMediaPolicy.Id, YtDlpNetworkPolicy.Id, YtDlpExpertPolicy.Id]),
         new("2026.12.12", "x64", "windows-x64-official", "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
-            [YtDlpSubtitlePolicy.Id, YtDlpMediaPolicy.Id, YtDlpNetworkPolicy.Id])
+            [YtDlpSubtitlePolicy.Id, YtDlpMediaPolicy.Id, YtDlpNetworkPolicy.Id, YtDlpExpertPolicy.Id])
     ];
 
     public static YtDlpReviewedRelease? Find(string version, string architecture, string sha256) => Windows.SingleOrDefault(release =>

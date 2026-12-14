@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--help --version --list-formats --list-extractors --extractor-descriptions --list-impersonate-targets --ap-list-mso --dump-single-json --check-all-formats",
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": ["EXPERT-CLI-ARCHITECTURE.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
+    },
+    {
+      "groups": "--list-subs --list-thumbnails --simulate --print --dump-json --quiet --no-quiet --no-warnings --verbose --no-progress --color --no-cache-dir",
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": ["EXPERT-CLI-ARCHITECTURE.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
+    },
+    {
       "groups": "--fixup --allow-dynamic-mpd --ignore-dynamic-mpd --hls-split-discontinuity --no-hls-split-discontinuity",
       "status": "typed-integration",
       "stage": "3D.2",

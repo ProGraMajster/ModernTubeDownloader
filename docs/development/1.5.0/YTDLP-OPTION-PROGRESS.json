@@ -5,15 +5,17 @@
   "catalog": "YTDLP-CAPABILITY-MATRIX.md#generated-inventory",
   "publicGroups": 250,
   "byStatus": {
-    "baseline-scoped": 37,
-    "inventoried": 84,
+    "baseline-scoped": 32,
+    "expert-local-integration": 12,
+    "expert-local-reviewed": 9,
+    "inventoried": 68,
     "managed-partial": 31,
     "managed-real-representative": 24,
     "typed-integration": 43,
     "typed-real-representative": 31
   },
   "byStage": {
-    "1.4.1": 37,
+    "1.4.1": 32,
     "2B": 9,
     "3A": 12,
     "3B.1": 1,
@@ -25,10 +27,11 @@
     "3C.4": 14,
     "3D.0": 4,
     "3D.1": 6,
-    "3D.2": 8
+    "3D.2": 8,
+    "3D.4": 21
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 67,
+  "pendingImplementation": 51,
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
     "Windows x64 stable 2026.12.12"
@@ -37,26 +40,32 @@
     "--help": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--version": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--update": {
       "targetRoute": "Managed",
@@ -145,30 +154,32 @@
     "--list-extractors": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Owning workflow",
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--extractor-descriptions": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Owning workflow",
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--use-extractors": {
       "targetRoute": "Scoped",
@@ -429,14 +440,17 @@
     "--color": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--compat-options": {
       "targetRoute": "Local",
@@ -537,14 +551,17 @@
     "--list-impersonate-targets": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--force-ipv4": {
       "targetRoute": "Typed",
@@ -1027,14 +1044,17 @@
     "--ap-list-mso": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--client-certificate": {
       "targetRoute": "Local",
@@ -1249,14 +1269,17 @@
     "--check-all-formats": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--no-check-formats": {
       "targetRoute": "Typed",
@@ -1275,14 +1298,17 @@
     "--list-formats": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--merge-output-format": {
       "targetRoute": "Direct",
@@ -1360,14 +1386,17 @@
     "--list-subs": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--sub-format": {
       "targetRoute": "Direct",
@@ -1869,52 +1898,62 @@
     "--quiet": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--no-quiet": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--no-warnings": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Standalone desktop",
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--simulate": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--no-simulate": {
       "targetRoute": "Managed",
@@ -1971,16 +2010,17 @@
     "--print": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Standalone desktop",
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--print-to-file": {
       "targetRoute": "Local",
@@ -1997,28 +2037,32 @@
     "--dump-json": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--dump-single-json": {
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
-      "status": "baseline-scoped",
-      "stage": "1.4.1",
-      "values": "Existing workflow controls",
-      "context": "Owning workflow",
+      "status": "expert-local-reviewed",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
       "platform": "Windows",
-      "runtime": "1.4.1 reviewed baseline",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Native read-only utility, approved origin simulation and bounded all-format checks",
       "evidence": [
-        "YTDLP-CAPABILITY-MATRIX.md#generated-inventory"
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
       ],
-      "limits": "See the referenced matrix row and its qualification card."
+      "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--force-write-archive": {
       "targetRoute": "Local",
@@ -2049,14 +2093,17 @@
     "--no-progress": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--progress": {
       "targetRoute": "Managed",
@@ -2115,14 +2162,17 @@
     "--verbose": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--dump-pages": {
       "targetRoute": "Local",
@@ -2650,14 +2700,17 @@
     "--no-cache-dir": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--rm-cache-dir": {
       "targetRoute": "Local",
@@ -2717,14 +2770,17 @@
     "--list-thumbnails": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
+      "evidence": [
+        "EXPERT-CLI-ARCHITECTURE.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--write-link": {
       "targetRoute": "Typed",

@@ -1,0 +1,9 @@
+# Expert CLI security boundary
+
+Only a local dialog Run action can start execution. The profile admits an explicit allowlist with exact canonical spellings, one source where required, bounded arguments and a bounded print grammar. The app supplies simulation and config/cache/plugin/remote component/cookie/JavaScript controls. A controlled empty folder prevents ordinary FFmpeg discovery. The process uses a 45-second deadline, bounded console capture and the process-tree cancellation owner.
+
+The working directory is a scope and a place to inspect outputs. It provides no OS sandbox. The approved utility subprocess runs with the application's user privileges. External work folders must be local and outside the application profile. Exports create new files only.
+
+Normal manual-file and browser-cookie settings are not consulted. Username/password, 2FA, media passwords, netrc, AP credentials and client certificates remain inactive. An appropriate later design must avoid putting secrets in argv, bind them to a consented origin and verify disposal and redaction. Source URLs are omitted from the argument preview. Signed media and other sensitive values can still appear in the raw console, which remains in memory until a local user explicitly exports it.
+
+Config loading, alias definition, compatibility overrides, raw JSON input, print-to-file, cache removal, force archive writes, native updates and unmanaged output commands are rejected. A future configuration evaluator must parse all inputs without executing them, resolve ordered expansion with cycle/depth/size caps, reject unknown or hidden effects, bind approved content hashes and run only flattened verified argv. Native tool updates remain owned by ToolManager. Remote requests, presets, browser extension messages and scheduled tasks have no Expert execution route.

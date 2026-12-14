@@ -12,6 +12,7 @@ public sealed partial class MainForm
 {
     private readonly Button captionPalette = new DashboardButton { AccessibleAutomationId = "CaptionCommandPalette" };
     private bool paletteOpen;
+    private bool expertOpen;
     internal Func<CommandPaletteForm, Task<DialogResult>>? PresentCommandPalette { get; set; }
 
     private void InitializeCommandPalette()
@@ -69,6 +70,7 @@ public sealed partial class MainForm
             NavigateTo("Nav.History", AppPageId.History, "History.Title", AppIconKind.History),
             new(text["Other.Batch.Title"], text["Batch.Path"], () => _ = OpenBatchAsync(), Icon: AppIconKind.Queue),
             new(text["Organizer.Title"], text["Organizer.Source"], () => _ = OpenOrganizerAsync(), () => !organizerOpen, AppIconKind.Folder),
+            new("yt-dlp Expert CLI", text["Expert.Catalog"], () => _ = OpenExpertAsync(), () => !expertOpen),
             NavigateTo("Nav.Settings", AppPageId.Settings, "Dashboard.InterfaceStyle", AppIconKind.Settings),
             new(text["Dashboard.SettingsSearch"], text["Nav.Settings"], () =>
             {
@@ -88,6 +90,18 @@ public sealed partial class MainForm
                 historyPage.Value.FocusSearch();
             }, () => currentView == (historyPage.IsValueCreated ? historyPage.Value : null))
         ];
+    }
+
+    private async Task OpenExpertAsync()
+    {
+        if (expertOpen || shutdownStarted) return;
+        expertOpen = true;
+        try
+        {
+            using var dialog = new YtDlpExpertForm(services);
+            await dialog.ShowDialog(this);
+        }
+        finally { expertOpen = false; }
     }
 
     private IReadOnlyList<PaletteItem> FilterCommands(IReadOnlyList<PaletteItem> items, string query)

@@ -1,0 +1,11 @@
+# Standalone Expert CLI
+
+The local desktop command palette opens the Expert CLI. It has an argument editor, reviewed runtime picker, supported-spelling search, explicit Run and Cancel, a redacted effective-argument preview, separate stdout and stderr, console search, exit code, elapsed time and explicit output export.
+
+The utility policy resolves exact spellings and aliases through the same pinned parser catalog as managed downloads. It accepts information commands and scoped simulations for one HTTP/HTTPS media URL. The local adapter selects an exact reviewed Windows binary via ToolManager, creates a per-run workspace and invokes the executable via argv with the existing process-tree owner. Results have an independent lifetime. They do not enter the queue, History, LIVE, archive or normal diagnostic logs.
+
+The initial utility families cover help, version, format/subtitle/thumbnail lists, extractor list/descriptions, the runtime's impersonation target list and TV-provider list. Scoped source modes include simulation, JSON, safe print fields, format checks and presentation switches. The results panel exposes the native exit status. Backend availability and source restrictions still affect actual results.
+
+Workspace options remain read-only utilities. The results area reports unexpected file names for inspection and the app preserves such files. Raw text can be written to a new file through an explicit export. File-producing native commands require their own destination and publication contracts.
+
+Both reviewed builds returned native results for help, version, format listing, extractor listing/descriptions, impersonation target listing and TV-provider listing. The same loopback fixture exercised JSON, a bounded one-format availability check, cancellation of an active request and explicit raw export. Queue and History stayed empty throughout.
