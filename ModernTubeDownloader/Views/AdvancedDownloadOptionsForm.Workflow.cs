@@ -88,6 +88,11 @@ internal sealed partial class AdvancedDownloadOptionsForm
         chunk = Field("Transfer.Chunk", Number(transfer.HttpChunkBytes));
         hlsMpegTs = Choice("Transfer.HlsMpegTs", transfer.HlsMpegTs);
         Heading("Transfer.RetryResume");
+        var recoveryNotice = AppUi.Muted(text["Transfer.UnverifiedResume"]);
+        recoveryNotice.Multiline = true;
+        recoveryNotice.SetBounds(20, top, 590, 40);
+        content.Controls.Add(recoveryNotice);
+        top += 46;
         httpRetries = Field("Transfer.HttpRetries", Number(transfer.HttpRetries));
         fileRetries = Field("Transfer.FileRetries", Number(transfer.FileRetries));
         fragmentRetries = Field("Transfer.FragmentRetries", Number(transfer.FragmentRetries));
@@ -96,6 +101,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         keepFragments = Choice("Transfer.KeepFragments", transfer.KeepFragments);
         continueDownload = Choice("Transfer.Continue", transfer.Continue);
         part = Choice("Transfer.Part", transfer.Part);
+        httpRetries.Enabled = fragmentRetries.Enabled = chunk.Enabled = continueDownload.Enabled = false;
         var network = workflow?.Network ?? new();
         Heading("Network.Title");
         proxyMode = Picker("Network.Proxy", network.Proxy);

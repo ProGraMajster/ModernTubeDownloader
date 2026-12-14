@@ -51,6 +51,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         if (media?.Intent.Output is null) arguments.Add("--no-mtime");
         if (liveStartPolicy is null && media?.Intent.Workflow?.Transfer is null)
             arguments.Add("--abort-on-unavailable-fragments");
+        if (media?.Intent.Workflow?.Transfer is not null)
+            arguments.AddRange(["--http-chunk-size", "0"]);
 
         if (liveStartPolicy is { } policy)
         {

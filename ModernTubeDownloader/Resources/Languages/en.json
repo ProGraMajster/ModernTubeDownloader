@@ -1950,6 +1950,7 @@
   "Network.InvalidAddress": "Enter a local IP address that matches the selected IP family.",
   "Network.AddressUnavailable": "The selected source address is no longer assigned to an active interface.",
   "Transfer.Download": "Download controls",
+  "Transfer.UnverifiedResume": "Typed transfers start fresh. Saved partial files are retained until their source can be verified.",
   "Transfer.RetryResume": "Retry and resume",
   "Transfer.Fragments": "Concurrent fragments per format (1–16)",
   "Transfer.Rate": "Rate limit per native download (bytes/s or K/M/G)",

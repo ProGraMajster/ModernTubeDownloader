@@ -30,7 +30,7 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     {
-      "groups": "--retries --retry-sleep --continue --no-continue --part",
+      "groups": "--retry-sleep --no-continue --part",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Bounded counts and delays; task-owned continuation and partial files",
@@ -39,6 +39,17 @@
       "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
       "evidence": ["YTDLP-RETRY-AND-RESUME.md"],
       "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
+    },
+    {
+      "groups": "--continue --retries --fragment-retries --http-chunk-size",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
+      "context": "VOD on Windows",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"],
+      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
     },
     {
       "groups": "--skip-unavailable-fragments --abort-on-unavailable-fragments --hls-use-mpegts",
@@ -52,7 +63,7 @@
       "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     {
-      "groups": "--concurrent-fragments --limit-rate --throttled-rate --file-access-retries --fragment-retries --buffer-size --resize-buffer --no-resize-buffer --http-chunk-size --keep-fragments --no-keep-fragments --no-part --no-hls-use-mpegts",
+      "groups": "--concurrent-fragments --limit-rate --throttled-rate --file-access-retries --buffer-size --resize-buffer --no-resize-buffer --keep-fragments --no-keep-fragments --no-part --no-hls-use-mpegts",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",

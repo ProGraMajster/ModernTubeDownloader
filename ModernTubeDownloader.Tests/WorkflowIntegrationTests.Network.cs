@@ -130,11 +130,18 @@ public sealed partial class WorkflowIntegrationTests
             media: new(Mode: YtDlpFormatMode.Native, Format: "b", Workflow: new(Network: direct,
                 Transfer: new(Continue: true, KeepFragments: true, SkipMissingFragments: true))), hasExplicitMedia: true);
         partial.OutputDirectory = Path.Combine(settings.Current.FinalOutputDirectory, "partial");
+        var oldWorkspace = Path.Combine(settings.Current.TemporaryDirectory, "sessions", partial.JobSessionId.ToString("N"),
+            "formats-unverified", "managed");
+        Directory.CreateDirectory(oldWorkspace);
+        var retained = Path.Combine(oldWorkspace, "fixture.mp4.part");
+        await File.WriteAllTextAsync(retained, "different source bytes", token);
         services.Queue.Add(partial);
         var partialResult = await WaitForTerminalStateAsync(services.Queue, partial.Id, TimeSpan.FromSeconds(30));
         Assert.True(partialResult.Status == DownloadStatus.Partial, partialResult.FailureTechnicalSummary ?? partialResult.ErrorMessage);
         Assert.Equal("Transfer.PotentiallyIncomplete", partialResult.StatusMessageKey);
         Assert.True(File.Exists(partialResult.FinalFile));
+        Assert.Equal("different source bytes", await File.ReadAllTextAsync(retained, token));
+        Assert.Equal(await File.ReadAllBytesAsync(sample, token), await File.ReadAllBytesAsync(partialResult.FinalFile!, token));
         var binding = Assert.Single(Directory.EnumerateFiles(settings.Current.TemporaryDirectory, ".mtd-runtime", SearchOption.AllDirectories));
         await using var executable = File.OpenRead(Tool("YTDLP"));
         Assert.Equal(Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(executable, token)),

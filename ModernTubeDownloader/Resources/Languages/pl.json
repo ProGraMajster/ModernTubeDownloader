@@ -1950,6 +1950,7 @@
   "Network.InvalidAddress": "Podaj lokalny adres IP zgodny z wybraną rodziną adresów.",
   "Network.AddressUnavailable": "Wybrany adres źródłowy nie jest przypisany do aktywnego interfejsu.",
   "Transfer.Download": "Sterowanie pobieraniem",
+  "Transfer.UnverifiedResume": "Transfer typowany zaczyna od początku. Zapisane pliki częściowe są zachowywane do weryfikacji źródła.",
   "Transfer.RetryResume": "Ponawianie i wznawianie",
   "Transfer.Fragments": "Równoległe fragmenty jednego formatu (1–16)",
   "Transfer.Rate": "Limit pojedynczego pobierania (bajty/s lub K/M/G)",

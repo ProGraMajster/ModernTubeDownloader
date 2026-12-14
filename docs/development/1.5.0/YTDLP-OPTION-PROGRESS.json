@@ -7,10 +7,10 @@
   "byStatus": {
     "baseline-scoped": 37,
     "inventoried": 98,
-    "managed-partial": 24,
+    "managed-partial": 28,
     "managed-real-representative": 24,
-    "typed-integration": 36,
-    "typed-real-representative": 31
+    "typed-integration": 34,
+    "typed-real-representative": 29
   },
   "byStage": {
     "1.4.1": 37,
@@ -21,8 +21,9 @@
     "3B.3": 16,
     "3C.1": 18,
     "3C.2": 4,
-    "3C.3": 21,
-    "3C.4": 14
+    "3C.3": 17,
+    "3C.4": 14,
+    "3D.0": 4
   },
   "plannedUnavailable": 17,
   "pendingImplementation": 81,
@@ -1426,16 +1427,16 @@
     "--retries": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "typed-real-representative",
-      "stage": "3C.3",
-      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
       "context": "VOD on Windows",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-RETRY-AND-RESUME.md"
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
+      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
     },
     "--file-access-retries": {
       "targetRoute": "Typed",
@@ -1455,17 +1456,16 @@
     "--fragment-retries": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "typed-integration",
-      "stage": "3C.3",
-      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
       "context": "VOD on Windows",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-DOWNLOAD-CONTROLS.md",
-        "YTDLP-RETRY-AND-RESUME.md"
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Protocol-specific behavior and measured resource effects are pending."
+      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
     },
     "--retry-sleep": {
       "targetRoute": "Typed",
@@ -1589,17 +1589,16 @@
     "--http-chunk-size": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "typed-integration",
-      "stage": "3C.3",
-      "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
       "context": "VOD on Windows",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-DOWNLOAD-CONTROLS.md",
-        "YTDLP-RETRY-AND-RESUME.md"
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Protocol-specific behavior and measured resource effects are pending."
+      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
     },
     "--playlist-random": {
       "targetRoute": "Typed",
@@ -2327,16 +2326,16 @@
     "--continue": {
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
-      "status": "typed-real-representative",
-      "stage": "3C.3",
-      "values": "Bounded counts and delays; task-owned continuation and partial files",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
       "context": "VOD on Windows",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64; 2026.12.12 loopback HTTP",
+      "runtime": "Reviewed Windows x64",
       "evidence": [
-        "YTDLP-RETRY-AND-RESUME.md"
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"
       ],
-      "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
+      "limits": "Positive byte continuation and in-process retry/chunk modes require a separately verified origin identity. Legacy compatibility and LIVE are separate."
     },
     "--no-continue": {
       "targetRoute": "Scoped",

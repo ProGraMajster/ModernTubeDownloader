@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ModernTubeDownloader.Authentication;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
@@ -160,10 +159,9 @@ public sealed class DownloadJobExecutor(
             formatKey += "|" + JsonSerializer.Serialize(new { item.SourceUrl, item.VideoId, item.YtDlpOptionSnapshot, item.RequestedRange },
                 JsonDefaults.Options);
         var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..(transfer is null ? 12 : 32)];
-        var mayResume = transfer is null ? settings.Current.ResumeInterruptedDownloads :
-            transfer.Part != false && (transfer.Continue ?? settings.Current.ResumeInterruptedDownloads) &&
-            (!YtDlpNetworkPolicy.UsesCredentials(network) || settings.Current.CookieSource == AuthenticationSource.None ||
-                settings.Current.CookieSource is null && !settings.Current.UseCookieFile);
+        // A runtime receipt is a tool identity, not a validator for response bytes.
+        // Never feed retained typed transfer data into a fresh native process.
+        var mayResume = transfer is null && settings.Current.ResumeInterruptedDownloads;
         var sessionRoot = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
         var attemptDirectory = mayResume
             ? Path.Combine(sessionRoot, $"formats-{formatHash}")
@@ -200,10 +198,13 @@ public sealed class DownloadJobExecutor(
                 var workspace = Path.Combine(attemptDirectory, "managed");
                 var invocationIntent = transfer is null ? media : media with
                 {
-                    Workflow = media.Workflow! with { Transfer = transfer with { Continue = mayResume } }
+                    Workflow = media.Workflow! with { Transfer = transfer with
+                    {
+                        Continue = false, HttpRetries = 0, FragmentRetries = 0, HttpChunkBytes = null
+                    } }
                 };
                 var request = new YtDlpMediaInvocation(invocationIntent, optionSnapshot!.MediaProvenance!.Value, mtdFormat,
-                    transfer is not null && mayResume ? workspace : null);
+                    transfer is not null ? workspace : null);
                 videoFile = await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace,
                     CreateDownloadProgress(update, status, "Downloading media"), cancellationToken, requestedRange,
                     sponsorBlock, legacy.Value).ConfigureAwait(false);
