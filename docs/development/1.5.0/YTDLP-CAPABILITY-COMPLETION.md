@@ -20,3 +20,12 @@ The [implementation overlay](YTDLP-OPTION-IMPLEMENTATION.json) and [generated pe
 Use the existing media resolver for bounded format selection/sort, subtitle and automatic-subtitle preferences and single-container remux/recode. Output templates cover an explicit list of fields, metadata mappings cover reviewed tags, and chapter handling covers the ranges already qualified. Arbitrary template expressions, concatenated time ranges, unrestricted extractor arguments and complete upstream filter syntax remain out of scope of those contracts. Multiple thumbnails remain bounded at 32 verified sidecars. Stage 3D multi-stream evidence covers reviewed MKV fixtures. Other combinations of stream metadata, attachment ordering, dispositions, non-MKV packaging and interrupted muxing need separate verification. Keep format checking opt-in, especially all-format probing without workload measurements.
 
 The thumbnail conversion setting adds fixed PNG and WebP to the typed output editor. yt-dlp and leased FFmpeg convert the image inside the job workspace. MTD checks the actual codec, pixel count and file length before Journal publication. The preference is frozen in snapshot 8 so an older reader cannot silently execute a job with the default JPEG policy. Existing snapshots retain the default JPEG flow. Cover embedding retains its separate single-JPEG requirement. The regression fixture checks the encoded data in the published file for each target.
+
+## Unavailable groups after Stage 3E
+
+| Groups | Effect review |
+|---|---|
+| `--plugin-dirs`, `--remote-components`, `--exec`, `--use-postprocessor`, `--downloader-args`, `--postprocessor-args` | Allowlisted config expansion, bundled scripts and a leased Deno still grant no user-controlled process or code-loading path. |
+| `--netrc-cmd`, `--mark-watched`, `--print-traffic`, `--no-clean-info-json` | New private reports use approved public fields. These forms can invoke credential retrieval, mutate source accounts, disclose transport data or retain raw metadata. They remain unavailable. |
+| `--enable-file-urls`, `--no-windows-filenames`, `--force-overwrites`, `--xattrs` | Local config receipts and report paths confer only the reviewed file contracts. Arbitrary file sources, unsafe names, clobbering and filesystem attributes are outside them. |
+| `--legacy-server-connect`, `--no-check-certificates`, `--prefer-insecure` | Signed runtime profiles and verified-byte continuation retain existing transport policy. None of these switches is exposed. |

@@ -8,4 +8,6 @@ Rotation uses pretrusted public SPKI anchors with disjoint generation ranges. Th
 
 Run `dotnet run --file scripts/YtDlpRuntimeProfile.cs -- generate <catalog.json> <key-id> <generation> <draft.json>`, then `sign <draft> <private.pem> <envelope>` and `verify <envelope> <public.pem>`. Use the embedded parser catalog in ModernTubeDownloader/Resources. The verification command checks the signature. The application additionally enforces acceptance, generation, expiry, policy and catalog requirements. Keep the private key outside the repository.
 
+The file-based .NET 11 commands use explicit JSON writers. Stage 3E verified the three commands on an isolated test key and rejected a signature after replacing the payload.
+
 [.NET signature format](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dsasignatureformat)

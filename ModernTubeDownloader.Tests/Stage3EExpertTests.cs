@@ -85,14 +85,27 @@ public sealed partial class WorkflowIntegrationTests
                 .RunAsync($"-v -F -- {source}", version, null, token, enableDeno: true);
             var trace = result.Process.StandardError;
             var denoSeen = trace.Any(line => line.Contains("JS runtimes: deno", StringComparison.OrdinalIgnoreCase));
-            var provider = trace.Any(line => line.Contains("[jsc:deno]", StringComparison.OrdinalIgnoreCase) &&
-                (line.Contains("solv", StringComparison.OrdinalIgnoreCase) || line.Contains("scripts", StringComparison.OrdinalIgnoreCase)));
+            var provider = trace.Any(line => line.Contains("Solving JS challenges using deno", StringComparison.OrdinalIgnoreCase));
             var formats = result.Process.StandardOutput.Any(line => line.Contains("Available formats", StringComparison.OrdinalIgnoreCase));
+            var category = Category();
             Directory.CreateDirectory(evidence);
             await File.WriteAllTextAsync(Path.Combine(evidence, $"deno-ejs-{version}.txt"),
-                $"Exit={result.Process.ExitCode}; owned Deno={denoSeen}; provider activity={provider}; format table={formats}.", token);
+                $"Exit={result.Process.ExitCode}; owned Deno={denoSeen}; provider activity={provider}; format table={formats}; reason={category}.", token);
             Assert.True(result.Process.IsSuccess && denoSeen && provider && formats,
-                $"Exit={result.Process.ExitCode}; owned Deno={denoSeen}; provider activity={provider}; format table={formats}.");
+                $"Exit={result.Process.ExitCode}; owned Deno={denoSeen}; provider activity={provider}; format table={formats}; reason={category}.");
+
+            string Category()
+            {
+                var stderr = result.Process.StandardErrorText;
+                bool Has(string value) => stderr.Contains(value, StringComparison.OrdinalIgnoreCase);
+                if (Has("confirm you’re not a bot") || Has("confirm you're not a bot")) return "Source requested bot confirmation";
+                if (Has("certificate verify failed")) return "TLS verification failed";
+                if (Has("HTTP Error 403")) return "Source returned HTTP 403";
+                if (Has("HTTP Error 429")) return "Source returned HTTP 429";
+                if (Has("challenge solving failed") || Has("signature solving failed")) return "Challenge solving failed";
+                if (Has("timed out") || Has("connection reset") || Has("failed to download")) return "Source network error";
+                return result.Process.IsSuccess ? "No classified error" : "Unclassified upstream error";
+            }
         }
         finally { await services.ShutdownAsync(); }
     }

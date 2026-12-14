@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -68,6 +70,12 @@ public sealed partial class WorkflowIntegrationTests
         await using var server = builder.Build();
         var media = RandomNumberGenerator.GetBytes(32 * 1024);
         var requests = 0;
+        var variants = new ConcurrentQueue<int>();
+        var segment = Path.Combine(root, "format-probe.ts");
+        var generated = await new AsyncProcessRunner(logger).RunAsync(new(
+            Assert.IsType<string>(Environment.GetEnvironmentVariable("MTD_STAGE3A_FFMPEG")),
+            ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=96x64:r=10:d=0.6", "-c:v", "libx264", "-f", "mpegts", segment]), token);
+        Assert.True(generated.IsSuccess, generated.StandardErrorText);
         var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         server.MapGet("/synthetic.mp4", () =>
         {
@@ -79,6 +87,19 @@ public sealed partial class WorkflowIntegrationTests
             stalled.TrySetResult();
             await Task.Delay(TimeSpan.FromSeconds(30), http.RequestAborted);
         });
+        server.MapGet("/variants/master.m3u8", () => Results.Text("#EXTM3U\n" + string.Concat(Enumerable.Range(0, 8)
+            .Select(index => string.Create(CultureInfo.InvariantCulture,
+                $"#EXT-X-STREAM-INF:BANDWIDTH={100_000 * (index + 1)},RESOLUTION={96 + index * 16}x{64 + index * 16},CODECS=\"avc1.42001e,mp4a.40.2\"\n{index}/video.m3u8\n"))),
+            "application/vnd.apple.mpegurl"));
+        server.MapGet("/variants/{index:int}/video.m3u8", async (int index, HttpContext http) =>
+        {
+            variants.Enqueue(index);
+            if (index == 0) return Results.NotFound();
+            if (index == 1) await Task.Delay(350, http.RequestAborted);
+            return Results.Text("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXTINF:0.6,\nsegment.ts\n#EXT-X-ENDLIST\n",
+                "application/vnd.apple.mpegurl");
+        });
+        server.MapGet("/variants/{index:int}/segment.ts", () => Results.File(segment, "video/mp2t"));
         await server.StartAsync(token);
         var url = server.Urls.Single();
         var help = await expert.RunAsync("--help", version, null, token);
@@ -97,12 +118,24 @@ public sealed partial class WorkflowIntegrationTests
         var listing = await expert.RunAsync($"-F -- {url}/synthetic.mp4", version, null, token);
         Assert.True(listing.Process.IsSuccess, listing.Process.StandardErrorText);
         Assert.Contains("mp4", listing.Process.StandardOutputText);
+        var compatibleListing = await expert.RunAsync($"--compat-options list-formats -F -- {url}/synthetic.mp4", version, null, token);
+        Assert.True(compatibleListing.Process.IsSuccess, compatibleListing.Process.StandardErrorText);
+        Assert.Contains("mp4", compatibleListing.Process.StandardOutputText);
         var beforeProbe = requests;
         var analyzed = await expert.RunAsync($"-J --check-all-formats -- {url}/synthetic.mp4", version, null, token);
         Assert.True(analyzed.Process.IsSuccess, analyzed.Process.StandardErrorText);
         Assert.Contains("\"id\"", analyzed.Process.StandardOutputText);
         Assert.True(requests > beforeProbe);
         Assert.Empty(analyzed.Files);
+        var selectedProbe = await expert.RunAsync($"-J --check-formats -- {url}/variants/master.m3u8", version, null, token);
+        Assert.True(selectedProbe.Process.IsSuccess, selectedProbe.Process.StandardErrorText);
+        var selectedRequests = variants.Count;
+        Assert.True(selectedRequests > 0);
+        var allProbe = await expert.RunAsync($"-J --check-all-formats -- {url}/variants/master.m3u8", version, null, token);
+        Assert.True(allProbe.Process.IsSuccess, allProbe.Process.StandardErrorText);
+        var allVariants = variants.Skip(selectedRequests).Distinct().Order().ToArray();
+        Assert.Equal(Enumerable.Range(0, 8), allVariants);
+        Assert.True(variants.Count - selectedRequests > selectedRequests);
         var export = Path.Combine(root, "expert-result.txt");
         await expert.ExportAsync(export, listing with { Process = listing.Process with { StandardError = ["canary"] } }, token);
         Assert.Contains("canary", await File.ReadAllTextAsync(export, token));
@@ -131,7 +164,10 @@ public sealed partial class WorkflowIntegrationTests
         Directory.CreateDirectory(evidence);
         await File.WriteAllLinesAsync(Path.Combine(evidence, $"expert-{version}.txt"),
             [.. results, $"Requests with all-format probing of one source format: {requests - beforeProbe}",
-                $"Probe milliseconds: {analyzed.Process.Duration.TotalMilliseconds:F0}", "Explicit cancellation reached an active request. Queue and History remained empty."], token);
+                $"Single-format probe milliseconds: {analyzed.Process.Duration.TotalMilliseconds:F0}",
+                $"Eight HLS variants: selected {selectedRequests} playlist requests in {selectedProbe.Process.Duration.TotalMilliseconds:F0} ms.",
+                $"Eight HLS variants: all {variants.Count - selectedRequests} playlist requests in {allProbe.Process.Duration.TotalMilliseconds:F0} ms. Includes a 404 and 350 ms delay.",
+                "Explicit cancellation reached an active request. Queue and History remained empty."], token);
         await services.ShutdownAsync();
     }
 }

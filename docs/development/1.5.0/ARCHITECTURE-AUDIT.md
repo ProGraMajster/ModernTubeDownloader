@@ -88,3 +88,5 @@ Local and remote job identity is scoped to the executor. Represent target identi
 Stage 3C extends the shared decision layer with frozen playlist selection, archive identity, bounded transfer and nonsecret network intent. Windows retains runtime leases, consented authentication, workspace binding and recoverable publication. This split leaves Android Local Mode free to use its packaged runtime and platform storage adapters under the same intent contracts. The remaining probes and multi-track validation use the shared artifact model. [Stage 3C report](STAGE-3C-REPORT.md)
 
 [Android feasibility and framework assessment](ANDROID-PLATFORM-ASSESSMENT.md) · [Shared core issue #130](https://github.com/ProGraMajster/ModernTubeDownloader/issues/130)
+
+The Stage 3E owner decision selects ModernFormsNext 1.12.1 and its Android backend for the initial experimental host. Keep the existing Runtime PoC independent. The host consumes the shared Core contracts while platform adapters retain lifecycle, process, storage and secret ownership. Android Alpha has an independent APK and delivery gate. [Android Alpha host and acceptance](ANDROID-MODERNFORMSNEXT-ALPHA-ROADMAP.md)

@@ -43,7 +43,7 @@
       "route": "Local",
       "context": "Standalone desktop",
       "test": "L2 config effects and ordered expansion",
-      "note": "Review the resolved configuration or alias effects before invocation, including nested files and preset defaults. Decline configurations whose effects cannot be resolved.",
+      "note": "Expert reviews a flattened local configuration, approved relative includes, and fixed aliases. Native preset expansion remains pending. Compatibility values require individual approval.",
       "options": "--config-locations --alias --preset-alias --compat-options"
     },
     {
@@ -57,7 +57,7 @@
       "route": "Managed",
       "context": "Owning workflow",
       "test": "B1 tool version and lease",
-      "note": "YtDlpProcessRunner injects the leased Deno path. Runtime availability and compatibility are owned by ToolManager.",
+      "note": "Managed media binds the leased Deno path. Standalone source utilities can opt into a verified managed Deno lease and EJS bundled with the reviewed executable.",
       "options": "--js-runtimes --no-js-runtimes"
     },
     {
@@ -361,7 +361,7 @@
     "--no-js-runtimes": "Clears configured runtimes. Managed YouTube readiness requires Deno, so absence can only be reported as a capability decision.",
     "--wait-for-video": "Ordered duration range. LIVE scheduler equivalent uses cancellable scheduling independent of the VOD process slots.",
     "--color": "Set policy per stream, including plain output. Managed progress parsers keep stable framing.",
-    "--alias": "Two values with native expansion; validate expansion recursively, with size and depth limits, before a local run.",
+    "--alias": "Expert can resolve bounded local aliases for single approved switches. Executable aliases and dynamic placeholders stay unavailable.",
     "--preset-alias": "One of five versioned parser presets. Expands in order, and later arguments can supersede inherited fields.",
     "--proxy": "HTTP/HTTPS/SOCKS URL; empty direct mode is meaningful. Redact user information and verify local scope.",
     "--socket-timeout": "AnalyzeSource inserts its fixed timeout after custom arguments. Normal metadata and VOD use the existing global argument surface; keep per-context time budgets explicit.",
@@ -410,7 +410,7 @@
     "--trim-filenames": "Current builder caps length at 180 before extension. Validate actual Windows path length when folders and sidecars are included.",
     "--force-overwrites": "Upstream implies no continuation. MTD prevents unauthorized replacement and retains original files on failed publication.",
     "--no-force-overwrites": "Upstream differs from no-overwrites. Validate initial/intermediate/file-specific replacement policy and resume.",
-    "--continue": "Resumes partial files/fragments when available. Scope to the original workspace and tool identity.",
+    "--continue": "MTD permits partial append only for qualified direct media with verified prefix, strong ETag and exact HTTP range. Other VOD starts fresh.",
     "--no-part": "Direct writes can be interpreted as final files after interruption. Require an isolated output contract.",
     "--mtime": "Native Last-Modified timestamp differs from MTD creation time derived from publication metadata. Test both independently.",
     "--no-mtime": "Existing VOD builder disables native mtime. MTD can assign creation time separately.",
@@ -426,7 +426,7 @@
     "--simulate": "Suppresses media download and writes in normal native simulation. Review combinations with explicit native output/update actions.",
     "--skip-download": "Metadata/subtitle builders use this flag for targeted contracts. Native skip-download can still emit sidecars.",
     "--print": "Native stage and template affect output and implied simulation. Managed VOD owns its separate after-move file marker.",
-    "--print-to-file": "Two arguments per occurrence; app-internal final path marker stays independent. Resolve local destination and review data sensitivity.",
+    "--print-to-file": "Expert accepts one approved public field and a fixed private report filename. Explicit export creates a new file without overwriting an existing file.",
     "--dump-json": "Native per-entry JSON and implied simulation. Validate one-row-per-item semantics and redact any product-managed evidence.",
     "--dump-single-json": "Managed metadata runner selects structured mode and sanitizes retained output. Native result can contain playlist JSON and source-sensitive fields.",
     "--force-write-archive": "Requires an archive; native execution can update it during simulation. Keep outside MTD success-only archive semantics.",
@@ -470,7 +470,7 @@
     "--concat-playlist": "Requires consistent compatible playlist streams and verified result identity. Conflicts with one-job/one-media assumptions.",
     "--fixup": "Native repair policies depend on media and FFmpeg. Verify which policy runs and what it changes.",
     "--convert-subs": "Requires compatible subtitle input and converter; native 'none' disables conversion. Existing pickers cover supported formats.",
-    "--convert-thumbnails": "Requires compatible image conversion backend; native 'none' disables conversion. Bound image dimensions and output type.",
+    "--convert-thumbnails": "Typed sidecars use JPEG by default, PNG or WebP. The FFmpeg route checks encoded format, dimensions and output size. Native conversion maps are pending.",
     "--split-chapters": "Produces multiple output files; require chapter metadata, FFmpeg and a multi-output commit contract.",
     "--remove-chapters": "Repeated regex/timestamp selections require FFmpeg and verified output timing. Test invalid timestamps and interactions with SponsorBlock.",
     "--force-keyframes-at-cuts": "Meaningful when cutting; can require re-encoding and more CPU/time. Compare stream fidelity and duration.",
@@ -494,7 +494,7 @@
     "--write-desktop-link": "Native can create a desktop-entry artifact; handling the entry depends on the desktop environment.",
     "--no-overwrites": "The VOD builder emits this first, and final placement has app-owned path policy. Additional arguments must never reassess an owned destination.",
     "--progress": "The VOD/LIVE builder uses an owned progress protocol. Keep user logging preferences independent of parser markers.",
-    "--compat-options": "Native set mutation can alter defaults across many categories. Use only a reviewed local subset whose effects are fully known.",
+    "--compat-options": "Expert allows list-formats with explicit format listing. Other values and compatibility bundles remain outside the approved context.",
     "--prefer-insecure": "Native preference for unencrypted transfer has no MTD route. Keep managed transport policy scoped to supported secure behavior.",
     "--legacy-server-connect": "Upstream legacy TLS handshake option has no MTD route while secure connection policy is required."
   },

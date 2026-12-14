@@ -63,6 +63,23 @@ Stage 3C links the exact runtime evidence (#110, #117, #119) to the typed contra
 
 Stage 3D establishes the desktop Expert utility boundary (#118) and shared navigation (#112) over #110/#111. The native resolver and independent publication contract (#113/#116) jointly qualify one MKV topology. The safe transfer fallback (#115) is a prerequisite for increasing native download scope. Stage 3E signed runtime refresh under #110/#119 and the Expert configuration effect planner under #118 proceed independently. [Stage 3D report](STAGE-3D-REPORT.md)
 
+## Experimental Android Alpha
+
+The delivery graph refines work within the existing issues. The early host smoke scopes the MFN backend and lifecycle. The full #133 Local experience still requires #132 queue support.
+
+```mermaid
+flowchart LR
+    Host["A · MFN 1.12.1 host (#124, #133)"] --> Runtime["B · Packaged runtime (#131)"]
+    Runtime --> Local["C · Local UI and queue (#130, #132, #133)"]
+    Local --> Background["D · History, presets and background (#132)"]
+    Host --> Remote["E · Remote Mode (#125)"]
+    Trust["#120 + #121 · trusted host API"] --> Remote
+    Background --> MobileGate["F · Independent package qualification (#134)"]
+    Remote --> MobileGate
+```
+
+The desktop release gate #129 can complete independently. MFN 2.0.0 migration is a later track per platform. [Alpha roadmap](ANDROID-MODERNFORMSNEXT-ALPHA-ROADMAP.md)
+
 Local design under #124/#130 uses the #109/#110 baseline and can proceed while external v1.4.1 checks are still open. Stage 2C #131 supplies Local evidence to #124 while the ADR's separate Remote evaluation can await #120/#121. GitHub now links #131 to #110 directly. #130 and #131 can advance independently after the relevant design inputs. Integrate both modes for #134, retaining Local as a first-class product goal if either mode encounters a blocker. Desktop/PWA release qualification proceeds through #129 separately. [Stage 2C plan](ANDROID-RUNTIME-POC-PLAN.md)
 
 [Existing stabilization evidence in #108](https://github.com/ProGraMajster/ModernTubeDownloader/issues/108) retains #8, #9, #23, #78, #79 and #98 in their existing scope. #11, #12, #13, #17, #63 and #66 are reused baselines. [GitHub sub-issue API](https://docs.github.com/en/rest/issues/sub-issues) · [Dependency API](https://docs.github.com/en/rest/issues/issue-dependencies)

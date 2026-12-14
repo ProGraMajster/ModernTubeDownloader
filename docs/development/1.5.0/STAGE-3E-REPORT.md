@@ -1,0 +1,22 @@
+# Stage 3E report
+
+Stage 3E lands six local changes on `work/1.5.0`, starting from `2452bfd`. ModernFormsNext 1.12.1, .NET 11 and C# 15 remain the baseline. The independent v1.4.1 and hotfix base remains available at `adb46a5961c69d270e4ed872e0a6cd383981b493`.
+
+| Stage | Delivered | Remaining |
+|---|---|---|
+| 3E.0 | Signed capability envelopes, revocation persistence, test-key rotation, exact runtime leases, generator/signer/verifier and a GitHub Release asset refresh hook. | The owner supplies the reviewed production public keys before independent profile refresh can activate in production. [Runtime trust](YTDLP-SIGNED-RUNTIME-PROFILES.md) |
+| 3E.1 | Managed HTTP byte continuation for a narrow direct-media route, durable prefix evidence, preservation of old pieces and fresh native VOD attempts for legacy and typed jobs. | HLS/DASH fragment identities and independent qualification of native retry, byte chunking, and more interruption conditions. LIVE retains its own policy. [Transfer contract](YTDLP-TRANSFER-INTEGRITY.md) |
+| 3E.2 | PNG/WebP sidecars through verified converted outputs. The registry tracks pending behavior and value limits against pinned upstream. Actual MKV audio order/language, JPEG/PNG/WebP and format-probe requests were measured. | Broader format/subtitle/template/filter grammar, playlist concat, source-scoped network controls and other multistream topologies still need per-option qualification. [Managed capabilities](YTDLP-CAPABILITY-COMPLETION.md) |
+| 3E.3 | Local configuration effect review, bounded includes/aliases, a reviewed format-list compatibility value, one native private report and optional owned Deno with bundled EJS. | Upstream preset aliases, broad config grammar, additional file effects and native authentication remain pending. A real Windows EJS solve was not verified. [Config contract](EXPERT-CLI-CONFIG-AND-EFFECTS.md) · [File operations](EXPERT-CLI-FILE-OPERATIONS.md) |
+| 3E.4 | Advanced changed-only view and reset, searchable/keyboard-driven Expert insertion, monospace previews and resizable console proportions. All 20 new or changed strings have direct values across 16 locales. | Broader pre-existing localization gaps, complete per-option inheritance/compatibility details and native desktop interaction/accessibility testing. [Desktop UX](BASIC-ADVANCED-EXPERT-UX.md) |
+| 3E.5 | Version-bound per-group execution ledger, selected-versus-all-format probe, cross-store completion replay, persisted schemas 1–8 and the independent Android Alpha A–F roadmap. | Release-scale migration, actual process death and native/physical qualification. [Results and limits](STAGE-3E-QUALIFICATION.md) |
+
+The catalog accounts for 250 public groups: **154 Stage 2B–3E integrations**, **32 baseline workflow groups**, **47 pending** (27 Local, 11 Scoped, 9 Typed) and **17 planned unavailable**. Integration includes scoped equivalents and tested policy integration; the ledger identifies which groups have verified functional output and where grammar, runtime or source restrictions remain. The four newly integrated groups are configuration locations, aliases, format-list compatibility and private print-to-file. The typed thumbnail and continuation improvements extend groups already included in the Stage 3D count. [Per-group register](YTDLP-OPTION-PROGRESS.json) · [Capability matrix](YTDLP-CAPABILITY-MATRIX.md)
+
+## Next sequence
+
+1. Begin Android Alpha A as an independent experiment on ModernFormsNext 1.12.1. Use a minimal host smoke with lifecycle, input and accessibility measurements. Keep the existing PoC as the diagnostic package. GitHub #108, #124, #125 and #130–#134 carry the A–F scopes, with existing owners and no duplicate child issues. [Alpha roadmap](ANDROID-MODERNFORMSNEXT-ALPHA-ROADMAP.md)
+2. Agree on the production public trust set, qualification and key rotation ownership. Qualify an initial signed profile and preserve this stage's exact fallback and withdrawal behavior.
+3. Finish the highest-value independent Windows gates under #115–#119. Start with true process interruption and a deterministic EJS source, then fragmented transport identity and the remaining managed/expert workflows with clear artifact or authorization owners. Complete native Windows accessibility and full-catalog localization before release qualification.
+
+No mobile UI, PWA, publish, tag or push occurred during Stage 3E. All tracked qualification issues remain open for their outstanding acceptance criteria.

@@ -71,6 +71,8 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(paneSize, "Expert.ConsoleLayout");
         deno.Text = T("Expert.ManagedDeno");
         deno.AccessibleName = deno.Text;
+        AppUi.BindForeground(deno);
+        AppUi.BindBackground(deno);
         AppUi.Primary(run);
         run.AccessibleAutomationId = "ExpertRun";
         add.AccessibleAutomationId = "ExpertInsert";
@@ -204,7 +206,11 @@ internal sealed class YtDlpExpertForm : Form
         config = null;
         reviewing = true;
         Review();
-        try { config = await YtDlpExpertConfiguration.PrepareAsync(path, command.Text, CancellationToken.None); }
+        try
+        {
+            config = await YtDlpExpertConfiguration.PrepareAsync(path, command.Text, CancellationToken.None);
+            if (!closed) facts.Text = "";
+        }
         catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
         {
             if (!closed) facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.ConfigScope");
@@ -240,7 +246,11 @@ internal sealed class YtDlpExpertForm : Form
         catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or
             InvalidDataException or TimeoutException or Infrastructure.ExternalProcessException)
         {
-            if (!closed) facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.Failed");
+            if (!closed)
+            {
+                if (error is InvalidOperationException && error.Message == "Expert.ConfigChanged") config = null;
+                facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.Failed");
+            }
         }
         finally { active = null; if (!closed) Review(); }
     }

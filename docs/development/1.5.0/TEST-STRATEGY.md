@@ -51,6 +51,8 @@ Stage 3C records scope-specific evidence for exact runtime selection, ordered pl
 
 Stage 3D adds exact-runtime Expert argv and cancellation, FFprobe ordered-stream and encoded-essence checks, localized headless option navigation at two scales and origin-change recovery across durable queue state. Use isolated roots for all fixtures. A rendered UI host and a physical native session are separate evidence. [Stage 3D qualification](STAGE-3D-QUALIFICATION.md)
 
+Stage 3E adds signed-manifest recovery and withdrawal tests with ephemeral keys, HTTP range and durable prefix verification, controlled faults after journal publication, snapshot readback, and Expert review and execution with two exact runtimes. Count HTTP requests separately from elapsed time for one and many formats. Record a live JavaScript solve only when there is positive evidence from the selected provider. Use the Android Alpha host and package gates independently. [Stage 3E qualification](STAGE-3E-QUALIFICATION.md) · [Android Alpha gates](ANDROID-MODERNFORMSNEXT-ALPHA-ROADMAP.md)
+
 Each public group inherits its referenced card. Run its alias, arity, value grammar and default/override tests first, then test the outcome expected by its route. VOD and metadata builders can use `ModernTubeDownloader.FakeTool` for argv/output confirmation. Real fixtures verify streams, files and native status where behavior depends on upstream execution.
 
 | Card | Focused coverage and acceptance |

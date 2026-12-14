@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "version": "2026.12.06",
   "upstreamCommit": "8e2116f51251506f0f041f089695a375b528ed4b",
   "catalog": "YTDLP-CAPABILITY-MATRIX.md#generated-inventory",
@@ -13,6 +13,18 @@
     "managed-real-representative": 24,
     "typed-integration": 43,
     "typed-real-representative": 31
+  },
+  "bySupport": {
+    "baseline workflow": 32,
+    "managed equivalent with representative effects": 24,
+    "native Expert utility": 2,
+    "partial managed equivalent": 31,
+    "pending": 47,
+    "qualified scoped Expert": 8,
+    "scoped Expert integration": 15,
+    "typed integration": 43,
+    "typed route with representative effects": 31,
+    "unavailable": 17
   },
   "byStage": {
     "1.4.1": 32,
@@ -46,8 +58,17 @@
   ],
   "groups": {
     "--help": {
+      "spellings": [
+        "-h",
+        "--help"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "native Expert utility",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -61,8 +82,16 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--version": {
+      "spellings": [
+        "--version"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "native Expert utility",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -76,8 +105,17 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--update": {
+      "spellings": [
+        "-U",
+        "--update"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "Tools settings own installation, activation and cancellation. The native switch never modifies a leased managed binary. Shared parser setting with `--no-update`, `--update-to`.",
+      "requiredTest": "B1 updater and lease",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -90,8 +128,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-update": {
+      "spellings": [
+        "--no-update"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Tools settings own installation, activation and cancellation. The native switch never modifies a leased managed binary. Shared parser setting with `--update`, `--update-to`.",
+      "requiredTest": "B1 updater and lease",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -104,8 +150,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--update-to": {
+      "spellings": [
+        "--update-to"
+      ],
+      "parserArgument": "1 × string `[CHANNEL]@[TAG]` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "MTD can check/activate a managed release. Arbitrary native channel, version downgrade and self-update of the leased executable have no managed route. Shared parser setting with `--update`, `--no-update`.",
+      "requiredTest": "B1 updater and lease",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -118,8 +172,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ignore-errors": {
+      "spellings": [
+        "-i",
+        "--ignore-errors"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Playlist metadata builder uses this flag. In media execution it can mask failed postprocessing, so final media completion retains an independent validation policy. Shared parser setting with `--no-abort-on-error`, `--abort-on-error`.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -132,8 +195,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-abort-on-error": {
+      "spellings": [
+        "--no-abort-on-error"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native download-error default. Managed queue continues other jobs independently, with explicit per-item outcomes. Shared parser setting with `--ignore-errors`, `--abort-on-error`.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Final-error budget for one admitted scope",
@@ -146,8 +217,17 @@
       "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
     },
     "--abort-on-error": {
+      "spellings": [
+        "--abort-on-error",
+        "--no-ignore-errors"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "blocked",
+      "contract": "Explicit fail-fast policy for playlist scope. A failed transfer must still persist its result under its original job identity. Shared parser setting with `--ignore-errors`, `--no-abort-on-error`.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Final-error budget for one admitted scope",
@@ -160,8 +240,16 @@
       "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
     },
     "--list-extractors": {
+      "spellings": [
+        "--list-extractors"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Supported Sources uses leased native list/description discovery with bounded output and display cache. Local listing also belongs to #118.",
+      "requiredTest": "B2 source list and refresh",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -175,8 +263,16 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--extractor-descriptions": {
+      "spellings": [
+        "--extractor-descriptions"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Supported Sources uses leased native list/description discovery with bounded output and display cache. Local listing also belongs to #118.",
+      "requiredTest": "B2 source list and refresh",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -190,8 +286,17 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--use-extractors": {
+      "spellings": [
+        "--use-extractors",
+        "--ies"
+      ],
+      "parserArgument": "1 × str `NAMES` · append",
+      "support": "typed route with representative effects",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Extractor filter syntax includes names, exclusions and matching rules. Evaluate against advertised/available extractors and keep disabled extractors out of supported-source claims.",
+      "requiredTest": "N1 supported client and source",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -206,8 +311,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--default-search": {
+      "spellings": [
+        "--default-search"
+      ],
+      "parserArgument": "1 × string `PREFIX` · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Expands unqualified input and can create multiple matches. Preview candidates and cap scope before admission. Remote keeps the typed URL subset.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -218,8 +331,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ignore-config": {
+      "spellings": [
+        "--ignore-config",
+        "--no-config"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Managed jobs start with config ignored. Standalone configuration is subject to independent review.",
+      "requiredTest": "A1 protocol and config isolation",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -232,8 +354,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-config-locations": {
+      "spellings": [
+        "--no-config-locations"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Clears custom native configuration paths. Managed config isolation is mandatory across metadata, subtitles, VOD and LIVE. Shared parser setting with `--config-locations`.",
+      "requiredTest": "A1 protocol and config isolation",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -246,8 +376,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--config-locations": {
+      "spellings": [
+        "--config-locations"
+      ],
+      "parserArgument": "1 × string `PATH` · append",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Expert reviews a flattened local configuration, approved relative includes, and fixed aliases. Native preset expansion remains pending. Compatibility values require individual approval. Shared parser setting with `--no-config-locations`.",
+      "requiredTest": "L2 config effects and ordered expansion",
       "status": "expert-local-integration",
       "stage": "3E.3",
       "values": "Picker-approved UTF-8 .conf, bounded relative includes and fixed zero-argument aliases with a reviewed prefix.",
@@ -260,8 +398,16 @@
       "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
     },
     "--plugin-dirs": {
+      "spellings": [
+        "--plugin-dirs"
+      ],
+      "parserArgument": "1 × str `DIR` · append",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Implicit executable code or remote code loading is outside the proposed MTD execution boundary. External upstream use remains an independent choice. Shared parser setting with `--no-plugin-dirs`.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -272,8 +418,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-plugin-dirs": {
+      "spellings": [
+        "--no-plugin-dirs"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "pass",
+      "contract": "Proposed managed plugin isolation policy. The 1.4.1 builders do not explicitly emit this spelling; verify default plugin discoverability in #111. Shared parser setting with `--plugin-dirs`.",
+      "requiredTest": "A1 protocol and config isolation",
       "status": "managed-partial",
       "stage": "3D.2",
       "context": "Reviewed managed invocation",
@@ -286,8 +440,16 @@
       "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
     },
     "--js-runtimes": {
+      "spellings": [
+        "--js-runtimes"
+      ],
+      "parserArgument": "1 × str `RUNTIME[:PATH]` · append",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Native ordered runtime list accepts runtime-specific paths. MTD currently leases Deno with a minimum 2.3.0 check in 1.4.1. A custom runtime must be validated before selection. Shared parser setting with `--no-js-runtimes`.",
+      "requiredTest": "B1 tool version and lease",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -300,8 +462,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-js-runtimes": {
+      "spellings": [
+        "--no-js-runtimes"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "blocked",
+      "contract": "Clears configured runtimes. Managed YouTube readiness requires Deno, so absence can only be reported as a capability decision. Shared parser setting with `--js-runtimes`.",
+      "requiredTest": "B1 tool version and lease",
       "status": "managed-partial",
       "stage": "3D.2",
       "context": "Reviewed managed invocation",
@@ -314,8 +484,16 @@
       "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
     },
     "--remote-components": {
+      "spellings": [
+        "--remote-components"
+      ],
+      "parserArgument": "1 × str `COMPONENT` · append",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Downloads upstream JS challenge components. Requires compatible JS runtime and approved component provenance before any future exposure. Shared parser setting with `--no-remote-components`.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -326,8 +504,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-remote-components": {
+      "spellings": [
+        "--no-remote-components"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "pass",
+      "contract": "Native reset is a proposed managed default policy. The 1.4.1 builders do not explicitly emit this spelling. Shared parser setting with `--remote-components`.",
+      "requiredTest": "A1 protocol and config isolation",
       "status": "managed-partial",
       "stage": "3D.2",
       "context": "Reviewed managed invocation",
@@ -340,8 +526,16 @@
       "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
     },
     "--flat-playlist": {
+      "spellings": [
+        "--flat-playlist"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Managed metadata/playlist owns error and result handling. The search/analysis route has different semantics from single-media success. Shared parser setting with `--no-flat-playlist`.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -354,8 +548,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-flat-playlist": {
+      "spellings": [
+        "--no-flat-playlist"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "Managed metadata/playlist owns error and result handling. The search/analysis route has different semantics from single-media success. Shared parser setting with `--flat-playlist`.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -368,8 +570,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--live-from-start": {
+      "spellings": [
+        "--live-from-start"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Direct",
       "targetContext": "LIVE and explicit capture",
+      "legacy141": "Built-in · pass",
+      "contract": "Existing from-start capture option. Availability and DVR window come from the source. Shared parser setting with `--no-live-from-start`.",
+      "requiredTest": "LIV1 scheduled recording and fallback",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -382,8 +592,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-live-from-start": {
+      "spellings": [
+        "--no-live-from-start"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Direct",
       "targetContext": "LIVE and explicit capture",
+      "legacy141": "MTD behavior · pass",
+      "contract": "From-now capture is an existing typed policy implemented by omitting the positive flag, not by emitting this spelling. Shared parser setting with `--live-from-start`.",
+      "requiredTest": "LIV1 scheduled recording and fallback",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -396,8 +614,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--wait-for-video": {
+      "spellings": [
+        "--wait-for-video"
+      ],
+      "parserArgument": "1 × string `MIN[-MAX]` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "LIVE only",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Ordered duration range. LIVE scheduler equivalent uses cancellable scheduling independent of the VOD process slots. Shared parser setting with `--no-wait-for-video`.",
+      "requiredTest": "LIV1 clock, cancel, expiry",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -410,8 +636,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-wait-for-video": {
+      "spellings": [
+        "--no-wait-for-video"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "LIVE only",
+      "legacy141": "MTD behavior · pass",
+      "contract": "LIVE scheduler owns waiting, backoff and cancellation, independently of native process wait flags. Shared parser setting with `--wait-for-video`.",
+      "requiredTest": "LIV1 clock, cancel, expiry",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -424,8 +658,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--mark-watched": {
+      "spellings": [
+        "--mark-watched"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "No managed/download context may change account watch state. A standalone opt-in would need separate account and source review. Shared parser setting with `--no-mark-watched`.",
+      "requiredTest": "L3 deny account mutation",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -436,8 +678,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-mark-watched": {
+      "spellings": [
+        "--no-mark-watched"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--mark-watched`.",
+      "requiredTest": "L1 console and no side effects",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -448,8 +698,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--color": {
+      "spellings": [
+        "--color"
+      ],
+      "parserArgument": "1 × str `[STREAM:]POLICY` · replace per key",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Set policy per stream, including plain output. Managed progress parsers keep stable framing. Shared parser setting with `--no-colors`.",
+      "requiredTest": "L1 console and no side effects",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -463,8 +721,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--compat-options": {
+      "spellings": [
+        "--compat-options"
+      ],
+      "parserArgument": "1 × str `OPTS` · ordered set mutation",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Expert allows list-formats with explicit format listing. Other values and compatibility bundles remain outside the approved context.",
+      "requiredTest": "L2 config effects and ordered expansion",
       "status": "expert-local-integration",
       "stage": "3E.3",
       "values": "The list-formats value paired with explicit format listing only.",
@@ -477,8 +743,16 @@
       "limits": "One presentation-only compatibility value. Combinations and bundled compatibility modes are blocked."
     },
     "--alias": {
+      "spellings": [
+        "--alias"
+      ],
+      "parserArgument": "2 × str `ALIASES OPTIONS` · define repeatedly",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Expert can resolve bounded local aliases for single approved switches. Executable aliases and dynamic placeholders stay unavailable.",
+      "requiredTest": "L2 config effects and ordered expansion",
       "status": "expert-local-integration",
       "stage": "3E.3",
       "values": "Picker-approved UTF-8 .conf, bounded relative includes and fixed zero-argument aliases with a reviewed prefix.",
@@ -491,8 +765,17 @@
       "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
     },
     "--preset-alias": {
+      "spellings": [
+        "-t",
+        "--preset-alias"
+      ],
+      "parserArgument": "1 × str `PRESET` · expand in argument order",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "One of five versioned parser presets. Expands in order, and later arguments can supersede inherited fields.",
+      "requiredTest": "L2 config effects and ordered expansion",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -503,8 +786,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--proxy": {
+      "spellings": [
+        "--proxy"
+      ],
+      "parserArgument": "1 × string `URL` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "HTTP/HTTPS/SOCKS URL; empty direct mode is meaningful. Redact user information and verify local scope.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -519,8 +810,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--socket-timeout": {
+      "spellings": [
+        "--socket-timeout"
+      ],
+      "parserArgument": "1 × float `SECONDS` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "Built-in · pass",
+      "contract": "AnalyzeSource inserts its fixed timeout after custom arguments. Normal metadata and VOD use the existing global argument surface; keep per-context time budgets explicit.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -535,8 +834,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--source-address": {
+      "spellings": [
+        "--source-address"
+      ],
+      "parserArgument": "1 × string `IP` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "Requires an available local interface/address consistent with the IP family. Test a stale address and incompatible family. Shared parser setting with `--force-ipv4`, `--force-ipv6`.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -551,8 +858,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--impersonate": {
+      "spellings": [
+        "--impersonate"
+      ],
+      "parserArgument": "1 × string `CLIENT[:OS]` · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Requires a compiled-in or optional impersonation backend and a target supported by the exact build. Listing determines availability.",
+      "requiredTest": "N1 supported client and source",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -563,8 +878,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--list-impersonate-targets": {
+      "spellings": [
+        "--list-impersonate-targets"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -578,8 +901,17 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--force-ipv4": {
+      "spellings": [
+        "-4",
+        "--force-ipv4"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "Same parser destination as IPv6/source address. Require an explicit selection and confirm the interface. Shared parser setting with `--source-address`, `--force-ipv6`.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -592,8 +924,17 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--force-ipv6": {
+      "spellings": [
+        "-6",
+        "--force-ipv6"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "Same parser destination as IPv4/source address. Require an available IPv6 interface and clear failure reporting. Shared parser setting with `--source-address`, `--force-ipv4`.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -606,8 +947,16 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--enable-file-urls": {
+      "spellings": [
+        "--enable-file-urls"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Credential-bearing raw traffic, local URL access and transport trust weakening are excluded from MTD invocation contexts.",
+      "requiredTest": "L3 no secrets or trust downgrade",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -618,8 +967,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--geo-verification-proxy": {
+      "spellings": [
+        "--geo-verification-proxy"
+      ],
+      "parserArgument": "1 × string `URL` · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "Proxy used for geo verification; transfer routing remains independently configured. Extractor support varies.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -630,8 +987,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--xff": {
+      "spellings": [
+        "--xff"
+      ],
+      "parserArgument": "1 × string `VALUE` · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "Accepts upstream default/never, a country code or IPv4 CIDR. Effect depends on extractor and endpoint policy. Shared parser setting with `--geo-bypass`, `--no-geo-bypass`, `--geo-bypass-country`, `--geo-bypass-ip-block`.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -642,8 +1007,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--playlist-items": {
+      "spellings": [
+        "-I",
+        "--playlist-items"
+      ],
+      "parserArgument": "1 × string `ITEM_SPEC` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Ordered item/range grammar with steps and negative positions. Negative indexes can require a complete playlist; reject incompatible bounded/lazy resolution.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
@@ -656,8 +1030,16 @@
       "limits": "No start/success backfill. No negative positions on partial lists."
     },
     "--min-filesize": {
+      "spellings": [
+        "--min-filesize"
+      ],
+      "parserArgument": "1 × string `SIZE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Upstream byte expression. Some sources lack a reliable estimate; keep unknown size distinct from zero.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -670,8 +1052,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--max-filesize": {
+      "spellings": [
+        "--max-filesize"
+      ],
+      "parserArgument": "1 × string `SIZE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Upstream byte expression. Limit applies to the relevant native transfer, not all sidecars or total disk usage.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -684,8 +1074,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--date": {
+      "spellings": [
+        "--date"
+      ],
+      "parserArgument": "1 × string `DATE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Exact upload day or relative date grammar. Upstream suppresses date-before and date-after when exact date is set.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -698,8 +1096,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--datebefore": {
+      "spellings": [
+        "--datebefore"
+      ],
+      "parserArgument": "1 × string `DATE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Inclusive end of upload range. Exact date takes precedence upstream; validate boundary order and unknown dates.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -712,8 +1118,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--dateafter": {
+      "spellings": [
+        "--dateafter"
+      ],
+      "parserArgument": "1 × string `DATE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Inclusive start of upload range. Exact date takes precedence upstream; validate boundary order and unknown dates.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -726,8 +1140,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--match-filters": {
+      "spellings": [
+        "--match-filters"
+      ],
+      "parserArgument": "1 × string `FILTER` · append",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Repeated expressions use native OR between filters and conjunction inside an expression. Keep unknown fields and break policy explicit. Shared parser setting with `--no-match-filters`.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -740,8 +1162,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--no-match-filters": {
+      "spellings": [
+        "--no-match-filters"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Evaluate selection, unknown metadata and break versus skip in reviewed preview. Persist the selected IDs and filter intent. Shared parser setting with `--match-filters`.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -754,8 +1184,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--break-match-filters": {
+      "spellings": [
+        "--break-match-filters"
+      ],
+      "parserArgument": "1 × string `FILTER` · append",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "A mismatch can stop source iteration. Verify it interacts with the regular filter and per-input scope. Shared parser setting with `--no-break-match-filters`.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -768,8 +1206,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--no-break-match-filters": {
+      "spellings": [
+        "--no-break-match-filters"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Evaluate selection, unknown metadata and break versus skip in reviewed preview. Persist the selected IDs and filter intent. Shared parser setting with `--break-match-filters`.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -782,8 +1228,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--no-playlist": {
+      "spellings": [
+        "--no-playlist"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Managed metadata/playlist owns error and result handling. The search/analysis route has different semantics from single-media success. Shared parser setting with `--yes-playlist`.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -796,8 +1250,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--yes-playlist": {
+      "spellings": [
+        "--yes-playlist"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Managed metadata/playlist owns error and result handling. The search/analysis route has different semantics from single-media success. Shared parser setting with `--no-playlist`.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -810,8 +1272,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--age-limit": {
+      "spellings": [
+        "--age-limit"
+      ],
+      "parserArgument": "1 × int `YEARS` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Nonnegative age preference whose result depends on source metadata. Preserve the unknown-age state.",
+      "requiredTest": "S2 inclusive filters and unknown metadata",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Known bytes, pinned dates and bounded logical predicates",
@@ -824,8 +1294,16 @@
       "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
     },
     "--download-archive": {
+      "spellings": [
+        "--download-archive"
+      ],
+      "parserArgument": "1 × string `FILE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native path format requires explicit import/export care. Managed owner records provider/media IDs after successful publication. Shared parser setting with `--no-download-archive`.",
+      "requiredTest": "S3 durable archive/restart",
       "status": "managed-partial",
       "stage": "3C.2",
       "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
@@ -839,8 +1317,16 @@
       "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--no-download-archive": {
+      "spellings": [
+        "--no-download-archive"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve archive scopes, successful commit, repeat detection, cancellation and reset through a single app owner. Native file paths and stdin require local review. Shared parser setting with `--download-archive`.",
+      "requiredTest": "S3 durable archive/restart",
       "status": "managed-partial",
       "stage": "3C.2",
       "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
@@ -854,8 +1340,16 @@
       "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--max-downloads": {
+      "spellings": [
+        "--max-downloads"
+      ],
+      "parserArgument": "1 × int `NUMBER` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Global native success limit can span inputs. Expose bounded job expansion with explicit scope and stable IDs.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
@@ -868,8 +1362,16 @@
       "limits": "No start/success backfill. No negative positions on partial lists."
     },
     "--break-on-existing": {
+      "spellings": [
+        "--break-on-existing"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Requires archive evidence. Break can apply to the current input or wider traversal according to break-per-input. Shared parser setting with `--no-break-on-existing`.",
+      "requiredTest": "S3 durable archive/restart",
       "status": "managed-partial",
       "stage": "3C.2",
       "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
@@ -883,8 +1385,16 @@
       "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--no-break-on-existing": {
+      "spellings": [
+        "--no-break-on-existing"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve archive scopes, successful commit, repeat detection, cancellation and reset through a single app owner. Native file paths and stdin require local review. Shared parser setting with `--break-on-existing`.",
+      "requiredTest": "S3 durable archive/restart",
       "status": "managed-partial",
       "stage": "3C.2",
       "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
@@ -898,8 +1408,16 @@
       "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
     },
     "--break-per-input": {
+      "spellings": [
+        "--break-per-input"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Changes the reach of archive/filter termination across multiple input URLs. Validate independence between Batch entries. Shared parser setting with `--no-break-per-input`.",
+      "requiredTest": "S3 durable archive/restart",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -910,8 +1428,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-break-per-input": {
+      "spellings": [
+        "--no-break-per-input"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve archive scopes, successful commit, repeat detection, cancellation and reset through a single app owner. Native file paths and stdin require local review. Shared parser setting with `--break-per-input`.",
+      "requiredTest": "S3 durable archive/restart",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -922,8 +1448,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--skip-playlist-after-errors": {
+      "spellings": [
+        "--skip-playlist-after-errors"
+      ],
+      "parserArgument": "1 × int `N` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Requires playlist iteration and an explicit failure count budget. Verify unavailable entries and per-input reset.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Final-error budget for one admitted scope",
@@ -936,8 +1470,17 @@
       "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
     },
     "--username": {
+      "spellings": [
+        "-u",
+        "--username"
+      ],
+      "parserArgument": "1 × string `USERNAME` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Conflicts with netrc/netrc-cmd. Upstream can prompt if a password is absent; avoid hidden interactive waits.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -948,8 +1491,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--password": {
+      "spellings": [
+        "-p",
+        "--password"
+      ],
+      "parserArgument": "1 × string `PASSWORD` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Requires username upstream. Secure local input design must account for native process argv visibility.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -960,8 +1512,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--twofactor": {
+      "spellings": [
+        "-2",
+        "--twofactor"
+      ],
+      "parserArgument": "1 × string `TWOFACTOR` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Requires source support and a credential session. Never persist one-time codes.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -972,8 +1533,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--netrc": {
+      "spellings": [
+        "-n",
+        "--netrc"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Conflicts with username and netrc-cmd. Native credential file stays local and out of shared profiles.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -984,8 +1554,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--netrc-location": {
+      "spellings": [
+        "--netrc-location"
+      ],
+      "parserArgument": "1 × string `PATH` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Netrc path matters when netrc authentication is enabled. Resolve filesystem scope before use.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -996,8 +1574,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--netrc-cmd": {
+      "spellings": [
+        "--netrc-cmd"
+      ],
+      "parserArgument": "1 × string `NETRC_CMD` · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Implicit executable code or remote code loading is outside the proposed MTD execution boundary. External upstream use remains an independent choice.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1008,8 +1594,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--video-password": {
+      "spellings": [
+        "--video-password"
+      ],
+      "parserArgument": "1 × string `PASSWORD` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Source-specific native authentication requires explicit local session and reviewed credential input. Exclude from persistent presets, logs, history and Remote.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1020,8 +1614,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ap-mso": {
+      "spellings": [
+        "--ap-mso"
+      ],
+      "parserArgument": "1 × string `MSO` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Provider identifier must exist in the upstream operator list; extractor support varies.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1032,8 +1634,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ap-username": {
+      "spellings": [
+        "--ap-username"
+      ],
+      "parserArgument": "1 × string `USERNAME` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Source-specific native authentication requires explicit local session and reviewed credential input. Exclude from persistent presets, logs, history and Remote.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1044,8 +1654,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ap-password": {
+      "spellings": [
+        "--ap-password"
+      ],
+      "parserArgument": "1 × string `PASSWORD` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Requires ap-username upstream. Never persist or export values.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1056,8 +1674,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ap-list-mso": {
+      "spellings": [
+        "--ap-list-mso"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1071,8 +1697,16 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--client-certificate": {
+      "spellings": [
+        "--client-certificate"
+      ],
+      "parserArgument": "1 × string `CERTFILE` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "PEM certificate and compatible handler/server. Test wrong path, expired cert and missing key.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1083,8 +1717,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--client-certificate-key": {
+      "spellings": [
+        "--client-certificate-key"
+      ],
+      "parserArgument": "1 × string `KEYFILE` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Depends on the certificate and compatible PEM key. Has no effect without certificate setup.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1095,8 +1737,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--client-certificate-password": {
+      "spellings": [
+        "--client-certificate-password"
+      ],
+      "parserArgument": "1 × string `PASSWORD` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Depends on encrypted certificate/key material and request backend. Keep the secret outside persistent argv presentation.",
+      "requiredTest": "N2 masked auth, process exposure and consent",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1107,8 +1757,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--format": {
+      "spellings": [
+        "-f",
+        "--format"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Typed app quality selection uses a subset of native grammar. Validate format ID, multistream constraints and fallback before publishing a choice. Shared parser setting with `--all-formats`.",
+      "requiredTest": "F1 selection and argv provenance",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -1123,8 +1782,17 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--format-sort": {
+      "spellings": [
+        "-S",
+        "--format-sort"
+      ],
+      "parserArgument": "1 × str `SORTORDER` · prepend",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--format-sort-reset`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -1139,8 +1807,16 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--format-sort-reset": {
+      "spellings": [
+        "--format-sort-reset"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resets the earlier accumulated native sort order. Test inherited/preset/explicit order. Shared parser setting with `--format-sort`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -1155,8 +1831,17 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--format-sort-force": {
+      "spellings": [
+        "--format-sort-force",
+        "--S-force"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--no-format-sort-force`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3A",
       "values": "Explicit complementary switches",
@@ -1169,8 +1854,16 @@
       "limits": "Real fixture exercises force and no-free; differential testing remains open."
     },
     "--no-format-sort-force": {
+      "spellings": [
+        "--no-format-sort-force"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--format-sort-force`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3A",
       "values": "Explicit complementary switches",
@@ -1183,8 +1876,16 @@
       "limits": "Real fixture exercises force and no-free; differential testing remains open."
     },
     "--video-multistreams": {
+      "spellings": [
+        "--video-multistreams"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--no-video-multistreams`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-real-representative",
       "stage": "3D.1",
       "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
@@ -1197,8 +1898,16 @@
       "limits": "Two video and two ordered audio streams. Other containers and track disposition evidence remain separate."
     },
     "--no-video-multistreams": {
+      "spellings": [
+        "--no-video-multistreams"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--video-multistreams`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3D.1",
       "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
@@ -1211,8 +1920,16 @@
       "limits": "Verification counts actual streams. Native fixture and individual polarity evidence are distinct."
     },
     "--audio-multistreams": {
+      "spellings": [
+        "--audio-multistreams"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--no-audio-multistreams`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-real-representative",
       "stage": "3D.1",
       "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
@@ -1225,8 +1942,16 @@
       "limits": "Two video and two ordered audio streams. Other containers and track disposition evidence remain separate."
     },
     "--no-audio-multistreams": {
+      "spellings": [
+        "--no-audio-multistreams"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--audio-multistreams`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3D.1",
       "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
@@ -1239,8 +1964,16 @@
       "limits": "Verification counts actual streams. Native fixture and individual polarity evidence are distinct."
     },
     "--prefer-free-formats": {
+      "spellings": [
+        "--prefer-free-formats"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--no-prefer-free-formats`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3A",
       "values": "Explicit complementary switches",
@@ -1253,8 +1986,16 @@
       "limits": "Real fixture exercises force and no-free; differential testing remains open."
     },
     "--no-prefer-free-formats": {
+      "spellings": [
+        "--no-prefer-free-formats"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--prefer-free-formats`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3A",
       "values": "Explicit complementary switches",
@@ -1267,8 +2008,16 @@
       "limits": "Real fixture exercises force and no-free; differential testing remains open."
     },
     "--check-formats": {
+      "spellings": [
+        "--check-formats"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native requests can probe format URLs. Check the actual selection and cap network impact. Shared parser setting with `--check-all-formats`, `--no-check-formats`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3D.1",
       "values": "Explicit native selected checks or opt-out",
@@ -1281,8 +2030,16 @@
       "limits": "Bounded intent. Comparative request counts, delayed origins and full format catalog checks remain separate."
     },
     "--check-all-formats": {
+      "spellings": [
+        "--check-all-formats"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Probes a broader set than check-formats. Bound time and verify cancellation. Shared parser setting with `--check-formats`, `--no-check-formats`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1296,8 +2053,16 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--no-check-formats": {
+      "spellings": [
+        "--no-check-formats"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Resolve against available source formats. Validate produced streams and preserve safe fallback explanations. Shared parser setting with `--check-formats`, `--check-all-formats`.",
+      "requiredTest": "F1 format precedence and stream mapping",
       "status": "typed-integration",
       "stage": "3D.1",
       "values": "Explicit native selected checks or opt-out",
@@ -1310,8 +2075,17 @@
       "limits": "Bounded intent. Comparative request counts, delayed origins and full format catalog checks remain separate."
     },
     "--list-formats": {
+      "spellings": [
+        "-F",
+        "--list-formats"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1325,8 +2099,16 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--merge-output-format": {
+      "spellings": [
+        "--merge-output-format"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Direct",
       "targetContext": "VOD/Batch",
+      "legacy141": "Built-in · pass",
+      "contract": "Applies to merging and may have no effect when no merge is needed. Native slash-separated fallback containers exceed the existing single app value.",
+      "requiredTest": "F1 media container and cut outputs",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -1341,8 +2123,17 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--write-subs": {
+      "spellings": [
+        "--write-subs",
+        "--write-srt"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "Built-in · blocked",
+      "contract": "Manual subtitles workflow; verify language availability, conversion and artifact ownership independently of automatic subtitles. Shared parser setting with `--no-write-subs`.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-real-representative",
       "stage": "2B",
       "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
@@ -1356,8 +2147,17 @@
       "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
     },
     "--no-write-subs": {
+      "spellings": [
+        "--no-write-subs",
+        "--no-write-srt"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "A typed disabled manual-subtitle choice is represented by omission. Validate manual and automatic sources independently. Shared parser setting with `--write-subs`.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-integration",
       "stage": "2B",
       "values": "Typed automatic/manual controls and explicit embedding opt-out",
@@ -1370,8 +2170,17 @@
       "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--write-auto-subs": {
+      "spellings": [
+        "--write-auto-subs",
+        "--write-automatic-subs"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "Built-in · blocked",
+      "contract": "Source must publish automatic subtitles. Test combined source preference and overlapping languages. Shared parser setting with `--no-write-auto-subs`.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-integration",
       "stage": "2B",
       "values": "Typed automatic/manual controls and explicit embedding opt-out",
@@ -1384,8 +2193,17 @@
       "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--no-write-auto-subs": {
+      "spellings": [
+        "--no-write-auto-subs",
+        "--no-write-automatic-subs"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "A typed disabled automatic-subtitle choice is represented by omission. Preserve enabled manual subtitles. Shared parser setting with `--write-auto-subs`.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-integration",
       "stage": "2B",
       "values": "Typed automatic/manual controls and explicit embedding opt-out",
@@ -1398,8 +2216,16 @@
       "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--list-subs": {
+      "spellings": [
+        "--list-subs"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1413,8 +2239,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--sub-format": {
+      "spellings": [
+        "--sub-format"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "Built-in · blocked",
+      "contract": "Native fallback chain. The subtitle-only form supplies format preference for conversion; verify artifact format and fallback.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-real-representative",
       "stage": "2B",
       "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
@@ -1428,8 +2262,17 @@
       "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
     },
     "--sub-langs": {
+      "spellings": [
+        "--sub-langs",
+        "--srt-langs"
+      ],
+      "parserArgument": "1 × str `LANGS` · append",
+      "support": "typed route with representative effects",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "Built-in · blocked",
+      "contract": "Comma-separated language/regex inclusion and exclusion. Current MTD values are structured selections, a subset of native expression syntax.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-real-representative",
       "stage": "2B",
       "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
@@ -1443,8 +2286,17 @@
       "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
     },
     "--concurrent-fragments": {
+      "spellings": [
+        "-N",
+        "--concurrent-fragments"
+      ],
+      "parserArgument": "1 × int `N` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Positive integer meaningful for native fragmented downloaders. Separate per-process fragment concurrency from global admission.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1458,8 +2310,18 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--limit-rate": {
+      "spellings": [
+        "-r",
+        "--limit-rate",
+        "--rate-limit"
+      ],
+      "parserArgument": "1 × string `RATE` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Positive byte rate per process/downloader. Multiple jobs do not share an aggregate cap.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1473,8 +2335,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--throttled-rate": {
+      "spellings": [
+        "--throttled-rate"
+      ],
+      "parserArgument": "1 × string `RATE` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native below-threshold behavior can trigger re-extraction. Bound retry amplification in a managed profile.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1488,8 +2358,17 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--retries": {
+      "spellings": [
+        "-R",
+        "--retries"
+      ],
+      "parserArgument": "1 × string `RETRIES` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Count or infinite upstream. Bound managed attempts and distinguish yt-dlp retries from job retries.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "managed-partial",
       "stage": "3D.0",
       "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
@@ -1502,8 +2381,16 @@
       "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     "--file-access-retries": {
+      "spellings": [
+        "--file-access-retries"
+      ],
+      "parserArgument": "1 × string `RETRIES` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Upstream file-access retries apply to its files. Managed store locks and app-owned publication have their own policy.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1517,8 +2404,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--fragment-retries": {
+      "spellings": [
+        "--fragment-retries"
+      ],
+      "parserArgument": "1 × string `RETRIES` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Count or infinite upstream for fragmented downloads. Qualify incomplete output under fragment skip/abort policy.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "managed-partial",
       "stage": "3D.0",
       "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
@@ -1531,8 +2426,16 @@
       "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     "--retry-sleep": {
+      "spellings": [
+        "--retry-sleep"
+      ],
+      "parserArgument": "1 × str `[TYPE:]EXPR` · replace per key",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Keyed retry scope and fixed/linear/exponential expression. Validate syntax and cap managed delay and total time.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Bounded counts and delays; task-owned continuation and partial files",
@@ -1545,8 +2448,17 @@
       "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--skip-unavailable-fragments": {
+      "spellings": [
+        "--skip-unavailable-fragments",
+        "--no-abort-on-unavailable-fragments"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native can create partial media. Managed success needs a compatible integrity policy and explicit warning or failure. Shared parser setting with `--abort-on-unavailable-fragments`.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
@@ -1560,8 +2472,17 @@
       "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     "--abort-on-unavailable-fragments": {
+      "spellings": [
+        "--abort-on-unavailable-fragments",
+        "--no-skip-unavailable-fragments"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Opposite fragment decision. Verify error propagation, canceled retry and retained partial files. Shared parser setting with `--skip-unavailable-fragments`.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
@@ -1575,8 +2496,16 @@
       "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     "--keep-fragments": {
+      "spellings": [
+        "--keep-fragments"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Fragment-capable transfer only. Keep owned paths and account for retained disk usage. Shared parser setting with `--no-keep-fragments`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1590,8 +2519,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--no-keep-fragments": {
+      "spellings": [
+        "--no-keep-fragments"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--keep-fragments`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1605,8 +2542,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--buffer-size": {
+      "spellings": [
+        "--buffer-size"
+      ],
+      "parserArgument": "1 × string `SIZE` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Positive byte expression. Test resize interaction and aggregate memory under bounded parallelism.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1620,8 +2565,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--resize-buffer": {
+      "spellings": [
+        "--resize-buffer"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Use bounded per-process transfer profiles. Require manual meaning for upstream infinite counts and preserve application retry ceilings. Shared parser setting with `--no-resize-buffer`.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1635,8 +2588,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--no-resize-buffer": {
+      "spellings": [
+        "--no-resize-buffer"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Use bounded per-process transfer profiles. Require manual meaning for upstream infinite counts and preserve application retry ceilings. Shared parser setting with `--resize-buffer`.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1650,8 +2611,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--http-chunk-size": {
+      "spellings": [
+        "--http-chunk-size"
+      ],
+      "parserArgument": "1 × string `SIZE` · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Byte count for native HTTP chunking. Behavior depends on range support and selected downloader.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "managed-partial",
       "stage": "3D.0",
       "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
@@ -1664,8 +2633,16 @@
       "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
     },
     "--playlist-random": {
+      "spellings": [
+        "--playlist-random"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Upstream lazy playlist disables shuffle. Preserve a deterministic reviewed selection and record ordering explicitly.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
@@ -1678,8 +2655,16 @@
       "limits": "No start/success backfill. No negative positions on partial lists."
     },
     "--lazy-playlist": {
+      "spellings": [
+        "--lazy-playlist"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Streaming playlist behavior disables upstream shuffle and reverse. Avoid end-relative selection without a complete list. Shared parser setting with `--no-lazy-playlist`.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Bounded review or normal capped review",
@@ -1692,8 +2677,16 @@
       "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
     },
     "--no-lazy-playlist": {
+      "spellings": [
+        "--no-lazy-playlist"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Bound scope and preserve media identity before canonical queue admission. Keep end-of-input and failure behavior explicit. Shared parser setting with `--lazy-playlist`.",
+      "requiredTest": "S1 ordered bounded playlist",
       "status": "managed-partial",
       "stage": "3C.1",
       "values": "Bounded review or normal capped review",
@@ -1706,8 +2699,16 @@
       "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
     },
     "--hls-use-mpegts": {
+      "spellings": [
+        "--hls-use-mpegts"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "HLS-specific. Test live and VOD defaults, container detection and interrupted playback. Shared parser setting with `--no-hls-use-mpegts`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Explicit HLS fragment availability policy and MPEG-TS transport",
@@ -1721,8 +2722,16 @@
       "limits": "Controlled HLS middle-fragment 404. FFprobe recognizes the explicitly partial result. Corruption and DASH cases remain open."
     },
     "--no-hls-use-mpegts": {
+      "spellings": [
+        "--no-hls-use-mpegts"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Disables TS selection for HLS. Verify partial-file behavior and correct container probing. Shared parser setting with `--hls-use-mpegts`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -1736,8 +2745,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--download-sections": {
+      "spellings": [
+        "--download-sections"
+      ],
+      "parserArgument": "1 × string `REGEX` · append",
+      "support": "baseline workflow",
       "targetRoute": "Direct",
       "targetContext": "VOD/Batch",
+      "legacy141": "Built-in · pass",
+      "contract": "Requires FFmpeg for managed trimming. Existing single range is a subset of native repeated chapter regex, time range and source URL range semantics.",
+      "requiredTest": "F1 media container and cut outputs",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -1750,8 +2767,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--downloader": {
+      "spellings": [
+        "--downloader",
+        "--external-downloader"
+      ],
+      "parserArgument": "1 × str `[PROTO:]NAME` · replace per key",
+      "support": "baseline workflow",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "Built-in · blocked",
+      "contract": "Keyed protocol-to-downloader mapping. Existing managed FFmpeg route is limited to eligible capture. Tool availability and leases apply.",
+      "requiredTest": "D2 managed downloader/containment",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -1764,8 +2790,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--downloader-args": {
+      "spellings": [
+        "--downloader-args",
+        "--external-downloader-args"
+      ],
+      "parserArgument": "1 × str `NAME:ARGS` · replace per key",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Arbitrary downloader parameters may alter executable behavior and output ownership. Even an approved downloader needs a typed profile.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1776,8 +2811,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--encoding": {
+      "spellings": [
+        "--encoding"
+      ],
+      "parserArgument": "1 × string `ENCODING` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "Built-in · pass",
+      "contract": "Metadata builders already fix UTF-8. Native non-UTF-8 requires explicit framing and decoding policy.",
+      "requiredTest": "A1 metadata parser and missing-format failure",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -1790,8 +2833,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--legacy-server-connect": {
+      "spellings": [
+        "--legacy-server-connect"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "pass",
+      "contract": "Upstream legacy TLS handshake option has no MTD route while secure connection policy is required.",
+      "requiredTest": "L3 no secrets or trust downgrade",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1802,8 +2853,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-check-certificates": {
+      "spellings": [
+        "--no-check-certificates"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "pass",
+      "contract": "Credential-bearing raw traffic, local URL access and transport trust weakening are excluded from MTD invocation contexts.",
+      "requiredTest": "L3 no secrets or trust downgrade",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1814,8 +2873,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--prefer-insecure": {
+      "spellings": [
+        "--prefer-insecure",
+        "--prefer-unsecure"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "pass",
+      "contract": "Native preference for unencrypted transfer has no MTD route. Keep managed transport policy scoped to supported secure behavior.",
+      "requiredTest": "L3 no secrets or trust downgrade",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1826,8 +2894,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--add-headers": {
+      "spellings": [
+        "--add-headers"
+      ],
+      "parserArgument": "1 × str `FIELD:VALUE` · replace per key",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "conditional",
+      "contract": "Repeated header field/value; credential headers are blocked by the current guard. Use scoped non-secret headers and independent credential ownership.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -1842,8 +2918,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--bidi-workaround": {
+      "spellings": [
+        "--bidi-workaround"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console option depends on external rendering tools and platform availability. Do not promise Windows playback or managed output support.",
+      "requiredTest": "L1 console and no side effects",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1854,8 +2938,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--sleep-requests": {
+      "spellings": [
+        "--sleep-requests"
+      ],
+      "parserArgument": "1 × float `SECONDS` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Use bounded per-process transfer profiles. Require manual meaning for upstream infinite counts and preserve application retry ceilings.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -1868,8 +2960,17 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--sleep-interval": {
+      "spellings": [
+        "--sleep-interval",
+        "--min-sleep-interval"
+      ],
+      "parserArgument": "1 × float `SECONDS` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Use bounded per-process transfer profiles. Require manual meaning for upstream infinite counts and preserve application retry ceilings.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -1882,8 +2983,16 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--max-sleep-interval": {
+      "spellings": [
+        "--max-sleep-interval"
+      ],
+      "parserArgument": "1 × float `SECONDS` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Requires sleep-interval and must be greater than or equal to it. Verify the range with a deterministic clock.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -1896,8 +3005,16 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--sleep-subtitles": {
+      "spellings": [
+        "--sleep-subtitles"
+      ],
+      "parserArgument": "1 × float `SECONDS` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Use bounded per-process transfer profiles. Require manual meaning for upstream infinite counts and preserve application retry ceilings.",
+      "requiredTest": "D1 retry clock and bounded transfers",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -1910,8 +3027,17 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--quiet": {
+      "spellings": [
+        "-q",
+        "--quiet"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--no-quiet`.",
+      "requiredTest": "L1 console and no side effects",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1925,8 +3051,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--no-quiet": {
+      "spellings": [
+        "--no-quiet"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--quiet`.",
+      "requiredTest": "L1 console and no side effects",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1940,8 +3074,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--no-warnings": {
+      "spellings": [
+        "--no-warnings"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "Built-in · pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract.",
+      "requiredTest": "L1 console and no side effects",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1955,8 +3097,17 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--simulate": {
+      "spellings": [
+        "-s",
+        "--simulate"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Suppresses media download and writes in normal native simulation. Review combinations with explicit native output/update actions. Shared parser setting with `--no-simulate`.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -1970,8 +3121,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--no-simulate": {
+      "spellings": [
+        "--no-simulate"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Progress, line framing and final file marker are owned by app invocation. Custom protocols belong to local utility mode after review. Shared parser setting with `--simulate`.",
+      "requiredTest": "A1 progress and final path",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -1984,8 +3143,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--ignore-no-formats-error": {
+      "spellings": [
+        "--ignore-no-formats-error"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Scope the switch by invocation. Record partial or format-unavailable outcomes explicitly and preserve queue failure semantics. Shared parser setting with `--no-ignore-no-formats-error`.",
+      "requiredTest": "A1 metadata parser and missing-format failure",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -1996,8 +3163,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-ignore-no-formats-error": {
+      "spellings": [
+        "--no-ignore-no-formats-error"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Scope the switch by invocation. Record partial or format-unavailable outcomes explicitly and preserve queue failure semantics. Shared parser setting with `--ignore-no-formats-error`.",
+      "requiredTest": "A1 metadata parser and missing-format failure",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2008,8 +3183,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--skip-download": {
+      "spellings": [
+        "--skip-download",
+        "--no-download"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Metadata/subtitle builders use this flag for targeted contracts. Native skip-download can still emit sidecars.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2022,8 +3206,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--print": {
+      "spellings": [
+        "-O",
+        "--print"
+      ],
+      "parserArgument": "1 × str `[WHEN:]TEMPLATE` · append per stage (video by default)",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "Built-in · blocked",
+      "contract": "Native stage and template affect output and implied simulation. Managed VOD owns its separate after-move file marker.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2037,8 +3230,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--print-to-file": {
+      "spellings": [
+        "--print-to-file"
+      ],
+      "parserArgument": "2 × str `[WHEN:]TEMPLATE FILE` · append per stage (video by default)",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Expert accepts one approved public field and a fixed private report filename. Explicit export creates a new file without overwriting an existing file.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "expert-local-reviewed",
       "stage": "3E.3",
       "values": "One approved public metadata field and the app-owned mtd-result.txt filename.",
@@ -2051,8 +3252,17 @@
       "limits": "Private session under the app profile; no arbitrary filename, stage, template or clobbering."
     },
     "--dump-json": {
+      "spellings": [
+        "-j",
+        "--dump-json"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Native per-entry JSON and implied simulation. Validate one-row-per-item semantics and redact any product-managed evidence.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2066,8 +3276,17 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--dump-single-json": {
+      "spellings": [
+        "-J",
+        "--dump-single-json"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "qualified scoped Expert",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Managed metadata runner selects structured mode and sanitizes retained output. Native result can contain playlist JSON and source-sensitive fields.",
+      "requiredTest": "A1 protocol and authentication",
       "status": "expert-local-reviewed",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2081,8 +3300,18 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     "--force-write-archive": {
+      "spellings": [
+        "--force-write-archive",
+        "--force-write-download-archive",
+        "--force-download-archive"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Requires an archive; native execution can update it during simulation. Keep outside MTD success-only archive semantics.",
+      "requiredTest": "L2 and S3 archive side effects",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2093,8 +3322,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--newline": {
+      "spellings": [
+        "--newline"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Progress, line framing and final file marker are owned by app invocation. Custom protocols belong to local utility mode after review.",
+      "requiredTest": "A1 progress and final path",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2107,8 +3344,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-progress": {
+      "spellings": [
+        "--no-progress"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--progress`.",
+      "requiredTest": "L1 console and no side effects",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2122,8 +3367,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--progress": {
+      "spellings": [
+        "--progress"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "The VOD/LIVE builder uses an owned progress protocol. Keep user logging preferences independent of parser markers. Shared parser setting with `--no-progress`.",
+      "requiredTest": "A1 progress and final path",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2136,8 +3389,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--console-title": {
+      "spellings": [
+        "--console-title"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract.",
+      "requiredTest": "L1 console and no side effects",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2148,8 +3409,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--progress-template": {
+      "spellings": [
+        "--progress-template"
+      ],
+      "parserArgument": "1 × str `[TYPES:]TEMPLATE` · replace per key",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Output type and format are owned by the managed parser contract. Keep its markers stable under other options.",
+      "requiredTest": "A1 progress and final path",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2162,8 +3431,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--progress-delta": {
+      "spellings": [
+        "--progress-delta"
+      ],
+      "parserArgument": "1 × float `SECONDS` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Progress, line framing and final file marker are owned by app invocation. Custom protocols belong to local utility mode after review.",
+      "requiredTest": "A1 progress and final path",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2176,8 +3453,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--verbose": {
+      "spellings": [
+        "-v",
+        "--verbose"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Can expose config, source URLs and paths. Keep local-only with a reviewed redaction/retention policy.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2191,8 +3477,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--dump-pages": {
+      "spellings": [
+        "--dump-pages"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Page content can contain secrets. Local use depends on an isolated non-secret run, bounded output and explicit review.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2203,8 +3497,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--write-pages": {
+      "spellings": [
+        "--write-pages"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Can persist private response bodies. Local fixture and destination review are required; never export through Diagnostics automatically.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2215,8 +3517,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--print-traffic": {
+      "spellings": [
+        "--print-traffic"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Credential-bearing raw traffic, local URL access and transport trust weakening are excluded from MTD invocation contexts.",
+      "requiredTest": "L3 no secrets or trust downgrade",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2227,8 +3537,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--batch-file": {
+      "spellings": [
+        "-a",
+        "--batch-file"
+      ],
+      "parserArgument": "1 × string `FILE` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Batch preview and canonical admission",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "MTD import parses finite reviewed inputs. Native filename or stdin does not belong to Remote or scheduled jobs. Shared parser setting with `--no-batch-file`.",
+      "requiredTest": "S1 input size, consent and duplicate identity",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2241,8 +3560,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-batch-file": {
+      "spellings": [
+        "--no-batch-file"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Batch preview and canonical admission",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Batch Import supplies bounded read, validation, review and durable admission. Native stdin or native archive integration is a standalone case. Shared parser setting with `--batch-file`.",
+      "requiredTest": "S1 input size, consent and duplicate identity",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2255,8 +3582,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--paths": {
+      "spellings": [
+        "-P",
+        "--paths"
+      ],
+      "parserArgument": "1 × str `[TYPES:]PATH` · replace per key",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Keyed home/temp/output-type root. Absolute output templates can override upstream path choice. MTD composes owned workspace paths.",
+      "requiredTest": "O1 staging collision and atomic publish",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2270,8 +3606,17 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--output": {
+      "spellings": [
+        "-o",
+        "--output"
+      ],
+      "parserArgument": "1 × str `[TYPES:]TEMPLATE` · replace per key",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "Keyed template by output type. Empty/absolute templates and multi-output semantics can invalidate the app file contract; typed template subset needs preview.",
+      "requiredTest": "O1 staging collision and atomic publish",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2285,8 +3630,16 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--output-na-placeholder": {
+      "spellings": [
+        "--output-na-placeholder"
+      ],
+      "parserArgument": "1 × string `TEXT` · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Template substitution for unavailable metadata. Sanitize reserved names and test collisions after expansion.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2300,8 +3653,16 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--restrict-filenames": {
+      "spellings": [
+        "--restrict-filenames"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--no-restrict-filenames`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2315,8 +3676,16 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--no-restrict-filenames": {
+      "spellings": [
+        "--no-restrict-filenames"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--restrict-filenames`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2330,8 +3699,16 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--windows-filenames": {
+      "spellings": [
+        "--windows-filenames"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Application owns workspace and final output, including collision guard and sanitized file names. Shared parser setting with `--no-windows-filenames`.",
+      "requiredTest": "O1 staging collision and atomic publish",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2345,8 +3722,16 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--no-windows-filenames": {
+      "spellings": [
+        "--no-windows-filenames"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "pass",
+      "contract": "Managed output cannot disable mandatory Windows naming guarantees or overwrite originals. Independent native execution requires separate ownership policy and is outside this route. Shared parser setting with `--windows-filenames`.",
+      "requiredTest": "O1 path containment and collision denial",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2357,8 +3742,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--trim-filenames": {
+      "spellings": [
+        "--trim-filenames",
+        "--trim-file-names"
+      ],
+      "parserArgument": "1 × int `LENGTH` · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Current builder caps length at 180 before extension. Validate actual Windows path length when folders and sidecars are included.",
+      "requiredTest": "O1 staging collision and atomic publish",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Bounded relative templates and granted destination, optional ASCII, 24–160 character segments",
@@ -2372,8 +3766,17 @@
       "limits": "Managed naming; user-supplied native templates, absolute paths and alternative path types stay outside VOD."
     },
     "--no-overwrites": {
+      "spellings": [
+        "-w",
+        "--no-overwrites"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "The VOD builder emits this first, and final placement has app-owned path policy. Additional arguments must never reassess an owned destination. Shared parser setting with `--force-overwrites`, `--no-force-overwrites`.",
+      "requiredTest": "O1 staging collision and atomic publish",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2386,8 +3789,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--force-overwrites": {
+      "spellings": [
+        "--force-overwrites",
+        "--yes-overwrites"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "pass",
+      "contract": "Upstream implies no continuation. MTD prevents unauthorized replacement and retains original files on failed publication. Shared parser setting with `--no-overwrites`, `--no-force-overwrites`.",
+      "requiredTest": "O1 path containment and collision denial",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2398,8 +3810,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-force-overwrites": {
+      "spellings": [
+        "--no-force-overwrites"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Upstream differs from no-overwrites. Validate initial/intermediate/file-specific replacement policy and resume. Shared parser setting with `--no-overwrites`, `--force-overwrites`.",
+      "requiredTest": "D2 interrupted fragments and cleanup",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2410,8 +3830,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--continue": {
+      "spellings": [
+        "-c",
+        "--continue"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "MTD permits partial append only for qualified direct media with verified prefix, strong ETag and exact HTTP range. Other VOD starts fresh. Shared parser setting with `--no-continue`.",
+      "requiredTest": "D2 interrupted fragments and cleanup",
       "status": "managed-partial",
       "stage": "3E.1",
       "values": "Explicit continuation of an unauthenticated direct media response with a strong ETag and verified durable prefix.",
@@ -2424,8 +3853,16 @@
       "limits": "Same-origin redirects restart, weak validators never permit append. HLS, DASH and authenticated/proxied bodies start over and retain partials."
     },
     "--no-continue": {
+      "spellings": [
+        "--no-continue"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Resolve against workspace ownership and publication contract. Require isolated resume/restart evidence before enabling for jobs. Shared parser setting with `--continue`.",
+      "requiredTest": "D2 interrupted fragments and cleanup",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Bounded counts and delays; task-owned continuation and partial files",
@@ -2438,8 +3875,16 @@
       "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--part": {
+      "spellings": [
+        "--part"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Resolve against workspace ownership and publication contract. Require isolated resume/restart evidence before enabling for jobs. Shared parser setting with `--no-part`.",
+      "requiredTest": "D2 interrupted fragments and cleanup",
       "status": "typed-real-representative",
       "stage": "3C.3",
       "values": "Bounded counts and delays; task-owned continuation and partial files",
@@ -2452,8 +3897,16 @@
       "limits": "Representative HTTP fixture exercises positive continuation, HTTP 503 and constant delay; negative logic is covered separately."
     },
     "--no-part": {
+      "spellings": [
+        "--no-part"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Direct writes can be interpreted as final files after interruption. Require an isolated output contract. Shared parser setting with `--part`.",
+      "requiredTest": "D2 interrupted fragments and cleanup",
       "status": "typed-integration",
       "stage": "3C.3",
       "values": "Bounded VOD transfer controls, byte counts and explicit positive/negative policy",
@@ -2467,8 +3920,16 @@
       "limits": "Protocol-specific behavior and measured resource effects are pending."
     },
     "--mtime": {
+      "spellings": [
+        "--mtime"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native Last-Modified timestamp differs from MTD creation time derived from publication metadata. Test both independently. Shared parser setting with `--no-mtime`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "typed-integration",
       "stage": "3B.2",
       "values": "Carry source modification time or use current download timestamp",
@@ -2481,8 +3942,16 @@
       "limits": "Native flags and staged-file propagation; upstream Last-Modified varies by source."
     },
     "--no-mtime": {
+      "spellings": [
+        "--no-mtime"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · pass",
+      "contract": "Existing VOD builder disables native mtime. MTD can assign creation time separately. Shared parser setting with `--mtime`.",
+      "requiredTest": "O1 staging collision and atomic publish",
       "status": "typed-integration",
       "stage": "3B.2",
       "values": "Carry source modification time or use current download timestamp",
@@ -2495,8 +3964,16 @@
       "limits": "Native flags and staged-file propagation; upstream Last-Modified varies by source."
     },
     "--write-description": {
+      "spellings": [
+        "--write-description"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--no-write-description`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
@@ -2510,8 +3987,16 @@
       "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
     },
     "--no-write-description": {
+      "spellings": [
+        "--no-write-description"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--write-description`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
@@ -2525,8 +4010,16 @@
       "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
     },
     "--write-info-json": {
+      "spellings": [
+        "--write-info-json"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "Native metadata can contain sensitive nested fields. MTD emits sanitized JSON through its own writer and covers a subset of the native file layout. Shared parser setting with `--no-write-info-json`.",
+      "requiredTest": "O2 sanitized sidecar and redaction",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
@@ -2540,8 +4033,16 @@
       "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
     },
     "--no-write-info-json": {
+      "spellings": [
+        "--no-write-info-json"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Explicit MTD option can disable sidecar output; central metadata policy remains a separate setting. Shared parser setting with `--write-info-json`.",
+      "requiredTest": "O2 sanitized sidecar and redaction",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
@@ -2555,8 +4056,16 @@
       "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
     },
     "--write-playlist-metafiles": {
+      "spellings": [
+        "--write-playlist-metafiles"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--no-write-playlist-metafiles`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2567,8 +4076,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-write-playlist-metafiles": {
+      "spellings": [
+        "--no-write-playlist-metafiles"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--write-playlist-metafiles`.",
+      "requiredTest": "O1 Windows names, templates and volumes",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2579,8 +4096,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--clean-info-json": {
+      "spellings": [
+        "--clean-info-json",
+        "--clean-infojson"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · pass",
+      "contract": "DownloadPostProcessor owns the sanitized metadata export and per-job sidecar preference. Native metadata dumps/embedding require independent review. Shared parser setting with `--no-clean-info-json`.",
+      "requiredTest": "O2 sanitized sidecar and redaction",
       "status": "managed-real-representative",
       "stage": "3B.2",
       "values": "Managed sanitized description or minimal JSON; explicit enable/disable",
@@ -2594,8 +4120,17 @@
       "limits": "Real positive sidecars and privacy canary; no native raw info JSON."
     },
     "--no-clean-info-json": {
+      "spellings": [
+        "--no-clean-info-json",
+        "--no-clean-infojson"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Credential-bearing raw traffic, local URL access and transport trust weakening are excluded from MTD invocation contexts. Shared parser setting with `--clean-info-json`.",
+      "requiredTest": "L3 no secrets or trust downgrade",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2606,8 +4141,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--write-comments": {
+      "spellings": [
+        "--write-comments",
+        "--get-comments"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Extractor-dependent. Upstream may imply writing info JSON; enforce sanitization and independent size limits. Shared parser setting with `--no-write-comments`.",
+      "requiredTest": "O2 sanitized comments and sidecars",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2618,8 +4162,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-write-comments": {
+      "spellings": [
+        "--no-write-comments",
+        "--no-get-comments"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Source capability and content sizes vary. Own and sanitize output before either final publication or persistence. Shared parser setting with `--write-comments`.",
+      "requiredTest": "O2 sanitized comments and sidecars",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2630,8 +4183,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--load-info-json": {
+      "spellings": [
+        "--load-info-json"
+      ],
+      "parserArgument": "1 × string `FILE` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Local approved JSON input only. Reject incompatible native execution claims if the file, credentials or URLs cannot be safely reviewed.",
+      "requiredTest": "L1 output and L2 file review",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2642,8 +4203,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--cookies": {
+      "spellings": [
+        "--cookies"
+      ],
+      "parserArgument": "1 × string `FILE` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Local auth owner",
+      "legacy141": "Built-in · blocked",
+      "contract": "Native jar may be read and written. Managed auth prepares a temporary scoped copy and redacts paths and secrets. Shared parser setting with `--no-cookies`.",
+      "requiredTest": "N2 cookie consent, revocation and cleanup",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2656,8 +4225,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-cookies": {
+      "spellings": [
+        "--no-cookies"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Local auth owner",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "YtDlpAuthenticationProvider owns consent, scoped cookie sources and temporary leases. Browser sync uses the existing bridge. Shared parser setting with `--cookies`.",
+      "requiredTest": "N2 cookie consent, revocation and cleanup",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -2672,8 +4249,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--cookies-from-browser": {
+      "spellings": [
+        "--cookies-from-browser"
+      ],
+      "parserArgument": "1 × string `BROWSER[+KEYRING][:PROFILE][::CONTAINER]` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Local auth owner",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "Native values depend on browser, keyring, profile and container. MTD uses its own supported local consent/import or bridge flow. Shared parser setting with `--no-cookies-from-browser`.",
+      "requiredTest": "N2 cookie consent, revocation and cleanup",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -2686,8 +4271,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-cookies-from-browser": {
+      "spellings": [
+        "--no-cookies-from-browser"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Local auth owner",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "YtDlpAuthenticationProvider owns consent, scoped cookie sources and temporary leases. Browser sync uses the existing bridge. Shared parser setting with `--cookies-from-browser`.",
+      "requiredTest": "N2 cookie consent, revocation and cleanup",
       "status": "typed-real-representative",
       "stage": "3C.4",
       "values": "Direct or noncredential proxy, assigned source address, Accept-Language, auth opt-out and reviewed extractors",
@@ -2702,8 +4295,16 @@
       "limits": "HTTP proxy, direct IPv4 address, both extractor selection directions, cookie opt-out and a stalled socket. HTTPS/SOCKS, IPv6 and live YouTube remain open."
     },
     "--cache-dir": {
+      "spellings": [
+        "--cache-dir"
+      ],
+      "parserArgument": "1 × string `DIR` · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native cache has a separate owner and directory. Confirm local path scope and examine behavior with a populated disposable cache. Shared parser setting with `--no-cache-dir`.",
+      "requiredTest": "L2 bounded local paths and deletion review",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2714,8 +4315,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-cache-dir": {
+      "spellings": [
+        "--no-cache-dir"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native cache has a separate owner and directory. Confirm local path scope and examine behavior with a populated disposable cache. Shared parser setting with `--cache-dir`.",
+      "requiredTest": "L2 bounded local paths and deletion review",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2729,8 +4338,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--rm-cache-dir": {
+      "spellings": [
+        "--rm-cache-dir"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native directory deletion is distinct from MTD tool or thumbnail maintenance. Requires isolated app-owned CLI cache.",
+      "requiredTest": "L2 bounded local paths and deletion review",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2741,8 +4358,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--write-thumbnail": {
+      "spellings": [
+        "--write-thumbnail"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · pass",
+      "contract": "MTD covers a bounded single preview or explicit thumbnail tool. Exact native output filenames and timing differ. Shared parser setting with `--no-write-thumbnail`, `--write-all-thumbnails`.",
+      "requiredTest": "O2 thumbnail availability and retention",
       "status": "typed-real-representative",
       "stage": "3E.2",
       "values": "JPEG default; fixed PNG/WebP target; one or up to 32 verified outputs",
@@ -2756,8 +4381,16 @@
       "limits": "Single output qualified for each format. Conversion maps, bulk non-JPEG output and alternate cover formats need separate qualification."
     },
     "--no-write-thumbnail": {
+      "spellings": [
+        "--no-write-thumbnail"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Existing MTD thumbnail preference/cache/download path covers a bounded single preview. Qualify explicit native file output separately. Shared parser setting with `--write-thumbnail`, `--write-all-thumbnails`.",
+      "requiredTest": "O2 thumbnail availability and retention",
       "status": "typed-integration",
       "stage": "3B.2",
       "values": "Explicit disable or up to 32 JPEG outputs through the managed publisher",
@@ -2770,8 +4403,16 @@
       "limits": "The one-JPEG fixture supplies no multi-thumbnail proof. Required positive and negative fixtures remain open."
     },
     "--write-all-thumbnails": {
+      "spellings": [
+        "--write-all-thumbnails"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Multiple potential outputs per media. Bound candidate count, dimensions and final artifact discovery. Shared parser setting with `--write-thumbnail`, `--no-write-thumbnail`.",
+      "requiredTest": "O2 sidecar naming and multiplicity",
       "status": "typed-integration",
       "stage": "3B.2",
       "values": "Explicit disable or up to 32 JPEG outputs through the managed publisher",
@@ -2784,8 +4425,16 @@
       "limits": "The one-JPEG fixture supplies no multi-thumbnail proof. Required positive and negative fixtures remain open."
     },
     "--list-thumbnails": {
+      "spellings": [
+        "--list-thumbnails"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "scoped Expert integration",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native utility, with normal exit status and no queue record.",
+      "requiredTest": "L1 utility exit/output",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",
@@ -2799,8 +4448,16 @@
       "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
     },
     "--write-link": {
+      "spellings": [
+        "--write-link"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Account for outputs without creating a false media result. Require explicit directory ownership and Windows-safe naming.",
+      "requiredTest": "O2 sidecar naming and multiplicity",
       "status": "managed-partial",
       "stage": "3B.2",
       "values": "Windows URL shortcut for a recognized public YouTube watch ID",
@@ -2814,8 +4471,16 @@
       "limits": "Loopback fixture verifies safe refusal. Separate live shortcut-open check remains."
     },
     "--write-url-link": {
+      "spellings": [
+        "--write-url-link"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Account for outputs without creating a false media result. Require explicit directory ownership and Windows-safe naming.",
+      "requiredTest": "O2 sidecar naming and multiplicity",
       "status": "managed-partial",
       "stage": "3B.2",
       "values": "Windows URL shortcut for a recognized public YouTube watch ID",
@@ -2829,8 +4494,16 @@
       "limits": "Loopback fixture verifies safe refusal. Separate live shortcut-open check remains."
     },
     "--write-webloc-link": {
+      "spellings": [
+        "--write-webloc-link"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native can create a webloc artifact; handling as an Internet shortcut depends on the macOS association.",
+      "requiredTest": "O2 artifact with platform-specific open",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2841,8 +4514,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--write-desktop-link": {
+      "spellings": [
+        "--write-desktop-link"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native can create a desktop-entry artifact; handling the entry depends on the desktop environment.",
+      "requiredTest": "O2 artifact with platform-specific open",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2853,8 +4534,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--extract-audio": {
+      "spellings": [
+        "-x",
+        "--extract-audio"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -2869,8 +4559,16 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--audio-format": {
+      "spellings": [
+        "--audio-format"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Requires extract-audio and compatible FFmpeg encoder. Native format grammar includes mappings.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -2885,8 +4583,16 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--audio-quality": {
+      "spellings": [
+        "--audio-quality"
+      ],
+      "parserArgument": "1 × string `QUALITY` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Requires extraction/transcoding. Upstream accepts quality or bitrate syntax; selected encoder determines actual effect.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -2901,8 +4607,16 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--remux-video": {
+      "spellings": [
+        "--remux-video"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Changes container without encoding if compatible. Upstream recode-video wins when both are set.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-real-representative",
       "stage": "3A",
       "values": "Explicit ID, bounded selection and sort; reviewed single containers and reviewed audio values",
@@ -2917,8 +4631,16 @@
       "limits": "Representative payload cases, with stricter resolver rules than the entire native grammar."
     },
     "--recode-video": {
+      "spellings": [
+        "--recode-video"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "MTD behavior · pass",
+      "contract": "Re-encodes using FFmpeg; requires explicit user intent, disk reserve and stream verification.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-real-representative",
       "stage": "3B.1",
       "values": "One target from MP4, MOV, MKV, WebM, AVI and FLV",
@@ -2932,8 +4654,17 @@
       "limits": "MP4 to WebM verified; matching extension skips native recode. Hardware and conditional mappings deferred."
     },
     "--postprocessor-args": {
+      "spellings": [
+        "--postprocessor-args",
+        "--ppa"
+      ],
+      "parserArgument": "1 × str `NAME:ARGS` · replace per key",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Arbitrary arguments alter FFmpeg or postprocessor behavior. Expose bounded typed codecs and transforms only.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2944,8 +4675,17 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--keep-video": {
+      "spellings": [
+        "-k",
+        "--keep-video"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--no-keep-video`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2956,8 +4696,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-keep-video": {
+      "spellings": [
+        "--no-keep-video"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--keep-video`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2968,8 +4716,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--post-overwrites": {
+      "spellings": [
+        "--post-overwrites"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--no-post-overwrites`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2980,8 +4736,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-post-overwrites": {
+      "spellings": [
+        "--no-post-overwrites"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--post-overwrites`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -2992,8 +4756,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--embed-subs": {
+      "spellings": [
+        "--embed-subs"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "Requires supported subtitle source, FFmpeg and output container. Existing MTD validation limits supported combinations. Shared parser setting with `--no-embed-subs`.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-real-representative",
       "stage": "2B",
       "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
@@ -3007,8 +4779,16 @@
       "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
     },
     "--no-embed-subs": {
+      "spellings": [
+        "--no-embed-subs"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "A sidecar or disabled mode omits the native embed option. Verify independent FFmpeg placement with the selected container. Shared parser setting with `--embed-subs`.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-integration",
       "stage": "2B",
       "values": "Typed automatic/manual controls and explicit embedding opt-out",
@@ -3021,8 +4801,16 @@
       "limits": "Typed adapter and FakeTool paths; no real automatic-caption or isolated negative-path fixture in the release evidence."
     },
     "--embed-thumbnail": {
+      "spellings": [
+        "--embed-thumbnail"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Requires supported image and container; tool support varies. Test fallback and source preservation. Shared parser setting with `--no-embed-thumbnail`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
@@ -3036,8 +4824,16 @@
       "limits": "No arbitrary native regex or metadata writing outside the artifact."
     },
     "--no-embed-thumbnail": {
+      "spellings": [
+        "--no-embed-thumbnail"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure. Shared parser setting with `--embed-thumbnail`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
@@ -3051,8 +4847,17 @@
       "limits": "No arbitrary native regex or metadata writing outside the artifact."
     },
     "--embed-metadata": {
+      "spellings": [
+        "--embed-metadata",
+        "--add-metadata"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "May imply chapter embedding and conditional info-json attachment upstream. Keep metadata sanitization explicit. Shared parser setting with `--no-embed-metadata`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
@@ -3066,8 +4871,17 @@
       "limits": "No arbitrary native regex or metadata writing outside the artifact."
     },
     "--no-embed-metadata": {
+      "spellings": [
+        "--no-embed-metadata",
+        "--no-add-metadata"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure. Shared parser setting with `--embed-metadata`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
@@ -3081,8 +4895,17 @@
       "limits": "No arbitrary native regex or metadata writing outside the artifact."
     },
     "--embed-chapters": {
+      "spellings": [
+        "--embed-chapters",
+        "--add-chapters"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "Built-in · blocked",
+      "contract": "Can be implied by metadata or SponsorBlock marking. Validate container support and true negative override. Shared parser setting with `--no-embed-chapters`.",
+      "requiredTest": "F2 chapter and multi-output ownership",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
@@ -3096,8 +4919,17 @@
       "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
     },
     "--no-embed-chapters": {
+      "spellings": [
+        "--no-embed-chapters",
+        "--no-add-chapters"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only qualified file shapes and explicit playlist context. Confirm outputs and canonical identity before admitting a multi-output job. Shared parser setting with `--embed-chapters`.",
+      "requiredTest": "F2 chapter and multi-output ownership",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
@@ -3111,8 +4943,16 @@
       "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
     },
     "--embed-info-json": {
+      "spellings": [
+        "--embed-info-json"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "blocked",
+      "contract": "Native attachment may contain credentials, URLs or local paths. Inspect a fixture against sanitized product expectations and actual MKV support. Shared parser setting with `--no-embed-info-json`.",
+      "requiredTest": "O2 metadata sensitivity and container",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3123,8 +4963,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-embed-info-json": {
+      "spellings": [
+        "--no-embed-info-json"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Native attachment may expose unsanitized fields. Review destination and privacy, and verify actual container support. Shared parser setting with `--embed-info-json`.",
+      "requiredTest": "O2 metadata sensitivity and container",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3135,8 +4983,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--parse-metadata": {
+      "spellings": [
+        "--parse-metadata"
+      ],
+      "parserArgument": "1 × str `[WHEN:]FROM:TO` · append per stage (pre_process by default)",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Repeated by stage, validates field mapping upstream. Protect app-owned final paths and scrub sensitive values before storing. Shared parser setting with `--replace-in-metadata`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
@@ -3150,8 +5006,16 @@
       "limits": "No arbitrary native regex or metadata writing outside the artifact."
     },
     "--replace-in-metadata": {
+      "spellings": [
+        "--replace-in-metadata"
+      ],
+      "parserArgument": "3 × str `[WHEN:]FIELDS REGEX REPLACE` · append per stage (pre_process by default)",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Three ordered values per occurrence, including regex and replacement. Bound regex and preserve escaping/Unicode. Shared parser setting with `--parse-metadata`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Bounded known metadata keys and literal values, mappings and replacements; one JPEG cover",
@@ -3165,8 +5029,17 @@
       "limits": "No arbitrary native regex or metadata writing outside the artifact."
     },
     "--xattrs": {
+      "spellings": [
+        "--xattrs",
+        "--xattr"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "Windows managed installation",
+      "legacy141": "pass",
+      "contract": "Native xattr support depends on OS/filesystem facilities. Windows x64 managed workflows offer no compatible xattr writer.",
+      "requiredTest": "O2 platform evidence",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3177,8 +5050,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--concat-playlist": {
+      "spellings": [
+        "--concat-playlist"
+      ],
+      "parserArgument": "1 × string `POLICY` · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Requires consistent compatible playlist streams and verified result identity. Conflicts with one-job/one-media assumptions.",
+      "requiredTest": "F2 chapter and multi-output ownership",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3189,8 +5070,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--fixup": {
+      "spellings": [
+        "--fixup"
+      ],
+      "parserArgument": "1 × string `POLICY` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Native repair policies depend on media and FFmpeg. Verify which policy runs and what it changes.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-integration",
       "stage": "3D.2",
       "context": "Windows VOD",
@@ -3203,8 +5092,16 @@
       "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--ffmpeg-location": {
+      "spellings": [
+        "--ffmpeg-location"
+      ],
+      "parserArgument": "1 × string `PATH` · last value",
+      "support": "baseline workflow",
       "targetRoute": "Managed",
       "targetContext": "Owning workflow",
+      "legacy141": "Built-in · blocked",
+      "contract": "The Windows adapter binds the leased FFmpeg installation directory for invocations that require FFmpeg. ffmpeg-location selects FFmpeg or its containing directory; FFprobe is validated with the tool set. Deno uses js-runtimes independently.",
+      "requiredTest": "B1 tool version and lease",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -3217,8 +5114,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--exec": {
+      "spellings": [
+        "--exec"
+      ],
+      "parserArgument": "1 × str `[WHEN:]CMD` · append per stage (after_move by default)",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Implicit executable code or remote code loading is outside the proposed MTD execution boundary. External upstream use remains an independent choice. Shared parser setting with `--no-exec`.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3229,8 +5134,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--no-exec": {
+      "spellings": [
+        "--no-exec"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "pending",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
+      "legacy141": "pass",
+      "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--exec`.",
+      "requiredTest": "L1 console and no side effects",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3241,8 +5154,18 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--convert-subs": {
+      "spellings": [
+        "--convert-subs",
+        "--convert-sub",
+        "--convert-subtitles"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Direct",
       "targetContext": "Subtitles and eligible VOD",
+      "legacy141": "Built-in · blocked",
+      "contract": "Requires compatible subtitle input and converter; native 'none' disables conversion. Existing pickers cover supported formats.",
+      "requiredTest": "O2 languages, conversion and embedding",
       "status": "typed-real-representative",
       "stage": "2B",
       "values": "Bounded languages and SRT, WebVTT or ASS; Windows subtitle policy",
@@ -3256,8 +5179,16 @@
       "limits": "Real SRT/MP4/MKV suite; historical advertised subset only on unknown binaries."
     },
     "--convert-thumbnails": {
+      "spellings": [
+        "--convert-thumbnails"
+      ],
+      "parserArgument": "1 × string `FORMAT` · last value",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Typed sidecars use JPEG by default, PNG or WebP. The FFmpeg route checks encoded format, dimensions and output size. Native conversion maps are pending.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-real-representative",
       "stage": "3E.2",
       "values": "JPEG default; fixed PNG/WebP target; one or up to 32 verified outputs",
@@ -3271,8 +5202,17 @@
       "limits": "Single output qualified for each format. Conversion maps, bulk non-JPEG output and alternate cover formats need separate qualification."
     },
     "--split-chapters": {
+      "spellings": [
+        "--split-chapters",
+        "--split-tracks"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Produces multiple output files; require chapter metadata, FFmpeg and a multi-output commit contract. Shared parser setting with `--no-split-chapters`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
@@ -3286,8 +5226,17 @@
       "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
     },
     "--no-split-chapters": {
+      "spellings": [
+        "--no-split-chapters",
+        "--no-split-tracks"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure. Shared parser setting with `--split-chapters`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Up to 16 selected chapter clips from reviewed time bounds; embedded chapter names",
@@ -3301,8 +5250,16 @@
       "limits": "MP4 clips use explicit software recode. Split plus remux, subtitles or source trimming is excluded."
     },
     "--remove-chapters": {
+      "spellings": [
+        "--remove-chapters"
+      ],
+      "parserArgument": "1 × string `REGEX` · append",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Repeated regex/timestamp selections require FFmpeg and verified output timing. Test invalid timestamps and interactions with SponsorBlock. Shared parser setting with `--no-remove-chapters`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Up to eight numeric MP4 removal intervals with explicit re-encoding consent",
@@ -3316,8 +5273,16 @@
       "limits": "Native numeric-only removal was a no-op on the pinned fixture. Managed removal verifies duration and excludes subtitles or remux."
     },
     "--no-remove-chapters": {
+      "spellings": [
+        "--no-remove-chapters"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure. Shared parser setting with `--remove-chapters`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "managed-real-representative",
       "stage": "3B.3",
       "values": "Up to eight numeric MP4 removal intervals with explicit re-encoding consent",
@@ -3331,8 +5296,16 @@
       "limits": "Native numeric-only removal was a no-op on the pinned fixture. Managed removal verifies duration and excludes subtitles or remux."
     },
     "--force-keyframes-at-cuts": {
+      "spellings": [
+        "--force-keyframes-at-cuts"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Meaningful when cutting; can require re-encoding and more CPU/time. Compare stream fidelity and duration. Shared parser setting with `--no-force-keyframes-at-cuts`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-integration",
       "stage": "3B.3",
       "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
@@ -3346,8 +5319,16 @@
       "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
     },
     "--no-force-keyframes-at-cuts": {
+      "spellings": [
+        "--no-force-keyframes-at-cuts"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
+      "legacy141": "pass",
+      "contract": "Require supported FFmpeg and output formats where applicable. Compare streams and keep originals on failure. Shared parser setting with `--force-keyframes-at-cuts`.",
+      "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-integration",
       "stage": "3B.3",
       "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
@@ -3361,8 +5342,16 @@
       "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
     },
     "--use-postprocessor": {
+      "spellings": [
+        "--use-postprocessor"
+      ],
+      "parserArgument": "1 × str `NAME[:ARGS]` · append",
+      "support": "unavailable",
       "targetRoute": "Unavailable",
       "targetContext": "None in MTD",
+      "legacy141": "blocked",
+      "contract": "Implicit executable code or remote code loading is outside the proposed MTD execution boundary. External upstream use remains an independent choice.",
+      "requiredTest": "L3 deny before execution",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3373,8 +5362,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--sponsorblock-mark": {
+      "spellings": [
+        "--sponsorblock-mark"
+      ],
+      "parserArgument": "1 × str `CATS` · ordered set mutation",
+      "support": "baseline workflow",
       "targetRoute": "Direct",
       "targetContext": "VOD/Batch",
+      "legacy141": "Built-in · blocked",
+      "contract": "Existing Mark mode creates chapters when supported. Verify no matches, disabled categories and offline API.",
+      "requiredTest": "F3 SponsorBlock Mark/Remove and offline",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -3387,8 +5384,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--sponsorblock-remove": {
+      "spellings": [
+        "--sponsorblock-remove"
+      ],
+      "parserArgument": "1 × str `CATS` · ordered set mutation",
+      "support": "baseline workflow",
       "targetRoute": "Direct",
       "targetContext": "VOD/Batch",
+      "legacy141": "Built-in · blocked",
+      "contract": "Existing Remove mode requires FFmpeg and a compatible range/subtitle policy. Validate duration and media integrity.",
+      "requiredTest": "F3 SponsorBlock Mark/Remove and offline",
       "status": "baseline-scoped",
       "stage": "1.4.1",
       "values": "Existing workflow controls",
@@ -3401,8 +5406,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--sponsorblock-chapter-title": {
+      "spellings": [
+        "--sponsorblock-chapter-title"
+      ],
+      "parserArgument": "1 × string `TEMPLATE` · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "blocked",
+      "contract": "Allow only a reviewed template or endpoint profile. SponsorBlock must be enabled and provider availability determines results.",
+      "requiredTest": "F3 template endpoint and privacy",
       "status": "typed-integration",
       "stage": "3B.3",
       "values": "Explicit disable and literal title with category/name tokens",
@@ -3415,8 +5428,16 @@
       "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
     },
     "--no-sponsorblock": {
+      "spellings": [
+        "--no-sponsorblock"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Direct",
       "targetContext": "VOD/Batch",
+      "legacy141": "MTD behavior · blocked",
+      "contract": "Clears native mark/remove sets. MTD explicit Off remains authoritative.",
+      "requiredTest": "F3 SponsorBlock Mark/Remove and offline",
       "status": "typed-integration",
       "stage": "3B.3",
       "values": "Explicit disable and literal title with category/name tokens",
@@ -3429,8 +5450,16 @@
       "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
     },
     "--sponsorblock-api": {
+      "spellings": [
+        "--sponsorblock-api"
+      ],
+      "parserArgument": "1 × string `URL` · last value",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "blocked",
+      "contract": "Endpoint matters only when marks or removals are enabled. Require typed local endpoint policy and review source-ID disclosure.",
+      "requiredTest": "F3 template endpoint and privacy",
       "status": "inventoried",
       "stage": null,
       "values": null,
@@ -3441,8 +5470,16 @@
       "limits": "See the referenced matrix row and its qualification card."
     },
     "--extractor-retries": {
+      "spellings": [
+        "--extractor-retries"
+      ],
+      "parserArgument": "1 × string `RETRIES` · last value",
+      "support": "typed integration",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
+      "legacy141": "pass",
+      "contract": "Use per-source typed settings with bounded retries and secret references. Network/protocol availability depends on the extractor and installation.",
+      "requiredTest": "N1 proxy, timeout and validation",
       "status": "typed-integration",
       "stage": "3C.4",
       "values": "Bounded duration and retry count, optional IP family",
@@ -3455,8 +5492,17 @@
       "limits": "Scope and argument validation; measured timing and IPv4/IPv6 family qualification remain open."
     },
     "--allow-dynamic-mpd": {
+      "spellings": [
+        "--allow-dynamic-mpd",
+        "--no-ignore-dynamic-mpd"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only DASH dynamic manifests. Verify timing, cancellation and extractor/downloader capability. Shared parser setting with `--ignore-dynamic-mpd`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3D.2",
       "context": "Windows VOD",
@@ -3469,8 +5515,17 @@
       "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--ignore-dynamic-mpd": {
+      "spellings": [
+        "--ignore-dynamic-mpd",
+        "--no-allow-dynamic-mpd"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--allow-dynamic-mpd`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3D.2",
       "context": "Windows VOD",
@@ -3483,8 +5538,16 @@
       "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--hls-split-discontinuity": {
+      "spellings": [
+        "--hls-split-discontinuity"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "HLS-specific format splitting can change available formats/results. Test live manifests with discontinuities. Shared parser setting with `--no-hls-split-discontinuity`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3D.2",
       "context": "Windows VOD",
@@ -3497,8 +5560,16 @@
       "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--no-hls-split-discontinuity": {
+      "spellings": [
+        "--no-hls-split-discontinuity"
+      ],
+      "parserArgument": "switch · last value",
+      "support": "typed integration",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "pass",
+      "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--hls-split-discontinuity`.",
+      "requiredTest": "D2 local process workspace and protocols",
       "status": "typed-integration",
       "stage": "3D.2",
       "context": "Windows VOD",
@@ -3511,8 +5582,16 @@
       "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     "--extractor-args": {
+      "spellings": [
+        "--extractor-args"
+      ],
+      "parserArgument": "1 × str `IE_KEY:ARGS` · replace per key",
+      "support": "pending",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
+      "legacy141": "blocked",
+      "contract": "Keyed backend-specific grammar and availability. Version the allowlist and exclude executable, unsupported and secret-bearing values from portable presets.",
+      "requiredTest": "N1 supported client and source",
       "status": "inventoried",
       "stage": null,
       "values": null,

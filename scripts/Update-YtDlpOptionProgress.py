@@ -9,6 +9,16 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1] / "docs/development/1.5.0"
 
+SUPPORT_BY_STATUS = {
+    "baseline-scoped": "baseline workflow",
+    "expert-local-integration": "scoped Expert integration",
+    "expert-local-reviewed": "qualified scoped Expert",
+    "managed-partial": "partial managed equivalent",
+    "managed-real-representative": "managed equivalent with representative effects",
+    "typed-integration": "typed integration",
+    "typed-real-representative": "typed route with representative effects",
+}
+
 
 def build_registry():
     overlay = json.loads((ROOT / "YTDLP-OPTION-IMPLEMENTATION.json").read_text(encoding="utf-8"))
@@ -32,7 +42,8 @@ def build_registry():
         cells = row.split(" | ")
         if len(cells) != 7:  # Skip the preset-expansion table.
             continue
-        options = re.findall(r"`(--[\w-]+)`", cells[0])
+        spellings = re.findall(r"`(--?[\w-]+)`", cells[0])
+        options = [spelling for spelling in spellings if spelling.startswith("--")]
         option = options[0] if options else re.search(r"`(-\w)`", cells[0])[1]
         if option in public:
             raise ValueError(f"Duplicate public group: {option}")
@@ -54,15 +65,32 @@ def build_registry():
         for reference in progress["evidence"]:
             if not (ROOT / reference.split("#", 1)[0]).is_file():
                 raise ValueError(f"Missing evidence for {option}: {reference}")
-        public[option] = {"targetRoute": route, "targetContext": context, **progress}
+        status = progress["status"]
+        if route == "Unavailable":
+            if status != "inventoried":
+                raise ValueError(f"Unavailable group cannot have an execution claim: {option}")
+            support = "unavailable"
+        elif status == "inventoried":
+            support = "pending"
+        elif option in {"--help", "--version"} and status == "expert-local-reviewed":
+            support = "native Expert utility"
+        else:
+            support = SUPPORT_BY_STATUS[status]
+        public[option] = {
+            "spellings": spellings, "parserArgument": cells[1],
+            "support": support, "targetRoute": route, "targetContext": context,
+            "legacy141": cells[3], "contract": cells[5], "requiredTest": cells[6].removesuffix(" |"),
+            **progress,
+        }
 
     expected = int(re.search(r"\*\*(\d+) public groups\*\*", capture)[1])
     if implemented or len(public) != expected:
         raise ValueError(f"Incomplete coverage: {len(public)}/{expected}, unknown overrides {sorted(implemented)}")
     return {
-        "schemaVersion": 1, "version": version, "upstreamCommit": commit,
+        "schemaVersion": 2, "version": version, "upstreamCommit": commit,
         "catalog": "YTDLP-CAPABILITY-MATRIX.md#generated-inventory", "publicGroups": len(public),
         "byStatus": dict(sorted(Counter(entry["status"] for entry in public.values()).items())),
+        "bySupport": dict(sorted(Counter(entry["support"] for entry in public.values()).items())),
         "byStage": dict(sorted(Counter(entry["stage"] for entry in public.values() if entry["stage"]).items())),
         "plannedUnavailable": sum(entry["targetRoute"] == "Unavailable" for entry in public.values()),
         "pendingImplementation": sum(entry["status"] == "inventoried" and entry["targetRoute"] != "Unavailable"
