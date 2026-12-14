@@ -199,7 +199,13 @@ public sealed partial class ToolManager
             throw new InvalidOperationException(ytDlp.ErrorMessage ?? deno.ErrorMessage ?? "yt-dlp and its JavaScript runtime are not ready.");
     }
 
-    public async Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, CancellationToken cancellationToken = default)
+    public Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, CancellationToken cancellationToken = default) =>
+        AcquireAsync(kind, requireOwnedDeno: false, cancellationToken);
+
+    internal Task<ToolUsageLease> AcquireOwnedDenoAsync(CancellationToken token) =>
+        AcquireAsync(ExternalToolKind.Deno, requireOwnedDeno: true, token);
+
+    private async Task<ToolUsageLease> AcquireAsync(ExternalToolKind kind, bool requireOwnedDeno, CancellationToken cancellationToken)
     {
         await Start().WaitAsync(cancellationToken).ConfigureAwait(false);
         await toolAdmission.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -209,7 +215,9 @@ public sealed partial class ToolManager
             lock (stateLock) tool = GetInfo(kind);
             if (!tool.Installed || string.IsNullOrWhiteSpace(tool.ExecutablePath))
                 throw new InvalidOperationException(tool.ErrorMessage ?? $"{tool.ToolName} is not ready.");
-            var exact = await OpenIfRuntimeTrustRequiresCheckAsync(kind, tool.ExecutablePath, cancellationToken).ConfigureAwait(false);
+            var exact = requireOwnedDeno
+                ? await OpenOwnedDenoAsync(tool, cancellationToken).ConfigureAwait(false)
+                : await OpenIfRuntimeTrustRequiresCheckAsync(kind, tool.ExecutablePath, cancellationToken).ConfigureAwait(false);
             lock (stateLock) usageCounts[kind]++;
             return new ToolUsageLease(kind, tool.ExecutablePath, tool.FfprobePath, () => ReleaseAsync(kind),
                 tool.InstalledVersion, tool.ManagedByApplication) { InspectedExecutable = exact };

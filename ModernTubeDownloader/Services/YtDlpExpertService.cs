@@ -2,6 +2,7 @@ using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Organizer;
 using ModernTubeDownloader.Utilities;
+using System.Text;
 
 namespace ModernTubeDownloader.Services;
 
@@ -16,11 +17,27 @@ internal sealed class YtDlpExpertService(AppPaths paths, ToolManager tools)
     }
 
     internal async Task<ExpertUtilityResult> RunAsync(string command, string version, string? approvedFolder,
-        CancellationToken token)
+        CancellationToken token, bool enableDeno = false) =>
+        await RunVerifiedAsync(Prepare(command), version, approvedFolder, enableDeno, token).ConfigureAwait(false);
+
+    internal async Task<ExpertUtilityResult> RunAsync(YtDlpExpertConfiguration config, string version, string? approvedFolder,
+        CancellationToken token, bool enableDeno = false)
     {
-        var plan = Prepare(command);
-        var release = YtDlpReviewedReleases.Windows.SingleOrDefault(item => item.Version == version && !item.Withdrawn &&
-            item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id)) ??
+        await config.VerifyAsync(token).ConfigureAwait(false);
+        return await RunVerifiedAsync(config.Command, version, approvedFolder, enableDeno, token).ConfigureAwait(false);
+    }
+
+    internal async Task<string[]> VersionsAsync(CancellationToken token) =>
+        (await tools.ReadRuntimeTrustAsync(token).ConfigureAwait(false)).Approved
+        .Where(item => !item.Withdrawn && item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id))
+        .Select(item => item.Version).Distinct().OrderDescending(StringComparer.Ordinal).ToArray();
+
+    private async Task<ExpertUtilityResult> RunVerifiedAsync(YtDlpExpertPlan plan, string version, string? approvedFolder,
+        bool enableDeno, CancellationToken token)
+    {
+        var releases = (await tools.ReadRuntimeTrustAsync(token).ConfigureAwait(false)).Approved
+            .Where(item => item.Version == version && !item.Withdrawn && item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id)).ToArray();
+        var release = releases.SingleOrDefault() ??
             throw new InvalidOperationException("Expert.RuntimeUnavailable");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(45));
@@ -30,21 +47,32 @@ internal sealed class YtDlpExpertService(AppPaths paths, ToolManager tools)
             await using var lease = await tools.AcquireReviewedYtDlpAsync(YtDlpExpertPolicy.Id,
                 new YtDlpRuntimeVerifier(processes), limit.Token, release.Sha256).ConfigureAwait(false) ??
                 throw new InvalidOperationException("Expert.RuntimeUnavailable");
-            var root = approvedFolder is null ? Path.Combine(paths.RootDirectory, "expert-cli") : ValidateExternalFolder(approvedFolder);
+            await using var deno = enableDeno && plan.HasSource
+                ? await tools.AcquireOwnedDenoAsync(limit.Token).ConfigureAwait(false) : null;
+            var root = plan.WritesReport || deno is not null ? Path.Combine(paths.RootDirectory, "expert-results") :
+                approvedFolder is null ? Path.Combine(paths.RootDirectory, "expert-cli") : ValidateExternalFolder(approvedFolder);
             OrganizerPathSafety.CheckAncestors(root, directoriesOnly: true);
             workspace = Path.Combine(root, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(workspace);
             OrganizerPathSafety.CheckAncestors(workspace, directoriesOnly: true);
             // Metadata-only commands do not need FFmpeg. Prevent discovery of a global executable
             // by giving yt-dlp the verified, initially empty session directory.
+            var arguments = plan.Arguments.ToList();
+            if (deno is not null) arguments.InsertRange(arguments.Count - 2, ["--js-runtimes", $"deno:{deno.ExecutablePath}"]);
             var result = await processes.RunAsync(new ProcessRunRequest(lease.ExecutablePath,
-                ["--ffmpeg-location", workspace, .. plan.Arguments])
+                ["--ffmpeg-location", workspace, .. arguments])
             {
                 WorkingDirectory = workspace,
-                CaptureCharactersPerStream = 512 * 1024
+                CaptureCharactersPerStream = 512 * 1024,
+                EnvironmentOverrides = deno is null ? null : new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["DENO_DIR"] = Path.Combine(workspace, "deno-cache"), ["DENO_NO_UPDATE_CHECK"] = "1"
+                }
             }, limit.Token).ConfigureAwait(false);
             var written = Directory.EnumerateFileSystemEntries(workspace).Take(32).Select(Path.GetFileName).OfType<string>().ToArray();
-            return new(release.Version, result, written);
+            var report = plan.WritesReport && result.IsSuccess
+                ? await ReadReportAsync(Path.Combine(workspace, YtDlpExpertPolicy.ReportName), limit.Token).ConfigureAwait(false) : null;
+            return new(release.Version, result, written, report);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -71,6 +99,20 @@ internal sealed class YtDlpExpertService(AppPaths paths, ToolManager tools)
         await using var writer = new StreamWriter(output);
         await writer.WriteAsync($"yt-dlp {result.Version} · exit {result.Process.ExitCode}\n\nstdout\n{result.Process.StandardOutputText}\n\nstderr\n{result.Process.StandardErrorText}".AsMemory(), token)
             .ConfigureAwait(false);
+        if (result.Report is { } report)
+            await writer.WriteAsync($"\n\n{YtDlpExpertPolicy.ReportName}\n{report}".AsMemory(), token).ConfigureAwait(false);
+    }
+
+    private static async Task<string> ReadReportAsync(string path, CancellationToken token)
+    {
+        if (OrganizerPathSafety.CheckAncestors(path) is not { } attributes || (attributes & FileAttributes.Directory) != 0)
+            throw new InvalidDataException("Expert.ReportInvalid");
+        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
+        if (input.Length is < 1 or > 32768) throw new InvalidDataException("Expert.ReportInvalid");
+        var bytes = new byte[(int)input.Length];
+        await input.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+        try { return new UTF8Encoding(false, true).GetString(bytes); }
+        catch (DecoderFallbackException error) { throw new InvalidDataException("Expert.ReportInvalid", error); }
     }
 
     private string ValidateExternalFolder(string requested)
@@ -82,4 +124,4 @@ internal sealed class YtDlpExpertService(AppPaths paths, ToolManager tools)
     }
 }
 
-internal sealed record ExpertUtilityResult(string Version, ProcessRunResult Process, IReadOnlyList<string> Files);
+internal sealed record ExpertUtilityResult(string Version, ProcessRunResult Process, IReadOnlyList<string> Files, string? Report = null);

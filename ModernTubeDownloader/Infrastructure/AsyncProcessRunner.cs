@@ -29,6 +29,8 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
 
         foreach (var argument in request.Arguments)
             startInfo.ArgumentList.Add(argument);
+        if (request.EnvironmentOverrides is { } environment)
+            foreach (var (key, value) in environment) startInfo.Environment[key] = value;
         if (request.SearchPathPrefix is { } toolDirectory)
         {
             startInfo.Environment.TryGetValue("PATH", out var inheritedPath);

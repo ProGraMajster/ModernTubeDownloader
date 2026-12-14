@@ -1,6 +1,7 @@
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Organizer;
+using System.Security.Cryptography;
 
 namespace ModernTubeDownloader.Services;
 
@@ -14,6 +15,29 @@ public sealed partial class ToolManager
         var trust = await RuntimeProfiles.ReadAsync(token).ConfigureAwait(false);
         Volatile.Write(ref currentRuntimeTrust, trust);
         return trust;
+    }
+
+    private async Task<FileStream> OpenOwnedDenoAsync(ToolInfo tool, CancellationToken token)
+    {
+        if (!tool.ManagedByApplication || GetInstallation(ExternalToolKind.Deno) is not { } installed ||
+            tool.ExecutablePath is not { } executable || !OrganizerPathSafety.Comparer.Equals(ResolveManagedPath(installed.ExecutableRelativePath), executable))
+            throw new InvalidOperationException("Expert.DenoUnavailable");
+        var root = InstallationRoot(ExternalToolKind.Deno, installed);
+        var key = Path.GetRelativePath(paths.ToolsDirectory, root);
+        var relative = Path.GetRelativePath(root, executable);
+        if (!persistedState.ManagedVersions.TryGetValue(key, out var package) || package.Kind != ExternalToolKind.Deno ||
+            package.Ownership.Files.SingleOrDefault(file => OrganizerPathSafety.Comparer.Equals(file.Name, relative)) is not { } entry ||
+            OrganizerPathSafety.CheckAncestors(executable) is null)
+            throw new InvalidOperationException("Expert.DenoUnavailable");
+        var handle = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+        try
+        {
+            if (handle.Length != entry.Length || !string.Equals(entry.Sha256,
+                Convert.ToHexString(await SHA256.HashDataAsync(handle, token).ConfigureAwait(false)), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Expert.DenoUnavailable");
+            return handle;
+        }
+        catch { await handle.DisposeAsync().ConfigureAwait(false); throw; }
     }
 
     internal async Task<bool> RefreshRuntimeProfilesAsync(HttpClient client, CancellationToken token)

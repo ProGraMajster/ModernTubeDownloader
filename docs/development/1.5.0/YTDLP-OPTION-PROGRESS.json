@@ -6,9 +6,9 @@
   "publicGroups": 250,
   "byStatus": {
     "baseline-scoped": 32,
-    "expert-local-integration": 12,
-    "expert-local-reviewed": 9,
-    "inventoried": 68,
+    "expert-local-integration": 15,
+    "expert-local-reviewed": 10,
+    "inventoried": 64,
     "managed-partial": 31,
     "managed-real-representative": 24,
     "typed-integration": 43,
@@ -30,12 +30,13 @@
     "3D.2": 8,
     "3D.4": 21,
     "3E.1": 1,
-    "3E.2": 2
+    "3E.2": 2,
+    "3E.3": 4
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 51,
+  "pendingImplementation": 47,
   "pendingByRoute": {
-    "Local": 31,
+    "Local": 27,
     "Scoped": 11,
     "Typed": 9
   },
@@ -247,14 +248,16 @@
     "--config-locations": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3E.3",
+      "values": "Picker-approved UTF-8 .conf, bounded relative includes and fixed zero-argument aliases with a reviewed prefix.",
+      "context": "Standalone desktop configuration preview and explicit execution",
+      "platform": "Windows",
+      "runtime": "App-side planner for exact reviewed Windows x64 yt-dlp",
+      "evidence": [
+        "EXPERT-CLI-CONFIG-AND-EFFECTS.md"
+      ],
+      "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
     },
     "--plugin-dirs": {
       "targetRoute": "Unavailable",
@@ -462,26 +465,30 @@
     "--compat-options": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3E.3",
+      "values": "The list-formats value paired with explicit format listing only.",
+      "context": "Standalone desktop utility",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "evidence": [
+        "EXPERT-CLI-CONFIG-AND-EFFECTS.md"
+      ],
+      "limits": "One presentation-only compatibility value. Combinations and bundled compatibility modes are blocked."
     },
     "--alias": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-integration",
+      "stage": "3E.3",
+      "values": "Picker-approved UTF-8 .conf, bounded relative includes and fixed zero-argument aliases with a reviewed prefix.",
+      "context": "Standalone desktop configuration preview and explicit execution",
+      "platform": "Windows",
+      "runtime": "App-side planner for exact reviewed Windows x64 yt-dlp",
+      "evidence": [
+        "EXPERT-CLI-CONFIG-AND-EFFECTS.md"
+      ],
+      "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
     },
     "--preset-alias": {
       "targetRoute": "Local",
@@ -2032,14 +2039,16 @@
     "--print-to-file": {
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3E.3",
+      "values": "One approved public metadata field and the app-owned mtd-result.txt filename.",
+      "context": "Standalone single-source simulation with explicit export",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "EXPERT-CLI-FILE-OPERATIONS.md"
+      ],
+      "limits": "Private session under the app profile; no arbitrary filename, stage, template or clobbering."
     },
     "--dump-json": {
       "targetRoute": "Local",

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Services;
 
@@ -106,6 +107,18 @@ public sealed partial class WorkflowIntegrationTests
         await expert.ExportAsync(export, listing with { Process = listing.Process with { StandardError = ["canary"] } }, token);
         Assert.Contains("canary", await File.ReadAllTextAsync(export, token));
         await Assert.ThrowsAsync<IOException>(() => expert.ExportAsync(export, listing, token));
+        var configFile = Path.Combine(root, "report.conf");
+        await File.WriteAllTextAsync(configFile, $"--print-to-file id {YtDlpExpertPolicy.ReportName}", token);
+        var config = await YtDlpExpertConfiguration.PrepareAsync(configFile, $"-- {url}/synthetic.mp4", token);
+        var report = await expert.RunAsync(config, version, root, token);
+        Assert.True(report.Process.IsSuccess, report.Process.StandardErrorText);
+        Assert.Equal("synthetic", report.Report?.Trim());
+        Assert.Equal(YtDlpExpertPolicy.ReportName, Assert.Single(report.Files));
+        Assert.False(File.Exists(Path.Combine(root, YtDlpExpertPolicy.ReportName)));
+        await File.WriteAllTextAsync(configFile, "--print title", token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => expert.RunAsync(config, version, root, token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => expert.RunAsync($"-F -- {url}/synthetic.mp4", version,
+            null, token, enableDeno: true));
 
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
         var pending = expert.RunAsync($"-J -- {url}/stall.mp4", version, null, cancel.Token);

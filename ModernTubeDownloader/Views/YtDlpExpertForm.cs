@@ -19,11 +19,15 @@ internal sealed class YtDlpExpertForm : Form
     private readonly Label explanation = AppUi.Muted(), workingDirectory = AppUi.Muted(), facts = AppUi.Muted();
     private readonly Label outputHeading = AppUi.Muted("stdout"), errorHeading = AppUi.Muted("stderr");
     private readonly Button browse = new(), add = new(), run = new(), cancel = new(), export = new(), find = new();
-    private readonly string[] versions = YtDlpReviewedReleases.Windows.Where(item => !item.Withdrawn && item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id))
-        .Select(item => item.Version).Reverse().ToArray();
+    private readonly Button import = new(), recheck = new(), forget = new();
+    private readonly CheckBox deno = new() { AccessibleAutomationId = "ExpertManagedDeno" };
+    private string[] versions = [];
     private CancellationTokenSource? active;
     private ExpertUtilityResult? latest;
     private string? folder;
+    private string? configPath;
+    private YtDlpExpertConfiguration? config;
+    private bool reviewing;
     private bool closed;
 
     internal YtDlpExpertForm(AppServices services)
@@ -33,7 +37,7 @@ internal sealed class YtDlpExpertForm : Form
         Text = "yt-dlp Expert CLI";
         AccessibilityObject.AutomationId = "ExpertCliWindow";
         Size = new(1000, 780);
-        MinimumSize = new(640, 590);
+        MinimumSize = new(660, 650);
         StartPosition = FormStartPosition.CenterScreen;
         AppBranding.Apply(this);
         ExperienceVisual.ApplyWindow(this);
@@ -49,18 +53,24 @@ internal sealed class YtDlpExpertForm : Form
         command.AccessibleName = T("Expert.Arguments");
         search.Placeholder = T("Expert.FindOption");
         consoleSearch.Placeholder = T("Expert.FindConsole");
-        foreach (var version in versions) runtime.Items.Add(version);
-        if (versions.Length > 0) runtime.SelectedIndex = 0;
+        SetVersions(YtDlpReviewedReleases.Windows.Where(item => !item.Withdrawn && item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id))
+            .Select(item => item.Version).OrderDescending(StringComparer.Ordinal).ToArray());
         LabelButton(browse, "Expert.Folder");
         LabelButton(add, "Expert.Insert");
         LabelButton(run, "Expert.Run");
         LabelButton(cancel, "Expert.Cancel");
         LabelButton(export, "Expert.Export");
         LabelButton(find, "Expert.Find");
+        LabelButton(import, "Expert.ImportConfig");
+        LabelButton(recheck, "Expert.ReviewConfig");
+        LabelButton(forget, "Expert.ClearConfig");
+        deno.Text = T("Expert.ManagedDeno");
+        deno.AccessibleName = deno.Text;
         AppUi.Primary(run);
         run.AccessibleAutomationId = "ExpertRun";
         add.AccessibleAutomationId = "ExpertInsert";
-        command.TextChanged += (_, _) => Review();
+        command.TextChanged += (_, _) => { config = null; Review(); };
+        deno.CheckedChanged += (_, _) => Review();
         search.TextChanged += (_, _) => Filter();
         browse.Click += async (_, _) =>
         {
@@ -72,15 +82,46 @@ internal sealed class YtDlpExpertForm : Form
         add.Click += (_, _) =>
         {
             if (catalog.SelectedItem is not CatalogItem item) return;
-            command.Text = item.Definition.Name + (item.Definition.Name == "--print" ? " title" : item.Definition.Name == "--color" ? " never" : "");
+            command.Text = item.Definition.Name + (item.Definition.Name switch
+            {
+                "--print" => " title",
+                "--print-to-file" => " title " + YtDlpExpertPolicy.ReportName,
+                "--compat-options" => " list-formats --list-formats",
+                "--color" => " never",
+                _ => ""
+            });
             command.Select();
         };
         run.Click += async (_, _) => await RunAsync();
         cancel.Click += (_, _) => active?.Cancel();
         export.Click += async (_, _) => await ExportAsync();
         find.Click += (_, _) => FindConsole();
+        import.Click += async (_, _) =>
+        {
+            var picker = new OpenFileDialog { Title = T("Expert.ImportConfig") };
+            picker.AddFilter("CONF", "*.conf");
+            if (await picker.ShowDialog(this) != DialogResult.OK || picker.FileName is not { } selected || closed) return;
+            configPath = selected;
+            if (command.Text == "--help") command.Text = "";
+            await ReviewConfigAsync();
+        };
+        recheck.Click += async (_, _) => await ReviewConfigAsync();
+        forget.Click += (_, _) => { configPath = null; config = null; Review(); };
+        Shown += async (_, _) =>
+        {
+            try
+            {
+                var approved = await expert.VersionsAsync(CancellationToken.None);
+                if (!closed) SetVersions(approved);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                if (!closed) { SetVersions([]); facts.Text = T("Expert.RuntimeUnavailable"); }
+            }
+            if (!closed) Review();
+        };
         Closed += (_, _) => { closed = true; active?.Cancel(); };
-        surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, search, catalog, add, command, preview, run, cancel, export,
+        surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add, command, preview, run, cancel, export,
             consoleSearch, find, outputHeading, errorHeading, stdout, stderr, facts]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
@@ -105,8 +146,14 @@ internal sealed class YtDlpExpertForm : Form
     {
         try
         {
-            preview.Text = "--ffmpeg-location <session> " + string.Join(' ', YtDlpExpertService.Prepare(command.Text).Preview);
-            run.Enabled = active is null && versions.Length > 0;
+            var plan = config?.Command ?? (configPath is null ? YtDlpExpertService.Prepare(command.Text) :
+                throw new ArgumentException("Expert.ConfigReviewNeeded"));
+            var argv = plan.Preview.ToList();
+            if (deno.Checked && plan.HasSource) argv.InsertRange(argv.Count - 2, ["--js-runtimes", "deno:<managed>"]);
+            var sources = config is null ? "" : "\n" + string.Join('\n', config.Files.Select(file => $"{file.Name} · SHA-256 {file.Sha256}"));
+            preview.Text = "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
+            workingDirectory.Text = plan.WritesReport || deno.Checked && plan.HasSource ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
+            run.Enabled = active is null && !reviewing && versions.Length > 0;
         }
         catch (ArgumentException error)
         {
@@ -116,11 +163,36 @@ internal sealed class YtDlpExpertForm : Form
         cancel.Enabled = active is not null;
         export.Enabled = active is null && latest is not null;
         browse.Enabled = active is null;
+        foreach (var control in new Control[] { command, import, deno, add }) control.Enabled = active is null && !reviewing;
+        add.Enabled &= catalog.Items.Count > 0;
+        recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
+    }
+
+    private void SetVersions(string[] approved)
+    {
+        versions = approved;
+        runtime.Items.Clear();
+        foreach (var version in versions) runtime.Items.Add(version);
+        if (versions.Length > 0) runtime.SelectedIndex = 0;
+    }
+
+    private async Task ReviewConfigAsync()
+    {
+        if (configPath is not { } path || active is not null || reviewing) return;
+        config = null;
+        reviewing = true;
+        Review();
+        try { config = await YtDlpExpertConfiguration.PrepareAsync(path, command.Text, CancellationToken.None); }
+        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            if (!closed) facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.ConfigScope");
+        }
+        finally { reviewing = false; if (!closed) Review(); }
     }
 
     private async Task RunAsync()
     {
-        if (active is not null || runtime.SelectedIndex < 0) return;
+        if (active is not null || reviewing || runtime.SelectedIndex < 0 || configPath is not null && config is null) return;
         using var attempt = new CancellationTokenSource();
         active = attempt;
         latest = null;
@@ -129,10 +201,13 @@ internal sealed class YtDlpExpertForm : Form
         Review();
         try
         {
-            var result = await expert.RunAsync(command.Text, versions[runtime.SelectedIndex], folder, attempt.Token);
+            var result = config is { } reviewed
+                ? await expert.RunAsync(reviewed, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked)
+                : await expert.RunAsync(command.Text, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked);
             if (closed) return;
             latest = result;
             stdout.Text = result.Process.StandardOutputText;
+            if (result.Report is { } report) stdout.Text += $"\n\n{YtDlpExpertPolicy.ReportName}\n{report}";
             stderr.Text = result.Process.StandardErrorText;
             facts.Text = string.Format(services.Localization.Culture, T("Expert.Result"), result.Version,
                 result.Process.ExitCode, result.Process.Duration.TotalSeconds, result.Files.Count) +
@@ -140,7 +215,8 @@ internal sealed class YtDlpExpertForm : Form
                 (result.Files.Count > 0 ? "\n" + string.Join(", ", result.Files) : "");
         }
         catch (OperationCanceledException) { if (!closed) facts.Text = T("Expert.Cancelled"); }
-        catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or Infrastructure.ExternalProcessException)
+        catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or
+            InvalidDataException or TimeoutException or Infrastructure.ExternalProcessException)
         {
             if (!closed) facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.Failed");
         }
@@ -190,21 +266,25 @@ internal sealed class YtDlpExpertForm : Form
         runtime.SetBounds(16, 50, 140, 32);
         browse.SetBounds(166, 50, 150, 32);
         workingDirectory.SetBounds(324, 52, width - 340, 26);
-        search.SetBounds(16, 91, pane - 92, 32);
+        import.SetBounds(16, 91, 135, 32);
+        recheck.SetBounds(159, 91, 104, 32);
+        forget.SetBounds(271, 91, 98, 32);
+        deno.SetBounds(379, 91, width - 395, 32);
+        search.SetBounds(16, 132, pane - 92, 32);
         var catalogLeft = pane - 66;
-        catalog.SetBounds(catalogLeft, 91, width - 159 - catalogLeft, 32);
-        add.SetBounds(width - 147, 91, 131, 32);
-        command.SetBounds(16, 133, width - 32, 52);
-        preview.SetBounds(16, 194, width - 32, 70);
-        run.SetBounds(16, 274, 87, 35);
-        cancel.SetBounds(113, 274, 95, 35);
-        export.SetBounds(218, 274, 170, 35);
-        consoleSearch.SetBounds(398, 274, width - 520, 35);
-        find.SetBounds(width - 112, 274, 96, 35);
-        outputHeading.SetBounds(16, 317, pane, 24);
-        errorHeading.SetBounds(28 + pane, 317, pane, 24);
-        stdout.SetBounds(16, 345, pane, height - 410);
-        stderr.SetBounds(28 + pane, 345, pane, height - 410);
+        catalog.SetBounds(catalogLeft, 132, width - 159 - catalogLeft, 32);
+        add.SetBounds(width - 147, 132, 131, 32);
+        command.SetBounds(16, 174, width - 32, 52);
+        preview.SetBounds(16, 235, width - 32, 70);
+        run.SetBounds(16, 315, 87, 35);
+        cancel.SetBounds(113, 315, 95, 35);
+        export.SetBounds(218, 315, 170, 35);
+        consoleSearch.SetBounds(398, 315, width - 520, 35);
+        find.SetBounds(width - 112, 315, 96, 35);
+        outputHeading.SetBounds(16, 358, pane, 24);
+        errorHeading.SetBounds(28 + pane, 358, pane, 24);
+        stdout.SetBounds(16, 386, pane, height - 451);
+        stderr.SetBounds(28 + pane, 386, pane, height - 451);
         facts.SetBounds(16, height - 56, width - 32, 52);
     }
 
