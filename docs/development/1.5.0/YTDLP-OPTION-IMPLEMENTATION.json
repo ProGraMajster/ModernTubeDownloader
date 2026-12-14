@@ -8,6 +8,39 @@
   ],
   "implementation": [
     {
+      "groups": "--video-multistreams --audio-multistreams",
+      "status": "typed-real-representative",
+      "stage": "3D.1",
+      "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 HLS fixture",
+      "evidence": ["YTDLP-MULTISTREAM-CONTRACT.md"],
+      "limits": "Two video and two ordered audio streams. Other containers and track disposition evidence remain separate."
+    },
+    {
+      "groups": "--no-video-multistreams --no-audio-multistreams",
+      "status": "typed-integration",
+      "stage": "3D.1",
+      "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-MULTISTREAM-CONTRACT.md"],
+      "limits": "Verification counts actual streams. Native fixture and individual polarity evidence are distinct."
+    },
+    {
+      "groups": "--check-formats --no-check-formats",
+      "status": "typed-integration",
+      "stage": "3D.1",
+      "values": "Explicit native selected checks or opt-out",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": ["YTDLP-FORMAT-PROBING.md"],
+      "limits": "Bounded intent. Comparative request counts, delayed origins and full format catalog checks remain separate."
+    },
+    {
       "groups": "--proxy --source-address --add-headers --no-cookies --no-cookies-from-browser --use-extractors --socket-timeout",
       "status": "typed-real-representative",
       "stage": "3C.4",

@@ -46,7 +46,7 @@ public sealed partial class WorkflowIntegrationTests
             await Run(ffmpeg, "-v", "error", "-i", FileIn(name + ".mp4"), "-c", "copy", "-hls_time", "1",
                 "-hls_list_size", "0", "-f", "hls", FileIn(name + ".m3u8"));
         }
-        foreach (var (name, input, omit) in new[] { ("video", "large", "-an"), ("polish", "small", "-vn"), ("english", "large", "-vn") })
+        foreach (var (name, input, omit) in new[] { ("video", "large", "-an"), ("video-low", "small", "-an"), ("polish", "small", "-vn"), ("english", "large", "-vn") })
             await Run(ffmpeg, "-v", "error", "-i", FileIn(input + ".mp4"), omit, "-c", "copy", "-hls_time", "1",
                 "-hls_list_size", "0", "-f", "hls", FileIn(name + ".m3u8"));
         await File.WriteAllTextAsync(FileIn("sort.m3u8"), """
@@ -60,6 +60,15 @@ public sealed partial class WorkflowIntegrationTests
             #EXTM3U
             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Polish",LANGUAGE="pl",DEFAULT=NO,AUTOSELECT=YES,URI="polish.m3u8"
             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="english.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=330000,RESOLUTION=160x96,FRAME-RATE=15,CODECS="avc1.64000A,mp4a.40.2",AUDIO="sound"
+            video.m3u8
+            """ + "\n", token);
+        await File.WriteAllTextAsync(FileIn("tracks.m3u8"), """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Polish",LANGUAGE="pl",DEFAULT=NO,AUTOSELECT=YES,URI="polish.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="english.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=160000,RESOLUTION=96x64,FRAME-RATE=10,CODECS="avc1.64000A,mp4a.40.2",AUDIO="sound"
+            video-low.m3u8
             #EXT-X-STREAM-INF:BANDWIDTH=330000,RESOLUTION=160x96,FRAME-RATE=15,CODECS="avc1.64000A,mp4a.40.2",AUDIO="sound"
             video.m3u8
             """ + "\n", token);
@@ -253,6 +262,17 @@ public sealed partial class WorkflowIntegrationTests
             }
 
             var separate = await services.Metadata.AnalyzeAsync(origin + "/separate.m3u8", token);
+            var tracks = await services.Metadata.AnalyzeAsync(origin + "/tracks.m3u8", token);
+            var multistream = await Queue("multistream", tracks, new(YtDlpFormatMode.Native,
+                "bv[height=96]+bv[height=64]+ba[language=pl]+ba[language=en]", Merge: YtDlpMediaContainer.Mkv,
+                Workflow: new(Streams: new(Video: true, Audio: true, Availability: YtDlpFormatAvailability.Skip))));
+            using (var probe = await Probe("multistream", multistream))
+            {
+                Assert.Equal([96, 64], Streams(probe, "video").Select(stream => stream.GetProperty("height").GetInt32()).ToArray());
+                Assert.Equal(2, Streams(probe, "audio").Count());
+            }
+            Assert.Equal(await Essence(FileIn("small.mp4"), "0:a:0"), await Essence(multistream, "0:a:0"));
+            Assert.Equal(await Essence(FileIn("large.mp4"), "0:a:0"), await Essence(multistream, "0:a:1"));
             var videoId = Assert.Single(separate.Formats, format => format.HasVideo && !format.HasAudio).Id;
             var audioId = Assert.Single(separate.Formats, format => format.Id.Contains("Polish", StringComparison.OrdinalIgnoreCase)).Id;
             var merged = await Queue("merge-polish", separate,
@@ -285,7 +305,7 @@ public sealed partial class WorkflowIntegrationTests
             var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
             Assert.True(completed.Status == DownloadStatus.Completed,
                 $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
-            Assert.Equal(intent.Postprocess is not null ? 5 : intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
+            Assert.Equal(intent.Workflow is not null ? 6 : intent.Postprocess is not null ? 5 : intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
                 completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
             return Assert.IsType<string>(completed.FinalFile);
         }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Core.YtDlp;
 
 namespace ModernTubeDownloader.Services;
 
@@ -9,6 +10,7 @@ public sealed record MediaProbeResult(double? DurationSeconds, bool HasVideo, bo
     double? StartTimeSeconds = null)
 {
     internal IReadOnlyList<string> AudioCodecs { get; init; } = [];
+    internal IReadOnlyList<MediaStreamDescriptor> Topology { get; init; } = [];
     internal string? Width { get; init; }
     internal string? Height { get; init; }
     internal string? VideoCodec { get; init; }
@@ -204,7 +206,7 @@ public sealed partial class FfmpegService(
             if (localArtifact && !VerificationFormats.ContainsKey(Path.GetExtension(filePath))) return null;
             var constraints = localArtifact ? new[] { "-protocol_whitelist", "file", "-format_whitelist", AllowedDemuxers, "-max_streams", "64" } : [];
             var result = await processRunner.RunAsync(new ProcessRunRequest(tool.FfprobePath,
-                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=codec_type,codec_name,width,height,avg_frame_rate:stream_disposition=attached_pic", "-of", "json", filePath])
+                ["-v", "error", .. constraints, "-show_entries", "format=duration,start_time,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate:stream_tags=language,title:stream_disposition=attached_pic,default,forced", "-of", "json", filePath])
                 { CaptureCharactersPerStream = localArtifact ? 32_768 : null }, timeout.Token).ConfigureAwait(false);
             if (!result.IsSuccess || result.OutputTruncated) return null;
             using var document = JsonDocument.Parse(result.StandardOutputText);
@@ -226,6 +228,8 @@ public sealed partial class FfmpegService(
                 .FirstOrDefault(value => Text(value, "codec_type") == "video" && (!localArtifact || !IsAttachedPicture(value))) : default;
             return new MediaProbeResult(duration, streams.Contains("video"), streams.Contains("audio"), formatName, start)
             {
+                Topology = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
+                    .Where(value => !localArtifact || !IsAttachedPicture(value)).Select(ReadStream).ToArray() : [],
                 AudioCodecs = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
                     .Where(value => Text(value, "codec_type") == "audio").Select(value => Text(value, "codec_name") ?? "").ToArray() : [],
                 Width = video.ValueKind == JsonValueKind.Object && video.TryGetProperty("width", out var width) ? width.GetRawText() : null,
@@ -240,6 +244,23 @@ public sealed partial class FfmpegService(
             logger.Warning($"Could not probe recoverable media: {ex.GetType().Name}");
             return null;
         }
+    }
+
+    private static MediaStreamDescriptor ReadStream(JsonElement stream, int position)
+    {
+        var index = stream.TryGetProperty("index", out var value) && value.TryGetInt32(out var number) ? number : position;
+        var kind = Text(stream, "codec_type") switch
+        {
+            "video" => MediaStreamKind.Video, "audio" => MediaStreamKind.Audio, "subtitle" => MediaStreamKind.Subtitle,
+            _ => MediaStreamKind.Other
+        };
+        stream.TryGetProperty("tags", out var tags);
+        stream.TryGetProperty("disposition", out var disposition);
+        return new(index, kind, Text(stream, "codec_name"), tags.ValueKind == JsonValueKind.Object ? Text(tags, "language") : null,
+            tags.ValueKind == JsonValueKind.Object ? Text(tags, "title") : null, IsSet("default"), IsSet("forced"));
+
+        bool IsSet(string property) => disposition.ValueKind == JsonValueKind.Object &&
+            disposition.TryGetProperty(property, out var item) && item.TryGetInt32(out var flag) && flag == 1;
     }
 
     public static string ChooseContainer(

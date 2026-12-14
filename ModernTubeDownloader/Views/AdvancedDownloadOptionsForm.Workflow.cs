@@ -23,6 +23,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
     private TextBox proxyEndpoint = null!, sourceAddress = null!, socketTimeout = null!, acceptLanguage = null!,
         sleepRequests = null!, sleepDownload = null!, maxSleepDownload = null!, sleepSubtitles = null!, extractorRetries = null!;
     private CheckBox withoutCredentials = null!;
+    private ComboBox streamVideo = null!, streamAudio = null!, formatAvailability = null!;
     private DateOnly? selectionReference;
     private int WorkflowControlsBottom { get; set; }
 
@@ -122,6 +123,12 @@ internal sealed partial class AdvancedDownloadOptionsForm
         Heading("Network.Extractor");
         extractorProfile = Picker("Network.ExtractorProfile", network.Extractor);
         extractorRetries = Field("Network.ExtractorRetries", Number(network.ExtractorRetries));
+        Heading("MediaOptions.Streams");
+        streamVideo = Choice("MediaOptions.MultipleVideo", workflow?.Streams?.Video);
+        streamAudio = Choice("MediaOptions.MultipleAudio", workflow?.Streams?.Audio);
+        formatAvailability = MediaPicker<YtDlpFormatAvailability>("MediaOptions.Availability", top, workflow?.Streams?.Availability,
+            Enum.GetValues<YtDlpFormatAvailability>(), value => text["MediaOptions.Availability." + value]);
+        top += 62;
         WorkflowControlsBottom = top + 12;
 
         static string? Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
@@ -175,7 +182,9 @@ internal sealed partial class AdvancedDownloadOptionsForm
             Optional(sourceAddress), Int(socketTimeout), Optional(acceptLanguage), Delay(sleepRequests), Delay(sleepDownload),
             Delay(maxSleepDownload), Delay(sleepSubtitles), Int(extractorRetries), withoutCredentials.Checked,
             MediaValue<YtDlpExtractorProfile>(extractorProfile) ?? YtDlpExtractorProfile.Automatic);
-        return YtDlpWorkflowIntent.Freeze(new(YtDlpSelectionPolicy.Freeze(scope, DateOnly.FromDateTime(DateTime.UtcNow)), archive, transfer, network));
+        var streams = new YtDlpStreamIntent(MediaValue<bool>(streamVideo), MediaValue<bool>(streamAudio),
+            MediaValue<YtDlpFormatAvailability>(formatAvailability));
+        return YtDlpWorkflowIntent.Freeze(new(YtDlpSelectionPolicy.Freeze(scope, DateOnly.FromDateTime(DateTime.UtcNow)), archive, transfer, network, streams));
     }
 
     private static string? Optional(TextBox field) => string.IsNullOrWhiteSpace(field.Text) ? null : field.Text.Trim();

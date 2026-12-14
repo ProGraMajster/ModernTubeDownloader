@@ -6,11 +6,11 @@
   "publicGroups": 250,
   "byStatus": {
     "baseline-scoped": 37,
-    "inventoried": 98,
+    "inventoried": 92,
     "managed-partial": 28,
     "managed-real-representative": 24,
-    "typed-integration": 34,
-    "typed-real-representative": 29
+    "typed-integration": 38,
+    "typed-real-representative": 31
   },
   "byStage": {
     "1.4.1": 37,
@@ -23,10 +23,11 @@
     "3C.2": 4,
     "3C.3": 17,
     "3C.4": 14,
-    "3D.0": 4
+    "3D.0": 4,
+    "3D.1": 6
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 81,
+  "pendingImplementation": 75,
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
     "Windows x64 stable 2026.12.12"
@@ -1143,50 +1144,58 @@
     "--video-multistreams": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3D.1",
+      "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 HLS fixture",
+      "evidence": [
+        "YTDLP-MULTISTREAM-CONTRACT.md"
+      ],
+      "limits": "Two video and two ordered audio streams. Other containers and track disposition evidence remain separate."
     },
     "--no-video-multistreams": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.1",
+      "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-MULTISTREAM-CONTRACT.md"
+      ],
+      "limits": "Verification counts actual streams. Native fixture and individual polarity evidence are distinct."
     },
     "--audio-multistreams": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3D.1",
+      "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64; 2026.12.12 HLS fixture",
+      "evidence": [
+        "YTDLP-MULTISTREAM-CONTRACT.md"
+      ],
+      "limits": "Two video and two ordered audio streams. Other containers and track disposition evidence remain separate."
     },
     "--no-audio-multistreams": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.1",
+      "values": "Explicit bounded video-only and audio-only selector combinations for one MKV file",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-MULTISTREAM-CONTRACT.md"
+      ],
+      "limits": "Verification counts actual streams. Native fixture and individual polarity evidence are distinct."
     },
     "--prefer-free-formats": {
       "targetRoute": "Typed",
@@ -1219,14 +1228,16 @@
     "--check-formats": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.1",
+      "values": "Explicit native selected checks or opt-out",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-FORMAT-PROBING.md"
+      ],
+      "limits": "Bounded intent. Comparative request counts, delayed origins and full format catalog checks remain separate."
     },
     "--check-all-formats": {
       "targetRoute": "Typed",
@@ -1243,14 +1254,16 @@
     "--no-check-formats": {
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-integration",
+      "stage": "3D.1",
+      "values": "Explicit native selected checks or opt-out",
+      "context": "Windows VOD",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "evidence": [
+        "YTDLP-FORMAT-PROBING.md"
+      ],
+      "limits": "Bounded intent. Comparative request counts, delayed origins and full format catalog checks remain separate."
     },
     "--list-formats": {
       "targetRoute": "Local",

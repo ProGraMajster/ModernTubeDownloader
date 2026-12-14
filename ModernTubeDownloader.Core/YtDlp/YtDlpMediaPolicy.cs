@@ -28,6 +28,9 @@ public static partial class YtDlpMediaPolicy
         new Dictionary<string, YtDlpOptionPolicy>(StringComparer.Ordinal)
         {
             ["--format"] = TextPolicy(),
+            ["--video-multistreams"] = FlagPolicy("multiple-video"), ["--no-video-multistreams"] = FlagPolicy("multiple-video"),
+            ["--audio-multistreams"] = FlagPolicy("multiple-audio"), ["--no-audio-multistreams"] = FlagPolicy("multiple-audio"),
+            ["--check-formats"] = FlagPolicy("availability"), ["--no-check-formats"] = FlagPolicy("availability"),
             ["--format-sort"] = new([YtDlpArgumentKind.Text], contexts, Repeatable: true),
             ["--format-sort-reset"] = new([], contexts, Repeatable: true),
             ["--format-sort-force"] = new([], contexts, ChoiceGroup: "force"),
@@ -90,7 +93,8 @@ public static partial class YtDlpMediaPolicy
             {
                 YtDlpFormatMode.Mtd => format is not null,
                 YtDlpFormatMode.FormatId => format is null or { Length: > 80 } || !FormatId().IsMatch(format),
-                _ => format is null or { Length: > 240 } || !Selection().IsMatch(format) ||
+                _ => format is null or { Length: > 240 } ||
+                    !(intent.Workflow?.Streams?.Multiple == true ? MultiSelection().IsMatch(format) : Selection().IsMatch(format)) ||
                     format.Split('/', '+').Any(term => term.Split('[', 2)[0].TrimEnd('*') is "all" or "mergeall")
             }) throw new ArgumentException("MediaOptions.InvalidFormat");
         if (intent.Mode != YtDlpFormatMode.Native && (sorting is not null || intent.ForceSort is not null || intent.PreferFree is not null))
@@ -112,6 +116,16 @@ public static partial class YtDlpMediaPolicy
             throw new ArgumentException("MediaOptions.QualityForCodec");
         var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality,
             Postprocess = YtDlpPostprocessPolicy.Freeze(intent.Postprocess), Workflow = YtDlpWorkflowIntent.Freeze(intent.Workflow) };
+        if (normalized.Workflow?.Streams is { Multiple: true } topology)
+        {
+            if (intent.Mode != YtDlpFormatMode.Native || format is null || intent.Merge != YtDlpMediaContainer.Mkv ||
+                intent.Audio is not null || intent.Remux is not null || intent.Recode is not null ||
+                normalized.Postprocess?.SplitChapters == true || normalized.Postprocess?.RemoveChapters is not (null or "off"))
+                throw new ArgumentException("MediaOptions.StreamTopology");
+            var expected = YtDlpStreamIntent.Expected(format);
+            if ((expected.Video > 1) != (topology.Video == true) || (expected.Audio > 1) != (topology.Audio == true))
+                throw new ArgumentException("MediaOptions.StreamTopology");
+        }
         if (normalized.Postprocess?.SplitChapters == true && (normalized.Output is null || normalized.Audio is not null ||
             normalized.Remux is not null)) throw new ArgumentException("PostOptions.ChapterConflict");
         if (intent.Postprocess?.EmbedCover == true && intent.Output?.AllThumbnails == true)
@@ -133,6 +147,13 @@ public static partial class YtDlpMediaPolicy
             _ => intent.Format
         };
         if (selector is not null) input.Add(Text("--format", selector));
+        if (intent.Workflow?.Streams is { } topology)
+        {
+            AddChoice(topology.Video, "--video-multistreams", "--no-video-multistreams");
+            AddChoice(topology.Audio, "--audio-multistreams", "--no-audio-multistreams");
+            if (topology.Availability is { } availability)
+                input.Add(Toggle(availability == YtDlpFormatAvailability.Selected ? "--check-formats" : "--no-check-formats"));
+        }
         foreach (var step in intent.SortProgram?.Split(';', StringSplitOptions.TrimEntries) ?? [])
             input.Add(step == "reset" ? Toggle("--format-sort-reset") : Text("--format-sort", step));
         if (intent.ForceSort is { } force) input.Add(Toggle(force ? "--format-sort-force" : "--no-format-sort-force"));
@@ -217,6 +238,8 @@ public static partial class YtDlpMediaPolicy
     private static partial Regex FormatId();
     [GeneratedRegex(@"\A" + Term + "(?:\\+" + Term + ")?(?:/" + Term + "(?:\\+" + Term + ")?)*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Selection();
+    [GeneratedRegex(@"\A" + Term + @"(?:\+" + Term + @"){1,7}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex MultiSelection();
     [GeneratedRegex(@"\A\+?(?:res|width|height|fps|br|tbr|vbr|abr|asr|channels|vcodec|acodec|codec|hdr|lang|quality|ext|vext|aext|size|filesize|fs_approx|proto|source|id|hasvid|hasaud|ie_pref)(?:[:~][a-zA-Z0-9._-]{1,20})?\z", RegexOptions.CultureInvariant)]
     private static partial Regex SortField();
     [GeneratedRegex(@"\A(?:[0-9](?:\.[0-9]{1,2})?|10(?:\.0{1,2})?|[0-9]{2,4}K)\z", RegexOptions.CultureInvariant)]

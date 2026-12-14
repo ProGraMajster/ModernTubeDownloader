@@ -60,7 +60,8 @@ public sealed class DownloadJobExecutor(
         var savedMedia = optionSnapshot?.Media;
         var transfer = savedMedia?.Workflow?.Transfer;
         var network = savedMedia?.Workflow?.Network;
-        var media = savedMedia is not null && transfer is null && network is null && savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
+        var media = savedMedia is not null && transfer is null && network is null && savedMedia.Workflow?.Streams is null &&
+            savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
             ? null : savedMedia;
         var typedOutput = media?.Output;
         var archiveIntent = savedMedia?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled } savedArchive ? savedArchive : null;
@@ -373,7 +374,10 @@ public sealed class DownloadJobExecutor(
 
             var keepSubtitleSidecars = subtitleFiles.Count > 0 &&
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
-            var usesJournal = typedOutput is not null || archiveReceipt is not null || partial && optionSnapshot is { SchemaVersion: 6 };
+            if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
+                await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
+            var usesJournal = typedOutput is not null || archiveReceipt is not null || media?.Workflow?.Streams?.Multiple == true ||
+                partial && optionSnapshot is { SchemaVersion: 6 };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
             if (usesJournal)
@@ -566,6 +570,14 @@ public sealed class DownloadJobExecutor(
             throw new InvalidDataException("MediaOptions.InvalidArtifact");
         if (intent.Audio is { } audio && !MatchesAudioFormat(audio, extension, probe))
             throw new InvalidDataException("MediaOptions.InvalidArtifact");
+        if (intent.Workflow?.Streams?.Multiple == true)
+        {
+            var (video, audioCount) = YtDlpStreamIntent.Expected(intent.Format!);
+            if (extension != "mkv" || !probe.FormatName.Split(',').Contains("matroska") ||
+                probe.Topology.Count(stream => stream.Kind == MediaStreamKind.Video) != video ||
+                probe.Topology.Count(stream => stream.Kind == MediaStreamKind.Audio) != audioCount)
+                throw new InvalidDataException("MediaOptions.StreamTopology");
+        }
         return extension;
     }
 

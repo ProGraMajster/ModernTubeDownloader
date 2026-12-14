@@ -43,6 +43,8 @@ public static partial class YtDlpPostprocessPolicy
 
     public static void ValidateJob(YtDlpMediaIntent? media, MediaTimeRange? range, SubtitleOptions? subtitles, SponsorBlockOptions? sponsor)
     {
+        if (media?.Workflow?.Streams?.Multiple == true && (range?.Mode == MediaRangeMode.Custom || sponsor?.Mode == SponsorBlockMode.Remove))
+            throw new ArgumentException("MediaOptions.StreamTopology");
         if (media?.Postprocess is not { } post) return;
         var target = media.Recode ?? media.Remux ?? media.Merge;
         if (post is { EmbedMetadata: true } or { EmbedChapters: true } or { EmbedCover: true } &&
