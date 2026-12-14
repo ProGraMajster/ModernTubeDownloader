@@ -13,14 +13,14 @@ internal sealed partial class AlphaForm : Form
     private readonly PageHost host = new();
     private readonly PictureBox icon = new() { SizeMode = PictureBoxSizeMode.Zoom };
     private readonly Label brand = new() { Text = "ModernTubeDownloader" };
-    private readonly Label edition = new() { Text = "Android Alpha  ·  0.1.0-alpha.1" };
+    private readonly Label edition = new() { Text = "Android Alpha  ·  0.1.0-alpha.2" };
     private readonly Button[] tabs = new Button[4];
     private readonly SKBitmap? logo;
     private readonly CancellationTokenSource lifetime = new();
     private readonly ConditionalWeakTable<Control, TextSize> fontSizes = new();
     private float textScale = 1;
     private AlphaTab tab;
-    private bool light, polish, details, diagnostics;
+    private bool light, polish, details, diagnostics, formatPicker, collectionDiagnostic;
     private string draft = "";
 
     internal AlphaForm(AlphaApplication application)
@@ -51,7 +51,9 @@ internal sealed partial class AlphaForm : Form
         root.SizeChanged += (_, _) => ArrangeShell();
         Closing += (_, args) =>
         {
-            if (details) { args.Cancel = true; Navigate(AlphaTab.Home); }
+            if (formatPicker) { args.Cancel = true; ShowSetup(); }
+            else if (collectionDiagnostic) { args.Cancel = true; ShowDiagnostics(); }
+            else if (details) { args.Cancel = true; Navigate(AlphaTab.Home); }
             else if (diagnostics) { args.Cancel = true; Navigate(AlphaTab.Settings); }
             else if (tab != AlphaTab.Home) { args.Cancel = true; Navigate(AlphaTab.Home); }
             else if (AndroidWindowKit.Current.ActivityTracker.CurrentActivity is { } activity)
@@ -61,6 +63,7 @@ internal sealed partial class AlphaForm : Form
             }
         };
         application.HostChanged += OnHostChanged;
+        application.Runtime.Changed += OnRuntimeChanged;
         ApplyTheme();
         Navigate(tab);
     }
@@ -75,6 +78,7 @@ internal sealed partial class AlphaForm : Form
         }
         ArrangeShell();
         if (diagnostics) RefreshDiagnostics();
+        RefreshRuntimeView();
     }
 
     private void ResizeText(Control control)
@@ -87,7 +91,7 @@ internal sealed partial class AlphaForm : Form
     private void Navigate(AlphaTab destination)
     {
         tab = destination;
-        details = diagnostics = false;
+        details = diagnostics = formatPicker = collectionDiagnostic = false;
         application.State.Save(light, polish, tab);
         Replace(() => destination switch
         {
@@ -102,11 +106,14 @@ internal sealed partial class AlphaForm : Form
     private void Replace(Func<Control> create)
     {
         diagnosticText = null;
+        renderRuntime = null;
+        ReleaseThumbnail();
         var old = host.Page;
         var view = create();
         host.Page = new ContentPage { Content = view };
         ResizeText(view);
         old?.Dispose();
+        RefreshRuntimeView();
     }
 
     private void ApplyTheme()
@@ -123,27 +130,31 @@ internal sealed partial class AlphaForm : Form
         var width = root.ClientSize.Width;
         var height = root.ClientSize.Height;
         var wide = width >= 600 && height < 490;
-        var nav = wide ? 128 : 64;
-        var headerHeight = wide ? 62 : 74;
+        var nav = wide ? 120 : 56;
+        var headerHeight = 58;
         header.SetBounds(0, 0, width, headerHeight);
         footer.SetBounds(wide ? width - nav : 0, wide ? headerHeight : height - nav, wide ? nav : width, wide ? height - headerHeight : nav);
         host.SetBounds(0, headerHeight, Math.Max(0, width - (wide ? nav : 0)), Math.Max(0, height - headerHeight - (wide ? 0 : nav)));
-        icon.SetBounds(16, 11, 42, 42);
+        icon.SetBounds(14, 9, 38, 38);
         brand.Font = FontFor(15, true);
-        brand.SetBounds(69, 8, Math.Max(0, width - 81), 27);
+        brand.SetBounds(61, 4, Math.Max(0, width - 75), 27);
         edition.Font = FontFor(10);
-        edition.SetBounds(69, 34, Math.Max(0, width - 81), 20);
+        edition.SetBounds(61, 30, Math.Max(0, width - 75), 19);
         var labels = new[] { L("Home", "Start"), L("Downloads", "Pobrane"), L("History", "Historia"), L("Settings", "Ustawienia") };
+        string[] symbols = ["⌂", "↓", "◷", "⚙"];
         for (var index = 0; index < tabs.Length; index++)
         {
             var button = tabs[index];
-            button.Text = labels[index];
+            button.Text = $"{symbols[index]} {labels[index]}";
             button.AccessibleName = labels[index];
             StyleButton(button, index == (int)tab);
+            button.Style.Border.Width = button.StyleHover.Border.Width = button.StylePressed.Border.Width = 0;
+            button.Style.Border.Color = button.StyleHover.Border.Color = button.StylePressed.Border.Color = SKColors.Transparent;
+            if (index != (int)tab) button.Style.BackgroundColor = Surface;
             var start = index * width / tabs.Length;
             var end = (index + 1) * width / tabs.Length;
             if (wide) button.SetBounds(7, 7 + index * 56, nav - 14, 48);
-            else button.SetBounds(start + 4, 6, Math.Max(0, end - start - 8), 49);
+            else button.SetBounds(start + 2, 4, Math.Max(0, end - start - 4), 46);
         }
     }
 
@@ -218,13 +229,14 @@ internal sealed partial class AlphaForm : Form
     {
         button.Font = FontFor(11, true);
         button.TextAlign = ContentAlignment.MiddleCenter;
+        button.BackColor = SKColors.Transparent;
         button.ForeColor = primary ? SKColors.White : Foreground;
         foreach (var style in new[] { button.Style, button.StyleHover, button.StyleFocused, button.StylePressed })
         {
             style.BackgroundBrush = null;
             style.BackgroundColor = primary ? Accent : Card;
             style.Border.Radius = 12;
-            style.Border.Color = Outline;
+            style.Border.Color = primary ? SKColors.Transparent : Outline;
             style.Border.Width = primary ? 0 : 1;
         }
         button.StyleFocused.Border.Color = primary ? SKColors.White : Accent;
@@ -237,6 +249,9 @@ internal sealed partial class AlphaForm : Form
         if (disposing)
         {
             application.HostChanged -= OnHostChanged;
+            application.Runtime.Changed -= OnRuntimeChanged;
+            renderRuntime = null;
+            ReleaseThumbnail();
             languageMenu?.Dispose();
             lifetime.Cancel();
             lifetime.Dispose();

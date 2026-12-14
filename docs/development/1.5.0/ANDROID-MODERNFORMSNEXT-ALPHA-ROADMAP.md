@@ -5,8 +5,8 @@ The first experimental Android app targets ModernFormsNext 1.12.1 and its native
 | Alpha | Work and existing issue | Acceptance |
 |---|---|---|
 | A | Minimal native MFN 1.12.1 host, lifecycle and smoke instrumentation. #124, #133 | Build an independently versioned APK. Launch a real MFN screen and recover state after Activity recreation. Exercise input, Back, IME visibility, insets, font scale and navigation. Use an emulator first and label physical evidence separately. |
-| B | Integrate the Runtime PoC boundaries into the Alpha's native adapter. #131 | Confirm package identity, licenses, hashes, active ABI/API, isolated child ownership, local offline fixtures and verified small HTTPS outputs. Link qualified PoC results and record Alpha-specific differences. |
-| C | First Local UI and persistent queue. #130, #132, #133 | Share models, catalog, option rules, validation, format selection and metadata through ModernTubeDownloader.Core. Prove add/analyze/download/progress/cancel/open with one on-device queue and an explicit Local target. |
+| B | Standalone Local Mode UI backed by the Android runtime shared with the diagnostic PoC. #130, #131, #133 | Analyze HTTPS media, select formats, display real progress, verify with FFprobe and open/share. Qualify runtime fixtures, process lifetime and the exact signed APKs by ABI. |
+| C | Persistent local queue and recovery contract. #130, #132, #133 | Persist job and option snapshots and an explicit Local target. Prove ordered admission, interruption recovery, cancellation and idempotent output publication with the Alpha B adapter. |
 | D | History, presets, background execution and public storage. #132 | Reuse portable projections and preset validation. Integrate OS scheduling, notifications, SAF or MediaStore publication, persisted grants, resumed process state, low disk, and duplicate-proof output and History. |
 | E | Optional Remote Mode. #125, #120, #121 | Pair to trusted TLS, show the PC target and capabilities, reconnect idempotently and honor revocation. Test with PC sleep/offline while Local continues independently. |
 | F | Independent packaging, distribution and accessibility qualification. #134 | Qualify exact APK/AAB, 4 KiB and real 16 KiB hosts, upgrades, storage providers, physical TalkBack and recovery. Evaluate future MFN 2.0 migration for mobile and Windows independently after that version is ready. |
@@ -14,6 +14,8 @@ The first experimental Android app targets ModernFormsNext 1.12.1 and its native
 Alpha A can start after the host and shared contract decisions. It can proceed alongside residual Windows Stage 3E issues. Alpha B can integrate after the host seam exists and the package/dependency limits have been agreed. Alpha C joins B with the shared queue contract. D depends on C. E depends on A and the trusted Remote API. F depends on the independently qualified Local and Remote tracks included in the mobile candidate.
 
 Alpha A now has a signed ModernFormsNext 1.12.1 UI package running on x86_64 API 34 with 4 KiB pages. The separate ARM64 APK passed signature and single-ABI inspection. Physical interaction and actual 16 KiB execution remain separate gates. The HarfBuzzSharp native dependency misses static 16 KiB ELF alignment on both ABIs. This supports beginning Alpha B adapter integration without qualifying public Android packaging. The 47 remaining Windows yt-dlp groups continue on the desktop track. [Alpha A report](ANDROID-ALPHA-A-REPORT.md)
+
+Alpha B connects the ModernFormsNext host to the shared Android runtime and adds one process-owned local operation. Alpha C should define the persisted request and result schema, add transactional admission and test interruption recovery on the shared adapter before expanding scheduling or public storage. Physical ARM64 and actual 16 KiB execution remain qualification gates for Android distribution. [Alpha B report](ANDROID-ALPHA-B-REPORT.md)
 
 ## Host and framework boundary
 

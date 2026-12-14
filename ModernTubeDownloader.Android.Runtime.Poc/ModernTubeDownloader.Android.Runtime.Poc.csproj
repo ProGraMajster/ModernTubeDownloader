@@ -4,8 +4,6 @@
     <OutputType>Exe</OutputType>
     <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
-    <PocAbi Condition="'$(RuntimeIdentifier)' == 'android-arm64'">arm64-v8a</PocAbi>
-    <PocAbi Condition="'$(RuntimeIdentifier)' == 'android-x64'">x86_64</PocAbi>
     <ApplicationId>com.programajster.moderntubedownloader.runtimepoc</ApplicationId>
     <ApplicationTitle>MTD Runtime PoC</ApplicationTitle>
     <ApplicationVersion>1</ApplicationVersion>
@@ -16,18 +14,10 @@
     <PublishReadyToRun>false</PublishReadyToRun>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <PocPreparedRuntime Condition="'$(PocPreparedRuntime)' == ''">$(MSBuildProjectDirectory)/obj/poc-runtime</PocPreparedRuntime>
     <DefineConstants Condition="'$(RuntimeIdentifier)' == 'android-x64'">$(DefineConstants);POC_EMULATOR</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../ModernTubeDownloader.Core/ModernTubeDownloader.Core.csproj" />
-    <AndroidAsset Include="$(PocPreparedRuntime)/$(PocAbi)/assets/*">
-      <Link>%(Filename)%(Extension)</Link>
-    </AndroidAsset>
-    <AndroidNativeLibrary Include="$(PocPreparedRuntime)/$(PocAbi)/lib/$(PocAbi)/*.so" />
+    <ProjectReference Include="../ModernTubeDownloader.Android.Runtime/ModernTubeDownloader.Android.Runtime.csproj" />
   </ItemGroup>
-  <Target Name="RequirePreparedPocRuntime" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(PocAbi)' == ''" Text="The PoC accepts only android-arm64 and android-x64." />
-    <Error Condition="!Exists('$(PocPreparedRuntime)/$(PocAbi)/assets/runtime.json')" Text="Prepare the pinned PoC runtime with scripts/Prepare-AndroidRuntimePoc.py before building its APK." />
-  </Target>
+  <Import Project="../ModernTubeDownloader.Android.Runtime/RuntimePackaging.targets" />
 </Project>

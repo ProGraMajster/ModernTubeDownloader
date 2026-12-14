@@ -30,6 +30,14 @@ internal sealed partial class AlphaForm
         page.Add(progress, 22);
         page.AddPair(run, export, 51);
         page.Add(result, 50);
+        var collection = ActionButton(L("CollectionView benchmark", "Pomiar CollectionView"), "CollectionBenchmark");
+        collection.Click += (_, _) =>
+        {
+            diagnostics = false;
+            collectionDiagnostic = true;
+            Replace(() => new AlphaHistory(this));
+        };
+        page.Add(collection, 45);
         return page;
     }
 
@@ -61,7 +69,9 @@ internal sealed partial class AlphaForm
             $"Safe insets {window?.Insets}",
             $"Lifecycle {snapshot.ActivityState} · host {snapshot.HostGeneration}",
             $"Attached {snapshot.Attached} · visible {window?.Visible}",
-            $"Dispatcher main thread {backend.Dispatcher.CheckAccess()} · paints {window?.PaintCount}");
+            $"Dispatcher main thread {backend.Dispatcher.CheckAccess()} · paints {window?.PaintCount}",
+            RuntimeSummary(Runtime.Snapshot),
+            "Runtime events · " + string.Join(", ", Runtime.Diagnostics.TakeLast(12).Select(entry => entry.Code)));
     }
 
     private async Task RunDispatcherTestAsync(Button trigger, ProgressBar progress, Label result)

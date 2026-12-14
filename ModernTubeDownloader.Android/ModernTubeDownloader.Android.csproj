@@ -3,15 +3,15 @@
     <TargetFramework>net11.0-android</TargetFramework>
     <OutputType>Exe</OutputType>
     <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
-    <RuntimeIdentifiers Condition="'$(RuntimeIdentifier)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
     <ApplicationId>com.programajster.moderntubedownloader.android.alpha</ApplicationId>
     <ApplicationTitle>ModernTubeDownloader</ApplicationTitle>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.0-alpha.1</ApplicationDisplayVersion>
-    <Version>0.1.0-alpha.1</Version>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0-alpha.2</ApplicationDisplayVersion>
+    <Version>0.1.0-alpha.2</Version>
     <AssemblyVersion>0.1.0.0</AssemblyVersion>
     <FileVersion>0.1.0.0</FileVersion>
-    <InformationalVersion>0.1.0-alpha.1</InformationalVersion>
+    <InformationalVersion>0.1.0-alpha.2</InformationalVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <PublishTrimmed>false</PublishTrimmed>
@@ -22,10 +22,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Remove="Android.Widget" />
-    <ProjectReference Include="../ModernTubeDownloader.Core/ModernTubeDownloader.Core.csproj" />
+    <ProjectReference Include="../ModernTubeDownloader.Android.Runtime/ModernTubeDownloader.Android.Runtime.csproj" />
     <PackageReference Include="ModernFormsNext" Version="[$(ModernFormsNextVersion)]" />
     <PackageReference Include="ModernFormsNext.WindowKit.Backend.Android" Version="[$(ModernFormsNextVersion)]" />
     <AssemblyMetadata Include="ModernFormsNextNuGetVersion" Value="$(ModernFormsNextVersion)" />
     <AndroidResource Include="../ModernTubeDownloader/Assets/AppIcon.png" Link="Resources/drawable-nodpi/mtd_icon.png" />
   </ItemGroup>
+  <Import Project="../ModernTubeDownloader.Android.Runtime/RuntimePackaging.targets" />
 </Project>

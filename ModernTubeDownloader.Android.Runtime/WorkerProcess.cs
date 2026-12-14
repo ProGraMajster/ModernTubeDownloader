@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Java.Lang;
 
-namespace ModernTubeDownloader.Android.Runtime.Poc;
+namespace ModernTubeDownloader.Android.Runtime;
 
 internal sealed record WorkerRequest(string Operation, string? Url = null, string? Fixture = null,
     IReadOnlyList<string>? Options = null);

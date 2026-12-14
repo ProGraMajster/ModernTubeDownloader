@@ -6,201 +6,95 @@ using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 
-namespace ModernTubeDownloader.Android.Runtime.Poc;
+namespace ModernTubeDownloader.Android.Runtime;
 
-internal sealed record Artifact(string Directory, string Name, long Bytes, JsonElement Probe, string[] Subtitles);
-internal sealed record DiagnosticRow(string Time, string Code, JsonElement? Measurements = null, string? Reason = null);
+public enum RuntimeOperation { None, Initialize, Analyze, Download, Diagnostic }
+public enum RuntimeStage { Idle, Preparing, Analyzing, Downloading, Merging, Converting, Processing, Verifying, Diagnostic, Complete, Cancelled, TimedOut, Failed }
+public sealed record RuntimeTransfer(long Bytes, long? Total, double? BytesPerSecond, double? SecondsRemaining)
+{
+    public int? Percent => Total is > 0 ? (int)Math.Clamp(Bytes * 100d / Total.Value, 0, 100) : null;
+}
 
-internal sealed class PocSession(Context context)
+public sealed record RuntimeArtifact(string Directory, string Name, long Bytes, JsonElement Probe, string[] Subtitles);
+public sealed record DiagnosticRow(string Time, string Code, JsonElement? Measurements = null, string? Reason = null);
+public sealed record RuntimeSnapshot(int Id = 0, RuntimeOperation Operation = RuntimeOperation.None,
+    RuntimeStage Stage = RuntimeStage.Idle, bool Busy = false, string? Error = null, string SourceHost = "",
+    string? Title = null, VideoMetadata? Metadata = null, RuntimeTransfer? Transfer = null,
+    RuntimeArtifact? Output = null, JsonElement? Versions = null, string? Abi = null)
+{
+    public bool Ready => Versions is not null;
+}
+
+public sealed partial class RuntimeSession(Context context)
 {
     private readonly Context application = context.ApplicationContext!;
     private readonly Queue<DiagnosticRow> log = new();
     private readonly object logGate = new();
+    private readonly object admission = new();
+    private RuntimeSnapshot snapshot = new();
     private RuntimePackage? package;
     private WorkerProcess? worker;
     private YtDlpRuntimeIdentity? runtimeIdentity;
     private CancellationTokenSource? active;
+    private int nextOperation;
     private string? analyzedUrl;
-    internal event Action? Changed;
-    internal string Url { get; set; } = "";
-    internal string SelectedFormat { get; set; } = "";
-    internal bool EmbedSubtitles { get; set; }
-    internal bool Busy => active is not null;
-    internal string Status { get; private set; } = "Checking packaged runtime";
-    internal int Progress { get; private set; }
-    internal string Speed { get; private set; } = "";
-    internal JsonElement? Versions { get; private set; }
-    internal string? Abi => package?.Manifest.Abi;
-    internal VideoMetadata? Metadata { get; private set; }
-    internal Artifact? Output { get; private set; }
 
-    internal IReadOnlyList<DiagnosticRow> Diagnostics
+    public event Action? Changed;
+    public RuntimeSnapshot Snapshot => Volatile.Read(ref snapshot);
+
+    public IReadOnlyList<DiagnosticRow> Diagnostics
     {
         get { lock (logGate) return log.ToArray(); }
     }
 
-    internal Task InitializeAsync() => PerformAsync("Checking packaged runtime", async token => await ReadyAsync(token));
+    public Task InitializeAsync() => PerformAsync(RuntimeOperation.Initialize, "", ReadyAsync);
 
-    internal Task AnalyzeAsync() => PerformAsync("Analyzing source", async token =>
+    public Task AnalyzeAsync(string address) => PerformAsync(RuntimeOperation.Analyze, Host(address), async token =>
     {
-        var source = ValidateUrl(Url);
         analyzedUrl = null;
-        Metadata = null;
-        SelectedFormat = "";
+        var source = ValidateUrl(address);
         var metadata = await AnalyzeSourceAsync(source, null, token);
         analyzedUrl = source;
-        Metadata = metadata;
+        Publish(Snapshot with { Metadata = metadata });
         Record("METADATA_READY", JsonSerializer.SerializeToElement(new { formats = metadata.Formats.Count }));
     });
 
-    internal Task DownloadAsync(bool audio) => PerformAsync(audio ? "Downloading audio" : "Downloading video", async token =>
-    {
-        var source = ValidateUrl(Url);
-        var metadata = Metadata;
-        if (metadata is null || analyzedUrl != source)
-            throw new InvalidOperationException("ANALYZE_SOURCE_FIRST");
-        Output = await DownloadSourceAsync(metadata, source, null, audio, SelectedFormat, EmbedSubtitles, token);
-    });
-
-    internal Task CheckHttpsAsync() => PerformAsync("Verifying HTTPS peer", async token =>
-    {
-        await ReadyAsync(token);
-        await RunAsync(new("https"), token);
-    });
-
-    internal Task FixtureSuiteAsync() => PerformAsync("Running on-device fixture", async token =>
-    {
-        await ReadyAsync(token);
-        var metadata = await AnalyzeSourceAsync(null, "media", token);
-        if (!metadata.Title.Contains("gęślą", StringComparison.Ordinal) || metadata.Formats.Count < 2)
-            throw new InvalidDataException("FIXTURE_METADATA_INVALID");
-        Record("FIXTURE_METADATA_UNICODE");
-        var exact = metadata.Formats.First(format => format.HasVideo && !format.HasAudio).Id;
-        var video = await DownloadSourceAsync(metadata, null, "media", false, exact, false, token);
-        RequireCodec(video, "video", "h264");
-        RequireContainer(video, "mp4");
-        if (StreamTypes(video).Contains("audio")) throw new InvalidDataException("FIXTURE_VIDEO_FORMAT");
-        Record("FIXTURE_EXACT_VIDEO");
-
-        var merged = await DownloadSourceAsync(metadata, null, "media", false, "", false, token);
-        RequireCodec(merged, "video", "h264");
-        RequireCodec(merged, "audio", "aac");
-        RequireContainer(merged, "mp4");
-        Record("FIXTURE_MP4_MERGE");
-
-        var combined = await AnalyzeSourceAsync(null, "combined", token);
-        if (!combined.Formats.Any(format => format.HasAudio && format.HasVideo))
-            throw new InvalidDataException("FIXTURE_MUXED_INPUT_MISSING");
-        var audio = await DownloadSourceAsync(combined, null, "combined", true, "", false, token);
-        RequireCodec(audio, "audio", "aac");
-        if (StreamTypes(audio).Contains("video")) throw new InvalidDataException("FIXTURE_AUDIO_FORMAT");
-        Record("FIXTURE_EXTRACT_AUDIO");
-
-        var subtitled = await DownloadSourceAsync(metadata, null, "media", false, "", true, token);
-        RequireCodec(subtitled, "subtitle", "subrip");
-        RequireContainer(subtitled, "matroska");
-        if (subtitled.Subtitles is not ["media.en.srt"] ||
-            !File.ReadAllText(Path.Combine(subtitled.Directory, subtitled.Subtitles[0])).Contains("Zażółć", StringComparison.Ordinal))
-            throw new InvalidDataException("FIXTURE_SUBTITLE_CONVERSION");
-        Output = subtitled;
-        Record("FIXTURE_MKV_CONVERSION_EMBEDDING");
-
-        var cancelledDirectory = NewDirectory("operations");
-        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token))
+    public Task DownloadAsync(string address, VideoMetadata expected, bool audio, string selected, bool subtitles) =>
+        PerformAsync(RuntimeOperation.Download, Host(address), async token =>
         {
-            cancellation.CancelAfter(TimeSpan.FromSeconds(15));
-            var sawTransfer = false;
-            try
-            {
-                await worker!.RunAsync(new("download", Fixture: "slow"), cancelledDirectory, row =>
-                {
-                    if (row.GetProperty("event").GetString() != "progress" ||
-                        !row.TryGetProperty("downloaded", out var bytes) || bytes.ValueKind != JsonValueKind.Number ||
-                        !bytes.TryGetInt64(out var count) || count == 0 || Number(row, "speed") <= 0) return;
-                    sawTransfer = true;
-                    Record("FIXTURE_TRANSFER_PROGRESS", row.Clone());
-                    cancellation.Cancel();
-                }, cancellation.Token);
-                throw new InvalidOperationException("FIXTURE_CANCEL_COMPLETED");
-            }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested && sawTransfer)
-            {
-                if (File.Exists(Path.Combine(cancelledDirectory, "media.mp4")))
-                    throw new InvalidDataException("FIXTURE_CANCEL_PUBLISHED");
-                Record("FIXTURE_CANCEL_AND_REAP");
-            }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            {
-                throw new TimeoutException("FIXTURE_NO_TRANSFER_PROGRESS");
-            }
-        }
-        _ = await AnalyzeSourceAsync(null, "media", token);
-        Record("FIXTURE_REUSE_AFTER_CANCEL");
-        Record("FIXTURE_PASS");
-    });
+            var source = ValidateUrl(address);
+            if (!ReferenceEquals(Snapshot.Metadata, expected) || analyzedUrl != source)
+                throw new InvalidOperationException("ANALYZE_SOURCE_FIRST");
+            var output = await DownloadSourceAsync(expected, source, null, audio, selected, subtitles, token);
+            Publish(Snapshot with { Output = output });
+        });
 
-    internal void Cancel() => active?.Cancel();
-
-    internal Task WorkerLifetimeSuiteAsync() => PerformAsync("Running worker lifetime fixtures", async token =>
+    public static bool IsSupportedSource(string address)
     {
-        await ReadyAsync(token);
-        var metadata = await AnalyzeSourceAsync(null, "delayed", token);
-        if (metadata.Formats.Count < 2) throw new InvalidDataException("LIFETIME_ANALYSIS_FORMATS");
-        Record("LIFETIME_LONG_ANALYSIS_PASS");
+        try { _ = ValidateUrl(address); return true; }
+        catch (ArgumentException) { return false; }
+    }
 
-        var transfer = NewDirectory("operations");
-        var observed = false;
-        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token))
-        {
-            try
-            {
-                await RunAsync(new("download", Fixture: "slow"), cancellation.Token, row =>
-                {
-                    if (row.GetProperty("event").GetString() != "progress" || Number(row, "downloaded") < 8 * 1024 * 1024) return;
-                    observed = true;
-                    cancellation.Cancel();
-                }, transfer, TimeSpan.FromSeconds(25));
-            }
-            catch (OperationCanceledException) when (observed && !token.IsCancellationRequested) { }
-        }
-        if (!observed || File.Exists(Path.Combine(transfer, "media.mp4")))
-            throw new InvalidDataException("LIFETIME_TRANSFER_INVALID");
-        Record("LIFETIME_TRANSFER_CANCEL_PASS");
+    public bool HasAnalysisFor(string address) => IsSupportedSource(address) &&
+        string.Equals(Volatile.Read(ref analyzedUrl), ValidateUrl(address), StringComparison.Ordinal);
 
-        var ffmpeg = new WorkerRequest("lifecycle", Fixture: "ffmpeg");
-        await RunAsync(ffmpeg, token, timeout: TimeSpan.FromSeconds(80));
-        Record("LIFETIME_LONG_FFMPEG_PASS");
-        var childStarted = false;
-        var childCancelled = false;
-        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token))
-        {
-            try
-            {
-                await RunAsync(ffmpeg, cancellation.Token, row =>
-                {
-                    if (row.GetProperty("event").GetString() != "fixture-ffmpeg") return;
-                    childStarted = true;
-                    cancellation.CancelAfter(TimeSpan.FromSeconds(2));
-                });
-            }
-            catch (OperationCanceledException) when (childStarted && cancellation.IsCancellationRequested && !token.IsCancellationRequested)
-            { childCancelled = true; }
-        }
-        if (!childCancelled) throw new InvalidDataException("LIFETIME_FFMPEG_CANCEL_MISSING");
-        Record("LIFETIME_FFMPEG_CANCEL_PASS");
+    public static bool IsSelectableFormat(MediaFormat format) => SafeFormat(format.Id) &&
+        (!format.AdditionalData.TryGetValue("has_drm", out var drm) || drm.ValueKind != JsonValueKind.True) &&
+        format.Extension is "m4a" or "mkv" or "mp4" or "mp3" or "opus" or "webm" &&
+        (format.HasAudio || format.HasVideo || IsOpaqueDirect(format));
 
-        try
-        {
-            await RunAsync(new("lifecycle", Fixture: "wait"), token, timeout: TimeSpan.FromSeconds(2));
-            throw new InvalidDataException("LIFETIME_TIMEOUT_MISSING");
-        }
-        catch (TimeoutException error) when (error.Message == "WORKER_TIMEOUT") { }
-        Record("LIFETIME_TIMEOUT_PASS");
-        _ = await AnalyzeSourceAsync(null, "media", token);
-        Record("LIFETIME_FIXTURE_PASS");
-    });
+    public static bool HasVerifiedSubtitleRoute(VideoMetadata metadata) =>
+        SubtitleTrackReader.Read(metadata).Any(track => !track.IsAutomatic && track.LanguageCode == "en");
 
-    internal string Export()
+    public void Cancel(int id)
+    {
+        lock (admission)
+            if (Snapshot.Id == id) active?.Cancel();
+    }
+
+    private static string Host(string address) => Uri.TryCreate(address.Trim(), UriKind.Absolute, out var url) ? url.Host : "";
+
+    public string Export()
     {
         var directory = NewDirectory("reports");
         var path = Path.Combine(directory, "diagnostics.json");
@@ -208,50 +102,85 @@ internal sealed class PocSession(Context context)
         {
             device = global::Android.OS.Build.Model,
             api = (int)global::Android.OS.Build.VERSION.SdkInt,
-            abi = Abi,
+            abi = Snapshot.Abi,
             runtime = runtimeIdentity,
-            versions = Versions,
+            versions = Snapshot.Versions,
             events = Diagnostics,
-            output = Output is { } output ? new { output.Bytes, output.Probe, output.Subtitles } : null,
+            output = Snapshot.Output is { } output ? new { output.Bytes, output.Probe, output.Subtitles } : null,
         };
         File.WriteAllText(path, JsonSerializer.Serialize(report, RuntimePackage.Json));
         return path;
     }
 
-    private async Task PerformAsync(string status, Func<CancellationToken, Task> action)
+    private Task PerformAsync(RuntimeOperation operation, string sourceHost, Func<CancellationToken, Task> action)
     {
-        if (active is not null) return;
-        using var cancellation = new CancellationTokenSource();
-        active = cancellation;
-        Status = status;
-        Progress = 0;
-        Speed = "";
+        CancellationTokenSource cancellation;
+        int id;
+        lock (admission)
+        {
+            if (active is not null) return Task.CompletedTask;
+            active = cancellation = new CancellationTokenSource();
+            id = ++nextOperation;
+            Volatile.Write(ref snapshot, Snapshot with
+            {
+                Id = id, Operation = operation, Busy = true, Error = null, Transfer = null,
+                Stage = operation switch
+                {
+                    RuntimeOperation.Initialize => RuntimeStage.Preparing,
+                    RuntimeOperation.Analyze => RuntimeStage.Analyzing,
+                    RuntimeOperation.Download => RuntimeStage.Downloading,
+                    _ => RuntimeStage.Diagnostic
+                },
+                SourceHost = operation == RuntimeOperation.Initialize ? Snapshot.SourceHost : sourceHost,
+                Metadata = operation == RuntimeOperation.Analyze ? null : Snapshot.Metadata,
+                Output = operation == RuntimeOperation.Download ? null : Snapshot.Output,
+                Title = operation switch
+                {
+                    RuntimeOperation.Download => Snapshot.Metadata?.Title,
+                    RuntimeOperation.Analyze => sourceHost,
+                    _ => null
+                }
+            });
+        }
         Changed?.Invoke();
-        try
+        return Task.Run(async () =>
         {
-            await action(cancellation.Token);
-            Status = "Complete";
-            Progress = 100;
-        }
-        catch (OperationCanceledException)
-        {
-            Status = "Cancelled";
-            Record("CANCELLED");
-        }
-        catch (Exception exception)
-        {
-            var code = WorkerProcess.SafeCode(exception.Message);
-            if (code == "INVALID_CODE") code = WorkerProcess.SafeCode(exception.GetType().Name);
-            Status = $"Failed ({code})";
-            Record(code, reason: exception is TimeoutException
-                ? DiagnosticReason.TOOL_PROCESS_TIMEOUT : DiagnosticReason.TOOL_PROCESS_FAILED);
-        }
-        finally
-        {
-            active = null;
-            Speed = "";
-            Changed?.Invoke();
-        }
+            var terminal = RuntimeStage.Complete;
+            string? error = null;
+            try
+            {
+                await action(cancellation.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                terminal = RuntimeStage.Cancelled;
+                Record("CANCELLED");
+            }
+            catch (Exception exception)
+            {
+                terminal = exception is TimeoutException ? RuntimeStage.TimedOut : RuntimeStage.Failed;
+                error = WorkerProcess.SafeCode(exception.Message);
+                if (error == "INVALID_CODE") error = WorkerProcess.SafeCode(exception.GetType().Name);
+                Record(error, reason: exception is TimeoutException
+                    ? DiagnosticReason.TOOL_PROCESS_TIMEOUT : DiagnosticReason.TOOL_PROCESS_FAILED);
+            }
+            finally
+            {
+                lock (admission)
+                {
+                    cancellation.Dispose();
+                    Volatile.Write(ref snapshot, Snapshot with { Stage = terminal, Busy = false, Error = error });
+                    active = null;
+                }
+                Changed?.Invoke();
+            }
+        });
+    }
+
+    private void Publish(RuntimeSnapshot next)
+    {
+        Volatile.Write(ref snapshot, next);
+        Changed?.Invoke();
     }
 
     private async Task ReadyAsync(CancellationToken token)
@@ -275,11 +204,11 @@ internal sealed class PocSession(Context context)
             !package.Manifest.Ffmpeg.StartsWith(ffmpeg, StringComparison.Ordinal) ||
             found.GetProperty("ffprobe").GetString() != ffmpeg)
             throw new InvalidDataException("RUNTIME_VERSION_MISMATCH");
-        Versions = found;
         var api = (int)global::Android.OS.Build.VERSION.SdkInt;
         runtimeIdentity = new(package.Manifest.YtDlp, $"android-{package.Manifest.Abi}-cpython-{package.Manifest.Python}-api{api}",
             package.Fingerprint);
         Record("RUNTIME_READY", found);
+        Publish(Snapshot with { Versions = found, Abi = package.Manifest.Abi });
     }
 
     private async Task<VideoMetadata> AnalyzeSourceAsync(string? source, string? fixture, CancellationToken token)
@@ -295,14 +224,14 @@ internal sealed class PocSession(Context context)
         return metadata ?? throw new InvalidDataException("METADATA_MISSING");
     }
 
-    private async Task<Artifact> DownloadSourceAsync(VideoMetadata metadata, string? source, string? fixture,
+    private async Task<RuntimeArtifact> DownloadSourceAsync(VideoMetadata metadata, string? source, string? fixture,
         bool audio, string chosen, bool subtitles, CancellationToken token)
     {
         await ReadyAsync(token);
         MediaAvailabilityPolicy.EnsureDownloadable(metadata);
         var format = chosen;
         var opaque = metadata.Formats.Count == 1 && IsOpaqueDirect(metadata.Formats[0]) ? metadata.Formats[0] : null;
-        if (audio)
+        if (audio && format.Length == 0)
         {
             format = metadata.Formats.Any(item => item.HasAudio && !item.HasVideo)
                 ? FormatSelector.Select(metadata, QualityPreset.All.First(preset => preset.AudioOnly)).AudioFormatId!
@@ -314,6 +243,11 @@ internal sealed class PocSession(Context context)
             format = opaque?.Id ?? string.Join('+', FormatSelector.Select(metadata, QualityPreset.Find("best")).FormatIds);
         }
         if (format.Split('+').Any(id => !SafeFormat(id) || !metadata.Formats.Any(item => item.Id == id)))
+            throw new InvalidDataException("FORMAT_SELECTION_INVALID");
+        var selected = format.Split('+').Select(id => metadata.Formats.First(item => item.Id == id)).ToArray();
+        if (selected.Any(item => item.AdditionalData.TryGetValue("has_drm", out var drm) && drm.ValueKind == JsonValueKind.True) ||
+            (audio && (selected.Length != 1 || !selected[0].HasAudio && !IsOpaqueDirect(selected[0]))) ||
+            (!audio && !selected.Any(item => item.HasVideo || IsOpaqueDirect(item))))
             throw new InvalidDataException("FORMAT_SELECTION_INVALID");
         var options = new List<YtDlpOptionInput> { Text("--format", format) };
         if (audio) options.AddRange([new("--extract-audio", []), Text("--audio-format", "m4a")]);
@@ -332,13 +266,13 @@ internal sealed class PocSession(Context context)
         var argv = typed.Options.SelectMany(option =>
             new[] { option.Name }.Concat(option.Arguments.Select(argument => ((YtDlpArgument.Text)argument).Value))).ToArray();
         Record("MANAGED_ARGUMENTS", JsonSerializer.SerializeToElement(new { preview = typed.RedactedPreview() }));
-        Artifact? artifact = null;
+        RuntimeArtifact? artifact = null;
         var directory = NewDirectory("operations");
         await RunAsync(new("download", source, fixture, argv), token, row =>
         {
             if (row.GetProperty("event").GetString() != "artifact") return;
             var name = row.GetProperty("name").GetString()!;
-            if (!OutputProvider.ValidFile(name) || !File.Exists(Path.Combine(directory, name)))
+            if (!VerifiedOutputProvider.ValidFile(name) || !File.Exists(Path.Combine(directory, name)))
                 throw new InvalidDataException("INVALID_ARTIFACT");
             artifact = new(directory, name, row.GetProperty("bytes").GetInt64(), row.GetProperty("probe").Clone(),
                 row.GetProperty("subtitles").EnumerateArray().Select(value => value.GetString()!).ToArray());
@@ -346,10 +280,25 @@ internal sealed class PocSession(Context context)
         }, directory);
         var output = artifact ?? throw new InvalidDataException("ARTIFACT_MISSING");
         var streamTypes = StreamTypes(output).ToHashSet();
-        if (audio && (!streamTypes.Contains("audio") || streamTypes.Contains("video")))
-            throw new InvalidDataException("AUDIO_OUTPUT_NOT_VERIFIED");
-        if (subtitles && !audio && (!streamTypes.Contains("subtitle") || output.Subtitles.Length == 0))
-            throw new InvalidDataException("SUBTITLE_OUTPUT_NOT_VERIFIED");
+        var expectedExtension = audio ? "m4a" : subtitles ? "mkv" :
+            selected.Length > 1 ? "mp4" : selected[0].Extension;
+        if (output.Bytes <= 0 || new FileInfo(Path.Combine(output.Directory, output.Name)).Length != output.Bytes ||
+            Path.GetExtension(output.Name) != "." + expectedExtension)
+            throw new InvalidDataException("ARTIFACT_SIZE_OR_TYPE");
+        RequireContainer(output, expectedExtension switch { "m4a" => "mp4", "mkv" => "matroska", "opus" => "ogg", _ => expectedExtension });
+        if (audio)
+        {
+            if (streamTypes.Contains("video")) throw new InvalidDataException("AUDIO_OUTPUT_NOT_VERIFIED");
+            RequireCodec(output, "audio", "aac");
+        }
+        else if (!streamTypes.Contains("video") || (selected.Any(item => item.HasAudio) && !streamTypes.Contains("audio")))
+            throw new InvalidDataException("VIDEO_OUTPUT_NOT_VERIFIED");
+        if (subtitles && !audio)
+        {
+            if (output.Subtitles.Length == 0) throw new InvalidDataException("SUBTITLE_OUTPUT_NOT_VERIFIED");
+            RequireCodec(output, "subtitle", "subrip");
+        }
+        token.ThrowIfCancellationRequested();
         File.WriteAllText(Path.Combine(output.Directory, ".verified"), output.Name);
         return output;
     }
@@ -389,12 +338,21 @@ internal sealed class PocSession(Context context)
                         : (JsonElement?)null;
                     Record(code, measurements);
                     break;
-                case "progress":
-                    var total = Number(row, "total");
-                    Progress = total > 0 ? (int)Math.Clamp(Number(row, "downloaded") * 100 / total, 0, 100) : 0;
-                    var speed = Number(row, "speed");
-                    Speed = speed > 0 ? $"{speed / 1024:F1} KiB/s" : "";
-                    Changed?.Invoke();
+                case "progress" when row.GetProperty("state").GetString() == "downloading":
+                    Publish(Snapshot with { Stage = RuntimeStage.Downloading, Transfer = new(
+                        (long)(Number(row, "downloaded") ?? 0), (long?)Number(row, "total"),
+                        Number(row, "speed"), Number(row, "eta")) });
+                    break;
+                case "phase":
+                    var stage = row.GetProperty("name").GetString() switch
+                    {
+                        "merging" => RuntimeStage.Merging,
+                        "converting" => RuntimeStage.Converting,
+                        "verifying" => RuntimeStage.Verifying,
+                        _ => RuntimeStage.Processing
+                    };
+                    Record("PHASE_" + stage.ToString().ToUpperInvariant());
+                    Publish(Snapshot with { Stage = stage });
                     break;
                 case "completed":
                     Record("WORKER_COMPLETED", row.Clone());
@@ -433,15 +391,15 @@ internal sealed class PocSession(Context context)
             if (log.Count >= 100) log.Dequeue();
             log.Enqueue(row);
         }
-        global::Android.Util.Log.Info("MtdRuntimePoc", JsonSerializer.Serialize(row, RuntimePackage.Json));
-        Changed?.Invoke();
+        var tag = application.PackageName!.EndsWith(".runtimepoc", StringComparison.Ordinal) ? "MtdRuntimePoc" : "MtdAndroidRuntime";
+        global::Android.Util.Log.Info(tag, JsonSerializer.Serialize(row, RuntimePackage.Json));
     }
 
-    private static double Number(JsonElement row, string name) =>
-        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) ? number : 0;
+    private static double? Number(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && double.IsFinite(number) && number >= 0 && number <= long.MaxValue ? number : null;
 
     private static YtDlpOptionInput Text(string name, string value) => new(name, [new YtDlpArgument.Text(value)]);
-    internal static bool SafeFormat(string id) =>
+    private static bool SafeFormat(string id) =>
         id is { Length: > 0 and <= 100 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
 
     private static bool IsOpaqueDirect(MediaFormat format) =>
@@ -451,20 +409,20 @@ internal sealed class PocSession(Context context)
 
     private static string ValidateUrl(string address) =>
         Uri.TryCreate(address.Trim(), UriKind.Absolute, out var url) && url.Scheme == "https" &&
-        url.UserInfo.Length == 0 && url.Host.Length != 0 && url.AbsoluteUri.Length < 4096
+        address.All(c => !char.IsControl(c)) && url.UserInfo.Length == 0 && url.Host.Length != 0 && url.AbsoluteUri.Length < 4096
             ? url.AbsoluteUri : throw new ArgumentException("HTTPS_SOURCE_REQUIRED");
 
-    private static IEnumerable<string?> StreamTypes(Artifact artifact) =>
+    private static IEnumerable<string?> StreamTypes(RuntimeArtifact artifact) =>
         artifact.Probe.GetProperty("streams").EnumerateArray().Select(row => row.GetProperty("type").GetString());
 
-    private static void RequireCodec(Artifact artifact, string type, string codec)
+    private static void RequireCodec(RuntimeArtifact artifact, string type, string codec)
     {
         if (!artifact.Probe.GetProperty("streams").EnumerateArray().Any(row =>
                 row.GetProperty("type").GetString() == type && row.GetProperty("codec").GetString() == codec))
             throw new InvalidDataException("FIXTURE_CODEC_" + type);
     }
 
-    private static void RequireContainer(Artifact artifact, string container)
+    private static void RequireContainer(RuntimeArtifact artifact, string container)
     {
         if (!(artifact.Probe.GetProperty("container").GetString() ?? "").Split(',').Contains(container))
             throw new InvalidDataException("FIXTURE_CONTAINER_" + container);

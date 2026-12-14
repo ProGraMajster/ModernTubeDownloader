@@ -11,7 +11,7 @@ import zipfile
 _elf = runpy.run_path(str(Path(__file__).with_name("Test-AndroidRuntimePocPackage.py")))
 
 
-def inspect(apk, abi):
+def inspect(apk, abi, with_runtime=False):
     with apk.open("rb") as stream, zipfile.ZipFile(stream) as package:
         native = [entry for entry in package.infolist()
                   if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
@@ -24,11 +24,15 @@ def inspect(apk, abi):
 
         assemblies = ["ModernTubeDownloader.Android", "ModernTubeDownloader.Core", "ModernFormsNext",
                       "ModernFormsNext.WindowKit.Backend.Android"]
+        if with_runtime:
+            assemblies.append("ModernTubeDownloader.Android.Runtime")
         store = package.read(f"lib/{abi}/libassembly-store.so")
         for assembly in assemblies:
             if assembly.encode("ascii") not in store:
                 raise ValueError(f"Embedded assembly identity missing: {assembly}")
-        if "assets/runtime.json" in package.namelist():
+        if b"ModernTubeDownloader.Android.Runtime.Poc" in store:
+            raise ValueError("Alpha contains the PoC application assembly")
+        if not with_runtime and "assets/runtime.json" in package.namelist():
             raise ValueError("Alpha A package unexpectedly contains the Runtime PoC payload")
         libraries = []
         for entry in native:
@@ -44,7 +48,7 @@ def inspect(apk, abi):
                 "storedOffset16KiB": offset % _elf["PAGE"] == 0 if entry.compress_type == zipfile.ZIP_STORED else None,
                 **_elf["segments"](data, _elf["MACHINES"][abi]),
             })
-    return {
+    result = {
         "apk": apk.name,
         "abi": abi,
         "bytes": apk.stat().st_size,
@@ -54,6 +58,12 @@ def inspect(apk, abi):
         "storedZipAlignment16KiB": all(library["storedOffset16KiB"] is not False for library in libraries),
         "nativeLibraries": libraries,
     }
+    if with_runtime:
+        runtime = _elf["inspect_runtime"](apk, abi)
+        result["runtimeManifest"] = runtime["runtimeManifest"]
+        result["payloadLibraries"] = [entry for entry in runtime["entries"] if "!/" in entry["file"]]
+        result["elfAlignment16KiB"] = runtime["elfAlignment16KiB"]
+    return result
 
 
 def main():
@@ -61,10 +71,12 @@ def main():
     parser.add_argument("apk", type=Path)
     parser.add_argument("--abi", choices=_elf["MACHINES"], required=True)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--with-runtime", action="store_true", help="Require the standalone Alpha runtime payload")
     args = parser.parse_args()
-    result = inspect(args.apk, args.abi)
+    result = inspect(args.apk, args.abi, args.with_runtime)
     args.receipt.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: value for key, value in result.items() if key != "nativeLibraries"}))
+    print(json.dumps({key: value for key, value in result.items()
+                      if key not in {"nativeLibraries", "runtimeManifest", "payloadLibraries"}}))
     return 0 if result["elfAlignment16KiB"] and result["storedZipAlignment16KiB"] else 1
 
 

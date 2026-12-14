@@ -30,6 +30,7 @@ internal sealed class MobileFlow : Panel
     {
         rows.Add((control, height));
         content.Controls.Add(control);
+        control.VisibleChanged += (_, _) => ArrangeRows();
         ArrangeRows();
     }
 
@@ -50,14 +51,15 @@ internal sealed class MobileFlow : Panel
 
     private void ArrangeRows()
     {
-        var width = Math.Clamp(ClientSize.Width - 36, 0, 640);
+        var width = Math.Clamp(ClientSize.Width - 28, 0, 680);
         var top = 0;
         foreach (var (control, height) in rows)
         {
+            if (!control.Visible) continue;
             var actualHeight = (int)Math.Ceiling(height * scale);
             control.SetBounds(0, top, width, actualHeight);
-            top += actualHeight + 8;
+            top += actualHeight + 5;
         }
-        content.SetBounds(Math.Max(18, (ClientSize.Width - width) / 2), 14 + DisplayRectangle.Y, width, top + 14);
+        content.SetBounds(Math.Max(14, (ClientSize.Width - width) / 2), 8 + DisplayRectangle.Y, width, top + 8);
     }
 }

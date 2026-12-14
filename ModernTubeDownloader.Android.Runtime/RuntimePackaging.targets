@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <RuntimeAbi Condition="'$(RuntimeIdentifier)' == 'android-arm64'">arm64-v8a</RuntimeAbi>
+    <RuntimeAbi Condition="'$(RuntimeIdentifier)' == 'android-x64'">x86_64</RuntimeAbi>
+    <AndroidPreparedRuntime Condition="'$(AndroidPreparedRuntime)' == '' and '$(PocPreparedRuntime)' != ''">$(PocPreparedRuntime)</AndroidPreparedRuntime>
+    <AndroidPreparedRuntime Condition="'$(AndroidPreparedRuntime)' == ''">$(MSBuildProjectDirectory)/obj/poc-runtime</AndroidPreparedRuntime>
+    <RuntimePackagePath>$(AndroidPreparedRuntime)/$(RuntimeAbi)</RuntimePackagePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <AndroidAsset Include="$(RuntimePackagePath)/assets/*">
+      <Link>%(Filename)%(Extension)</Link>
+    </AndroidAsset>
+    <AndroidNativeLibrary Include="$(RuntimePackagePath)/lib/$(RuntimeAbi)/*.so" />
+  </ItemGroup>
+  <Target Name="RequirePreparedAndroidRuntime" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RuntimeAbi)' == ''" Text="Select exactly one Android RuntimeIdentifier, android-arm64 or android-x64." />
+    <Error Condition="!Exists('$(RuntimePackagePath)/assets/runtime.json') or !Exists('$(RuntimePackagePath)/assets/runtime.zip') or !Exists('$(RuntimePackagePath)/assets/android-options.json') or !Exists('$(RuntimePackagePath)/lib/$(RuntimeAbi)/libmtdworker.so')" Text="The prepared $(RuntimeAbi) runtime is missing. Run scripts/Prepare-AndroidRuntimePoc.py and pass AndroidPreparedRuntime." />
+  </Target>
+</Project>

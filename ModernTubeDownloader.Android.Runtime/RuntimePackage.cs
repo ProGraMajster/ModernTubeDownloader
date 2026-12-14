@@ -4,7 +4,7 @@ using System.Text.Json;
 using Android.Content;
 using ModernTubeDownloader.Core.YtDlp;
 
-namespace ModernTubeDownloader.Android.Runtime.Poc;
+namespace ModernTubeDownloader.Android.Runtime;
 
 internal sealed record PackManifest(string Abi, int MinSdk, string Python, string YtDlp, string Ejs,
     string QuickJs, string Ffmpeg, string RuntimeSha256, string CatalogSha256, Dictionary<string, string> Native);
@@ -17,7 +17,7 @@ internal sealed record RuntimePackage(PackManifest Manifest, string Fingerprint,
     internal static RuntimePackage Prepare(Context context)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        using var description = context.Assets!.Open("runtime.json");
+        using var description = OpenAsset(context, "runtime.json", "MISSING_RUNTIME_MANIFEST");
         using var descriptionData = new MemoryStream();
         description.CopyTo(descriptionData);
         var descriptionBytes = descriptionData.ToArray();
@@ -27,10 +27,21 @@ internal sealed record RuntimePackage(PackManifest Manifest, string Fingerprint,
             manifest.Abi is not ("arm64-v8a" or "x86_64") ||
             !global::Android.OS.Build.SupportedAbis!.Contains(manifest.Abi) ||
             (int)global::Android.OS.Build.VERSION.SdkInt < manifest.MinSdk ||
-            !manifest.Native.ContainsKey("libmtdworker.so"))
+            manifest.Native is null)
             throw new InvalidDataException("UNSUPPORTED_RUNTIME_PACKAGE");
 
         var native = context.ApplicationInfo!.NativeLibraryDir!;
+        foreach (var (file, code) in new (string, string)[]
+        {
+            ("libmtdworker.so", "MISSING_NATIVE_WORKER"),
+            ("libpython3.14.so", "MISSING_PYTHON"),
+            ("libffmpeg.so", "MISSING_FFMPEG"),
+            ("libffprobe.so", "MISSING_FFPROBE"),
+            ("libmtdqjs.so", "MISSING_QUICKJS")
+        })
+            if (!manifest.Native.ContainsKey(file) || !File.Exists(Path.Combine(native, file)))
+                throw new InvalidDataException(code);
+
         long verified = 0;
         foreach (var (name, expected) in manifest.Native)
         {
@@ -41,7 +52,7 @@ internal sealed record RuntimePackage(PackManifest Manifest, string Fingerprint,
             Verify(binary, expected);
         }
 
-        using var catalogAsset = context.Assets.Open("android-options.json");
+        using var catalogAsset = OpenAsset(context, "android-options.json", "MISSING_OPTION_CATALOG");
         using var catalogData = new MemoryStream();
         catalogAsset.CopyTo(catalogData);
         catalogData.Position = 0;
@@ -51,13 +62,17 @@ internal sealed record RuntimePackage(PackManifest Manifest, string Fingerprint,
 
         var folder = Path.Combine(context.FilesDir!.AbsolutePath, "runtime", manifest.RuntimeSha256);
         var complete = Path.Combine(folder, ".complete");
-        if (!File.Exists(complete))
+        if (!File.Exists(complete) || File.ReadAllText(complete) != manifest.RuntimeSha256 ||
+            !File.Exists(Path.Combine(folder, "poc_worker.py")) ||
+            !File.Exists(Path.Combine(folder, "packages", "yt_dlp", "__init__.py")) ||
+            !File.Exists(Path.Combine(folder, "packages", "yt_dlp_ejs", "__init__.py")))
         {
             Directory.CreateDirectory(folder);
+            File.Delete(complete);
             var packed = Path.Combine(context.CacheDir!.AbsolutePath, $"runtime-{Guid.NewGuid():N}.zip");
             try
             {
-                using (var asset = context.Assets.Open("runtime.zip"))
+                using (var asset = OpenAsset(context, "runtime.zip", "MISSING_RUNTIME_PAYLOAD"))
                 using (var destination = File.Create(packed))
                     asset.CopyTo(destination);
                 using var input = File.OpenRead(packed);
@@ -85,7 +100,14 @@ internal sealed record RuntimePackage(PackManifest Manifest, string Fingerprint,
             native, catalog, verified, clock.ElapsedMilliseconds);
     }
 
-    private static bool ValidDigest(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigit);
+    private static Stream OpenAsset(Context context, string file, string code)
+    {
+        try { return context.Assets!.Open(file); }
+        catch (Java.IO.FileNotFoundException error) { throw new InvalidDataException(code, error); }
+        catch (FileNotFoundException error) { throw new InvalidDataException(code, error); }
+    }
+
+    private static bool ValidDigest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
 
     private static void Verify(Stream stream, string expected)
     {

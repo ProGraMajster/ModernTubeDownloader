@@ -34,16 +34,11 @@ def segments(data, machine):
             "aligned16KiB": all(align >= PAGE and congruent for align, congruent in loads)}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("apk", type=Path)
-    parser.add_argument("--abi", choices=MACHINES, required=True)
-    parser.add_argument("--receipt", type=Path, required=True)
-    args = parser.parse_args()
-    machine = MACHINES[args.abi]
-    with args.apk.open("rb") as file, zipfile.ZipFile(file) as package:
+def inspect_runtime(apk, abi):
+    machine = MACHINES[abi]
+    with apk.open("rb") as file, zipfile.ZipFile(file) as package:
         manifest = json.loads(package.read("assets/runtime.json"))
-        if manifest["abi"] != args.abi:
+        if manifest["abi"] != abi:
             raise ValueError("Unexpected packaged ABI")
         payload = package.read("assets/runtime.zip")
         catalog = package.read("assets/android-options.json")
@@ -51,7 +46,7 @@ def main():
             raise ValueError("APK asset hash mismatch")
         entries = []
         packaged = [entry for entry in package.infolist() if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
-        if not packaged or any(entry.filename.split("/")[1] != args.abi for entry in packaged):
+        if not packaged or any(entry.filename.split("/")[1] != abi for entry in packaged):
             raise ValueError("APK contains an unexpected native ABI")
         for entry in packaged:
             data = package.read(entry)
@@ -75,17 +70,27 @@ def main():
                     data = runtime.read(entry)
                     entries.append({"file": f"assets/runtime.zip!/{entry.filename}", "bytes": len(data),
                                     "sha256": sha(data), **segments(data, machine)})
-    result = {
-        "apk": args.apk.name,
-        "bytes": args.apk.stat().st_size,
-        "sha256": sha(args.apk.read_bytes()),
-        "abi": args.abi,
+    return {
+        "apk": apk.name,
+        "bytes": apk.stat().st_size,
+        "sha256": sha(apk.read_bytes()),
+        "abi": abi,
+        "runtimeManifest": manifest,
         "elfAlignment16KiB": all(entry["aligned16KiB"] for entry in entries),
         "storedZipAlignment16KiB": all(entry.get("storedOffset16KiB") is not False for entry in entries),
         "entries": entries,
     }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--abi", choices=MACHINES, required=True)
+    parser.add_argument("--receipt", type=Path, required=True)
+    args = parser.parse_args()
+    result = inspect_runtime(args.apk, args.abi)
     args.receipt.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: value for key, value in result.items() if key != "entries"}))
+    print(json.dumps({key: value for key, value in result.items() if key not in {"entries", "runtimeManifest"}}))
     return 0 if result["elfAlignment16KiB"] and result["storedZipAlignment16KiB"] else 1
 
 

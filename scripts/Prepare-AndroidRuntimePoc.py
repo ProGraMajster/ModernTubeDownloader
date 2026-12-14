@@ -1,4 +1,4 @@
-"""Prepare the pinned native and Python payload for the isolated Android runtime PoC."""
+"""Prepare the pinned native and Python payload shared by both Android hosts."""
 import argparse
 import hashlib
 import importlib.util
@@ -10,7 +10,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = ROOT / "ModernTubeDownloader.Android.Runtime.Poc"
+PROJECT = ROOT / "ModernTubeDownloader.Android.Runtime"
 PYTHON = "3.14.11"
 YTDLP = "2026.12.06"
 PARSER_COMMIT = "8e2116f51251506f0f041f089695a375b528ed4b"

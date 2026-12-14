@@ -26,15 +26,15 @@ internal sealed partial class AlphaForm
         {
             this.form = form;
             BackColor = form.Surface;
-            title = form.Caption(form.L("History", "Historia"), 22, bold: true);
-            notice = form.Caption(form.L("No completed downloads. Choose a size to load synthetic rows.",
-                "Brak zakończonych pobrań. Wybierz rozmiar, aby załadować dane testowe."), muted: true, wrap: true);
+            title = form.Caption(form.L("CollectionView benchmark", "Pomiar CollectionView"), 21, bold: true);
+            notice = form.Caption(form.L("Choose a size to load synthetic rows.",
+                "Wybierz liczbę wierszy testowych."), muted: true, wrap: true);
             measurement = form.Caption("", 10, muted: true, wrap: true);
             measurement.AccessibleAutomationId = "HistoryMeasurements";
             search = new SearchBar
             {
-                Placeholder = form.L("Search history", "Szukaj w historii"),
-                AccessibleName = form.L("Search history", "Szukaj w historii"), AccessibleAutomationId = "HistorySearch",
+                Placeholder = form.L("Filter benchmark rows", "Filtruj wiersze testowe"),
+                AccessibleName = form.L("Filter benchmark rows", "Filtruj wiersze testowe"), AccessibleAutomationId = "HistorySearch",
                 SearchButtonText = form.L("Search", "Szukaj"),
                 ClearButtonText = form.L("Clear", "Wyczyść"),
                 IsHistoryEnabled = false

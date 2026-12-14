@@ -1,4 +1,4 @@
-"""Embedded worker protocol for the Android runtime proof."""
+"""Embedded worker protocol shared by the Android applications."""
 from contextlib import contextmanager, redirect_stdout
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -142,8 +142,11 @@ def probe(path):
 
 
 def project(info):
-    kept = {key: info[key] for key in ("id", "title", "duration", "uploader", "extractor", "extractor_key",
+    kept = {key: info[key] for key in ("id", "title", "duration", "uploader", "channel", "thumbnail", "extractor", "extractor_key",
                                       "is_live", "was_live", "live_status", "availability") if key in info}
+    thumbnail = kept.get("thumbnail")
+    if not isinstance(thumbnail, str) or len(thumbnail) > 4096 or not thumbnail.startswith("https://"):
+        kept.pop("thumbnail", None)
     kept["formats"] = [{key: entry[key] for key in FORMAT_FIELDS if key in entry}
                        for entry in info.get("formats", [])[:500]]
     for kind in ("subtitles", "automatic_captions"):
@@ -162,7 +165,24 @@ def tick():
         if state != "downloading" or now - last >= 0.25:
             last = now
             emit("progress", state=state, downloaded=finite(status.get("downloaded_bytes")), speed=finite(status.get("speed")),
-                 total=finite(status.get("total_bytes") or status.get("total_bytes_estimate")))
+                 total=finite(status.get("total_bytes") or status.get("total_bytes_estimate")), eta=finite(status.get("eta")))
+
+    return update
+
+
+def processing():
+    last = None
+
+    def update(status):
+        nonlocal last
+        if status["status"] != "started":
+            return
+        stage = {"Merger": "merging", "ExtractAudio": "converting", "VideoRemuxer": "converting",
+                 "SubtitlesConvertor": "converting", "EmbedSubtitle": "converting"}.get(
+                     status.get("postprocessor"), "processing")
+        if last != stage:
+            emit("phase", name=stage)
+            last = stage
 
     return update
 
@@ -185,7 +205,8 @@ def run_media(request, address):
     import yt_dlp
 
     parsed = yt_dlp.parse_options(arguments(request.get("options", []), address, request.get("fixture") == "delayed"))
-    parsed.ydl_opts.update(logger=Log(), progress_hooks=[tick()], remote_components=set(), ignoreerrors=False)
+    parsed.ydl_opts.update(logger=Log(), progress_hooks=[tick()], postprocessor_hooks=[processing()],
+                           remote_components=set(), ignoreerrors=False)
     host = urlsplit(address).hostname or ""
     if host in {"youtu.be", "youtube.com", "youtube-nocookie.com"} or host.endswith((".youtube.com", ".youtube-nocookie.com")):
         parsed.ydl_opts.update(verbose=True, extractor_args={"youtube": {"jsc_trace": ["true"]}})
@@ -196,6 +217,7 @@ def run_media(request, address):
     if request["operation"] == "analyze":
         emit("metadata", data=project(info))
         return
+    emit("phase", name="verifying")
     files = [path for path in WORK.glob("media.*") if path.suffix in {".mp4", ".mkv", ".m4a", ".webm", ".opus", ".mp3"}]
     if len(files) != 1 or files[0].stat().st_size == 0:
         raise ValueError("single-output-required")
