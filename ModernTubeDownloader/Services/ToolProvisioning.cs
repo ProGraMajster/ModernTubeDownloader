@@ -241,7 +241,8 @@ public sealed class ToolPackageInstaller(
         ToolReleaseInfo release,
         IProgress<ToolDownloadProgress>? progress,
         Action? installing,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, CancellationToken, Task<FileStream?>>? guardExecutable = null)
     {
         var safeIdentity = SanitizeSegment(release.ReleaseIdentity);
         Organizer.OrganizerPathSafety.ValidateName(safeIdentity);
@@ -252,6 +253,7 @@ public sealed class ToolPackageInstaller(
         if (Directory.Exists(finalDirectory))
         {
             var existing = LocateExecutables(release.Kind, finalDirectory, cancellationToken);
+            await using var exact = guardExecutable is null ? null : await guardExecutable(existing.Executable, cancellationToken).ConfigureAwait(false);
             var version = await validator.ValidateAsync(release.Kind, existing.Executable, existing.Ffprobe, cancellationToken).ConfigureAwait(false);
             return new PreparedToolInstallation(release.Kind, release.ReleaseIdentity, version, existing.Executable, existing.Ffprobe, release.Sha256 ?? string.Empty);
         }
@@ -273,7 +275,9 @@ public sealed class ToolPackageInstaller(
                 throw new InvalidDataException($"{release.Kind} must be supplied as an archive.");
 
             var staged = LocateExecutables(release.Kind, payloadDirectory, cancellationToken);
-            var version = await validator.ValidateAsync(release.Kind, staged.Executable, staged.Ffprobe, cancellationToken).ConfigureAwait(false);
+            string version;
+            await using (var exact = guardExecutable is null ? null : await guardExecutable(staged.Executable, cancellationToken).ConfigureAwait(false))
+                version = await validator.ValidateAsync(release.Kind, staged.Executable, staged.Ffprobe, cancellationToken).ConfigureAwait(false);
             var ownership = await ToolPackageOwnership.CaptureAsync(payloadDirectory, cancellationToken).ConfigureAwait(false);
             Organizer.OrganizerPathSafety.CheckAncestors(finalDirectory, directoriesOnly: true);
             Directory.CreateDirectory(toolDirectory);

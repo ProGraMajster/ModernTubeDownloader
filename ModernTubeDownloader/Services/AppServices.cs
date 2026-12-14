@@ -110,7 +110,8 @@ public sealed class AppServices : IDisposable
         releaseSource ??= new GitHubToolReleaseSource(httpClient);
         toolValidator ??= new ProcessToolBinaryValidator(processRunner);
         var packageInstaller = new ToolPackageInstaller(paths, new ToolDownloadService(httpClient), toolValidator);
-        var tools = new ToolManager(paths, settings, releaseSource, packageInstaller, toolValidator, logger, startupOperation: startupOperation);
+        var tools = new ToolManager(paths, settings, releaseSource, packageInstaller, toolValidator, logger,
+            startupOperation: startupOperation, runtimeProfileClient: httpClient);
         ModernTubeDownloader.Authentication.CookieJarLease.CleanupAbandoned(Path.Combine(paths.AuthenticationDirectory, "tmp"));
         var authentication = new YtDlpAuthenticationProvider(paths, settings);
         var ytDlpRunner = new YtDlpProcessRunner(processRunner, tools, logger, authentication);

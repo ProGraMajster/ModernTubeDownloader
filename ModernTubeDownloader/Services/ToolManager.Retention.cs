@@ -199,7 +199,7 @@ public sealed partial class ToolManager
         if (owned is null || owned.Kind != kind || owned.Installation is null || !IsRoot(owned.Installation) ||
             owned.Ownership?.Files is not { Length: > 0 } || owned.Ownership.Directories is null)
             return ToolRetentionReason.Unrecognized;
-        if (kind == ExternalToolKind.YtDlp && YtDlpReviewedReleases.Windows.Any(release => !release.Withdrawn &&
+        if (kind == ExternalToolKind.YtDlp && Volatile.Read(ref currentRuntimeTrust).Approved.Any(release =>
             release.Version == owned.Installation.Version && string.Equals(release.Sha256, owned.Installation.Sha256, StringComparison.OrdinalIgnoreCase)))
             return ToolRetentionReason.ReviewedProfile;
         if (!durable || active is null || GetInfo(kind) is not { Installed: true, ManagedByApplication: true, Status: ToolStatus.Ready })

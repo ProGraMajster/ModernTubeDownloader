@@ -86,6 +86,7 @@ public sealed partial class ToolManager
     private bool reportStartup;
     private Task? backgroundUpdateTask;
     private bool recoveryStateUncertain;
+    private readonly HttpClient? runtimeProfileClient;
 
     public ToolManager(
         AppPaths paths,
@@ -94,7 +95,7 @@ public sealed partial class ToolManager
         ToolPackageInstaller installer,
         IToolBinaryValidator validator,
         IAppLogger logger,
-        Func<DateTimeOffset>? utcNow = null, Guid? startupOperation = null)
+        Func<DateTimeOffset>? utcNow = null, Guid? startupOperation = null, HttpClient? runtimeProfileClient = null)
     {
         this.paths = paths;
         this.settings = settings;
@@ -104,6 +105,9 @@ public sealed partial class ToolManager
         this.logger = logger;
         this.startupOperation = startupOperation;
         this.utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this.runtimeProfileClient = runtimeProfileClient;
+        RuntimeProfiles = new(Path.Combine(paths.RootDirectory, "yt-dlp-runtime-profile.json"),
+            YtDlpSignedRuntimeProfiles.ProductionKeys, TimeProvider.System);
     }
 
     public ToolInfo YtDlp { get; private set; } = ToolInfo.Missing(ExternalToolKind.YtDlp, "Preparing yt-dlp.");
@@ -201,15 +205,14 @@ public sealed partial class ToolManager
         await toolAdmission.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            lock (stateLock)
-            {
-                var tool = GetInfo(kind);
-                if (!tool.Installed || string.IsNullOrWhiteSpace(tool.ExecutablePath))
-                    throw new InvalidOperationException(tool.ErrorMessage ?? $"{tool.ToolName} is not ready.");
-                usageCounts[kind]++;
-                return new ToolUsageLease(kind, tool.ExecutablePath, tool.FfprobePath, () => ReleaseAsync(kind),
-                    tool.InstalledVersion, tool.ManagedByApplication);
-            }
+            ToolInfo tool;
+            lock (stateLock) tool = GetInfo(kind);
+            if (!tool.Installed || string.IsNullOrWhiteSpace(tool.ExecutablePath))
+                throw new InvalidOperationException(tool.ErrorMessage ?? $"{tool.ToolName} is not ready.");
+            var exact = await OpenIfRuntimeTrustRequiresCheckAsync(kind, tool.ExecutablePath, cancellationToken).ConfigureAwait(false);
+            lock (stateLock) usageCounts[kind]++;
+            return new ToolUsageLease(kind, tool.ExecutablePath, tool.FfprobePath, () => ReleaseAsync(kind),
+                tool.InstalledVersion, tool.ManagedByApplication) { InspectedExecutable = exact };
         }
         finally { toolAdmission.Release(); }
     }
@@ -262,6 +265,13 @@ public sealed partial class ToolManager
         {
             if (!force && persistedState.LastToolUpdateCheck is { } last && utcNow() - last < UpdateCheckInterval)
                 return;
+            if (runtimeProfileClient is not null)
+            {
+                try { await RefreshRuntimeProfilesAsync(runtimeProfileClient, cancellationToken).ConfigureAwait(false); }
+                catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+                    error is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
+                { logger.Warning($"Runtime profile refresh was skipped: {error.GetType().Name}."); }
+            }
             await CheckToolForUpdateAsync(ExternalToolKind.YtDlp, cancellationToken).ConfigureAwait(false);
             await CheckToolForUpdateAsync(ExternalToolKind.Ffmpeg, cancellationToken).ConfigureAwait(false);
             await CheckToolForUpdateAsync(ExternalToolKind.Deno, cancellationToken).ConfigureAwait(false);
@@ -359,6 +369,7 @@ public sealed partial class ToolManager
                 });
                 var ffprobe = kind == ExternalToolKind.Ffmpeg ? ResolveCustomFfprobe(executable, custom.Ffprobe) : null;
                 SetInfo(GetInfo(kind) with { Status = ToolStatus.Verifying });
+                await using var exact = await OpenIfRuntimeTrustRequiresCheckAsync(kind, executable, cancellationToken).ConfigureAwait(false);
                 var version = await validator.ValidateAsync(kind, executable, ffprobe, cancellationToken).ConfigureAwait(false);
                 SetInfo(new ToolInfo
                 {
@@ -522,7 +533,7 @@ public sealed partial class ToolManager
         {
             if (!isUpdate)
                 SetInfo(GetInfo(kind) with { Status = ToolStatus.Installing, ProgressPercent = 100 });
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken, (path, token) => OpenIfRuntimeTrustRequiresCheckAsync(kind, path, token)).ConfigureAwait(false);
         var installation = ToState(prepared);
         var ready = ReadyInfo(kind, installation, prepared.ExecutablePath, prepared.FfprobePath, prepared.Version);
         var owned = prepared.Ownership is { } ownership ? new ManagedToolVersion(kind, installation, ownership) : null;
@@ -611,6 +622,7 @@ public sealed partial class ToolManager
         var ffprobe = installation.FfprobeRelativePath is { Length: > 0 } relative ? ResolveManagedPath(relative) : null;
         if (ffprobe is not null && !Organizer.OrganizerPathSafety.IsWithin(ffprobe, folder))
             throw new InvalidDataException("FFprobe is outside the FFmpeg installation.");
+        await using var exact = await OpenIfRuntimeTrustRequiresCheckAsync(kind, executable, token).ConfigureAwait(false);
         var version = await validator.ValidateAsync(kind, executable, ffprobe, token).ConfigureAwait(false);
         return ReadyInfo(kind, installation, executable, ffprobe, version);
     }

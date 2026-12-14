@@ -6,13 +6,60 @@ namespace ModernTubeDownloader.Services;
 
 public sealed partial class ToolManager
 {
+    internal YtDlpSignedRuntimeProfiles RuntimeProfiles { get; set; }
+    private YtDlpRuntimeTrust currentRuntimeTrust = YtDlpRuntimeTrust.Embedded;
+
+    internal async Task<YtDlpRuntimeTrust> ReadRuntimeTrustAsync(CancellationToken token)
+    {
+        var trust = await RuntimeProfiles.ReadAsync(token).ConfigureAwait(false);
+        Volatile.Write(ref currentRuntimeTrust, trust);
+        return trust;
+    }
+
+    internal async Task<bool> RefreshRuntimeProfilesAsync(HttpClient client, CancellationToken token)
+    {
+        if (YtDlpSignedRuntimeProfiles.ProductionKeys.Count == 0) return false;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        using var response = await client.GetAsync(YtDlpSignedRuntimeProfiles.ReleaseAsset,
+            HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var content = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
+        await toolAdmission.WaitAsync(limit.Token).ConfigureAwait(false);
+        try
+        {
+            var changed = await RuntimeProfiles.AcceptAsync(content, limit.Token).ConfigureAwait(false);
+            await ReadRuntimeTrustAsync(limit.Token).ConfigureAwait(false);
+            return changed;
+        }
+        finally { toolAdmission.Release(); }
+    }
+
+    private async Task<FileStream?> OpenIfRuntimeTrustRequiresCheckAsync(ExternalToolKind kind, string path, CancellationToken token)
+    {
+        if (kind != ExternalToolKind.YtDlp) return null;
+        var trust = await ReadRuntimeTrustAsync(token).ConfigureAwait(false);
+        if (trust.WithdrawnVersions.Count == 0 && trust.WithdrawnSha256.Count == 0) return null;
+        var exact = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
+        try
+        {
+            var hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(exact, token).ConfigureAwait(false));
+            if (trust.Withdrawn(hash) || trust.WithdrawnVersions.Count > 0 &&
+                !trust.Approved.Any(release => string.Equals(release.Sha256, hash, StringComparison.OrdinalIgnoreCase)))
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
+            return exact;
+        }
+        catch { await exact.DisposeAsync().ConfigureAwait(false); throw; }
+    }
+
     internal async Task<ToolUsageLease?> AcquireReviewedYtDlpAsync(string policy, YtDlpRuntimeVerifier verifier,
-        CancellationToken token, string? requiredDigest = null)
+        CancellationToken token, string? requiredDigest = null, string? secondaryPolicy = null)
     {
         await Start().WaitAsync(token).ConfigureAwait(false);
         await toolAdmission.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            var trust = await ReadRuntimeTrustAsync(token).ConfigureAwait(false);
             var active = GetInfo(ExternalToolKind.YtDlp);
             var pending = GetPendingInstallationUnsafe(ExternalToolKind.YtDlp)?.ExecutableRelativePath;
             var candidates = new List<(string Path, string? Version, bool Managed)>();
@@ -23,7 +70,9 @@ public sealed partial class ToolManager
             foreach (var installation in installations.OfType<ToolInstallationState>())
             {
                 if (installation.ExecutableRelativePath.Equals(pending, StringComparison.OrdinalIgnoreCase) ||
-                    !IsReviewedForPolicy(installation, policy)) continue;
+                    !trust.Approved.Any(release => release.Version == installation.Version &&
+                        string.Equals(release.Sha256, installation.Sha256, StringComparison.OrdinalIgnoreCase) &&
+                        release.CompatiblePolicies.Contains(policy))) continue;
                 try
                 {
                     var path = ResolveManagedPath(installation.ExecutableRelativePath);
@@ -48,7 +97,8 @@ public sealed partial class ToolManager
                     try
                     {
                         handle = YtDlpRuntimeVerifier.OpenLeasedExecutable(probe);
-                        var evidence = await verifier.InspectAsync(probe, handle, token, policy).ConfigureAwait(false);
+                        var evidence = await verifier.InspectAsync(probe, handle, token, policy, trust).ConfigureAwait(false);
+                        if (secondaryPolicy is not null && !evidence.Allows(secondaryPolicy)) continue;
                         if (requiredDigest is not null && !string.Equals(evidence.Identity.Sha256, requiredDigest, StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (best is { } verified && ParseRuntimeVersion(evidence.Identity.Version) <=
@@ -74,7 +124,4 @@ public sealed partial class ToolManager
 
     private static Version ParseRuntimeVersion(string? version) => Version.TryParse(version, out var value) ? value : new(0, 0);
 
-    private static bool IsReviewedForPolicy(ToolInstallationState installation, string policy) =>
-        YtDlpReviewedReleases.Windows.Any(release => !release.Withdrawn && release.Version == installation.Version &&
-            string.Equals(release.Sha256, installation.Sha256, StringComparison.OrdinalIgnoreCase) && release.CompatiblePolicies.Contains(policy));
 }

@@ -83,7 +83,9 @@ public sealed class YtDlpProcessRunner(
         var binding = media?.TransferWorkspace is { } workspace ? Path.Combine(workspace, ".mtd-runtime") : null;
         var requiredDigest = binding is null ? null : ReadTransferBinding(binding);
         await using var tool = (requiredPolicy is not null
-                ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken, requiredDigest).ConfigureAwait(false) : null)
+                ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken, requiredDigest,
+                    network is not null && media is not null ? YtDlpMediaPolicy.Id :
+                    network is not null && subtitles is not null ? YtDlpSubtitlePolicy.Id : null).ConfigureAwait(false) : null)
             ?? (media is not null || network is not null ? throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported)
                 : await AcquireAsync(ExternalToolKind.YtDlp, typedInvocation, cancellationToken).ConfigureAwait(false));
         await using var javaScriptRuntime = await AcquireAsync(ExternalToolKind.Deno, typedInvocation, cancellationToken).ConfigureAwait(false);

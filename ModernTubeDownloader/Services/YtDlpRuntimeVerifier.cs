@@ -12,12 +12,16 @@ namespace ModernTubeDownloader.Services;
 internal enum YtDlpReviewStatus { Reviewed, Newer, Older, UnreviewedBuild, Custom }
 
 internal sealed record YtDlpRuntimeEvidence(YtDlpRuntimeIdentity Identity, YtDlpReviewStatus Status,
-    IReadOnlySet<string> AdvertisedOptions);
+    IReadOnlySet<string> AdvertisedOptions, IReadOnlySet<string>? Policies = null)
+{
+    internal bool Allows(string policy) => Status == YtDlpReviewStatus.Reviewed &&
+        (Policies?.Contains(policy) ?? YtDlpReviewedReleases.Allows(Identity, policy));
+}
 
 internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
-    private (string Path, FileStamp Stamp, bool Managed, YtDlpRuntimeEvidence Evidence)? latest;
+    private (string Path, FileStamp Stamp, bool Managed, YtDlpRuntimeTrust Trust, YtDlpRuntimeEvidence Evidence)? latest;
 
     // Keep this handle through composition and execution. Windows will refuse writes and
     // replacement while the bytes we inspected are leased.
@@ -29,16 +33,17 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
     }
 
     internal async Task<YtDlpRuntimeEvidence> InspectAsync(ToolUsageLease tool, FileStream executable, CancellationToken token,
-        string? requiredPolicy = null)
+        string? requiredPolicy = null, YtDlpRuntimeTrust? trust = null)
     {
+        trust ??= YtDlpRuntimeTrust.Embedded;
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             var stamp = FileStamp.Read(executable);
-            if (stamp is { } current && latest is { } cached && cached.Stamp == current &&
+            if (stamp is { } current && latest is { } cached && ReferenceEquals(cached.Trust, trust) && cached.Stamp == current &&
                 cached.Managed == tool.Managed && cached.Path.Equals(tool.ExecutablePath, StringComparison.OrdinalIgnoreCase))
             {
-                if (requiredPolicy is not null && !YtDlpReviewedReleases.Allows(cached.Evidence.Identity, requiredPolicy))
+                if (requiredPolicy is not null && !cached.Evidence.Allows(requiredPolicy))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
                 return cached.Evidence;
             }
@@ -46,9 +51,9 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
             var architecture = ReadArchitecture(executable);
             executable.Position = 0;
             var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(executable, token).ConfigureAwait(false));
-            if (YtDlpReviewedReleases.IsWithdrawn(digest) || requiredPolicy is not null &&
-                !YtDlpReviewedReleases.Windows.Any(release => !release.Withdrawn && release.Architecture == architecture &&
-                    release.Sha256 == digest && release.CompatiblePolicies.Contains(requiredPolicy)))
+            var candidate = trust.Approved.SingleOrDefault(release => release.Architecture == architecture &&
+                string.Equals(release.Sha256, digest, StringComparison.OrdinalIgnoreCase));
+            if (trust.Withdrawn(digest) || requiredPolicy is not null && candidate?.CompatiblePolicies.Contains(requiredPolicy) != true)
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -60,16 +65,16 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
                 if (!versionOutput.IsSuccess || version.Length is 0 or > 64 ||
                     !version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
-                var approved = YtDlpReviewedReleases.Find(version, architecture, digest);
-                var status = Classify(version, digest, tool.Managed, architecture);
+                var approved = candidate?.Version == version ? candidate : null;
+                var status = approved is not null ? YtDlpReviewStatus.Reviewed : Classify(version, digest, tool.Managed, architecture);
                 var identity = new YtDlpRuntimeIdentity(version, approved?.Variant ??
                     $"windows-{architecture}-{(tool.Managed ? "managed-unreviewed" : "custom")}", digest);
-                if (requiredPolicy is not null && !YtDlpReviewedReleases.Allows(identity, requiredPolicy))
+                if (trust.Withdrawn(digest, version) || requiredPolicy is not null && approved?.CompatiblePolicies.Contains(requiredPolicy) != true)
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
-                IReadOnlySet<string> options = approved?.CompatiblePolicies.Contains(YtDlpSubtitlePolicy.Id) == true
-                    ? YtDlpSubtitlePolicy.Catalog.Options.Select(option => option.Name).ToHashSet(StringComparer.Ordinal)
+                IReadOnlySet<string> options = approved is not null
+                    ? YtDlpOptionCatalog.ReviewedLegacy.Options.Select(option => option.Name).ToHashSet(StringComparer.Ordinal)
                     : await InspectHelpAsync(tool, timeout.Token).ConfigureAwait(false);
-                evidence = new(identity, status, options);
+                evidence = new(identity, status, options, approved?.CompatiblePolicies);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
@@ -80,7 +85,7 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
             }
 
-            latest = stamp is { } stable ? (tool.ExecutablePath, stable, tool.Managed, evidence) : null;
+            latest = stamp is { } stable ? (tool.ExecutablePath, stable, tool.Managed, trust, evidence) : null;
             return evidence;
         }
         finally { gate.Release(); }
