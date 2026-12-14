@@ -274,7 +274,9 @@ public sealed class QueueProcessor : IDisposable
                     queue.ReportStorageFailure(ex);
                     var stage = item.Status;
                     var failure = DownloadFailureClassifier.Classify(ex, stage);
-                    var retry = failure.Retryable && attempt < maxAttempts;
+                    // The native diagnostic carries the status but not a trusted Retry-After.
+                    // Leave a rate-limited VOD stopped for explicit retry.
+                    var retry = failure.Retryable && failure.HttpStatus != 429 && attempt < maxAttempts;
                     logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Run, DiagnosticOutcome.Failed, DiagnosticLevel.Error,
                         item.Id, DurationMs: (long)(timing.UtcNow - started).TotalMilliseconds, Exception: ex,
                         Counts: new(Items: attempt, Total: maxAttempts, Code: (int)failure.Category, HttpStatus: failure.HttpStatus,

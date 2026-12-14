@@ -9,3 +9,5 @@ The initial utility families cover help, version, format/subtitle/thumbnail list
 Workspace options remain read-only utilities. The results area reports unexpected file names for inspection and the app preserves such files. Raw text can be written to a new file through an explicit export. File-producing native commands require their own destination and publication contracts.
 
 Both reviewed builds returned native results for help, version, format listing, extractor listing/descriptions, impersonation target listing and TV-provider listing. The same loopback fixture exercised JSON, a bounded one-format availability check, cancellation of an active request and explicit raw export. Queue and History stayed empty throughout.
+
+To inspect a source, enter `-F -- https://example.invalid/video` with the actual media URL. The preview hides that URL. Sources that require a JavaScript challenge runtime can report native extraction errors in this local utility profile. Managed VOD retains its independently leased Deno path.

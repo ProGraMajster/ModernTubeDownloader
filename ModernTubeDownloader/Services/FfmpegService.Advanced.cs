@@ -198,6 +198,23 @@ public sealed partial class FfmpegService
         return outputs;
     }
 
+    internal async Task<string> PreserveSelectedLanguagesAsync(string path, string workspace, string?[] languages, CancellationToken token)
+    {
+        var output = Path.Combine(workspace, "stream-languages.mkv");
+        var args = new List<string> { "-nostdin", "-v", "error", "-n", "-protocol_whitelist", "file",
+            "-format_whitelist", "matroska", "-max_streams", "64", "-i", path, "-map", "0", "-c", "copy" };
+        for (var index = 0; index < languages.Length; index++)
+            if (languages[index] is { } language) args.AddRange([$"-metadata:s:a:{index}", "language=" + language]);
+        await using var lease = await toolManager.AcquireAsync(ExternalToolKind.Ffmpeg, token).ConfigureAwait(false);
+        await ExecuteAdvancedAsync(lease, args, output, token).ConfigureAwait(false);
+        var probe = await AdvancedProbeAsync(lease, output, token).ConfigureAwait(false);
+        var audio = probe.GetProperty("streams").EnumerateArray().Where(stream => Text(stream, "codec_type") == "audio").ToArray();
+        if (audio.Length != languages.Length || languages.Where((language, index) => language is not null &&
+                (!audio[index].TryGetProperty("tags", out var tags) || Text(tags, "language") != language)).Any())
+            throw new InvalidDataException("MediaOptions.StreamTopology");
+        return output;
+    }
+
     private async Task ExecuteAdvancedAsync(ToolUsageLease lease, List<string> args, string output, CancellationToken token)
     {
         args.Add(output);

@@ -32,6 +32,11 @@
   },
   "plannedUnavailable": 17,
   "pendingImplementation": 51,
+  "pendingByRoute": {
+    "Local": 31,
+    "Scoped": 11,
+    "Typed": 9
+  },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
     "Windows x64 stable 2026.12.12"

@@ -49,6 +49,8 @@ Retain the Stage 2B and Stage 3A opt-in fixtures with the exact yt-dlp fingerpri
 
 Stage 3C records scope-specific evidence for exact runtime selection, ordered playlist admission, publication recovery, native HTTP errors and continuation, and local profiles. Record real executable, real bytes, FakeTool, negative fixture, and partial grammar independently. Keep the 17 unavailable routes distinct from work awaiting implementation. The remaining transport cases, native UI automation and storage injection are listed with the detailed results. [Stage 3C qualification](STAGE-3C-QUALIFICATION.md)
 
+Stage 3D adds exact-runtime Expert argv and cancellation, FFprobe ordered-stream and encoded-essence checks, localized headless option navigation at two scales and origin-change recovery across durable queue state. Use isolated roots for all fixtures. A rendered UI host and a physical native session are separate evidence. [Stage 3D qualification](STAGE-3D-QUALIFICATION.md)
+
 Each public group inherits its referenced card. Run its alias, arity, value grammar and default/override tests first, then test the outcome expected by its route. VOD and metadata builders can use `ModernTubeDownloader.FakeTool` for argv/output confirmation. Real fixtures verify streams, files and native status where behavior depends on upstream execution.
 
 | Card | Focused coverage and acceptance |

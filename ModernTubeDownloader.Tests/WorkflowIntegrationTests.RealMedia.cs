@@ -244,7 +244,8 @@ public sealed partial class WorkflowIntegrationTests
                 Assert.Equal("opus", Assert.Single(Streams(probe, "audio")).GetProperty("codec_name").GetString());
             }
 
-            var audio = await Queue("audio", direct, new(YtDlpFormatMode.Native, "b", Audio: YtDlpAudioFormat.M4a));
+            var audio = await Queue("audio", direct, new(YtDlpFormatMode.Native, "b", Audio: YtDlpAudioFormat.M4a,
+                Workflow: new(Streams: new(Availability: YtDlpFormatAvailability.Selected))));
             using (var probe = await Probe("audio", audio))
             {
                 Assert.Empty(Streams(probe, "video"));
@@ -265,11 +266,14 @@ public sealed partial class WorkflowIntegrationTests
             var tracks = await services.Metadata.AnalyzeAsync(origin + "/tracks.m3u8", token);
             var multistream = await Queue("multistream", tracks, new(YtDlpFormatMode.Native,
                 "bv[height=96]+bv[height=64]+ba[language=pl]+ba[language=en]", Merge: YtDlpMediaContainer.Mkv,
-                Workflow: new(Streams: new(Video: true, Audio: true, Availability: YtDlpFormatAvailability.Skip))));
+                Workflow: new(Streams: new(Video: true, Audio: true, Availability: YtDlpFormatAvailability.Skip),
+                    ScopedMedia: new(YtDlpFixup.Warn, SplitHls: false))));
             using (var probe = await Probe("multistream", multistream))
             {
                 Assert.Equal([96, 64], Streams(probe, "video").Select(stream => stream.GetProperty("height").GetInt32()).ToArray());
-                Assert.Equal(2, Streams(probe, "audio").Count());
+                var audioStreams = Streams(probe, "audio").ToArray();
+                Assert.Equal(["pl", "en"], audioStreams.Select(stream => stream.GetProperty("tags").GetProperty("language").GetString() ?? "").ToArray());
+                Assert.Equal([1, 0], audioStreams.Select(stream => stream.GetProperty("disposition").GetProperty("default").GetInt32()).ToArray());
             }
             Assert.Equal(await Essence(FileIn("small.mp4"), "0:a:0"), await Essence(multistream, "0:a:0"));
             Assert.Equal(await Essence(FileIn("large.mp4"), "0:a:0"), await Essence(multistream, "0:a:1"));
@@ -305,7 +309,8 @@ public sealed partial class WorkflowIntegrationTests
             var completed = await WaitForTerminalStateAsync(services.Queue, item.Id, TimeSpan.FromSeconds(35));
             Assert.True(completed.Status == DownloadStatus.Completed,
                 $"{id}: {completed.Status} {completed.FailureMessageKey} {completed.ErrorMessage}");
-            Assert.Equal(intent.Workflow is not null ? 6 : intent.Postprocess is not null ? 5 : intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
+            Assert.Equal(intent.Workflow is { Streams: not null } or { ScopedMedia: not null } ? 7 :
+                intent.Workflow is not null ? 6 : intent.Postprocess is not null ? 5 : intent.Output is not null ? 4 : intent.Recode is null ? 2 : 3,
                 completed.YtDlpOptionSnapshot!.Value.GetProperty("schemaVersion").GetInt32());
             return Assert.IsType<string>(completed.FinalFile);
         }

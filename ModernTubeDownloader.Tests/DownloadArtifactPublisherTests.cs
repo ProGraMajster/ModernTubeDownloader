@@ -9,6 +9,38 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed class DownloadArtifactPublisherTests
 {
+    [Fact]
+    [Trait("Fixture", "Stage3DSecondVolume")]
+    public async Task PublishesVerifiedCopyAcrossLocalVolumes()
+    {
+        if (Environment.GetEnvironmentVariable("MTD_STAGE3D_SECOND_VOLUME") is not { Length: > 0 } destinationRoot) return;
+        using var token = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var source = Directory.CreateTempSubdirectory("mtd-volume-source-").FullName;
+        var destination = Path.GetFullPath(Path.Combine(destinationRoot, $"mtd-volume-fixture-{Guid.NewGuid():N}"));
+        Assert.False(string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(destination), StringComparison.OrdinalIgnoreCase));
+        var input = Path.Combine(source, "source.mp4");
+        var output = Path.Combine(destination, "verified.mp4");
+        try
+        {
+            Directory.CreateDirectory(destination);
+            await File.WriteAllTextAsync(input, "cross-volume artifact canary", token.Token);
+            var paths = AppPaths.Create(Path.Combine(source, "profile"));
+            var item = new DownloadQueueItem();
+            var publisher = new DownloadArtifactPublisher(paths, null);
+            var result = await publisher.PublishAsync(item, source, destination, "verified.mp4",
+                [new(DownloadArtifactKind.PrimaryMedia, "mp4", input, true)], false, FileConflictBehavior.Fail, token.Token);
+            Assert.Equal(output, Assert.Single(result).Path);
+            Assert.Equal(await File.ReadAllBytesAsync(input, token.Token), await File.ReadAllBytesAsync(output, token.Token));
+            Assert.Equal(result, await publisher.ResumeAsync(item, token.Token));
+        }
+        finally
+        {
+            if (File.Exists(output)) File.Delete(output);
+            if (Directory.Exists(destination) && !Directory.EnumerateFileSystemEntries(destination).Any()) Directory.Delete(destination);
+            Directory.Delete(source, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("../%(title)s.%(ext)s")]
     [InlineData("C:/%(title)s.%(ext)s")]
@@ -68,6 +100,19 @@ public sealed class DownloadArtifactPublisherTests
             Assert.Equal(published, recovered);
             Assert.Equal("media payload", await File.ReadAllTextAsync(main.Path!));
             Assert.Equal(published, await restarted.ResumeAsync(item, CancellationToken.None));
+
+            // The final path already exists here. Rewind the durable state to the
+            // instant after promotion and before its checkpoint was written.
+            await File.WriteAllTextAsync(journalFile, journal.ToJsonString(options));
+            Assert.False(File.Exists(stage));
+            Assert.Equal(published, await restarted.ResumeAsync(item, CancellationToken.None));
+            Assert.Equal("media payload", await File.ReadAllTextAsync(main.Path!));
+
+            await File.WriteAllTextAsync(journalFile, journal.ToJsonString(options));
+            await File.WriteAllTextAsync(main.Path!, "foreign bytes");
+            await Assert.ThrowsAsync<InvalidDataException>(() => restarted.ResumeAsync(item, CancellationToken.None));
+            Assert.Equal("foreign bytes", await File.ReadAllTextAsync(main.Path!));
+            Assert.Equal("media payload", await File.ReadAllTextAsync(media));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

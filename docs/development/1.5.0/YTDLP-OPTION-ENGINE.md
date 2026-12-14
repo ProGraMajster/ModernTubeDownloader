@@ -35,3 +35,5 @@ Stage 3B extends the same intent and assembler. Reviewed native recode, thumbnai
 [Execution contract](YTDLP-EXECUTION-CONTRACT.md) · [Runtime evidence and refresh](YTDLP-RUNTIME-COMPATIBILITY.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)
 
 Stage 3C stores portable selection, archive, transfer and network intent under one workflow payload. Managed selection and archive reuse the queue and publication authorities. Transfer and network arguments use the guarded native boundary. The runtime resolver checks an exact approved executable before adding either policy, and the tokenizer checks canonical ownership including aliases. The network policy selects applicable arguments for metadata, VOD and subtitles. Authentication stays under the provider. [Stage 3C report](STAGE-3C-REPORT.md)
+
+Stage 3D adds a schema 7 fence for stream and scoped media choices. The separately launched Expert utility resolves against the same parser facts using an exact-spelling allowlist, then leases the requested reviewed binary. Its result has no managed artifact or queue semantics. [Stage 3D report](STAGE-3D-REPORT.md)

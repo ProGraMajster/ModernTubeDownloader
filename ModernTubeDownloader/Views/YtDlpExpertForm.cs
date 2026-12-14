@@ -15,7 +15,7 @@ internal sealed class YtDlpExpertForm : Form
     private readonly TextBox stdout = ConsoleBox("ExpertStdout"), stderr = ConsoleBox("ExpertStderr");
     private readonly TextBox search = new AppThemeTextBox { AccessibleAutomationId = "ExpertOptionSearch" };
     private readonly TextBox consoleSearch = new AppThemeTextBox { AccessibleAutomationId = "ExpertConsoleSearch" };
-    private readonly ComboBox runtime = new(), catalog = new();
+    private readonly ComboBox runtime = new(), catalog = new() { AccessibleAutomationId = "ExpertCatalog" };
     private readonly Label explanation = AppUi.Muted(), workingDirectory = AppUi.Muted(), facts = AppUi.Muted();
     private readonly Label outputHeading = AppUi.Muted("stdout"), errorHeading = AppUi.Muted("stderr");
     private readonly Button browse = new(), add = new(), run = new(), cancel = new(), export = new(), find = new();
@@ -59,6 +59,7 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(find, "Expert.Find");
         AppUi.Primary(run);
         run.AccessibleAutomationId = "ExpertRun";
+        add.AccessibleAutomationId = "ExpertInsert";
         command.TextChanged += (_, _) => Review();
         search.TextChanged += (_, _) => Filter();
         browse.Click += async (_, _) =>
@@ -190,7 +191,8 @@ internal sealed class YtDlpExpertForm : Form
         browse.SetBounds(166, 50, 150, 32);
         workingDirectory.SetBounds(324, 52, width - 340, 26);
         search.SetBounds(16, 91, pane - 92, 32);
-        catalog.SetBounds(pane - 66, 91, pane - 24, 32);
+        var catalogLeft = pane - 66;
+        catalog.SetBounds(catalogLeft, 91, width - 159 - catalogLeft, 32);
         add.SetBounds(width - 147, 91, 131, 32);
         command.SetBounds(16, 133, width - 32, 52);
         preview.SetBounds(16, 194, width - 32, 70);

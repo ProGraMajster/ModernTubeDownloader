@@ -40,7 +40,7 @@ public sealed class DownloadJobExecutor(
         var publisher = new DownloadArtifactPublisher(paths, storage);
         if (item.YtDlpOptionSnapshot is { ValueKind: JsonValueKind.Object } saved &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
-            schema.TryGetInt32(out var version) && version is 4 or 5 or 6 &&
+            schema.TryGetInt32(out var version) && version is 4 or 5 or 6 or 7 &&
             await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
         {
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
@@ -365,6 +365,17 @@ public sealed class DownloadJobExecutor(
                     advanced, cancellationToken).ConfigureAwait(false);
             }
 
+            if (media?.Workflow?.Streams?.Multiple == true && media.Format is { } streamSelection)
+            {
+                var languages = YtDlpStreamIntent.SelectedAudioLanguages(streamSelection);
+                if (languages.Any(language => language is not null))
+                {
+                    storage?.Preflight(attemptDirectory, new FileInfo(preparedFile).Length);
+                    preparedFile = await ffmpeg.PreserveSelectedLanguagesAsync(preparedFile, attemptDirectory, languages, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+
             update(queueItem =>
             {
                 queueItem.Status = DownloadStatus.Finalizing;
@@ -378,7 +389,7 @@ public sealed class DownloadJobExecutor(
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var usesJournal = typedOutput is not null || archiveReceipt is not null || media?.Workflow?.Streams?.Multiple == true ||
-                partial && optionSnapshot is { SchemaVersion: 6 };
+                partial && optionSnapshot is { SchemaVersion: 6 or 7 };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
             if (usesJournal)

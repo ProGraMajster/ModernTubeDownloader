@@ -24,7 +24,7 @@ public sealed record YtDlpStreamIntent(bool? Video = null, bool? Audio = null, Y
         var audio = 0;
         foreach (var term in terms)
         {
-            var head = term.Split('[', 2)[0].Split('.', 2)[0];
+            var head = Selector(term);
             switch (head)
             {
                 case "bv" or "bestvideo": video++; break;
@@ -33,5 +33,19 @@ public sealed record YtDlpStreamIntent(bool? Video = null, bool? Audio = null, Y
             }
         }
         return (video, audio);
+    }
+
+    public static string?[] SelectedAudioLanguages(string selection) => selection.Split('+')
+        .Where(term => Selector(term) is "ba" or "bestaudio")
+        .Select(term => term.Split('[').Skip(1).FirstOrDefault(clause => clause.StartsWith("language=", StringComparison.Ordinal)) is { } clause
+            ? Language(clause) : null).ToArray();
+
+    private static string Selector(string term) => term.Split('[', 2)[0].Split('.', 2)[0];
+
+    private static string? Language(string clause)
+    {
+        var value = clause["language=".Length..].TrimEnd(']');
+        return value is { Length: >= 2 and <= 12 } && value.Split('-').All(part => part.Length > 0 && part.All(char.IsAsciiLetterOrDigit))
+            ? value.ToLowerInvariant() : null;
     }
 }

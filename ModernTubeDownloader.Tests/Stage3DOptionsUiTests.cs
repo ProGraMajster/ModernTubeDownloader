@@ -1,6 +1,7 @@
 using ModernFormsNext;
 using ModernFormsNext.Testing;
 using ModernTubeDownloader.Core.YtDlp;
+using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
@@ -10,6 +11,58 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed partial class ExperiencePresentationTests
 {
+    [Fact]
+    public void Stage3DOptionsResolveLabelsInEveryPublishedLocale()
+    {
+        var catalog = new LocalizationService("en");
+        var keys = catalog.GetKeys("en").Where(key => key.StartsWith("Expert.", StringComparison.Ordinal) ||
+            key is "Advanced.Level" or "Advanced.Category" or "Advanced.Basic" or "Advanced.Advanced" or
+                "Advanced.Output" or "Preset.Import" or "Preset.Export" or "Preset.LocalProfile").ToArray();
+        foreach (var language in catalog.AvailableLanguages)
+        {
+            var localized = new LocalizationService(language);
+            foreach (var key in keys)
+            {
+                var resources = localized.GetResources(language);
+                Assert.Equal(resources.GetValueOrDefault(key, catalog[key]), localized[key]);
+                Assert.False(string.IsNullOrWhiteSpace(localized[key]));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Stage3DExpertWindowReviewsArgumentsBeforeRun()
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        services.Localization.SetLanguage("pl");
+        services.Appearance.Initialize();
+        using (var host = ModernFormsTestHost.Create())
+        using (var owner = new Form())
+        using (var form = new YtDlpExpertForm(services))
+        {
+            var shell = host.Show(owner, 1100, 850);
+            var modal = host.ShowDialog(form, shell, new TestViewport(980, 740));
+            var root = form.Controls.OfType<Panel>().Single();
+            var input = Find<TextBox>(root, "ExpertArguments");
+            var run = Find<Button>(root, "ExpertRun");
+            Assert.True(Find<ComboBox>(root, "ExpertCatalog").Right < Find<Button>(root, "ExpertInsert").Left);
+            Ui(host, () => input.Text = "--config-locations ignored.txt");
+            Assert.False(run.Enabled);
+            Ui(host, () => input.Text = "--list-formats https://example.invalid/video");
+            Assert.True(run.Enabled);
+            if (Environment.GetEnvironmentVariable("MTD_STAGE3D_UI") is { Length: > 0 } evidence)
+            {
+                Directory.CreateDirectory(evidence);
+                using var capture = modal.CaptureRenderedSnapshot();
+                File.WriteAllBytes(System.IO.Path.Combine(evidence, "expert-pl.png"), capture.EncodePng());
+            }
+            Ui(host, form.Close);
+            Pump(host, () => modal.IsClosed);
+        }
+        await services.ShutdownAsync();
+    }
+
     [Theory]
     [InlineData(false, "en", AppThemeMode.Light, 1.0)]
     [InlineData(true, "pl", AppThemeMode.Dark, 1.0)]

@@ -25,6 +25,13 @@ public sealed class YtDlpStage3AMediaTests
         Assert.True(Utilities.CommandLineArgumentTokenizer.UsesMediaOptions("--no-allow-dynamic-mpd", workflow: shape));
         Assert.Equal(["--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "deno:managed"],
             YtDlpProcessRunner.BuildEffectiveArguments("managed", [], reviewedRuntime: true));
+        var legacy = new LegacyYtDlpConfiguration("", Guid.NewGuid());
+        var job = new DownloadQueueItem { YtDlpOptionSnapshot = YtDlpJobOptions.Capture(new(), YtDlpConfigurationLevel.Job, legacy, media) };
+        var snapshot = YtDlpJobOptions.Read(job, legacy)!;
+        Assert.Equal(7, snapshot.SchemaVersion);
+        job.YtDlpOptionSnapshot = JsonSerializer.SerializeToElement(snapshot with { SchemaVersion = 6 }, JsonDefaults.Options);
+        Assert.Equal(YtDlpJobOptionError.SnapshotUnsupported, Assert.Throws<YtDlpJobOptionException>(() =>
+            YtDlpJobOptions.Read(job, legacy)).Reason);
     }
 
     [Fact]

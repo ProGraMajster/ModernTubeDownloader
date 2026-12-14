@@ -67,6 +67,8 @@ def build_registry():
         "plannedUnavailable": sum(entry["targetRoute"] == "Unavailable" for entry in public.values()),
         "pendingImplementation": sum(entry["status"] == "inventoried" and entry["targetRoute"] != "Unavailable"
                                      for entry in public.values()),
+        "pendingByRoute": dict(sorted(Counter(entry["targetRoute"] for entry in public.values()
+                                              if entry["status"] == "inventoried" and entry["targetRoute"] != "Unavailable").items())),
         "reviewedExecutables": overlay.get("reviewedExecutables", []),
         "groups": public,
     }
