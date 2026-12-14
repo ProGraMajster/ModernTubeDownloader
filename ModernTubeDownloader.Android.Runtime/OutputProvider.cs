@@ -81,8 +81,14 @@ public abstract class VerifiedOutputProvider : ContentProvider
         return ParcelFileDescriptor.Open(file, ParcelFileMode.ReadOnly);
     }
 
+    protected virtual string? LocateCompleted(Guid jobId, string name) => null;
+
     private string Locate(Uri uri)
     {
+        if (uri.PathSegments is { Count: 3 } published && published[0] == "completed" &&
+            Guid.TryParseExact(published[1], "N", out var jobId) && ValidFile(published[2]))
+            return LocateCompleted(jobId, published[2]) ?? throw new Java.IO.FileNotFoundException("Output is unavailable.");
+
         if (uri.PathSegments is not { Count: 3 } segments || !Guid.TryParseExact(segments[1], "N", out _) ||
             !(segments[0] == "operations" && ValidFile(segments[2]) ||
               segments[0] == "reports" && segments[2] == "diagnostics.json"))

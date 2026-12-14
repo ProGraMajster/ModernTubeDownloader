@@ -10,17 +10,12 @@ namespace ModernTubeDownloader.Android.Runtime;
 
 public enum RuntimeOperation { None, Initialize, Analyze, Download, Diagnostic }
 public enum RuntimeStage { Idle, Preparing, Analyzing, Downloading, Merging, Converting, Processing, Verifying, Diagnostic, Complete, Cancelled, TimedOut, Failed }
-public sealed record RuntimeTransfer(long Bytes, long? Total, double? BytesPerSecond, double? SecondsRemaining)
-{
-    public int? Percent => Total is > 0 ? (int)Math.Clamp(Bytes * 100d / Total.Value, 0, 100) : null;
-}
-
 public sealed record RuntimeArtifact(string Directory, string Name, long Bytes, JsonElement Probe, string[] Subtitles);
 public sealed record DiagnosticRow(string Time, string Code, JsonElement? Measurements = null, string? Reason = null);
 public sealed record RuntimeSnapshot(int Id = 0, RuntimeOperation Operation = RuntimeOperation.None,
     RuntimeStage Stage = RuntimeStage.Idle, bool Busy = false, string? Error = null, string SourceHost = "",
-    string? Title = null, VideoMetadata? Metadata = null, RuntimeTransfer? Transfer = null,
-    RuntimeArtifact? Output = null, JsonElement? Versions = null, string? Abi = null)
+    string? Title = null, VideoMetadata? Metadata = null, DownloadTransfer? Transfer = null,
+    RuntimeArtifact? Output = null, JsonElement? Versions = null, string? Abi = null, DownloadAttempt? Attempt = null)
 {
     public bool Ready => Versions is not null;
 }
@@ -112,18 +107,19 @@ public sealed partial class RuntimeSession(Context context)
         return path;
     }
 
-    private Task PerformAsync(RuntimeOperation operation, string sourceHost, Func<CancellationToken, Task> action)
+    private Task PerformAsync(RuntimeOperation operation, string sourceHost, Func<CancellationToken, Task> action,
+        DownloadAttempt? owner = null, CancellationToken queueToken = default)
     {
         CancellationTokenSource cancellation;
         int id;
         lock (admission)
         {
             if (active is not null) return Task.CompletedTask;
-            active = cancellation = new CancellationTokenSource();
+            active = cancellation = CancellationTokenSource.CreateLinkedTokenSource(queueToken);
             id = ++nextOperation;
             Volatile.Write(ref snapshot, Snapshot with
             {
-                Id = id, Operation = operation, Busy = true, Error = null, Transfer = null,
+                Id = id, Operation = operation, Busy = true, Error = null, Transfer = null, Attempt = owner,
                 Stage = operation switch
                 {
                     RuntimeOperation.Initialize => RuntimeStage.Preparing,
@@ -195,7 +191,7 @@ public sealed partial class RuntimeSession(Context context)
         {
             if (row.GetProperty("event").GetString() == "versions") observed = row.Clone();
             if (row.TryGetProperty("code", out var code) && code.GetString() == "ejs-challenge-verified") ejs = true;
-        });
+        }, timeout: TimeSpan.FromSeconds(45));
         if (observed is not { } found || !ejs || found.GetProperty("ytDlp").GetString() != package.Manifest.YtDlp ||
             found.GetProperty("python").GetString() != package.Manifest.Python ||
             found.GetProperty("ejs").GetString() != package.Manifest.Ejs ||
@@ -207,11 +203,13 @@ public sealed partial class RuntimeSession(Context context)
         var api = (int)global::Android.OS.Build.VERSION.SdkInt;
         runtimeIdentity = new(package.Manifest.YtDlp, $"android-{package.Manifest.Abi}-cpython-{package.Manifest.Python}-api{api}",
             package.Fingerprint);
+        Lease = new(runtimeIdentity, package.Manifest.Python, package.Manifest.Ffmpeg, package.Manifest.Ffmpeg,
+            package.Manifest.QuickJs, package.Manifest.Ejs);
         Record("RUNTIME_READY", found);
         Publish(Snapshot with { Versions = found, Abi = package.Manifest.Abi });
     }
 
-    private async Task<VideoMetadata> AnalyzeSourceAsync(string? source, string? fixture, CancellationToken token)
+    private async Task<VideoMetadata> AnalyzeSourceAsync(string? source, string? fixture, CancellationToken token, DownloadAttempt? owner = null)
     {
         await ReadyAsync(token);
         _ = Resolve(YtDlpOperationContract.For(YtDlpOperation.Metadata), []);
@@ -220,7 +218,7 @@ public sealed partial class RuntimeSession(Context context)
         {
             if (row.GetProperty("event").GetString() == "metadata")
                 metadata = YtDlpMetadataReader.ReadVideo([row.GetProperty("data").GetRawText()], source ?? "");
-        });
+        }, timeout: TimeSpan.FromSeconds(fixture is null ? 75 : 100), owner: owner);
         return metadata ?? throw new InvalidDataException("METADATA_MISSING");
     }
 
@@ -228,6 +226,12 @@ public sealed partial class RuntimeSession(Context context)
         bool audio, string chosen, bool subtitles, CancellationToken token)
     {
         await ReadyAsync(token);
+        var plan = BuildPlan(metadata, audio, chosen, subtitles);
+        return await ExecutePlanAsync(plan, source, fixture, NewDirectory("operations"), null, token);
+    }
+
+    private QueueDownloadPlan BuildPlan(VideoMetadata metadata, bool audio, string chosen, bool subtitles)
+    {
         MediaAvailabilityPolicy.EnsureDownloadable(metadata);
         var format = chosen;
         var opaque = metadata.Formats.Count == 1 && IsOpaqueDirect(metadata.Formats[0]) ? metadata.Formats[0] : null;
@@ -263,11 +267,28 @@ public sealed partial class RuntimeSession(Context context)
             options.Add(Text("--merge-output-format", "mp4"));
         var operation = YtDlpOperationContract.For(YtDlpOperation.Vod, requiresFfmpeg: true);
         var typed = Resolve(operation with { RequiredTools = operation.RequiredTools | YtDlpToolRequirement.Ffprobe }, [.. options]);
-        var argv = typed.Options.SelectMany(option =>
-            new[] { option.Name }.Concat(option.Arguments.Select(argument => ((YtDlpArgument.Text)argument).Value))).ToArray();
-        Record("MANAGED_ARGUMENTS", JsonSerializer.SerializeToElement(new { preview = typed.RedactedPreview() }));
+        var signature = JsonSerializer.SerializeToUtf8Bytes(selected.Select(item =>
+            new { item.Id, item.Extension, item.VideoCodec, item.AudioCodec, item.Height, item.Width, item.Fps, item.Protocol }), RuntimePackage.Json);
+        var outputFormat = audio ? "m4a" : subtitles ? "mkv" :
+            selected.Length > 1 ? "mp4" : selected[0].Extension;
+        if (!VerifiedOutputProvider.ValidFile("media." + outputFormat)) throw new InvalidDataException("FORMAT_CONTAINER_UNAVAILABLE");
+        return new(typed.Catalog, Lease!, typed.Operation.RequiredTools,
+            typed.Options.Select(option => new QueueOption(option.Name,
+                option.Arguments.IsEmpty ? null : ((YtDlpArgument.Text)option.Arguments[0]).Value,
+                option.Level)).ToArray(), format,
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(signature)), outputFormat, subtitles, audio, selected.Any(item => item.HasAudio));
+    }
+
+    private async Task<RuntimeArtifact> ExecutePlanAsync(QueueDownloadPlan plan, string? source, string? fixture,
+        string directory, DownloadAttempt? owner, CancellationToken token)
+    {
+        var argv = plan.Options.SelectMany(option => option.Text is null
+            ? new[] { option.Name } : new[] { option.Name, option.Text }).ToArray();
+        Record("MANAGED_ARGUMENTS", JsonSerializer.SerializeToElement(new
+        {
+            preview = string.Join(' ', plan.Options.Select(item => item.Text is null ? item.Name : item.Name + " <Text>"))
+        }));
         RuntimeArtifact? artifact = null;
-        var directory = NewDirectory("operations");
         await RunAsync(new("download", source, fixture, argv), token, row =>
         {
             if (row.GetProperty("event").GetString() != "artifact") return;
@@ -277,29 +298,28 @@ public sealed partial class RuntimeSession(Context context)
             artifact = new(directory, name, row.GetProperty("bytes").GetInt64(), row.GetProperty("probe").Clone(),
                 row.GetProperty("subtitles").EnumerateArray().Select(value => value.GetString()!).ToArray());
             Record("ARTIFACT_PROBED", row.Clone());
-        }, directory);
+        }, directory, owner: owner);
         var output = artifact ?? throw new InvalidDataException("ARTIFACT_MISSING");
         var streamTypes = StreamTypes(output).ToHashSet();
-        var expectedExtension = audio ? "m4a" : subtitles ? "mkv" :
-            selected.Length > 1 ? "mp4" : selected[0].Extension;
+        var expectedExtension = plan.OutputFormat;
         if (output.Bytes <= 0 || new FileInfo(Path.Combine(output.Directory, output.Name)).Length != output.Bytes ||
             Path.GetExtension(output.Name) != "." + expectedExtension)
             throw new InvalidDataException("ARTIFACT_SIZE_OR_TYPE");
         RequireContainer(output, expectedExtension switch { "m4a" => "mp4", "mkv" => "matroska", "opus" => "ogg", _ => expectedExtension });
-        if (audio)
+        if (plan.Audio)
         {
             if (streamTypes.Contains("video")) throw new InvalidDataException("AUDIO_OUTPUT_NOT_VERIFIED");
             RequireCodec(output, "audio", "aac");
         }
-        else if (!streamTypes.Contains("video") || (selected.Any(item => item.HasAudio) && !streamTypes.Contains("audio")))
+        else if (!streamTypes.Contains("video") || (plan.NeedsAudio && !streamTypes.Contains("audio")))
             throw new InvalidDataException("VIDEO_OUTPUT_NOT_VERIFIED");
-        if (subtitles && !audio)
+        if (plan.Subtitles && !plan.Audio)
         {
             if (output.Subtitles.Length == 0) throw new InvalidDataException("SUBTITLE_OUTPUT_NOT_VERIFIED");
             RequireCodec(output, "subtitle", "subrip");
         }
         token.ThrowIfCancellationRequested();
-        File.WriteAllText(Path.Combine(output.Directory, ".verified"), output.Name);
+        if (owner is null) File.WriteAllText(Path.Combine(output.Directory, ".verified"), output.Name);
         return output;
     }
 
@@ -325,7 +345,7 @@ public sealed partial class RuntimeSession(Context context)
     }
 
     private Task RunAsync(WorkerRequest request, CancellationToken token, Action<JsonElement>? extra = null,
-        string? directory = null, TimeSpan? timeout = null) =>
+        string? directory = null, TimeSpan? timeout = null, DownloadAttempt? owner = null) =>
         worker!.RunAsync(request, directory ?? NewDirectory("operations"), row =>
         {
             switch (row.GetProperty("event").GetString())
@@ -374,7 +394,7 @@ public sealed partial class RuntimeSession(Context context)
                     break;
             }
             extra?.Invoke(row);
-        }, token, timeout);
+        }, token, timeout, owner, owner is not null && request.Operation == "download" ? WorkerLimits.Transfer : null);
 
     private string NewDirectory(string kind)
     {

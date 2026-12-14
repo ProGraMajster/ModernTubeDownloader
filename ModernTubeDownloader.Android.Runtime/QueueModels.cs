@@ -11,7 +11,7 @@ public sealed record QueueOption(string Name, string? Text, YtDlpConfigurationLe
 
 public sealed record QueueDownloadPlan(YtDlpCatalogIdentity Catalog, QueueRuntimeIdentity Runtime,
     YtDlpToolRequirement RequiredTools, QueueOption[] Options, string Format, string FormatSignature,
-    string OutputFormat, bool Subtitles, bool Audio);
+    string OutputFormat, bool Subtitles, bool Audio, bool NeedsAudio);
 
 public sealed record LocalDownloadRequest(int Version, Guid JobId, string Source, string? Extractor, string? MediaId,
     string Title, string? Resolution, string Selection, QueueDownloadPlan Plan, string? Fixture = null)

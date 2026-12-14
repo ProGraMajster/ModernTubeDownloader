@@ -106,6 +106,17 @@ internal sealed class LocalQueueStore : IDisposable
         lock (gate) return ReadCore(id);
     }
 
+    internal IReadOnlyList<LocalDownloadJob> ReadActive()
+    {
+        lock (gate)
+        {
+            using var rows = Query(Selection + " WHERE j.state IN (1,2)");
+            var result = new List<LocalDownloadJob>(1);
+            while (rows.MoveToNext()) result.Add(ReadRow(rows));
+            return result;
+        }
+    }
+
     private LocalDownloadJob? ReadCore(Guid id)
     {
         using var rows = Query(Selection + " WHERE j.id=?", Id(id));
