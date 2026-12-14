@@ -33,6 +33,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         var defaults = workflow?.Selection ?? new();
         selectionReference = defaults.ReferenceDate;
         var top = 2940;
+        workflowCategories.Add((top, "Selection.Title", true));
         var title = AppUi.Heading(text["Selection.Title"], 17);
         title.SetBounds(20, top, 590, 30);
         content.Controls.Add(title);
@@ -54,6 +55,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         selectionRandom.Checked = defaults.Randomize;
         content.Controls.Add(selectionRandom);
         top += 42;
+        workflowCategories.Add((top, "Archive.Title", false));
         var archiveHeading = AppUi.Heading(text["Archive.Title"], 17);
         archiveHeading.SetBounds(20, top, 590, 30);
         content.Controls.Add(archiveHeading);
@@ -150,6 +152,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
 
         void Heading(string key)
         {
+            workflowCategories.Add((top, key, false));
             var heading = AppUi.Heading(text[key], 17);
             heading.SetBounds(20, top, 590, 30);
             content.Controls.Add(heading);

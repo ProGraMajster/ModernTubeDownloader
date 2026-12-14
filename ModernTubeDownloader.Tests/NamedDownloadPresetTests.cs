@@ -8,6 +8,24 @@ namespace ModernTubeDownloader.Tests;
 public sealed class NamedDownloadPresetTests
 {
     [Fact]
+    public async Task PortableDraftRoundTripKeepsOptionsAndDropsTheLocalDestination()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mtd-presets", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "preset.json");
+            var preset = new DownloadPreset(Guid.NewGuid(), "Fixture", 1, new(Quality: "720", Directory: root));
+            await DownloadPresetLibrary.WritePortableAsync(file, preset, CancellationToken.None);
+            var draft = await DownloadPresetLibrary.ReadPortableAsync(file, CancellationToken.None);
+            Assert.Equal(preset.Options with { Directory = null }, draft.Options);
+            Assert.Equal(Guid.Empty, draft.Id);
+            await Assert.ThrowsAsync<IOException>(() => DownloadPresetLibrary.WritePortableAsync(file, preset, CancellationToken.None));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task ReopenEditAndRemoveLeaveAnAdmittedJobSnapshotIntact()
     {
         var root = Path.Combine(Path.GetTempPath(), "mtd-presets", Guid.NewGuid().ToString("N"));

@@ -69,6 +69,31 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
         finally { gate.Release(); }
     }
 
+    internal static async Task<DownloadPreset> ReadPortableAsync(string source, CancellationToken token)
+    {
+        await using var file = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
+        if (file.Length is < 2 or > MaxBytes) throw new InvalidDataException("Preset.Invalid");
+        var entry = await JsonSerializer.DeserializeAsync<PortablePreset>(file, ReadOptions, token).ConfigureAwait(false);
+        if (entry is not { SchemaVersion: 1, Name.Length: > 0 and <= 80, Options: { } options } ||
+            entry.Name.Any(char.IsControl) || options.Directory is not null || options.Media?.Workflow?.Network is not null)
+            throw new InvalidDataException("Preset.Invalid");
+        ValidateOptions(options);
+        return new(Guid.Empty, entry.Name, 1, options);
+    }
+
+    internal static async Task WritePortableAsync(string destination, DownloadPreset entry, CancellationToken token)
+    {
+        if (entry.Options.Media?.Workflow?.Network is not null) throw new InvalidDataException("Preset.LocalProfile");
+        var options = entry.Options with { Directory = null };
+        ValidateOptions(options);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new PortablePreset(1, entry.Name, options), ReadOptions);
+        if (bytes.Length > MaxBytes) throw new InvalidDataException("Preset.Invalid");
+        await using var file = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true);
+        await file.WriteAsync(bytes, token).ConfigureAwait(false);
+    }
+
+    private sealed record PortablePreset(int SchemaVersion, string Name, DownloadPresetOptions Options);
+
     private async Task<List<DownloadPreset>> ReadCoreAsync(CancellationToken token)
     {
         FileStream stream;

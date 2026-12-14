@@ -21,6 +21,7 @@ internal sealed class NamedDownloadPresetsForm : Form
     private readonly ComboBox[] flags = [new(), new(), new(), new()];
     private readonly Button create = new(), duplicate = new(), remove = new(), save = new(), use = new(), close = new();
     private readonly Button enhancements = new(), resetEnhancements = new(), preview = new();
+    private readonly Button import = new(), export = new();
     private readonly Label status = AppUi.Muted(), enhancementState = AppUi.Muted();
     private readonly PreferredVideoContainer[] containers = Enum.GetValues<PreferredVideoContainer>();
     private readonly CancellationTokenSource lifetime = new();
@@ -48,6 +49,7 @@ internal sealed class NamedDownloadPresetsForm : Form
         surface.Controls.Add(body);
         AddInput(saved, T("Preset.Title"));
         AddButtons((create, "Preset.New"), (duplicate, "Preset.Duplicate"), (remove, "Preset.Remove"), (preview, "Preset.EffectivePreview"));
+        AddButtons((import, "Preset.Import"), (export, "Preset.Export"));
         AddInput(name, T("Preset.Name"));
         Add(AppUi.Heading(T("Downloads.Quality") + " / " + T("Downloads.Container"), 12), 28);
         AddInput(quality, T("Downloads.Quality"));
@@ -120,6 +122,25 @@ internal sealed class NamedDownloadPresetsForm : Form
         };
         resetEnhancements.Click += (_, _) => { editedSubtitles = null; editedSponsor = null; editedMedia = null; RefreshButtons(); };
         preview.Click += async (_, _) => await PreviewAsync();
+        import.Click += async (_, _) => await RunAsync(async () =>
+        {
+            var picker = new OpenFileDialog();
+            picker.AddFilter("JSON", "*.json");
+            if (await picker.ShowDialog(this) != DialogResult.OK || picker.FileName is not { } path) return;
+            var draft = await DownloadPresetLibrary.ReadPortableAsync(path, lifetime.Token);
+            if (disposed) return;
+            Edit(draft);
+            editingId = null;
+            RefreshButtons();
+        });
+        export.Click += async (_, _) => await RunAsync(async () =>
+        {
+            var picker = new SaveFileDialog { DefaultExtension = "json", FileName = "mtd-preset.json" };
+            picker.AddFilter("JSON", "*.json");
+            if (await picker.ShowDialog(this) != DialogResult.OK || picker.FileName is not { } path) return;
+            await DownloadPresetLibrary.WritePortableAsync(path,
+                new DownloadPreset(Guid.Empty, string.IsNullOrWhiteSpace(name.Text) ? T("Preset.Name") : name.Text.Trim(), 1, ReadOptions()), lifetime.Token);
+        });
         use.Click += (_, _) => { SelectedPreset = Current; Close(); };
         close.Click += (_, _) => Close();
         Shown += async (_, _) => await RunAsync(() => ReloadAsync());
@@ -342,7 +363,7 @@ internal sealed class NamedDownloadPresetsForm : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
         {
             if (!disposed)
-                status.Text = T(error.Message is "Preset.DuplicateName" or "Preset.Changed" ? error.Message : "Preset.Invalid");
+                status.Text = T(error.Message is "Preset.DuplicateName" or "Preset.Changed" or "Preset.LocalProfile" ? error.Message : "Preset.Invalid");
             services.Logger.Error("Named download presets could not be read or saved.", error);
         }
         finally

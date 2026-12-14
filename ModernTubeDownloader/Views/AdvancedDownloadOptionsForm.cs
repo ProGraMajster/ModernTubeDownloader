@@ -19,7 +19,6 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly Panel content;
     private readonly TextBox optionSearch;
     private readonly Button findOption;
-    private int lastSearchTop = -1;
     private readonly CheckBox subtitleEnabled;
     private readonly ComboBox subtitleSource;
     private readonly CheckedListBox subtitleLanguages;
@@ -264,15 +263,17 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         findOption = new Button { Text = text["Advanced.FindNext"], AccessibleAutomationId = "AdvancedOptionFind" };
         AppUi.Input(optionSearch);
         AppUi.Secondary(findOption);
-        optionSearch.TextChanged += (_, _) => lastSearchTop = -1;
-        findOption.Click += (_, _) => FindOption();
+        optionSearch.TextChanged += (_, _) => lastMatch = null;
+        optionSearch.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; FindCatalogOption(); } };
+        findOption.Click += (_, _) => FindCatalogOption();
         accept = new Button { Text = text["Advanced.Apply"], AccessibleAutomationId = "AdvancedOptionsApply" };
         cancel = new Button { Text = text["Common.Cancel"], AccessibleAutomationId = "AdvancedOptionsCancel" };
         AppUi.Primary(accept);
         AppUi.Secondary(cancel);
         accept.Click += (_, _) => Apply();
         cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
-        root.Controls.AddRange([optionSearch, findOption, scroll, feedback, accept, cancel]);
+        InitializeCatalog();
+        root.Controls.AddRange([catalogMode, categoryPicker, optionSearch, findOption, optionContext, scroll, feedback, accept, cancel]);
         Controls.Add(root);
         root.SizeChanged += (_, _) => LayoutControls();
         LayoutControls();
@@ -306,11 +307,15 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private void LayoutControls()
     {
         var width = Math.Max(540, root.ClientSize.Width);
-        optionSearch.SetBounds(16, 8, Math.Max(250, width - 162), 34);
-        findOption.SetBounds(width - 136, 8, 120, 34);
-        scroll.SetBounds(0, 50, width, Math.Max(300, root.ClientSize.Height - 124));
+        catalogMode.SetBounds(16, 8, 174, 36);
+        categoryPicker.SetBounds(204, 8, width - 220, 36);
+        optionSearch.SetBounds(16, 52, Math.Max(250, width - 162), 34);
+        findOption.SetBounds(width - 136, 52, 120, 34);
+        optionContext.SetBounds(16, 93, width - 32, 25);
+        scroll.SetBounds(0, 120, width, Math.Max(220, root.ClientSize.Height - 194));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
-            Math.Max(520, scroll.ClientSize.Width - 36), WorkflowControlsBottom);
+            Math.Max(500, scroll.ClientSize.Width - 36),
+            content.Controls.Cast<Control>().Select(control => control.Bottom + 18).DefaultIfEmpty(100).Max());
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
@@ -318,25 +323,6 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         feedback.SetBounds(16, root.ClientSize.Height - 59, Math.Max(120, width - 270), 36);
         cancel.SetBounds(width - 244, root.ClientSize.Height - 60, 104, 40);
         accept.SetBounds(width - 132, root.ClientSize.Height - 60, 116, 40);
-    }
-
-    private void FindOption()
-    {
-        var term = optionSearch.Text.Trim();
-        if (term.Length == 0) return;
-        var matches = content.Controls.Cast<Control>()
-            .Where(control => control is Label or CheckBox &&
-                control.Text?.Contains(term, StringComparison.CurrentCultureIgnoreCase) == true)
-            .OrderBy(control => control.Top).ToArray();
-        if (matches.Length == 0)
-        {
-            feedback.Text = text["Advanced.NoMatchingOption"];
-            return;
-        }
-        var match = matches.FirstOrDefault(control => control.Top > lastSearchTop) ?? matches[0];
-        lastSearchTop = match.Top;
-        scroll.ScrollControlIntoView(match);
-        feedback.Text = string.Empty;
     }
 
     private void Apply()
@@ -386,7 +372,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         {
             feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal)
+                error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal) ||
+                error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -417,6 +404,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         label.Text = text[key];
         label.SetBounds(20, top, 590, 20);
         control.AccessibleName = label.Text;
+        catalogFields.Add(label, (key, control));
         content.Controls.AddRange([label, control]);
     }
 
