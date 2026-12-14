@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers Condition="'$(RuntimeIdentifier)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
+    <ApplicationId>com.programajster.moderntubedownloader.android.alpha</ApplicationId>
+    <ApplicationTitle>ModernTubeDownloader</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0-alpha.1</ApplicationDisplayVersion>
+    <Version>0.1.0-alpha.1</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <InformationalVersion>0.1.0-alpha.1</InformationalVersion>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="Android.Widget" />
+    <ProjectReference Include="../ModernTubeDownloader.Core/ModernTubeDownloader.Core.csproj" />
+    <PackageReference Include="ModernFormsNext" Version="[$(ModernFormsNextVersion)]" />
+    <PackageReference Include="ModernFormsNext.WindowKit.Backend.Android" Version="[$(ModernFormsNextVersion)]" />
+    <AssemblyMetadata Include="ModernFormsNextNuGetVersion" Value="$(ModernFormsNextVersion)" />
+    <AndroidResource Include="../ModernTubeDownloader/Assets/AppIcon.png" Link="Resources/drawable-nodpi/mtd_icon.png" />
+  </ItemGroup>
+</Project>

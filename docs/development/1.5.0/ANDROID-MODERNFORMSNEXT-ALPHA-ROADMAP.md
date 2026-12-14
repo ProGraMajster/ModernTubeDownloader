@@ -13,6 +13,8 @@ The first experimental Android app targets ModernFormsNext 1.12.1 and its native
 
 Alpha A can start after the host and shared contract decisions. It can proceed alongside residual Windows Stage 3E issues. Alpha B can integrate after the host seam exists and the package/dependency limits have been agreed. Alpha C joins B with the shared queue contract. D depends on C. E depends on A and the trusted Remote API. F depends on the independently qualified Local and Remote tracks included in the mobile candidate.
 
+Alpha A now has a signed ModernFormsNext 1.12.1 UI package running on x86_64 API 34 with 4 KiB pages. The separate ARM64 APK passed signature and single-ABI inspection. Physical interaction and actual 16 KiB execution remain separate gates. The HarfBuzzSharp native dependency misses static 16 KiB ELF alignment on both ABIs. This supports beginning Alpha B adapter integration without qualifying public Android packaging. The 47 remaining Windows yt-dlp groups continue on the desktop track. [Alpha A report](ANDROID-ALPHA-A-REPORT.md)
+
 ## Host and framework boundary
 
 The Alpha host owns the Activity, navigation, input and rendering. The runtime adapter owns subprocess and native worker lifetime, package identity and device diagnostics. The Android storage and scheduler adapters own content URIs, foreground work, durable claims, Keystore and notifications. Share canonical job/preset data, queue transitions, formats, metadata projection, validation and structured diagnostic events with Windows. Apply Android-specific capabilities before local admission. Remote uses the paired host's advertised capabilities and own authorization.

@@ -1,3 +1,5 @@
+using ModernTubeDownloader.Models;
+
 namespace ModernTubeDownloader.Core.YtDlp;
 
 public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyList<string> Preview,
@@ -106,8 +108,7 @@ public static class YtDlpExpertPolicy
 
         void SetSource(string address)
         {
-            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
-                uri.UserInfo.Length != 0 || string.IsNullOrEmpty(uri.Host))
+            if (!MediaSourceAddress.IsHttpMediaAddress(address))
                 throw new ArgumentException("Expert.Source");
             source = address;
         }
