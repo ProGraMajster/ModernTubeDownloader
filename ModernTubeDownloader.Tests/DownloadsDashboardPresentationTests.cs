@@ -452,6 +452,57 @@ public sealed class DownloadsDashboardPresentationTests
         finally { AppTypography.SetScale(100); AppearancePresentation.Current = new(); if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
 
+    [Fact]
+    [Trait("Fixture", "Stage3F5")]
+    public async Task InspectorReadsLargeSavedFormatsOnlyAfterOpeningOptions()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mtd-deferred-inspector-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var profile = AppPaths.Create(directory);
+            profile.EnsureCreated();
+            var item = new Models.DownloadQueueItem
+            {
+                Title = "Deferred format fixture", SourceUrl = "https://example.test/format",
+                RawMetadataJson = """{"id":"fixture","formats":[{"format_id":"18","height":720}],"description":""" +
+                    "\"" + new string('a', 74_000) + "\"}"
+            };
+            await new QueuePersistenceService(profile, new NullAppLogger()).SaveAsync([item]);
+            using var services = await CreateServicesAsync(directory);
+            var observed = new System.Collections.Concurrent.ConcurrentQueue<QueueStoreTrace.Sample>();
+            QueueStoreTrace.Observer = observed.Enqueue;
+            using (var host = ModernFormsTestHost.Create())
+            {
+                services.Appearance.Initialize();
+                var inspector = new DashboardInspector(services);
+                AppTypography.SetDashboardPresentation(inspector, true);
+                inspector.ShowQueue(Assert.Single(services.Queue.Snapshot()));
+                host.Show(inspector, 380, 620);
+                host.ProcessPendingWork();
+                var quality = Find<ComboBox>(inspector, "InspectorQuality");
+                Assert.False(quality.Enabled);
+                Assert.Empty(observed);
+                Find<Button>(inspector, "InspectorOptions").PerformClick();
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    host.ProcessPendingWork();
+                    return quality.Enabled;
+                }, TimeSpan.FromSeconds(4)), "Deferred format choices did not reach the inspector dispatcher.");
+                Assert.Single(observed, sample => sample.Operation == "MetadataOpened");
+                Find<Button>(inspector, "InspectorOptions").PerformClick();
+                host.ProcessPendingWork();
+                Assert.Single(observed, sample => sample.Operation == "MetadataOpened");
+            }
+            await services.ShutdownAsync();
+        }
+        finally
+        {
+            QueueStoreTrace.Observer = null;
+            AppearancePresentation.Current = new();
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
     private static T Find<T>(Control root, string id) where T : Control
     {
         if (root.AccessibleAutomationId == id) return (T)root;

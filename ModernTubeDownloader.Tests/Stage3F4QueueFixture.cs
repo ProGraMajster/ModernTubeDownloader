@@ -15,17 +15,19 @@ internal static class Stage3F4QueueFixture
         try
         {
             var profile = AppPaths.Create(directory);
-            if (command == "generate" && value is "small" or "large")
+            if (command == "generate" && value is "small" or "large" or "mixed")
             {
                 if (Directory.Exists(directory)) throw new IOException("Fixture generation requires a new directory.");
-                await GenerateAsync(profile, value == "large");
+                await GenerateAsync(profile, value);
                 return 0;
             }
             if (!File.Exists(Path.Combine(directory, "synthetic-queue.json"))) return 2;
-            if (command is "startup" or "writes")
+            if (command is "startup" or "writes" or "checkpoint" or "first-payload")
             {
                 var samples = new ConcurrentQueue<QueueStoreTrace.Sample>();
+                var writes = new ConcurrentQueue<(string Name, long Bytes)>();
                 QueueStoreTrace.Observer = samples.Enqueue;
+                StoreWriteTrace.Observer = (name, bytes) => writes.Enqueue((name, bytes));
                 var before = GC.GetTotalAllocatedBytes(true);
                 var clock = Stopwatch.StartNew();
                 if (command == "startup")
@@ -34,30 +36,66 @@ internal static class Stage3F4QueueFixture
                     using var services = AppServices.Create(profile, http, deferWorkStart: true);
                     clock.Stop();
                     using var process = Process.GetCurrentProcess();
+                    var startupPeak = process.PeakWorkingSet64;
+                    var startupAllocated = GC.GetTotalAllocatedBytes(true) - before;
+                    var access = Stopwatch.StartNew();
+                    var accessAllocated = GC.GetTotalAllocatedBytes(true);
+                    var metadata = await services.Queue.ReadRawMetadataAsync(services.Queue.Snapshot()[0]);
+                    access.Stop();
+                    process.Refresh();
                     Console.WriteLine(JsonSerializer.Serialize(new
                     {
                         command, value, pid = Environment.ProcessId, count = services.Queue.Count, history = services.History.Count,
-                        elapsedMs = clock.Elapsed.TotalMilliseconds, allocated = GC.GetTotalAllocatedBytes(true) - before,
-                        peakWorkingSet = process.PeakWorkingSet64, workingSet = process.WorkingSet64, samples = samples.ToArray()
+                        elapsedMs = clock.Elapsed.TotalMilliseconds, allocated = startupAllocated, peakWorkingSet = startupPeak,
+                        firstAccessMs = access.Elapsed.TotalMilliseconds, firstAccessAllocated = GC.GetTotalAllocatedBytes(true) - accessAllocated,
+                        peakAfterAccess = process.PeakWorkingSet64, metadataChars = metadata.Length, samples = samples.ToArray(),
+                        storeBytes = StoreSize(profile)
                     }));
                     await services.Tools.StopAsync();
                 }
-                else await WritesAsync(profile, value, samples);
+                else if (command == "writes") await WritesAsync(profile, value, samples, writes);
+                else
+                {
+                    var queue = new QueuePersistenceService(profile, new NullAppLogger());
+                    var items = await queue.LoadAsync();
+                    if (command == "first-payload")
+                    {
+                        if (items[0].MetadataContent?.Current.Reference is null)
+                            throw new InvalidDataException("This measurement requires an already migrated fixture.");
+                        items[0].RawMetadataJson = await queue.ReadRawMetadataAsync(items[0]) + "\n";
+                        samples.Clear();
+                        clock.Restart();
+                    }
+                    await queue.SaveAsync(items);
+                    clock.Stop();
+                    Console.WriteLine(JsonSerializer.Serialize(new { command, value, elapsedMs = clock.Elapsed.TotalMilliseconds,
+                        bytesWrittenAll = writes.Sum(write => write.Bytes), writes = writes.Select(write => new { write.Name, write.Bytes }),
+                        storeBytes = StoreSize(profile), samples = samples.ToArray() }));
+                }
                 return 0;
             }
             return 2;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
-        finally { QueueStoreTrace.Observer = null; }
+        finally { QueueStoreTrace.Observer = null; StoreWriteTrace.Observer = null; }
     }
 
-    private static async Task GenerateAsync(AppPaths profile, bool large)
+    private static long StoreSize(AppPaths profile)
+    {
+        var metadata = Path.Combine(profile.RootDirectory, "QueueMetadata");
+        return new FileInfo(profile.QueueFile).Length +
+            (File.Exists(profile.QueueFile + ".legacy") ? new FileInfo(profile.QueueFile + ".legacy").Length : 0) +
+            (Directory.Exists(metadata) ? new DirectoryInfo(metadata).EnumerateFiles().Sum(file => file.Length) : 0);
+    }
+
+    private static async Task GenerateAsync(AppPaths profile, string size)
     {
         profile.EnsureCreated();
         var logger = new NullAppLogger();
-        var queue = new QueuePersistenceService(profile, logger);
-        var items = Enumerable.Range(0, large ? 350 : 8).Select(index => Item(index, large)).ToArray();
-        await queue.SaveAsync(items);
+        var large = size != "small";
+        var items = Enumerable.Range(0, large ? 350 : 8).Select(index => Item(index, size == "large" || size == "mixed" && index % 3 == 0)).ToArray();
+        if (size == "mixed") for (var index = 2; index < items.Length; index += 3) items[index].RawMetadataJson = "";
+        await AtomicJsonFile.WriteAsync(profile.QueueFile, items);
         var parts = items.Select(item => JsonEncodedText.Encode(item.RawMetadataJson).EncodedUtf8Bytes.Length).Order().ToArray();
         var history = Enumerable.Range(0, large ? 3723 : 12).Select(index => new DownloadHistoryEntry(Guid.NewGuid(),
             $"Synthetic history {index:D4} {new string('a', 172)}", $"https://example.invalid/history/{index}",
@@ -103,7 +141,8 @@ internal static class Stage3F4QueueFixture
         return item;
     }
 
-    private static async Task WritesAsync(AppPaths profile, string value, ConcurrentQueue<QueueStoreTrace.Sample> samples)
+    private static async Task WritesAsync(AppPaths profile, string value, ConcurrentQueue<QueueStoreTrace.Sample> samples,
+        ConcurrentQueue<(string Name, long Bytes)> writes)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var logger = new NullAppLogger();
@@ -132,10 +171,13 @@ internal static class Stage3F4QueueFixture
             saved.Single(item => item.Id == second).AttemptCount != 1)
             throw new InvalidDataException("Fixture did not reach the durable second start.");
         var observed = samples.Where(sample => sample.Revision is not null).ToArray();
+        using var process = Process.GetCurrentProcess();
         Console.WriteLine(JsonSerializer.Serialize(new
         {
             command = "writes", value, elapsedMs = clock.Elapsed.TotalMilliseconds, count = saved.Count,
-            history = history.Count, bytesWritten = observed.Sum(sample => sample.Bytes), samples = observed
+            history = history.Count, bytesWritten = observed.Sum(sample => sample.Bytes),
+            bytesWrittenAll = writes.Sum(write => write.Bytes), writes = writes.Select(write => new { write.Name, write.Bytes }),
+            storeBytes = StoreSize(profile), peakWorkingSet = process.PeakWorkingSet64, samples = observed
         }));
         await processor.StopAsync();
     }

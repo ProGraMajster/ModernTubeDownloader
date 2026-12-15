@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -37,6 +38,10 @@ public sealed class Stage3FProcessTests
     [InlineData("CompanionPublished", "missing-original", true)]
     [InlineData("CompanionPublished", "keep-collision", false)]
     [InlineData("ArtifactRenamed", "audio-only", false)]
+    [InlineData("ArtifactRenamed", "lost-queue-metadata", false)]
+    [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataWriteStarted", false)]
+    [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataReady", false)]
+    [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataCommitted", false)]
     [Trait("Fixture", "Stage3FProcess")]
     public async Task RealProcessDeathUsesDurableDownloadFacts(string checkpoint, string scenario, bool archive)
     {
@@ -46,6 +51,10 @@ public sealed class Stage3FProcessTests
         var worker = scenario == "worker";
         var keep = scenario is "keep" or "missing-original" or "keep-collision";
         var audioOnly = scenario == "audio-only";
+        const string lostMetadataScenario = "lost-queue-metadata";
+        var lostMetadata = scenario.StartsWith(lostMetadataScenario, StringComparison.Ordinal);
+        var metadataPoint = lostMetadata && scenario.Length > lostMetadataScenario.Length
+            ? Enum.Parse<DownloadRecoveryPoint>(scenario[(lostMetadataScenario.Length + 1)..]) : (DownloadRecoveryPoint?)null;
         var directory = Directory.CreateDirectory(Path.Combine(evidence, $"{checkpoint}-{scenario}-{archive}-{Guid.NewGuid():N}")).FullName;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
         var token = limit.Token;
@@ -112,6 +121,7 @@ public sealed class Stage3FProcessTests
                 origin + (transfer ? "/movie.mp4" : "/origin.html") }, QualityPreset.Find("best"),
             PreferredVideoContainer.Auto, media: media, hasExplicitMedia: true);
         item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, settings.Current.LegacyArguments);
+        if (lostMetadata) item.RawMetadataJson = Stage3F5QueueTests.Payload('a');
         await new QueuePersistenceService(paths, new NullAppLogger()).SaveAsync([item], token);
         await File.WriteAllTextAsync(Path.Combine(directory, "fixture.json"),
             JsonSerializer.Serialize(new Stage3FProcessHost.Request(item.Id, point)), token);
@@ -123,6 +133,28 @@ public sealed class Stage3FProcessTests
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var killed = await Run("cut", pipe);
         var seenBefore = requests.Count;
+        int? metadataCutPid = null;
+        if (metadataPoint is { } cut)
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "cut.txt"), cut.ToString(), token);
+            var name = Guid.NewGuid().ToString("N");
+            using var metadataPipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            metadataCutPid = await Run("cut", metadataPipe, cut, name);
+        }
+        if (lostMetadata)
+        {
+            var store = new QueuePersistenceService(paths, new NullAppLogger());
+            var saved = Assert.Single(await store.LoadAsync(token));
+            Assert.Equal(item.Id, saved.Id);
+            Assert.Equal(item.JobSessionId, saved.JobSessionId);
+            var expected = Stage3F5QueueTests.Payload(metadataPoint == DownloadRecoveryPoint.MetadataCommitted ? 'z' : 'a');
+            Assert.Equal(expected, await store.ReadRawMetadataAsync(saved, token));
+            var reference = Assert.IsType<QueueMetadataReference>(saved.MetadataContent!.Current.Reference);
+            var blob = Path.Combine(paths.RootDirectory, "QueueMetadata", reference.Id.ToString("N") + ".blob");
+            Assert.Equal(Hash(Encoding.UTF8.GetBytes(expected)), Hash(await File.ReadAllBytesAsync(blob, token)));
+            File.Move(blob, Path.Combine(directory, "retained-queue-metadata.blob"));
+        }
         if (worker) Volatile.Write(ref replaced, true);
         var observed = await Observe("observe");
         Assert.Equal(DownloadStatus.Interrupted, observed.Before);
@@ -252,7 +284,7 @@ public sealed class Stage3FProcessTests
         {
             controller = Environment.ProcessId, killed, reopened = new[] { observed.Pid, recovered.Pid, reopened.Pid },
             item.Id, item.JobSessionId, checkpoint = worker ? "Native HTTP response in progress" : checkpoint,
-            scenario, archive, prefixLength, retainedSha256 = preserved, workerPids,
+            scenario, archive, metadataCutPid, metadataCheckpoint = metadataPoint?.ToString(), prefixLength, retainedSha256 = preserved, workerPids,
             expectedMediaSha256 = Hash(replaced ? replacement : initial), requestsBefore = seenBefore,
             requestsAfter = subsequent.Select(entry => new { entry.Path, entry.Method, entry.Range }),
             state = reopened.After.ToString(), history = reopened.History.Length, archiveCount = reopened.Archive.Length
@@ -269,13 +301,15 @@ public sealed class Stage3FProcessTests
             return row;
         }
 
-        async Task<int> Run(string operation, NamedPipeServerStream? channel)
+        async Task<int> Run(string operation, NamedPipeServerStream? channel, DownloadRecoveryPoint? metadataCut = null, string? metadataPipeName = null)
         {
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true
             };
-            foreach (var argument in new[] { typeof(Stage3FProcessHost).Assembly.Location, "--stage3f-child", directory, operation, item.Id.ToString("N") })
+            foreach (var argument in new[] { typeof(Stage3FProcessHost).Assembly.Location,
+                metadataCut is null ? "--stage3f-child" : "--stage3f5-child", directory, operation,
+                metadataPipeName ?? item.Id.ToString("N") })
                 start.ArgumentList.Add(argument);
             using var process = Process.Start(start)!;
             var errors = process.StandardError.ReadToEndAsync(token);
@@ -298,11 +332,11 @@ public sealed class Stage3FProcessTests
                         using var reader = new StreamReader(channel, leaveOpen: true);
                         var ready = reader.ReadLineAsync(token).AsTask();
                         if (await Task.WhenAny(ready, exited) == exited)
-                            throw new InvalidOperationException($"Fixture exited before {point}: {await errors}");
-                        Assert.Equal($"{process.Id}:{point}", await ready);
+                            throw new InvalidOperationException($"Fixture exited before {metadataCut ?? point}: {await errors}");
+                        Assert.Equal($"{process.Id}:{metadataCut ?? point}", await ready);
                     }
                     var children = ChildrenOf(process.Id);
-                    workerPids = children.Select(child => child.Id).ToArray();
+                    if (metadataCut is null) workerPids = children.Select(child => child.Id).ToArray();
                     process.Kill();
                     await exited;
                     foreach (var child in children)
@@ -318,7 +352,8 @@ public sealed class Stage3FProcessTests
                     await exited;
                     Assert.True(process.ExitCode == 0, await errors);
                 }
-                await File.WriteAllTextAsync(Path.Combine(directory, operation + ".log"), (await trace) + (await errors), token);
+                var logName = metadataCut is null ? operation : "metadata-cut";
+                await File.WriteAllTextAsync(Path.Combine(directory, logName + ".log"), (await trace) + (await errors), token);
                 return process.Id;
             }
             finally

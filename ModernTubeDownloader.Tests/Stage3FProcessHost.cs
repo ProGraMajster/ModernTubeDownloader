@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
@@ -13,11 +15,16 @@ internal static class Stage3FProcessHost
     internal sealed record Request(Guid Job, DownloadRecoveryPoint Point);
     internal sealed record Observation(int Pid, Guid Job, Guid Session, DownloadStatus Before, DownloadStatus After,
         string? Final, string? Error, DownloadHistoryEntry[] History, DownloadArchiveEntry[] Archive, bool ShutdownBlocked);
+    internal sealed record MetadataObservation(int Pid, MetadataRow[] Rows);
+    internal sealed record MetadataRow(Guid Id, Guid Session, DownloadStatus Status, string Sha256);
 
     internal static async Task<int> Main(string[] args)
     {
         if (args is ["--stage3f4-queue", var command, var root, var value])
             return await Stage3F4QueueFixture.RunAsync(command, root, value);
+        if (args is ["--stage3f5-child", var profileDirectory, var mode, var metadataChannel] &&
+            mode is "cut" or "observe" && Guid.TryParseExact(metadataChannel, "N", out _))
+            return await RunMetadataAsync(profileDirectory, mode, metadataChannel);
         if (args is not [ "--stage3f-child", var directory, var operation, var pipeName ] ||
             operation is not ("cut" or "observe" or "retry" or "again" or "blocked") ||
             !Guid.TryParseExact(pipeName, "N", out _) ||
@@ -29,18 +36,7 @@ internal static class Stage3FProcessHost
             var token = timeout.Token;
             var request = JsonSerializer.Deserialize<Request>(await File.ReadAllTextAsync(Path.Combine(directory, "fixture.json"), token))!;
             using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
-            if (operation == "cut")
-            {
-                await pipe.ConnectAsync(token);
-                DownloadRecoveryCheckpoint.Observer = point =>
-                {
-                    if (point != request.Point) return;
-                    using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-                    writer.WriteLine($"{Environment.ProcessId}:{point}");
-                    if (pipe.ReadByte() == -1) throw new IOException("The fixture controller disconnected.");
-                    throw new InvalidOperationException("The controller must terminate the child at the checkpoint.");
-                };
-            }
+            if (operation == "cut") await AcknowledgeCutAsync(pipe, request.Point, token);
 
             var profile = AppPaths.Create(Path.Combine(directory, "profile"));
             using var http = new HttpClient(new NoNetwork());
@@ -90,6 +86,53 @@ internal static class Stage3FProcessHost
             return 1;
         }
         finally { DownloadRecoveryCheckpoint.Observer = null; }
+    }
+
+    private static async Task<int> RunMetadataAsync(string directory, string operation, string pipeName)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            var token = timeout.Token;
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+            if (operation == "cut")
+            {
+                var point = Enum.Parse<DownloadRecoveryPoint>(await File.ReadAllTextAsync(Path.Combine(directory, "cut.txt"), token));
+                await AcknowledgeCutAsync(pipe, point, token);
+            }
+            var profile = AppPaths.Create(Path.Combine(directory, "profile"));
+            var store = new QueuePersistenceService(profile, new NullAppLogger());
+            var rows = await store.LoadAsync(token);
+            if (store.LoadFailed || rows.Count == 0) throw new InvalidDataException("Metadata fixture did not load.");
+            if (operation == "cut")
+            {
+                rows[0].RawMetadataJson = Stage3F5QueueTests.Payload('z');
+                rows[0].Status = DownloadStatus.Finalizing;
+                await store.SaveAsync(rows, token);
+                throw new InvalidOperationException("The requested checkpoint was not reached.");
+            }
+            var observed = new List<MetadataRow>();
+            foreach (var row in rows)
+                observed.Add(new(row.Id, row.JobSessionId, row.Status, Convert.ToHexStringLower(SHA256.HashData(
+                    Encoding.UTF8.GetBytes(await store.ReadRawMetadataAsync(row, token))))));
+            Console.WriteLine(JsonSerializer.Serialize(new MetadataObservation(Environment.ProcessId, observed.ToArray())));
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { DownloadRecoveryCheckpoint.Observer = null; }
+    }
+
+    private static async Task AcknowledgeCutAsync(NamedPipeClientStream pipe, DownloadRecoveryPoint expected, CancellationToken token)
+    {
+        await pipe.ConnectAsync(token);
+        DownloadRecoveryCheckpoint.Observer = point =>
+        {
+            if (point != expected) return;
+            using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+            writer.WriteLine($"{Environment.ProcessId}:{point}");
+            if (pipe.ReadByte() == -1) throw new IOException("The fixture controller disconnected.");
+            throw new InvalidOperationException("The controller must terminate the child at the checkpoint.");
+        };
     }
 
     private sealed class NoNetwork : HttpMessageHandler
