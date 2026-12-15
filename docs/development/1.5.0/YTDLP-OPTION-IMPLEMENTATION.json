@@ -8,6 +8,17 @@
   ],
   "implementation": [
     {
+      "groups": "--keep-video --no-keep-video",
+      "status": "typed-real-representative",
+      "stage": "3F.3",
+      "values": "Keep the original MP4 and M4A, or publish M4A alone. The negative and positive parser entries share one typed choice.",
+      "context": "Windows VOD audio extraction from one complete HTTP(S) MP4 with video and audio, using native selector b and M4A extraction",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": ["STAGE-3F-REPORT.md", "STAGE-3F-QUALIFICATION.md"],
+      "limits": "Standard transfer and full source only. Playlists, LIVE, cuts, subtitles, additional post-processing, multi-stream selections, and segmented inputs stay outside scope. A retained original is a required journaled artifact."
+    },
+    {
       "groups": "--config-locations --alias",
       "status": "expert-local-integration",
       "stage": "3E.3",
