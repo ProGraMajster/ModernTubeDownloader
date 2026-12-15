@@ -15,7 +15,7 @@ internal static class DownloadPostProcessor
         DownloadQueueItem item,
         AppSettings settings,
         IAppLogger logger,
-        Action<Exception>? storageFailure = null, bool metadataAlreadyOwned = false)
+        Action<Exception>? storageFailure = null, bool metadataAlreadyOwned = false, string? rawMetadata = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(finalPath);
         ArgumentNullException.ThrowIfNull(item);
@@ -24,13 +24,14 @@ internal static class DownloadPostProcessor
 
         var warnings = new List<string>();
         string? sidecarPath = null;
+        rawMetadata ??= item.RawMetadataJson;
 
-        if (!metadataAlreadyOwned && (item.OutputOptions?.WriteSidecar ?? settings.SaveMetadataJsonSidecar) && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+        if (!metadataAlreadyOwned && (item.OutputOptions?.WriteSidecar ?? settings.SaveMetadataJsonSidecar) && !string.IsNullOrWhiteSpace(rawMetadata))
         {
             sidecarPath = Path.ChangeExtension(finalPath, ".json");
             try
             {
-                await AtomicJsonFile.WriteRawJsonAsync(sidecarPath, item.RawMetadataJson, CancellationToken.None).ConfigureAwait(false);
+                await AtomicJsonFile.WriteRawJsonAsync(sidecarPath, rawMetadata, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -42,7 +43,7 @@ internal static class DownloadPostProcessor
         }
 
         if ((item.OutputOptions?.UsePublishDate ?? settings.SetFileCreationTimeFromMediaPublishDate) &&
-            MediaPublishTimeResolver.TryResolve(item.RawMetadataJson, out var publishTime))
+            MediaPublishTimeResolver.TryResolve(rawMetadata, out var publishTime))
         {
             try
             {

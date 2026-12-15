@@ -26,6 +26,8 @@ public sealed partial class DownloadQueueService
     public QueueStorageSafety Storage { get; }
     public bool LoadFailed { get; private set; }
     internal int Count { get { lock (sync) return items.Count; } }
+    internal Task<string> ReadRawMetadataAsync(DownloadQueueItem item, CancellationToken token = default) =>
+        persistence.ReadRawMetadataAsync(item, token);
     public bool IsReadOnly => LoadFailed || persistence.LoadFailed || dependencyAvailability?.Invoke() == false;
     public bool HasUnsavedChanges { get { lock (sync) return revision != savedRevision; } }
 

@@ -25,11 +25,12 @@ public sealed class DownloadJobExecutor(
     FfmpegService ffmpeg,
     HistoryService history,
     IAppLogger logger,
-    QueueStorageSafety? storage = null) : IDownloadJobExecutor
+    QueueStorageSafety? storage = null, IQueuePersistence? queuePersistence = null) : IDownloadJobExecutor
 {
     private readonly YtDlpDownloadService downloader = new(ytDlpRunner, settings, logger);
     private readonly SubtitleDownloadService subtitles = new(ytDlpRunner, settings, logger);
     private readonly DownloadArchiveService archives = new(paths);
+    private readonly IQueuePersistence queuePersistence = queuePersistence ?? new QueuePersistenceService(paths, logger);
 
     public async Task ExecuteAsync(
         DownloadQueueItem item,
@@ -58,6 +59,7 @@ public sealed class DownloadJobExecutor(
                 await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false), replay: true).ConfigureAwait(false);
             return;
         }
+        var rawMetadata = await queuePersistence.ReadRawMetadataAsync(item, cancellationToken).ConfigureAwait(false);
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
@@ -100,6 +102,7 @@ public sealed class DownloadJobExecutor(
         {
             var metadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             preflightMetadata = metadata;
+            rawMetadata = metadata.RawJson;
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
                     string.Equals(metadata.LiveStatus, "is_live", StringComparison.OrdinalIgnoreCase)) is { } rangeError)
                 throw new ArgumentException(rangeError, nameof(item));
@@ -115,10 +118,10 @@ public sealed class DownloadJobExecutor(
                 queueItem.RawMetadataJson = metadata.RawJson;
             }, true);
         }
-        else if (!string.IsNullOrWhiteSpace(item.RawMetadataJson))
+        else if (!string.IsNullOrWhiteSpace(rawMetadata))
         {
             // Reuse already analyzed metadata; never start another metadata process just for a size hint.
-            try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(item.RawMetadataJson, JsonDefaults.Options); }
+            try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(rawMetadata, JsonDefaults.Options); }
             catch (JsonException) { /* Unknown size is advisory, not a reason to reject a valid queued item. */ }
         }
         DownloadArchiveReceipt? archiveReceipt = null;
@@ -430,7 +433,7 @@ public sealed class DownloadJobExecutor(
                     ? subtitleFiles.Select(file => Path.GetFileName(file)["subtitle.".Length..]).ToArray()
                     : [];
                 if (item.OutputDirectory is not null && (item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar) &&
-                    !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+                    !string.IsNullOrWhiteSpace(rawMetadata))
                     sidecarSuffixes = [.. sidecarSuffixes, "json"];
                 if (item.OutputDirectory is not null) DownloadOutputPolicy.NormalizeDirectory(outputDirectory);
                 var conflict = item.OutputOptions is not null && (settings.Current.OverwriteExistingFiles ||
@@ -477,13 +480,13 @@ public sealed class DownloadJobExecutor(
                     Counts: new(MediaSeconds: finalDuration is { } seconds && double.IsFinite(seconds) ? seconds : null)));
             }
 
-            if ((item.OutputOptions?.StoreMetadata ?? settings.Current.StoreMetadataJson) && !string.IsNullOrWhiteSpace(item.RawMetadataJson))
+            if ((item.OutputOptions?.StoreMetadata ?? settings.Current.StoreMetadataJson) && !string.IsNullOrWhiteSpace(rawMetadata))
             {
                 try
                 {
                     Directory.CreateDirectory(paths.MetadataDirectory);
                     var metadataPath = Path.Combine(paths.MetadataDirectory, $"{FileSystemUtilities.SafeIdentifier(item.VideoId)}.json");
-                    var json = typedOutput is null ? item.RawMetadataJson : JsonSerializer.Serialize(
+                    var json = typedOutput is null ? rawMetadata : JsonSerializer.Serialize(
                         DownloadOutputArtifacts.Fields(preflightMetadata, item), JsonDefaults.Options);
                     await AtomicJsonFile.WriteRawJsonAsync(metadataPath, json, CancellationToken.None).ConfigureAwait(false);
                 }
@@ -496,7 +499,7 @@ public sealed class DownloadJobExecutor(
             }
 
             var postProcessing = await DownloadPostProcessor.ProcessAsync(finalPath, item, settings.Current, logger,
-                error => storage?.Report(error), metadataAlreadyOwned: usesJournal).ConfigureAwait(false);
+                error => storage?.Report(error), metadataAlreadyOwned: usesJournal, rawMetadata).ConfigureAwait(false);
             completionWarnings.AddRange(postProcessing.Warnings);
 
             await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt, partial)

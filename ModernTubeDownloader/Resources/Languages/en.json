@@ -593,6 +593,8 @@
   "Queue.DetailsTitle": "Download details — {0}",
   "Queue.DetailsBody": "Status: {0}\n\n{1}",
   "Queue.Detail.Queued": "Queued for download.",
+  "Queue.MetadataUnavailable": "Saved download metadata is missing or damaged. Restore the queue and its metadata files from a matching backup, then retry.",
+  "Queue.MetadataLoading": "Reading saved format metadata…",
   "Queue.Detail.Recovered": "Recovered safely after the previous application session ended.",
   "Queue.Detail.Retry": "Queued for another attempt.",
   "Queue.Detail.RetryWaiting": "Retrying (attempt {0}/{1}) after a {2} s pause.",

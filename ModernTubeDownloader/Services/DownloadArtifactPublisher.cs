@@ -1,9 +1,6 @@
-using System.ComponentModel;
 using System.Collections.Immutable;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Microsoft.Win32.SafeHandles;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
@@ -229,38 +226,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         return AtomicJsonFile.WriteRawJsonAsync(path, JsonSerializer.Serialize(journal, JsonDefaults.Options), token);
     }
 
-    private static FolderLease HoldDirectory(string path, bool create)
-    {
-        path = OrganizerPathSafety.DirectoryPath(path, allowRoot: true);
-        var root = Path.GetPathRoot(path)!;
-        var held = new FolderLease();
-        var current = root;
-        try
-        {
-            foreach (var segment in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-            {
-                current = Path.Combine(current, segment);
-                if (create && OrganizerPathSafety.CheckAncestors(current, directoriesOnly: true) is null)
-                    Directory.CreateDirectory(current);
-                var handle = CreateFile(current, 0, 1, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
-                held.Handles.Add(handle);
-                if (handle.IsInvalid) throw new IOException("OutputOptions.UnsafePath", new Win32Exception(Marshal.GetLastWin32Error()));
-                if (OrganizerPathSafety.CheckAncestors(current, directoriesOnly: true) is null)
-                    throw new IOException("OutputOptions.UnsafePath");
-            }
-            return held;
-        }
-        catch { held.Dispose(); throw; }
-    }
-
-    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
-
-    private sealed class FolderLease : IDisposable
-    {
-        internal List<SafeFileHandle> Handles { get; } = [];
-        public void Dispose() { foreach (var handle in Handles.AsEnumerable().Reverse()) handle.Dispose(); }
-    }
+    private static IDisposable HoldDirectory(string path, bool create) =>
+        OrganizerPathSafety.HoldDirectory(path, create, "OutputOptions.UnsafePath");
 
     private sealed record Journal(int Version, Guid JobId, Guid SessionId, string Workspace, string Destination, Entry[] Entries,
         DownloadArchiveReceipt? Archive = null, bool Partial = false);

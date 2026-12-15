@@ -593,6 +593,8 @@
   "Queue.DetailsTitle": "Szczegóły pobierania — {0}",
   "Queue.DetailsBody": "Stan: {0}\n\n{1}",
   "Queue.Detail.Queued": "Materiał czeka w kolejce.",
+  "Queue.MetadataUnavailable": "Zapisane metadane pobierania są niedostępne lub uszkodzone. Przywróć kolejkę i jej pliki metadanych z tej samej kopii zapasowej, a następnie ponów próbę.",
+  "Queue.MetadataLoading": "Odczytywanie zapisanych metadanych formatów…",
   "Queue.Detail.Recovered": "Bezpiecznie przywrócono po zakończeniu poprzedniej sesji aplikacji.",
   "Queue.Detail.Retry": "Materiał oczekuje na kolejną próbę.",
   "Queue.Detail.RetryWaiting": "Ponawianie (próba {0}/{1}) po przerwie {2} s.",

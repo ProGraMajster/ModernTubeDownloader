@@ -98,7 +98,19 @@ public sealed class DownloadQueueItem
     public int MaximumAttempts { get; set; }
     public int RetryDelaySeconds { get; set; }
     public bool HasPostProcessingWarnings { get; set; }
-    public string RawMetadataJson { get; set; } = string.Empty;
+    internal QueueMetadataContent? MetadataContent { get; set; }
+    public string RawMetadataJson
+    {
+        get => MetadataContent?.Current.Text ?? string.Empty;
+        set => MetadataContent = string.IsNullOrEmpty(value) ? null : new(value);
+    }
+
+    internal DownloadQueueItem WithoutMetadata()
+    {
+        var copy = (DownloadQueueItem)MemberwiseClone();
+        copy.MetadataContent = null;
+        return copy;
+    }
     public DateTimeOffset AddedAt { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

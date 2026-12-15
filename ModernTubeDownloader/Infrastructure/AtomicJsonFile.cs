@@ -37,6 +37,7 @@ internal static class AtomicJsonFile
         {
             await JsonSerializer.SerializeAsync(stream, value, JsonDefaults.Options, cancellationToken).ConfigureAwait(false);
             await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            StoreWriteTrace.Observer?.Invoke(Path.GetFileName(temporaryPath), stream.Length);
         }
 
         File.Move(temporaryPath, path, true);
@@ -70,6 +71,7 @@ internal static class AtomicJsonFile
                 // This is the durability boundary before publication. Buffered writes
                 // do not each need a separate device flush before this one.
                 stream.Flush(flushToDisk: true);
+                StoreWriteTrace.Observer?.Invoke(Path.GetFileName(path), stream.Length);
             }
 
             File.Move(temporaryPath, path, true);

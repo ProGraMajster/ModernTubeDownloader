@@ -170,7 +170,7 @@ public sealed class AppServices : IDisposable
         if (history.LoadFailed)
             storageSafety.Report(new IOException("History could not be loaded; preserve original data and reopen after recovery."), persistence: true);
         var ffmpeg = new FfmpegService(processRunner, tools, logger);
-        var downloader = new DownloadJobExecutor(paths, settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety);
+        var downloader = new DownloadJobExecutor(paths, settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety, queueStore);
         var processor = new QueueProcessor(queue, downloader, settings, logger);
         var liveScheduler = new LiveRecordingScheduler(live,
             new LiveRecordingExecutor(settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety),

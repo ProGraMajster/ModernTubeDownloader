@@ -44,6 +44,9 @@ internal sealed partial class DashboardInspector : AppScrollPanel
     private bool arranging;
     private string factText = "";
     private bool CanEditOptions => queued && metadata?.Formats.Count > 0;
+    private QueueMetadataContent? shownPayload;
+    private bool metadataDeferred, metadataRequested, metadataUnavailable;
+    private int metadataSelection;
     internal int EmptyContentHeight => title.Bottom - DisplayRectangle.Y + 12;
     public DashboardInspector(AppServices services)
     {
@@ -78,7 +81,14 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         AppUi.BindBackground(imageDuration, AppThemeTokens.Background); Controls.Add(imageDuration);
         image.Style.Border.Radius = 6; image.Style.Border.Width = 0;
         BindQueueTabNavigation(this);
-        details.Click += (_, _) => { showOptions = false; LayoutInspector(); }; options.Click += (_, _) => { showOptions = true; LayoutInspector(); };
+        details.Click += (_, _) => { showOptions = false; LayoutInspector(); };
+        options.Click += (_, _) =>
+        {
+            showOptions = true;
+            LayoutInspector();
+            if (queueId is { } id && services.Queue.Find(id) is { } item)
+                RequestQueueMetadata(item);
+        };
         copy.Click += async (_, _) =>
         {
             try { if (source is not null) await Clipboard.SetTextAsync(source); }
@@ -114,6 +124,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         historyMode = false; hasSelection = false; queueId = null; source = finalPath = folderPath = null; thumbnailUrl = null; ThumbnailImageBinding.For(image).Clear();
         imageDuration.Text = "";
         title.Text = services.Localization["Dashboard.SelectItem"]; author.Text = link.Text = factText = ""; copy.Enabled = openFile.Enabled = openFolder.Enabled = false;
+        shownPayload = null; metadata = null; metadataSelection++;
         queued = false; options.Visible = false; showOptions = false; RefreshText(); LayoutInspector();
     }
     public void ShowQueue(DownloadQueueItem item)
@@ -123,6 +134,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         fields.SingleLineValues = true; // Full values remain in each native tooltip.
         fields.InsetValues = true;
         var changed = queueId != item.Id || queued != (item.Status == DownloadStatus.Queued);
+        var payloadChanged = changed || !ReferenceEquals(shownPayload, item.MetadataContent);
         queueId = item.Id; queued = item.Status == DownloadStatus.Queued; options.Visible = true;
         Present(item.Title, item.Channel, item.SourceUrl, item.ThumbnailUrl, item.FinalFile);
         playlistContext.Text = string.IsNullOrWhiteSpace(item.PlaylistTitle) ? "" : services.Localization.Get("Queue.PlaylistPart", item.PlaylistTitle) +
@@ -141,19 +153,25 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             item.FailureMessageKey is { } error ? t[error] : item.StatusMessageKey is { } status ? t[status] : null,
             item.AttemptCount > 0 ? t.Get("Dashboard.Attempts", item.AttemptCount, item.MaximumAttempts) : null,
             item.FailureTechnicalSummary });
+        if (payloadChanged)
+        {
+            shownPayload = item.MetadataContent;
+            metadataSelection++;
+            metadataRequested = metadataUnavailable = false;
+            var location = shownPayload?.Current;
+            metadataDeferred = location?.Reference is not null || location?.Text is { Length: >= 16 * 1024 };
+            metadata = metadataDeferred ? null : ParseQueueMetadata(location?.Text);
+        }
         if (changed)
         {
-            metadata = null;
-            try { if (!string.IsNullOrWhiteSpace(item.RawMetadataJson)) metadata = JsonSerializer.Deserialize<VideoMetadata>(item.RawMetadataJson, JsonDefaults.Options); }
-            catch (JsonException) { /* Missing metadata leaves safe read-only options. */ }
             quality.Items.Clear(); foreach (var preset in QualityPreset.All) quality.Items.Add(new Localization.LocalizedOption<QualityPreset>(preset, t["Quality." + preset.Id]));
             quality.SelectedIndex = Array.FindIndex(QualityPreset.All.ToArray(), p => p.Id == item.QualityPresetId);
             container.Items.Clear(); foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(new Localization.LocalizedOption<PreferredVideoContainer>(value, t["Container." + value]));
             container.SelectedIndex = (int)item.PreferredVideoContainer;
             range.SetRange(item.RequestedRange); subtitles = item.SubtitleOptions.Copy(); sponsors = item.SponsorBlockOptions.Copy();
             mediaIntent = YtDlpJobOptions.MediaForEditing(item);
-            hint.Text = t[CanEditOptions ? "Dashboard.QueuedOptions" : queued ? item.PlaylistId is not null ? "Playlist.FormatsHint" : "Dashboard.MetadataRequired" : "Dashboard.InspectorReadOnly"];
         }
+        if (payloadChanged) RefreshQueueMetadataHint(item);
         var selectedAudio = metadata?.Formats.FirstOrDefault(f => f.Id == (item.SelectedFormats?.AudioFormatId ?? item.SelectedFormats?.VideoFormatId));
         var audio = selectedAudio?.HasAudio == true ? selectedAudio.AudioCodec : null;
         audioValue.Text = audio ?? t["Common.NotAvailable"];
@@ -164,6 +182,51 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             (t["Dashboard.Folder"], folderPath),
             (t["Dashboard.Message"], item.FailureMessageKey is { } key ? t[key] : null));
         RefreshText(); LayoutInspector();
+        if (showOptions) RequestQueueMetadata(item);
+    }
+
+    private static VideoMetadata? ParseQueueMetadata(string? raw)
+    {
+        try { return string.IsNullOrWhiteSpace(raw) ? null : JsonSerializer.Deserialize<VideoMetadata>(raw, JsonDefaults.Options); }
+        catch (JsonException) { return null; }
+    }
+
+    private void RefreshQueueMetadataHint(DownloadQueueItem item)
+    {
+        hint.Text = services.Localization[metadataUnavailable ? QueueMetadataUnavailableException.MessageKey :
+            !queued ? "Dashboard.InspectorReadOnly" : metadataDeferred ? "Queue.MetadataLoading" :
+            CanEditOptions ? "Dashboard.QueuedOptions" :
+            item.PlaylistId is not null ? "Playlist.FormatsHint" : "Dashboard.MetadataRequired"];
+    }
+
+    private void RequestQueueMetadata(DownloadQueueItem item)
+    {
+        if (!metadataDeferred || metadataRequested || !ReferenceEquals(shownPayload, item.MetadataContent)) return;
+        metadataRequested = true;
+        _ = LoadQueueMetadataAsync(item, metadataSelection, lifetime.Token);
+    }
+
+    private async Task LoadQueueMetadataAsync(DownloadQueueItem item, int selection, CancellationToken token)
+    {
+        VideoMetadata? parsed = null;
+        var unavailable = false;
+        try
+        {
+            parsed = await Task.Run(async () => ParseQueueMetadata(
+                await services.Queue.ReadRawMetadataAsync(item, token).ConfigureAwait(false)), token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (QueueMetadataUnavailableException) { unavailable = true; }
+        Application.RunOnUIThread(() =>
+        {
+            if (disposed || queueId != item.Id || metadataSelection != selection || services.Queue.Find(item.Id) is not { } latest)
+                return;
+            metadata = parsed;
+            metadataDeferred = false;
+            metadataUnavailable = unavailable;
+            RefreshQueueMetadataHint(latest);
+            ShowQueue(latest);
+        });
     }
     public void ShowHistory(DownloadHistoryEntry entry)
     {

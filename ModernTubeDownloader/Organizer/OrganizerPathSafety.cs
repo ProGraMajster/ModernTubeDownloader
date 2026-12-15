@@ -1,8 +1,47 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
 namespace ModernTubeDownloader.Organizer;
 
 internal static class OrganizerPathSafety
 {
     internal static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
+
+    // Hold each directory against rename/delete until the protected I/O is over.
+    // Opening each component itself prevents following a junction in a race.
+    internal static IDisposable HoldDirectory(string path, bool create, string errorKey)
+    {
+        path = DirectoryPath(path, allowRoot: true);
+        var root = Path.GetPathRoot(path)!;
+        var held = new FolderLease();
+        var current = root;
+        try
+        {
+            foreach (var segment in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, segment);
+                if (create && CheckAncestors(current, directoriesOnly: true) is null)
+                    Directory.CreateDirectory(current);
+                var handle = CreateFile(current, 0, 1, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+                held.Handles.Add(handle);
+                if (handle.IsInvalid) throw new IOException(errorKey, new Win32Exception(Marshal.GetLastWin32Error()));
+                if ((File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.System)) != FileAttributes.Directory)
+                    throw new IOException(errorKey);
+            }
+            return held;
+        }
+        catch { held.Dispose(); throw; }
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+    private sealed class FolderLease : IDisposable
+    {
+        internal List<SafeFileHandle> Handles { get; } = [];
+        public void Dispose() { foreach (var handle in Handles.AsEnumerable().Reverse()) handle.Dispose(); }
+    }
 
     internal static string DirectoryPath(string path, bool mustExist = false, bool allowRoot = false,
         Action<DriveType, string>? volumeChecked = null)

@@ -3,7 +3,8 @@ namespace ModernTubeDownloader.Services;
 internal enum DownloadRecoveryPoint
 {
     JournalSaved, ArtifactStaged, ArtifactRenamed, CompanionPublished, ArtifactsPublished,
-    HistorySaved, ArchiveSaved, HttpPrefixSaved, HttpBeyondPrefix
+    HistorySaved, ArchiveSaved, HttpPrefixSaved, HttpBeyondPrefix,
+    MetadataWriteStarted, MetadataReady, MetadataCommitted
 }
 
 // The integration host installs the observer in its own process. Production has no command-line or configuration switch.

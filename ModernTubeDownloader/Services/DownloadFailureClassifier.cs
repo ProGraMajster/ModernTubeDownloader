@@ -27,6 +27,8 @@ public static partial class DownloadFailureClassifier
     public static DownloadFailure Classify(Exception error, DownloadStatus stage = DownloadStatus.Waiting,
         bool isLiveCapture = false)
     {
+        if (error is QueueMetadataUnavailableException) return new(DownloadFailureCategory.Disk, null, false,
+            QueueMetadataUnavailableException.MessageKey, "Saved queue metadata could not be verified.", null);
         if (error is CookieRefreshException refresh) return new(DownloadFailureCategory.Authentication, null, false,
             "Error.AuthRefresh." + refresh.Status, "Cookie refresh: " + refresh.Status, null);
         if (error is YtDlpJobOptionException options) return new(DownloadFailureCategory.Unsupported, null, false,
