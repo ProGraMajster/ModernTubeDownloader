@@ -58,6 +58,7 @@ public sealed class AppSettings : IJsonOnDeserializing, IJsonOnDeserialized
     public bool KeepTemporaryFilesAfterSuccessfulMerge { get; set; }
     public int MaxSimultaneousDownloads { get; set; } = 1;
     public bool RetryFailedDownloads { get; set; } = true;
+    public bool AllowMetadataOnlyAnalysis { get; set; }
     public int AdditionalRetryAttempts { get; set; } = 2;
     public bool ResumeInterruptedDownloads { get; set; } = true;
     public bool PreservePartialDownloadsOnFailure { get; set; } = true;

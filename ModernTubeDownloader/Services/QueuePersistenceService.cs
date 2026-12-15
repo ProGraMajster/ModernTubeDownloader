@@ -71,6 +71,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
             QueueStoreTrace.Observer?.Invoke(new("Deserialized", loaded.Count, stream.Length));
             var identities = new HashSet<Guid>(loaded.Count);
             var workspaces = new HashSet<Guid>(loaded.Count);
+            Dictionary<Guid, (bool PerInput, HashSet<int> Sequences)>? orderedGroups = null;
             var result = new DownloadQueueItem[loaded.Count];
             for (var index = 0; index < loaded.Count; index++)
             {
@@ -82,6 +83,22 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
                     throw new JsonException("The saved queue contains an unknown task status.");
                 if (item.ScheduledStart is { IsValid: false })
                     throw new JsonException("The saved queue contains an invalid VOD schedule.");
+                if (item.SelectionSequence is not null || item.SelectionInputIndex is not null ||
+                    item.SelectionBreakPerInput is not null || item.SelectionNumber is not null)
+                {
+                    if (item.SelectionScopeId is not { } group || group == Guid.Empty || item.LiveSession is not null ||
+                        item.SelectionSequence is not > 0 || item.SelectionInputIndex is not (0 or 1) ||
+                        item.SelectionNumber is not > 0 || item.SelectionBreakPerInput is not { } perInput)
+                        throw new JsonException("The saved queue contains an invalid ordered input group.");
+                    orderedGroups ??= [];
+                    if (!orderedGroups.TryGetValue(group, out var savedGroup))
+                    {
+                        savedGroup = (perInput, []);
+                        orderedGroups.Add(group, savedGroup);
+                    }
+                    if (savedGroup.PerInput != perInput || !savedGroup.Sequences.Add(item.SelectionSequence.Value))
+                        throw new JsonException("The saved queue contains conflicting ordered input positions.");
+                }
                 var workspace = item.JobSessionId == Guid.Empty ? item.Id : item.JobSessionId;
                 if (!workspaces.Add(workspace))
                     throw new JsonException("The saved queue contains duplicate workspace identities.");

@@ -101,6 +101,7 @@ public sealed class VideoMetadata
         set => additionalData = value ?? [];
     }
     [JsonIgnore] public string RawJson { get; set; } = string.Empty;
+    [JsonIgnore] public bool MetadataOnly { get; set; }
 
     public string DisplayChannel
         => !string.IsNullOrWhiteSpace(Channel)

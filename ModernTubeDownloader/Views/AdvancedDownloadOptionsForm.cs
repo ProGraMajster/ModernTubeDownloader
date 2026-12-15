@@ -37,7 +37,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly ComboBox mediaKeepVideo;
     private readonly Label mediaPreview;
     private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
-    private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat;
+    private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat, outputPlaylistMetafiles;
     private readonly CheckBox outputEnabled, outputRestrict, outputMtime, outputShortcut, outputAllThumbnails;
     private readonly Label outputPreview;
     private readonly VideoMetadata? outputMetadataPreview;
@@ -228,9 +228,10 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             output.ThumbnailFormat, Enum.GetValues<YtDlpThumbnailFormat>(), value => value == YtDlpThumbnailFormat.Png ? "PNG" : "WebP");
         outputPreview = AppUi.Muted(text["OutputOptions.Fields"] + " " + string.Join(", ", YtDlpOutputPolicy.Fields));
         outputPreview.Multiline = true;
-        outputPreview.SetBounds(20, 2112, 590, 60);
+        outputPlaylistMetafiles = MediaPicker<bool>("OutputOptions.PlaylistMetafiles", 2112, output.PlaylistMetafiles, [true, false], OptionLabel);
+        outputPreview.SetBounds(20, 2176, 590, 60);
         content.Controls.Add(outputPreview);
-        foreach (var picker in new[] { outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat })
+        foreach (var picker in new[] { outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat, outputPlaylistMetafiles })
             picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         foreach (var field in new[] { outputTemplate, outputPlaceholder, outputLength })
             field.TextChanged += (_, _) => RefreshMediaPreview();
@@ -238,20 +239,20 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             check.CheckedChanged += (_, _) => RefreshMediaPreview();
         var post = defaults.Postprocess ?? new YtDlpPostprocessIntent();
         var postHeading = AppUi.Heading(text["PostOptions.Title"], 17f);
-        postHeading.SetBounds(20, 2176, 590, 30);
+        postHeading.SetBounds(20, 2240, 590, 30);
         content.Controls.Add(postHeading);
-        postMetadata = MediaPicker<bool>("PostOptions.EmbedMetadata", 2212, post.EmbedMetadata, [true, false], OptionLabel);
-        postTags = MediaInput("PostOptions.Tags", 2274, post.TagValues);
-        postMappings = MediaInput("PostOptions.Mappings", 2336, post.TagMappings);
-        postReplacements = MediaInput("PostOptions.Replacements", 2398, post.TagReplacements);
-        postCover = MediaPicker<bool>("PostOptions.EmbedCover", 2460, post.EmbedCover, [true, false], OptionLabel);
-        postChapters = MediaPicker<bool>("PostOptions.EmbedChapters", 2522, post.EmbedChapters, [true, false], OptionLabel);
-        postSplit = MediaPicker<bool>("PostOptions.Split", 2584, post.SplitChapters, [true, false], OptionLabel);
-        postSelection = MediaInput("PostOptions.Selection", 2646, post.ChapterSelection);
-        postRemove = MediaInput("PostOptions.Remove", 2708, post.RemoveChapters);
-        postKeyframes = MediaPicker<bool>("PostOptions.Keyframes", 2770, post.ForceKeyframes, [true, false], OptionLabel);
-        postSponsorTitle = MediaInput("PostOptions.SponsorChapterName", 2832, post.SponsorChapterTitle);
-        postDisableSponsor = Check(text["PostOptions.NoSponsor"], 2894, "PostOptionsNoSponsor");
+        postMetadata = MediaPicker<bool>("PostOptions.EmbedMetadata", 2276, post.EmbedMetadata, [true, false], OptionLabel);
+        postTags = MediaInput("PostOptions.Tags", 2338, post.TagValues);
+        postMappings = MediaInput("PostOptions.Mappings", 2400, post.TagMappings);
+        postReplacements = MediaInput("PostOptions.Replacements", 2462, post.TagReplacements);
+        postCover = MediaPicker<bool>("PostOptions.EmbedCover", 2524, post.EmbedCover, [true, false], OptionLabel);
+        postChapters = MediaPicker<bool>("PostOptions.EmbedChapters", 2586, post.EmbedChapters, [true, false], OptionLabel);
+        postSplit = MediaPicker<bool>("PostOptions.Split", 2648, post.SplitChapters, [true, false], OptionLabel);
+        postSelection = MediaInput("PostOptions.Selection", 2710, post.ChapterSelection);
+        postRemove = MediaInput("PostOptions.Remove", 2772, post.RemoveChapters);
+        postKeyframes = MediaPicker<bool>("PostOptions.Keyframes", 2834, post.ForceKeyframes, [true, false], OptionLabel);
+        postSponsorTitle = MediaInput("PostOptions.SponsorChapterName", 2896, post.SponsorChapterTitle);
+        postDisableSponsor = Check(text["PostOptions.NoSponsor"], 2958, "PostOptionsNoSponsor");
         postDisableSponsor.Checked = post.DisableSponsorBlock;
         content.Controls.Add(postDisableSponsor);
         foreach (var picker in new[] { postMetadata, postCover, postChapters, postSplit, postKeyframes })
@@ -449,7 +450,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         return YtDlpOutputPolicy.Freeze(new(outputTemplate.Text, outputPlaceholder.Text, outputRestrict.Checked, length,
             outputMtime.Checked, MediaValue<bool>(outputDescription), MediaValue<bool>(outputMetadata), MediaValue<bool>(outputThumbnail),
             outputShortcut.Checked, outputAllThumbnails.Checked,
-            outputThumbnailFormat.Enabled ? MediaValue<YtDlpThumbnailFormat>(outputThumbnailFormat) : null));
+            outputThumbnailFormat.Enabled ? MediaValue<YtDlpThumbnailFormat>(outputThumbnailFormat) : null, MediaValue<bool>(outputPlaylistMetafiles)));
     }
 
     private void RefreshMediaPreview()
@@ -460,7 +461,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         mediaQuality.Enabled = MediaValue<YtDlpAudioFormat>(mediaAudio) is not null;
         var fields = text["OutputOptions.Fields"] + " " + string.Join(", ", YtDlpOutputPolicy.Fields);
         foreach (Control control in new Control[] { outputTemplate, outputPlaceholder, outputLength, outputDescription,
-            outputMetadata, outputThumbnail, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails }) control.Enabled = outputEnabled.Checked;
+            outputMetadata, outputThumbnail, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails, outputPlaylistMetafiles }) control.Enabled = outputEnabled.Checked;
         outputThumbnailFormat.Enabled = outputEnabled.Checked && (outputAllThumbnails.Checked || MediaValue<bool>(outputThumbnail) == true);
         outputPreview.Text = fields;
         postSelection.Enabled = MediaValue<bool>(postSplit) == true;
@@ -491,6 +492,10 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 false => text["MediaOptions.KeepVideoAudioOnly"] + Environment.NewLine,
                 _ => ""
             };
+            if (intent.Output?.PlaylistMetafiles is { } playlistFiles)
+                outputs += text["OutputOptions.PlaylistMetafiles"] + " · " + text[playlistFiles ? "Preset.Enabled" : "Preset.Disabled"] + Environment.NewLine;
+            if (intent.Workflow?.Selection?.BreakPerInput is { } perInput)
+                outputs += text[perInput ? "Selection.StopThisInput" : "Selection.StopGroup"] + Environment.NewLine;
             mediaPreview.Text = outputs + text["MediaOptions.RuntimeCheck"] + Environment.NewLine + result.Snapshot?.RedactedPreview();
         }
         catch (ArgumentException error) { mediaPreview.Text = text[error.Message]; }

@@ -33,13 +33,14 @@ internal static class DownloadPreparation
     internal static IReadOnlyList<DownloadQueueItem> PreparePlaylist(PlaylistSelection selection,
         QualityPreset quality, PreferredVideoContainer container, MediaTimeRange? range = null,
         SubtitleOptions? subtitles = null, SponsorBlockOptions? sponsorBlock = null, EffectiveDownloadPreset? preset = null,
-        YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false)
+        YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false,
+        YtDlpSelectionIntent? selectionOverride = null)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         if (effectiveMedia?.KeepVideo is not null) throw new ArgumentException("MediaOptions.KeepVideoScope");
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
-        var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, effectiveMedia?.Workflow?.Selection,
+        var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, selectionOverride ?? effectiveMedia?.Workflow?.Selection,
             stopOnArchive: effectiveMedia?.Workflow?.Archive?.StopOnExisting == true);
         DownloadOptionCompatibilityValidator.EnsureSupported(range, subtitles, sponsorBlock, container);
         if (subtitles is not null) YtDlpSubtitleIntent.Freeze(subtitles);
@@ -58,6 +59,12 @@ internal static class DownloadPreparation
     }
 
     internal static FormatSelection SelectFormats(VideoMetadata metadata, QualityPreset quality,
-        PreferredVideoContainer container, YtDlpMediaIntent? media) => media is { Mode: not YtDlpFormatMode.Mtd }
-        ? new FormatSelection(null, null, "", null, false, false) : FormatSelector.Select(metadata, quality, container);
+        PreferredVideoContainer container, YtDlpMediaIntent? media)
+    {
+        MediaAvailabilityPolicy.EnsureDownloadable(metadata);
+        if (metadata.RawJson.Length > 0 && metadata.Formats.Count == 0 && string.IsNullOrWhiteSpace(metadata.MediaUrl))
+            throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
+        return media is { Mode: not YtDlpFormatMode.Mtd }
+            ? new FormatSelection(null, null, "", null, false, false) : FormatSelector.Select(metadata, quality, container);
+    }
 }

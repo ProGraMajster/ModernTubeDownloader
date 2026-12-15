@@ -48,7 +48,7 @@ internal sealed class VideoDetailsForm : Form
         AddTextTab(text["Details.Overview"], "DetailsOverviewContent", BuildOverview());
         AddTextTab(text["Sources.Source"], "DetailsSourceContent", SourcePresentation.Details(metadata, text));
         AddTextTab(text["Details.Metadata"], "DetailsMetadataContent", BuildMetadata());
-        AddTextTab(text["Details.Formats"], "DetailsFormatsContent", BuildFormats());
+        AddTextTab(text["Details.Formats"], "DetailsFormatsContent", metadata.MetadataOnly ? text["Analysis.MetadataOnly"] : BuildFormats());
         AddTextTab(text["Details.Subtitles"], "DetailsSubtitlesContent", BuildSubtitles());
         AddTextTab(text["Details.Chapters"], "DetailsChaptersContent", BuildChapters());
         // These are MFN's existing logical TabItem peers, not a parallel automation tree.

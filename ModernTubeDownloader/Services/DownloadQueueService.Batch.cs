@@ -26,7 +26,7 @@ public sealed partial class DownloadQueueService
 
     private readonly HashSet<Guid> admissionOwners = [];
     private int priorityTurn;
-    private bool publishingBatch, hasCustomPriority;
+    private bool publishingBatch, hasCustomPriority, hasOrderedGroups;
 
     private static void ValidatePriority(DownloadPriority priority)
     {
@@ -39,10 +39,21 @@ public sealed partial class DownloadQueueService
         nextScheduledStart = null;
         var activeScopes = admissionOwners.Count > 0 ? items.Where(item => item.SelectionScopeId.HasValue && admissionOwners.Contains(item.Id))
             .Select(item => item.SelectionScopeId!.Value).ToHashSet() : [];
+        Dictionary<Guid, int>? nextInGroup = null;
+        if (hasOrderedGroups)
+        {
+            nextInGroup = [];
+            foreach (var item in items)
+                if (item.SelectionScopeId is { } group && item.SelectionSequence is { } sequence &&
+                    item.Status is DownloadStatus.Queued or DownloadStatus.Interrupted)
+                    nextInGroup[group] = Math.Min(nextInGroup.GetValueOrDefault(group, int.MaxValue), sequence);
+        }
         bool IsReady(DownloadQueueItem item)
         {
             if (item.Status != DownloadStatus.Queued || admissionOwners.Contains(item.Id) ||
                 item.SelectionScopeId is { } scope && activeScopes.Contains(scope)) return false;
+            if (nextInGroup is not null && item.SelectionScopeId is { } group && item.SelectionSequence is { } sequence &&
+                nextInGroup[group] != sequence) return false;
             if (item.ScheduledStart is not { } schedule || schedule.DueUtc <= utcNow) return true;
             if (nextScheduled is null || schedule.DueUtc < nextScheduled) nextScheduled = schedule.DueUtc;
             return false;
@@ -148,7 +159,7 @@ public sealed partial class DownloadQueueService
         return action switch
         {
             QueueBatchAction.Remove => QueueBatchSkip.None,
-            QueueBatchAction.Retry => CanRetry(item.Status) ? QueueBatchSkip.None : QueueBatchSkip.State,
+            QueueBatchAction.Retry => CanRetry(item) ? QueueBatchSkip.None : QueueBatchSkip.State,
             _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
             QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
             QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,

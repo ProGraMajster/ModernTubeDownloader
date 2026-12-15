@@ -308,12 +308,14 @@ internal sealed class PlaylistPreviewControl : UserControl
         if (selection is null) return;
         foreach (var row in rows)
         {
-            var known = selection.Playlist.Entries[row.Ordinal].SourceUrl;
+            var entry = selection.Playlist.Entries[row.Ordinal];
+            var known = entry.SourceUrl;
             var identity = known.Length == 0 ? "" : BatchImportParser.Identity(known);
             var status = scopeResult is { } result ? text["Selection." + result.Outcomes[row.Ordinal]] : null;
             if (queuedSources.Contains(identity)) status = Decorate(status, text["Selection.InQueue"]);
             if (historySources.Contains(identity)) status = Decorate(status, text["Selection.InHistory"]);
-            row.SetText(text["Playlist.Unavailable"], status);
+            row.SetText(text[entry.MetadataOnly ? "Batch.Status.MetadataOnly" : entry.ErrorReason == "Analysis.Incomplete" ?
+                "Analysis.Incomplete" : "Playlist.Unavailable"], status);
         }
         static string Decorate(string? left, string right) => left is null ? right : left + " · " + right;
     }

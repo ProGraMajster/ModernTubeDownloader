@@ -4,7 +4,7 @@ using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Batch;
 
-public enum BatchEntryStatus { Pending, Validating, Analyzing, Ready, Duplicate, Unsupported, AuthRequired, AddedToQueue, Downloading, Completed, Failed, Skipped, Cancelled }
+public enum BatchEntryStatus { Pending, Validating, Analyzing, Ready, Duplicate, Unsupported, AuthRequired, AddedToQueue, Downloading, Completed, Failed, Skipped, Cancelled, MetadataOnly }
 public enum BatchFilter { All, Ready, Errors, Duplicates, Unsupported, AuthRequired, Queued, Completed }
 public enum BatchWorkflowPhase { Prepared, Analyzing, Queueing, WaitingForQueue, Downloading, Finalizing, Completed, Paused, Cancelled, Attention }
 public sealed class BatchImportEntry

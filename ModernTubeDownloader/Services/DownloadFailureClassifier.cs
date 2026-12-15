@@ -29,6 +29,10 @@ public static partial class DownloadFailureClassifier
     {
         if (error is QueueMetadataUnavailableException) return new(DownloadFailureCategory.Disk, null, false,
             QueueMetadataUnavailableException.MessageKey, "Saved queue metadata could not be verified.", null);
+        if (error is MediaAvailabilityException { Kind: MediaAvailabilityKind.MetadataOnly or MediaAvailabilityKind.Incomplete } analysis)
+            return new(DownloadFailureCategory.Format, null, false,
+                analysis.Kind == MediaAvailabilityKind.MetadataOnly ? "Analysis.MetadataOnly" : "Analysis.Incomplete",
+                analysis.Kind.ToString(), null);
         if (error is CookieRefreshException refresh) return new(DownloadFailureCategory.Authentication, null, false,
             "Error.AuthRefresh." + refresh.Status, "Cookie refresh: " + refresh.Status, null);
         if (error is YtDlpJobOptionException options) return new(DownloadFailureCategory.Unsupported, null, false,
@@ -36,6 +40,7 @@ public static partial class DownloadFailureClassifier
         if (error is InvalidDataException or ArgumentException && error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
             error is InvalidDataException or IOException or ArgumentException &&
             (error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
+             error.Message.StartsWith("Playlist.Metadata", StringComparison.Ordinal) ||
              error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal)))
             return new(DownloadFailureCategory.Unsupported, null, false, error.Message, error.Message, null);
         if (error is InvalidDataException or ArgumentException &&

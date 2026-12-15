@@ -12,8 +12,16 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     public Task<VideoMetadata> AnalyzeAsync(string sourceUrl, CancellationToken cancellationToken = default)
         => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, settings.Current.CustomYtDlpArguments, cancellationToken);
 
+    internal Task<VideoMetadata> AnalyzeLocalAsync(string sourceUrl, CancellationToken token = default) =>
+        AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, settings.Current.CustomYtDlpArguments, token,
+            metadataOnly: settings.Current.AllowMetadataOnlyAnalysis);
+
     public Task<VideoMetadata> AnalyzeSourceAsync(string sourceUrl, CancellationToken cancellationToken = default)
         => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.SourcePreview, settings.Current.CustomYtDlpArguments, cancellationToken);
+
+    internal Task<VideoMetadata> AnalyzeLocalSourceAsync(string sourceUrl, CancellationToken token = default) =>
+        AnalyzeCoreAsync(sourceUrl, YtDlpOperation.SourcePreview, settings.Current.CustomYtDlpArguments, token,
+            metadataOnly: settings.Current.AllowMetadataOnlyAnalysis);
 
     internal Task<VideoMetadata> AnalyzeLiveAsync(string sourceUrl, CancellationToken cancellationToken)
         => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.LiveProbe, settings.Current.CustomYtDlpArguments, cancellationToken);
@@ -30,12 +38,12 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     }
 
     private async Task<VideoMetadata> AnalyzeCoreAsync(string sourceUrl, YtDlpOperation context,
-        string legacyArguments, CancellationToken cancellationToken, YtDlpNetworkIntent? network = null)
+        string legacyArguments, CancellationToken cancellationToken, YtDlpNetworkIntent? network = null, bool? metadataOnly = null)
     {
         if (!TryValidateSourceUrl(sourceUrl, out var normalizedUrl, out var validationError))
             throw new ArgumentException(validationError, nameof(sourceUrl));
 
-        var arguments = BuildArguments(normalizedUrl, legacyArguments);
+        var arguments = BuildArguments(normalizedUrl, legacyArguments, metadataOnly: metadataOnly);
         if (context == YtDlpOperation.SourcePreview)
         {
             var bounded = arguments.ToList();
@@ -48,14 +56,25 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         var operation = YtDlpOperationContract.For(context);
         var result = await runner.RunManagedAsync(operation, normalizedUrl, arguments,
             cancellationToken: cancellationToken, network: network).ConfigureAwait(false);
-        var metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl);
+        if (metadataOnly is not null && (result.OutputTruncated || result.StandardOutput.All(string.IsNullOrWhiteSpace)))
+            throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
+        VideoMetadata metadata;
+        try { metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl, metadataOnly == true); }
+        catch (InvalidDataException) when (metadataOnly is not null)
+        { throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete); }
         logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Match, DiagnosticOutcome.Completed,
             ParentOperationId: ProcessLogContext.ParentOperationId, Counts: new(Items: metadata.Formats.Count)));
         return metadata;
     }
 
     public async Task<PlaylistMetadata> AnalyzePlaylistAsync(string sourceUrl, CancellationToken cancellationToken = default,
-        bool detectedPlaylist = false)
+        bool detectedPlaylist = false) => await AnalyzePlaylistCoreAsync(sourceUrl, cancellationToken, detectedPlaylist, null).ConfigureAwait(false);
+
+    internal Task<PlaylistMetadata> AnalyzeLocalPlaylistAsync(string sourceUrl, CancellationToken token, bool detectedPlaylist = false) =>
+        AnalyzePlaylistCoreAsync(sourceUrl, token, detectedPlaylist, settings.Current.AllowMetadataOnlyAnalysis);
+
+    private async Task<PlaylistMetadata> AnalyzePlaylistCoreAsync(string sourceUrl, CancellationToken cancellationToken,
+        bool detectedPlaylist, bool? metadataOnly)
     {
         if (!TryValidateSourceUrl(sourceUrl, out var normalizedUrl, out var validationError))
             throw new ArgumentException(validationError, nameof(sourceUrl));
@@ -68,12 +87,15 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         {
             var legacyArguments = settings.Current.CustomYtDlpArguments;
             var result = await runner.RunManagedAsync(YtDlpOperationContract.For(YtDlpOperation.PlaylistMetadata), normalizedUrl,
-                BuildPlaylistArguments(normalizedUrl, legacyArguments, false, null),
+                BuildPlaylistArguments(normalizedUrl, legacyArguments, false, null, metadataOnly),
                 cancellationToken: timeout.Token).ConfigureAwait(false);
             var json = result.StandardOutput.LastOrDefault(line => !string.IsNullOrWhiteSpace(line));
             if (string.IsNullOrWhiteSpace(json))
                 throw new InvalidDataException("yt-dlp completed without returning playlist metadata JSON.");
-            var playlist = PlaylistMetadata.Parse(json, normalizedUrl, YtDlpSelectionPolicy.Limit);
+            if (metadataOnly == true && result.OutputTruncated) throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
+            var playlist = PlaylistMetadata.Parse(json, normalizedUrl, metadataOnly == true ? MetadataPlaylistLimit : YtDlpSelectionPolicy.Limit,
+                inspectFormats: metadataOnly == true);
+            if (metadataOnly == true && playlist.EntryCount == MetadataPlaylistLimit) playlist = playlist with { IsPartial = true };
             if (Utilities.CommandLineArgumentTokenizer.LimitsPlaylistPreview(legacyArguments)) playlist = playlist with { IsPartial = true };
             logger.Info($"Analyzed playlist id={playlist.Id}, entries={playlist.EntryCount}.");
             return playlist;
@@ -89,7 +111,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     }
 
     internal static IReadOnlyList<string> BuildArguments(string normalizedUrl, string? customArguments,
-        bool useCookieFile = false, string? cookieFilePath = null)
+        bool useCookieFile = false, string? cookieFilePath = null, bool? metadataOnly = null)
     {
         var arguments = new List<string>
         {
@@ -101,12 +123,17 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             "--encoding", "utf-8"
         };
         var suffix = new List<string>();
+        if (metadataOnly is { } allow) suffix.Add(MetadataFlag(allow));
         CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);
         return YtDlpInvocationComposer.Compose(arguments, customArguments, suffix, normalizedUrl);
     }
 
+    internal const int MetadataPlaylistLimit = 20;
+
+    private static string MetadataFlag(bool allow) => allow ? "--ignore-no-formats-error" : "--no-ignore-no-formats-error";
+
     internal static IReadOnlyList<string> BuildPlaylistArguments(string normalizedUrl, string? customArguments,
-        bool useCookieFile = false, string? cookieFilePath = null)
+        bool useCookieFile = false, string? cookieFilePath = null, bool? metadataOnly = null)
     {
         var arguments = new List<string>
         {
@@ -115,6 +142,9 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             "--playlist-end", (YtDlpSelectionPolicy.Limit + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
         var suffix = new List<string>();
+        if (metadataOnly is { } allow) suffix.Add(MetadataFlag(allow));
+        if (metadataOnly == true)
+            suffix.AddRange(["--no-flat-playlist", "--playlist-items", $"1:{MetadataPlaylistLimit}"]);
         CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);
         return YtDlpInvocationComposer.Compose(arguments, customArguments, suffix, normalizedUrl);
     }

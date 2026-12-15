@@ -150,6 +150,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             item.DurationSeconds is not null ? DashboardStyle.Duration(item.DurationSeconds) : null,
             item.DownloadedBytes is { } bytes ? DashboardStyle.Bytes(bytes) + (item.TotalBytes is { } total ? " / " + DashboardStyle.Bytes(total) : "") : null,
             item.FinalFile ?? services.Settings.Current.FinalOutputDirectory,
+            item.SelectionNumber is { } plannedNumber ? t.Get("Selection.GroupNumber", plannedNumber) : null,
             item.FailureMessageKey is { } error ? t[error] : item.StatusMessageKey is { } status ? t[status] : null,
             item.AttemptCount > 0 ? t.Get("Dashboard.Attempts", item.AttemptCount, item.MaximumAttempts) : null,
             item.FailureTechnicalSummary });

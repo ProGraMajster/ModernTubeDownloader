@@ -11,7 +11,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         selectionAfter = null!, selectionBefore = null!, selectionMatch = null!, selectionBreak = null!,
         selectionAge = null!, selectionLimit = null!, selectionErrors = null!;
     private CheckBox selectionRandom = null!;
-    private ComboBox selectionLazy = null!, selectionFailFast = null!;
+    private ComboBox selectionLazy = null!, selectionFailFast = null!, selectionBreakPerInput = null!;
     private TextBox archiveName = null!;
     private ComboBox archiveMode = null!;
     private CheckBox archiveBreak = null!;
@@ -32,7 +32,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
     {
         var defaults = workflow?.Selection ?? new();
         selectionReference = defaults.ReferenceDate;
-        var top = 2940;
+        var top = 3004;
         workflowCategories.Add((top, "Selection.Title", true));
         var title = AppUi.Heading(text["Selection.Title"], 17);
         title.SetBounds(20, top, 590, 30);
@@ -51,6 +51,9 @@ internal sealed partial class AdvancedDownloadOptionsForm
         selectionErrors = Field("Selection.Errors", defaults.StopAfterErrors?.ToString(CultureInfo.InvariantCulture));
         selectionLazy = Choice("Selection.Lazy", defaults.Lazy);
         selectionFailFast = Choice("Selection.FailFast", defaults.AbortOnError);
+        selectionBreakPerInput = MediaPicker<bool>("Selection.BreakPerInput", top, defaults.BreakPerInput, [true, false],
+            value => text[value ? "Selection.StopThisInput" : "Selection.StopGroup"]);
+        top += 62;
         selectionRandom = Check(text["Selection.Random"], top, "SelectionRandom");
         selectionRandom.Checked = defaults.Randomize;
         content.Controls.Add(selectionRandom);
@@ -179,7 +182,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         var scope = new YtDlpSelectionIntent(Optional(selectionItems), Long(minimumBytes), Long(maximumBytes),
             Optional(selectionDate), Optional(selectionAfter), Optional(selectionBefore), Optional(selectionMatch), Optional(selectionBreak),
             Int(selectionAge), Int(selectionLimit), Int(selectionErrors), selectionRandom.Checked, MediaValue<bool>(selectionLazy),
-            MediaValue<bool>(selectionFailFast), selectionReference);
+            MediaValue<bool>(selectionFailFast), selectionReference, MediaValue<bool>(selectionBreakPerInput));
         var mode = MediaValue<DownloadArchiveMode>(archiveMode) ?? DownloadArchiveMode.Disabled;
         var archive = mode == DownloadArchiveMode.Disabled && Optional(archiveName) is null or "default" && !archiveBreak.Checked
             ? null : new DownloadArchiveIntent(Optional(archiveName) ?? "default", mode, archiveBreak.Checked);

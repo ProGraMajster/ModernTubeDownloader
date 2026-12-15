@@ -215,10 +215,12 @@ public sealed partial class DownloadQueueService
             admissionOwners.Clear();
             priorityTurn = 0;
             hasCustomPriority = false;
+            hasOrderedGroups = false;
             foreach (var item in loaded)
             {
                 if (!Enum.IsDefined(item.Priority)) item.Priority = DownloadPriority.Normal;
                 hasCustomPriority |= item.Priority != DownloadPriority.Normal;
+                hasOrderedGroups |= item.SelectionSequence.HasValue;
                 if (!IsReadOnly && (IsActive(item.Status) ||
                     (item.Status == DownloadStatus.Interrupted && settings?.Current.AutoResumeAfterRestart == true)))
                 {
@@ -262,6 +264,7 @@ public sealed partial class DownloadQueueService
             if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
             items.Add(item);
             hasCustomPriority |= item.Priority != DownloadPriority.Normal;
+            hasOrderedGroups |= item.SelectionSequence.HasValue;
             revision++;
         }
         logger.Info($"Queue item added: {item.Id}, media={item.VideoId}.");
@@ -318,6 +321,7 @@ public sealed partial class DownloadQueueService
                 if (destinations[index] is { } destination) item.OutputDirectory = destination;
                 items.Add(item);
                 hasCustomPriority |= item.Priority != DownloadPriority.Normal;
+                hasOrderedGroups |= item.SelectionSequence.HasValue;
                 revision++;
                 added++;
                 lastAdded = item.Id;
@@ -420,7 +424,7 @@ public sealed partial class DownloadQueueService
         {
             if (publishingBatch) return false;
             var item = items.FirstOrDefault(candidate => candidate.Id == id);
-            if (item is null || !CanRetry(item.Status) || admissionOwners.Contains(id))
+            if (item is null || !CanRetry(item) || admissionOwners.Contains(id))
                 return false;
             ResetForRetry(item);
             revision++;
@@ -492,14 +496,18 @@ public sealed partial class DownloadQueueService
             if (item.ObservedTransferBytes > previousTransferBytes)
                 observedTransferBytes += Math.Min(item.ObservedTransferBytes - previousTransferBytes, long.MaxValue - observedTransferBytes);
             status = item.Status;
+            var archiveStop = status == DownloadStatus.Cancelled && item.SelectionStopOnArchive && item.StatusMessageKey == "Archive.Existing";
             if (item.SelectionScopeId is { } scope && (status == DownloadStatus.Failed && item.SelectionErrorLimit is { } limit &&
-                items.Count(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Failed) >= limit ||
-                status == DownloadStatus.Cancelled && item.SelectionStopOnArchive && item.StatusMessageKey == "Archive.Existing"))
+                items.Count(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Failed &&
+                    other.SelectionInputIndex == item.SelectionInputIndex) >= limit || archiveStop))
             {
-                foreach (var member in items.Where(other => other.SelectionScopeId == scope && other.Status == DownloadStatus.Queued))
+                foreach (var member in items.Where(other => other.SelectionScopeId == scope &&
+                    (other.Status == DownloadStatus.Queued || item.SelectionSequence is not null && other.Status == DownloadStatus.Interrupted) &&
+                    (item.SelectionSequence is null || other.SelectionSequence > item.SelectionSequence &&
+                        (archiveStop && item.SelectionBreakPerInput == false || other.SelectionInputIndex == item.SelectionInputIndex))))
                 {
                     member.Status = DownloadStatus.Cancelled;
-                    member.StatusMessageKey = "Selection.ScopeStopped";
+                    member.StatusMessageKey = archiveStop && item.SelectionSequence is not null ? "Selection.GroupArchiveStop" : "Selection.ScopeStopped";
                     stoppedScope = true;
                 }
                 persist |= stoppedScope;
@@ -752,8 +760,9 @@ public sealed partial class DownloadQueueService
         DownloadStatus.Waiting or DownloadStatus.DownloadingVideo or DownloadStatus.DownloadingAudio or
         DownloadStatus.Merging or DownloadStatus.Finalizing;
 
-    private static bool CanRetry(DownloadStatus status) => status is
-        DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial or DownloadStatus.Interrupted;
+    private static bool CanRetry(DownloadQueueItem item) => item.Status is
+        DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial or DownloadStatus.Interrupted &&
+        (item.SelectionSequence is null || item.StatusMessageKey is not ("Selection.GroupArchiveStop" or "Selection.ScopeStopped"));
 
     private static void ResetForRetry(DownloadQueueItem item)
     {

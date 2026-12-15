@@ -8,7 +8,7 @@ public enum YtDlpThumbnailFormat { Png, Webp }
 public sealed record YtDlpOutputIntent(string Template = "%(title)s [%(id)s].%(ext)s", string Placeholder = "NA",
     bool RestrictNames = false, int SegmentLength = 100, bool PreserveMtime = false,
     bool? Description = null, bool? Metadata = null, bool? Thumbnail = null, bool Shortcut = false, bool AllThumbnails = false,
-    YtDlpThumbnailFormat? ThumbnailFormat = null)
+    YtDlpThumbnailFormat? ThumbnailFormat = null, bool? PlaylistMetafiles = null)
 {
     public string ThumbnailExtension() => ThumbnailFormat switch
     {

@@ -200,7 +200,7 @@ public sealed partial class BatchImportService : IDisposable
             lock (session.Sync) ids = session.Entries.Where(entry => !entry.Removed &&
                 entry.QueueItemId is null && !entry.AdmissionPending &&
                 !string.IsNullOrEmpty(entry.Identity) && entry.ErrorKey is not ("Batch.Error.Url" or "Batch.Error.Schema" or "Batch.Error.CsvRow" or "Batch.Error.Quality" or "Batch.Error.Container" or "Range.Error.Invalid") &&
-                (entry.Status is BatchEntryStatus.Pending or BatchEntryStatus.Failed or BatchEntryStatus.Cancelled or BatchEntryStatus.AuthRequired) &&
+                (entry.Status is BatchEntryStatus.Pending or BatchEntryStatus.Failed or BatchEntryStatus.Cancelled or BatchEntryStatus.AuthRequired or BatchEntryStatus.MetadataOnly) &&
                 (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Id).ToArray();
             var run = new AnalysisRun(session.Id, ids.Length, Math.Clamp(session.AnalysisWorkers, 1, 8));
             Volatile.Write(ref analysisRun, run);
@@ -304,6 +304,16 @@ public sealed partial class BatchImportService : IDisposable
                     else if (result.OpenLive || result.Playlist is not null || result.Facts?.Kind == SourceMediaKind.Playlist)
                     { entry.Status = BatchEntryStatus.Unsupported; entry.ErrorKey = "Batch.Error.Interactive"; }
                     else if (result.Metadata is not { } metadata) entry.Status = result.MessageKey == "Sources.Unsupported" ? BatchEntryStatus.Unsupported : BatchEntryStatus.Failed;
+                    else if (metadata.MetadataOnly)
+                    {
+                        entry.Title = metadata.Title;
+                        entry.DurationSeconds = metadata.DurationSeconds;
+                        await store.SaveMetadataAsync(session.Id, entry.Id, metadata, token);
+                        entry.HasMetadata = true;
+                        entry.Status = BatchEntryStatus.MetadataOnly;
+                        entry.ErrorKey = "Analysis.MetadataOnly";
+                        entry.EstimatedSizeBytes = null;
+                    }
                     else
                     {
                         entry.Title = metadata.Title; entry.ErrorKey = entry.Range.Validate(metadata.DurationSeconds);
@@ -408,7 +418,7 @@ public sealed partial class BatchImportService : IDisposable
     private static bool Matches(BatchEntryStatus status, BatchFilter filter) => filter switch
     {
         BatchFilter.Ready => status == BatchEntryStatus.Ready, BatchFilter.Errors => status is BatchEntryStatus.Failed or BatchEntryStatus.Cancelled,
-        BatchFilter.Duplicates => status == BatchEntryStatus.Duplicate, BatchFilter.Unsupported => status == BatchEntryStatus.Unsupported,
+        BatchFilter.Duplicates => status == BatchEntryStatus.Duplicate, BatchFilter.Unsupported => status is BatchEntryStatus.Unsupported or BatchEntryStatus.MetadataOnly,
         BatchFilter.AuthRequired => status == BatchEntryStatus.AuthRequired, BatchFilter.Queued => status is BatchEntryStatus.AddedToQueue or BatchEntryStatus.Downloading,
         BatchFilter.Completed => status == BatchEntryStatus.Completed, _ => true
     };
@@ -458,8 +468,13 @@ public sealed partial class BatchImportService : IDisposable
             if (session.ById.TryGetValue(original.Id, out var current) && ReferenceEquals(current, owner) && current.Revision == revision)
             { session.ById[original.Id] = original; session.Entries[original.Ordinal - 1] = original; }
     }
-    public Task<VideoMetadata?> MetadataAsync(BatchImportSession session, Guid id, CancellationToken token = default)
-        => Task.Run(() => store.MetadataAsync(session.Id, id, token), token);
+    public async Task<VideoMetadata?> MetadataAsync(BatchImportSession session, Guid id, CancellationToken token = default)
+    {
+        var metadata = await Task.Run(() => store.MetadataAsync(session.Id, id, token), token).ConfigureAwait(false);
+        if (metadata is not null)
+            lock (session.Sync) metadata.MetadataOnly = session.ById.GetValueOrDefault(id)?.Status == BatchEntryStatus.MetadataOnly;
+        return metadata;
+    }
     public Task<int> AddReadyAsync(BatchImportSession session, IReadOnlySet<Guid>? selected = null, CancellationToken token = default,
         IProgress<BatchOperationProgress>? progress = null)
     {

@@ -26,7 +26,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         [.. entries.Select(entry => entry.Path is { } path && changes.TryGetValue(path, out var destination)
             ? entry with { Path = destination } : entry)] : null;
 
-    internal async Task<DownloadArtifact[]?> ResumeAsync(DownloadQueueItem item, CancellationToken token, bool expectOriginalVideo = false)
+    internal async Task<DownloadArtifact[]?> ResumeAsync(DownloadQueueItem item, CancellationToken token, bool expectOriginalVideo = false,
+        DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia)
     {
         var path = JournalPath(item);
         using var jobGate = await gates.AcquireAsync(path, token).ConfigureAwait(false);
@@ -35,7 +36,9 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         if (journal is null) return null;
         if (journal.Version != Version || journal.JobId != item.Id || journal.SessionId != item.JobSessionId ||
             journal.Partial && journal.Archive is not null ||
-            journal.Entries.Length is 0 or > 100 || journal.Entries.Count(entry => entry.Artifact.Kind == DownloadArtifactKind.PrimaryMedia) != 1)
+            journal.Lead != lead || journal.Entries.Length is 0 or > 100 ||
+            journal.Entries.Count(entry => entry.Artifact.Kind == lead) != 1 ||
+            journal.Entries.All(entry => entry.Artifact.Kind != lead || !entry.Artifact.Required))
             throw new InvalidDataException("OutputOptions.InvalidJournal");
         if (expectOriginalVideo && journal.Entries.Count(entry => entry.Artifact is
             { Kind: DownloadArtifactKind.AdditionalMedia, Required: true, Format: "mp4", MediaProbe: not null }) != 1)
@@ -46,12 +49,13 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     internal async Task<DownloadArtifact[]> PublishAsync(DownloadQueueItem item, string workspace, string destination,
         string relativeName, IReadOnlyList<ArtifactInput> inputs, bool preserveMtime, FileConflictBehavior conflict,
-        CancellationToken token, DownloadArchiveReceipt? archive = null, bool partial = false)
+        CancellationToken token, DownloadArchiveReceipt? archive = null, bool partial = false,
+        DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia)
     {
         if (partial && archive is not null) throw new InvalidDataException("Transfer.PartialArchive");
         var full = Path.GetFullPath(Path.Combine(destination, relativeName));
         if (!OrganizerPathSafety.IsWithin(full, destination) || full.Length > 240 || inputs.Count is 0 or > 100 ||
-            inputs.Count(input => input.Kind == DownloadArtifactKind.PrimaryMedia && input.Required) != 1)
+            inputs.Count(input => input.Kind == lead && input.Required) != 1)
             throw new InvalidDataException("OutputOptions.UnsafePath");
         var directory = Path.GetDirectoryName(full)!;
         var path = JournalPath(item);
@@ -59,7 +63,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         if (OrganizerPathSafety.CheckAncestors(path) is not null) throw new InvalidDataException("OutputOptions.InvalidJournal");
         using var gate = await gates.AcquireAsync(directory, token).ConfigureAwait(false);
         using var folder = HoldDirectory(directory, create: true);
-        var primary = inputs.Single(input => input.Kind == DownloadArtifactKind.PrimaryMedia);
+        var primary = inputs.Single(input => input.Kind == lead);
         var suffixes = inputs.Where(input => input != primary && input.Source is not null).Select(input => input.Suffix).ToArray();
         if (suffixes.Append(primary.Suffix).Distinct(StringComparer.OrdinalIgnoreCase).Count() != suffixes.Length + 1)
             throw new InvalidDataException("OutputOptions.InvalidArtifact");
@@ -72,7 +76,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
             baseName = $"{Path.GetFileNameWithoutExtension(full)} ({index})";
         }
         var entries = new List<Entry>();
-        foreach (var input in inputs.OrderBy(entry => entry.Kind == DownloadArtifactKind.PrimaryMedia))
+        foreach (var input in inputs.OrderBy(entry => entry.Kind == lead))
         {
             var id = Guid.NewGuid();
             if (input.Source is null || !OrganizerPathSafety.IsWithin(input.Source, workspace) ||
@@ -92,7 +96,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 final, stamp.Bytes, stamp.Hash) { MediaProbe = input.MediaProbe }, input.Source, stage, mtime));
         }
 
-        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial);
+        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial, lead);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.JournalSaved);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
@@ -146,7 +150,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
                 await VerifyAsync(entry.Stage, artifact, token).ConfigureAwait(false);
                 File.Move(entry.Stage, final, overwrite: false);
-                DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArtifactRenamed);
+                DownloadRecoveryCheckpoint.Reach(journal.Lead == DownloadArtifactKind.PrimaryMedia
+                    ? DownloadRecoveryPoint.ArtifactRenamed : DownloadRecoveryPoint.PlaylistMetadataRenamed);
             }
             await VerifyAsync(final, artifact, token).ConfigureAwait(false);
             if (entry.Artifact.State != DownloadArtifactState.Published)
@@ -230,6 +235,6 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         OrganizerPathSafety.HoldDirectory(path, create, "OutputOptions.UnsafePath");
 
     private sealed record Journal(int Version, Guid JobId, Guid SessionId, string Workspace, string Destination, Entry[] Entries,
-        DownloadArchiveReceipt? Archive = null, bool Partial = false);
+        DownloadArchiveReceipt? Archive = null, bool Partial = false, DownloadArtifactKind Lead = DownloadArtifactKind.PrimaryMedia);
     private sealed record Entry(DownloadArtifact Artifact, string? Source, string? Stage, DateTime? Mtime);
 }

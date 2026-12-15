@@ -19,7 +19,8 @@ public sealed record PlaylistEntry(
     public string? UploadDate { get; init; }
     public int? AgeLimit { get; init; }
     public string? Uploader { get; init; }
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(SourceUrl) && string.IsNullOrWhiteSpace(ErrorReason) &&
+    public bool MetadataOnly { get; init; }
+    public bool IsAvailable => !MetadataOnly && !string.IsNullOrWhiteSpace(SourceUrl) && string.IsNullOrWhiteSpace(ErrorReason) &&
         Availability is not ("private" or "deleted" or "unavailable" or "needs_auth" or "premium_only" or "subscriber_only") &&
         !Title.Equals("[Private video]", StringComparison.OrdinalIgnoreCase) &&
         !Title.Equals("[Deleted video]", StringComparison.OrdinalIgnoreCase);
@@ -34,9 +35,10 @@ public sealed record PlaylistMetadata(
     IReadOnlyList<PlaylistEntry> Entries)
 {
     public bool IsPartial { get; init; }
+    public string? Description { get; init; }
     public int EntryCount => Entries.Count;
 
-    public static PlaylistMetadata Parse(string json, string sourceUrl, int maximumEntries = int.MaxValue)
+    public static PlaylistMetadata Parse(string json, string sourceUrl, int maximumEntries = int.MaxValue, bool inspectFormats = false)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
@@ -64,13 +66,20 @@ public sealed record PlaylistMetadata(
             var source = EntryUrl(element, id);
             var availability = String(element, "availability");
             var error = String(element, "error");
+            var entryType = String(element, "_type");
+            var hasFormats = element.TryGetProperty("formats", out var formats) && formats.ValueKind == JsonValueKind.Array;
+            var unresolved = inspectFormats && entryType is "url" or "url_transparent" or "playlist" or "multi_video";
+            var onlyMetadata = inspectFormats && !unresolved && id.Length > 0 && title.Length > 0 &&
+                (availability is null or "public" or "unlisted") && string.IsNullOrWhiteSpace(error) &&
+                (hasFormats ? formats.GetArrayLength() == 0 : String(element, "url") is null);
             entries.Add(new PlaylistEntry(
                 id, title, source, PositiveIndex(element, "playlist_index") ?? ordinal,
                 Number(element, "duration"), String(element, "channel") ?? String(element, "uploader"),
-                Thumbnail(element), availability, error)
+                Thumbnail(element), availability, unresolved ? "Analysis.Incomplete" : error)
             {
                 Bytes = Bytes(element, "filesize"), EstimatedBytes = Bytes(element, "filesize_approx"),
-                UploadDate = String(element, "upload_date"), AgeLimit = PositiveIndex(element, "age_limit"), Uploader = String(element, "uploader")
+                UploadDate = String(element, "upload_date"), AgeLimit = PositiveIndex(element, "age_limit"), Uploader = String(element, "uploader"),
+                MetadataOnly = onlyMetadata
             });
         }
 
@@ -81,7 +90,8 @@ public sealed record PlaylistMetadata(
             AbsoluteHttp(String(root, "webpage_url")) ?? sourceUrl,
             Thumbnail(root), entries)
         {
-            IsPartial = entriesElement.GetArrayLength() > maximumEntries || PositiveIndex(root, "playlist_count") > entries.Count
+            IsPartial = entriesElement.GetArrayLength() > maximumEntries || PositiveIndex(root, "playlist_count") > entries.Count,
+            Description = String(root, "description")
         };
     }
 

@@ -7,11 +7,11 @@ namespace ModernTubeDownloader.Core.YtDlp;
 public sealed record YtDlpSelectionIntent(string? Items = null, long? MinBytes = null, long? MaxBytes = null,
     string? Date = null, string? DateAfter = null, string? DateBefore = null, string? Match = null,
     string? BreakMatch = null, int? AgeLimit = null, int? MaxAccepted = null, int? StopAfterErrors = null,
-    bool Randomize = false, bool? Lazy = null, bool? AbortOnError = null, DateOnly? ReferenceDate = null);
+    bool Randomize = false, bool? Lazy = null, bool? AbortOnError = null, DateOnly? ReferenceDate = null, bool? BreakPerInput = null);
 
 public enum SelectionDisposition { OutsideScope, Accepted, Unavailable, Rejected, Unknown, Break, Limit }
 public sealed record PlaylistSelectionResult(IReadOnlyList<int> Accepted, IReadOnlyList<SelectionDisposition> Outcomes,
-    bool Partial);
+    bool Partial, bool StoppedByFilter = false);
 
 public static partial class YtDlpSelectionPolicy
 {
@@ -77,7 +77,7 @@ public static partial class YtDlpSelectionPolicy
             outcomes[ordinal] = verdict;
             if (verdict == SelectionDisposition.Accepted) admitted.Add(ordinal);
         }
-        return new(admitted, outcomes, partial);
+        return new(admitted, outcomes, partial, halted);
     }
 
     public static SelectionDisposition EvaluateVideo(VideoMetadata metadata, YtDlpSelectionIntent intent)

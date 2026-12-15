@@ -172,8 +172,14 @@ internal sealed class NamedDownloadPresetsForm : Form
         if (sponsor.Mode != SponsorBlockMode.Off)
             lines[includeDirectory ? 4 : 3] += $" · {text[$"SponsorBlockMode.{sponsor.Mode}"]} · {string.Join(", ", sponsor.Categories)}";
         if (preset.Media is { } media)
+        {
             lines.Add($"{text["MediaOptions.Title"]} · {text[$"MediaOptions.Mode.{media.Mode}"]}" +
                 (media.Audio is { } audio ? $" · {YtDlpMediaPolicy.Name(audio)}" : ""));
+            if (media.Output?.PlaylistMetafiles is { } playlistFiles)
+                lines.Add($"{text["OutputOptions.PlaylistMetafiles"]} · {Flag(playlistFiles)}");
+            if (media.Workflow?.Selection?.BreakPerInput is { } perInput)
+                lines.Add(text[perInput ? "Selection.StopThisInput" : "Selection.StopGroup"]);
+        }
         return string.Join(Environment.NewLine, lines);
     }
 

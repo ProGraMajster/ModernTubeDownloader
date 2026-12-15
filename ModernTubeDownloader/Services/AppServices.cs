@@ -212,7 +212,7 @@ public sealed class AppServices : IDisposable
         services.Sources = new SupportedSourcesService(tools, processRunner, logger);
         services.SourceCheck = new SourceCheckService(metadata, logger);
         services.Batch = new(new ModernTubeDownloader.Batch.BatchSessionStore(Path.Combine(paths.RootDirectory, "Batch")),
-            services.SourceCheck.CheckAsync, queue, settings, logger, completedHistoryIds: () => history.LoadFailed
+            services.SourceCheck.CheckLocalAsync, queue, settings, logger, completedHistoryIds: () => history.LoadFailed
                 ? throw new IOException("History could not be loaded; Batch completion evidence is unavailable.")
                 : history.Snapshot().Where(entry => !entry.WasLiveRecording && entry.Status == "Completed")
                     .Select(entry => entry.QueueItemId).ToHashSet());

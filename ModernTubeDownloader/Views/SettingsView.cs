@@ -145,6 +145,7 @@ internal sealed partial class SettingsView : UserControl
     private readonly CheckBox saveMetadataSidecar;
     private readonly CheckBox showQueuePositionNumbers;
     private readonly CheckBox retryFailedDownloads;
+    private readonly CheckBox allowMetadataOnlyAnalysis;
     private readonly NumericUpDown additionalRetryAttempts;
     private readonly CheckBox enableInterDownloadDelay;
     private readonly NumericUpDown minimumInterDownloadDelay;
@@ -284,7 +285,7 @@ internal sealed partial class SettingsView : UserControl
         showQueuePositionNumbers = CreateCheck(behaviorCard, "Settings.ShowQueuePositionNumbers");
         showQueuePositionNumbers.AccessibleAutomationId = "ShowQueueNumbersToggle";
 
-        resilienceCard = CreateSection(428, "Settings.Resilience", "Settings.ResilienceDescription");
+        resilienceCard = CreateSection(476, "Settings.Resilience", "Settings.ResilienceDescription");
         retryFailedDownloads = CreateCheck(resilienceCard, "Settings.RetryFailedDownloads");
         retryFailedDownloads.AccessibleAutomationId = "RetryFailedDownloadsToggle";
         AddRowLabel(resilienceCard, "Settings.AdditionalRetryAttempts", 128);
@@ -298,6 +299,8 @@ internal sealed partial class SettingsView : UserControl
         resumeInterruptedDownloads = CreateCheck(resilienceCard, "Settings.ResumeInterruptedDownloads");
         preservePartialDownloads = CreateCheck(resilienceCard, "Settings.PreservePartialDownloads");
         autoResumeAfterRestart = CreateCheck(resilienceCard, "Settings.AutoResumeAfterRestart");
+        allowMetadataOnlyAnalysis = CreateCheck(resilienceCard, "Settings.MetadataOnlyAnalysis");
+        allowMetadataOnlyAnalysis.AccessibleAutomationId = "MetadataOnlyAnalysisToggle";
         liveCard = CreateSection(434, "Settings.Live", "Settings.LiveDescription");
         AddRowLabel(liveCard, "Settings.LiveConcurrency", 88, 360);
         liveConcurrency = CreateNumber(liveCard, 1, 3, "LiveConcurrency");
@@ -804,6 +807,7 @@ internal sealed partial class SettingsView : UserControl
         resumeInterruptedDownloads.SetBounds(24, 302, cardWidth - 48, 30);
         preservePartialDownloads.SetBounds(24, 340, cardWidth - 48, 30);
         autoResumeAfterRestart.SetBounds(24, 378, cardWidth - 48, 30);
+        allowMetadataOnlyAnalysis.SetBounds(24, 416, cardWidth - 48, 44);
         liveConcurrency.SetBounds(Math.Max(fieldLeft, 400), 88, 104, 36);
         preserveLive.SetBounds(24, 140, cardWidth - 48, 30);
         resumeLive.SetBounds(24, 178, cardWidth - 48, 30);
@@ -1051,6 +1055,7 @@ internal sealed partial class SettingsView : UserControl
             saveMetadataSidecar.Checked = value.SaveMetadataJsonSidecar;
             showQueuePositionNumbers.Checked = value.ShowQueuePositionNumbers;
             retryFailedDownloads.Checked = value.RetryFailedDownloads;
+            allowMetadataOnlyAnalysis.Checked = value.AllowMetadataOnlyAnalysis;
             additionalRetryAttempts.Value = value.AdditionalRetryAttempts;
             enableInterDownloadDelay.Checked = value.EnableInterDownloadDelay;
             minimumInterDownloadDelay.Value = value.MinimumInterDownloadDelaySeconds;
@@ -1402,6 +1407,7 @@ internal sealed partial class SettingsView : UserControl
             value.SaveMetadataJsonSidecar = saveMetadataSidecar.Checked;
             value.ShowQueuePositionNumbers = showQueuePositionNumbers.Checked;
             value.RetryFailedDownloads = retryFailedDownloads.Checked;
+            value.AllowMetadataOnlyAnalysis = allowMetadataOnlyAnalysis.Checked;
             value.AdditionalRetryAttempts = (int)additionalRetryAttempts.Value;
             value.EnableInterDownloadDelay = enableInterDownloadDelay.Checked;
             value.MinimumInterDownloadDelaySeconds = (int)minimumInterDownloadDelay.Value;

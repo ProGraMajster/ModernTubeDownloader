@@ -29,7 +29,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         {
             (0, "Settings.Subtitles", true), (520, "Settings.SponsorBlock", false),
             (712, "Network.Authentication", false), (774, "MediaOptions.Title", true),
-            (1500, "Advanced.Output", false), (2176, "PostOptions.Title", false)
+            (1500, "Advanced.Output", false), (2240, "PostOptions.Title", false)
         }.Concat(workflowCategories).OrderBy(row => row.Start).ToArray();
         var controls = content.Controls.Cast<Control>().ToArray();
         categories = anchors.Select((row, index) =>
@@ -208,6 +208,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["MediaOptions.Availability"] = "--check-formats --no-check-formats", ["MediaOptions.Fixup"] = "--fixup",
         ["MediaOptions.DynamicDash"] = "--allow-dynamic-mpd --ignore-dynamic-mpd", ["MediaOptions.SplitHls"] = "--hls-split-discontinuity --no-hls-split-discontinuity",
         ["Selection.Items"] = "--playlist-items", ["Selection.Match"] = "--match-filters", ["Selection.Limit"] = "--max-downloads",
+        ["Selection.BreakPerInput"] = "--break-per-input --no-break-per-input",
         ["Selection.Lazy"] = "--lazy-playlist", ["Archive.Mode"] = "--download-archive --no-download-archive",
         ["Transfer.Fragments"] = "--concurrent-fragments", ["Transfer.Rate"] = "--limit-rate", ["Transfer.Continue"] = "--continue --no-continue",
         ["Transfer.HttpRetries"] = "--retries", ["Transfer.FileRetries"] = "--file-access-retries", ["Transfer.FragmentRetries"] = "--fragment-retries",
@@ -216,6 +217,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["Network.Language"] = "--add-headers", ["Network.ExtractorProfile"] = "--use-extractors",
         ["OutputOptions.Template"] = "--output", ["OutputOptions.Thumbnail"] = "--write-thumbnail --no-write-thumbnail",
         ["OutputOptions.ThumbnailFormat"] = "--convert-thumbnails",
+        ["OutputOptions.PlaylistMetafiles"] = "--write-playlist-metafiles --no-write-playlist-metafiles",
         ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters"
     };
 

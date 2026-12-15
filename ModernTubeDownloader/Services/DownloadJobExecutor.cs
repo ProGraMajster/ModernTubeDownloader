@@ -31,6 +31,7 @@ public sealed class DownloadJobExecutor(
     private readonly SubtitleDownloadService subtitles = new(ytDlpRunner, settings, logger);
     private readonly DownloadArchiveService archives = new(paths);
     private readonly IQueuePersistence queuePersistence = queuePersistence ?? new QueuePersistenceService(paths, logger);
+    private readonly PlaylistMetadataPublication playlistPublications = new(paths, storage);
 
     public async Task ExecuteAsync(
         DownloadQueueItem item,
@@ -39,10 +40,12 @@ public sealed class DownloadJobExecutor(
     {
         storage?.ThrowIfBlocked();
         var publisher = new DownloadArtifactPublisher(paths, storage);
-        if (item.YtDlpOptionSnapshot is { ValueKind: JsonValueKind.Object } saved &&
+        var saved = item.YtDlpOptionSnapshot ?? default;
+        var mediaJournal = saved.ValueKind == JsonValueKind.Object &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
-            schema.TryGetInt32(out var version) && version is >= 4 and <= YtDlpJobOptions.CurrentSchema &&
-            await publisher.ResumeAsync(item, cancellationToken, version == YtDlpJobOptions.CurrentSchema &&
+            schema.TryGetInt32(out var version) && version is >= 4 and <= YtDlpJobOptions.CurrentSchema;
+        if ((mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue) &&
+            await publisher.ResumeAsync(item, cancellationToken, mediaJournal &&
                 saved.TryGetProperty("media", out var mediaSnapshot) && mediaSnapshot.ValueKind == JsonValueKind.Object &&
                 mediaSnapshot.TryGetProperty("keepVideo", out var originalChoice) && originalChoice.ValueKind == JsonValueKind.True)
                 .ConfigureAwait(false) is { } resumed)
@@ -398,7 +401,8 @@ public sealed class DownloadJobExecutor(
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
-            var usesJournal = verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
+            var usesJournal = item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue ||
+                verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
                 partial && optionSnapshot is { SchemaVersion: >= 6 and <= 8 };
             DownloadArtifact[]? artifacts = null;
@@ -525,6 +529,8 @@ public sealed class DownloadJobExecutor(
         string finalPath, double? finalDuration, MediaTimeRange requestedRange, List<string> completionWarnings,
         DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt, bool partial, bool replay = false)
     {
+        if (!partial && item.PlaylistPublicationId is { } playlistId)
+            await playlistPublications.PublishAsync(playlistId, CancellationToken.None).ConfigureAwait(false);
         var prior = replay ? history.Find(item.Id) : null;
         var alreadyRecorded = prior is { Artifacts: { } priorArtifacts } && artifacts is not null &&
             prior.WasPartial == partial && string.Equals(prior.FinalPath, finalPath, StringComparison.OrdinalIgnoreCase) &&
