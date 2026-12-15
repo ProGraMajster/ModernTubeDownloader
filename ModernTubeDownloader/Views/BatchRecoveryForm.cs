@@ -179,7 +179,7 @@ internal sealed class BatchRecoveryForm : Form
         pageIndex = matching < 0 ? 0 : matching / PageSize;
         PresentPage(matching < 0 ? 0 : matching % PageSize);
         var healthy = results.Count(value => value.State == BatchRecoveryState.Healthy);
-        summary.Text = services.Localization.Get("Batch.Recovery.Summary", healthy, results.Length - healthy);
+        summary.Text = services.Localization.Get("Batch.Recovery.Summary", healthy, results.Count(result => result.RequiresAttention));
     }
 
     private void PresentPage(int selected = 0)

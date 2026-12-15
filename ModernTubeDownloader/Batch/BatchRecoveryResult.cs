@@ -27,6 +27,7 @@ public sealed record BatchRecoveryResult(Guid? SessionId, BatchRecoveryState Sta
     int? SchemaVersion = null, BatchWorkflowPhase? Phase = null, string? DisplayName = null)
 {
     internal FailureEvidence? Evidence { get; init; }
+    internal bool RequiresAttention => State != BatchRecoveryState.Healthy && Reason != BatchRecoveryReason.TerminalImport;
 }
 
 public sealed record BatchRecoveryProgress(int Completed, int Total, BatchRecoveryResult? Session = null);
