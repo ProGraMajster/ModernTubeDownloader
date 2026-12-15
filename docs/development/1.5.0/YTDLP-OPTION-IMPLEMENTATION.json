@@ -8,6 +8,39 @@
   ],
   "implementation": [
     {
+      "groups": "--ignore-no-formats-error --no-ignore-no-formats-error",
+      "status": "managed-partial",
+      "stage": "3G.1",
+      "values": "Allow metadata-only results or require the ordinary strict analysis outcome. The Windows default is strict.",
+      "context": "Local Windows Downloads analysis and Batch review",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": ["STAGE-3G-REPORT.md", "STAGE-3G-QUALIFICATION.md"],
+      "limits": "The optional full playlist format inspection covers the first 20 entries. Metadata-only results are inspection-only and create no VOD job, History row, or archive receipt."
+    },
+    {
+      "groups": "--write-playlist-metafiles --no-write-playlist-metafiles",
+      "status": "managed-real-representative",
+      "stage": "3G.2",
+      "values": "Include or omit one journal-owned playlist metadata set. Each corresponding writer remains independently selected.",
+      "context": "Explicit local Windows playlist import through Downloads and its shared Advanced editor or preset",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": ["STAGE-3G-REPORT.md", "STAGE-3G-QUALIFICATION.md"],
+      "limits": "One approved destination, sanitized JSON and description, one thumbnail, successful complete media output required. Item writers retain their separate settings."
+    },
+    {
+      "groups": "--break-per-input --no-break-per-input",
+      "status": "managed-partial",
+      "stage": "3G.3",
+      "values": "Stop the current input or the whole approved group. Preserve approved ordering and scope across restart.",
+      "context": "Explicitly approved two-playlist local Windows Downloads group",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 compared to the managed queue",
+      "evidence": ["STAGE-3G-REPORT.md", "STAGE-3G-QUALIFICATION.md"],
+      "limits": "Limits count accepted positions. Review already analyzed both inputs. Planned numbering is frozen and can differ from native autonumber. Independent imports and ordinary Batch sessions remain separate."
+    },
+    {
       "groups": "--keep-video --no-keep-video",
       "status": "typed-real-representative",
       "stage": "3F.3",

@@ -8,18 +8,18 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 62,
-    "managed-partial": 31,
-    "managed-real-representative": 24,
+    "inventoried": 56,
+    "managed-partial": 35,
+    "managed-real-representative": 26,
     "typed-integration": 43,
     "typed-real-representative": 33
   },
   "bySupport": {
     "baseline workflow": 32,
-    "managed equivalent with representative effects": 24,
+    "managed equivalent with representative effects": 26,
     "native Expert utility": 2,
-    "partial managed equivalent": 31,
-    "pending": 45,
+    "partial managed equivalent": 35,
+    "pending": 39,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -44,14 +44,17 @@
     "3E.1": 1,
     "3E.2": 2,
     "3E.3": 4,
-    "3F.3": 2
+    "3F.3": 2,
+    "3G.1": 2,
+    "3G.2": 2,
+    "3G.3": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 45,
+  "pendingImplementation": 39,
   "pendingByRoute": {
     "Local": 27,
-    "Scoped": 9,
-    "Typed": 9
+    "Scoped": 7,
+    "Typed": 5
   },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
@@ -1413,40 +1416,46 @@
         "--break-per-input"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "legacy141": "pass",
       "contract": "Changes the reach of archive/filter termination across multiple input URLs. Validate independence between Batch entries. Shared parser setting with `--no-break-per-input`.",
       "requiredTest": "S3 durable archive/restart",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3G.3",
+      "values": "Stop the current input or the whole approved group. Preserve approved ordering and scope across restart.",
+      "context": "Explicitly approved two-playlist local Windows Downloads group",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 compared to the managed queue",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md"
+      ],
+      "limits": "Limits count accepted positions. Review already analyzed both inputs. Planned numbering is frozen and can differ from native autonumber. Independent imports and ordinary Batch sessions remain separate."
     },
     "--no-break-per-input": {
       "spellings": [
         "--no-break-per-input"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "legacy141": "pass",
       "contract": "Resolve archive scopes, successful commit, repeat detection, cancellation and reset through a single app owner. Native file paths and stdin require local review. Shared parser setting with `--break-per-input`.",
       "requiredTest": "S3 durable archive/restart",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3G.3",
+      "values": "Stop the current input or the whole approved group. Preserve approved ordering and scope across restart.",
+      "context": "Explicitly approved two-playlist local Windows Downloads group",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 compared to the managed queue",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md"
+      ],
+      "limits": "Limits count accepted positions. Review already analyzed both inputs. Planned numbering is frozen and can differ from native autonumber. Independent imports and ordinary Batch sessions remain separate."
     },
     "--skip-playlist-after-errors": {
       "spellings": [
@@ -3148,40 +3157,46 @@
         "--ignore-no-formats-error"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Scope the switch by invocation. Record partial or format-unavailable outcomes explicitly and preserve queue failure semantics. Shared parser setting with `--no-ignore-no-formats-error`.",
       "requiredTest": "A1 metadata parser and missing-format failure",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3G.1",
+      "values": "Allow metadata-only results or require the ordinary strict analysis outcome. The Windows default is strict.",
+      "context": "Local Windows Downloads analysis and Batch review",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md"
+      ],
+      "limits": "The optional full playlist format inspection covers the first 20 entries. Metadata-only results are inspection-only and create no VOD job, History row, or archive receipt."
     },
     "--no-ignore-no-formats-error": {
       "spellings": [
         "--no-ignore-no-formats-error"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Scope the switch by invocation. Record partial or format-unavailable outcomes explicitly and preserve queue failure semantics. Shared parser setting with `--ignore-no-formats-error`.",
       "requiredTest": "A1 metadata parser and missing-format failure",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3G.1",
+      "values": "Allow metadata-only results or require the ordinary strict analysis outcome. The Windows default is strict.",
+      "context": "Local Windows Downloads analysis and Batch review",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md"
+      ],
+      "limits": "The optional full playlist format inspection covers the first 20 entries. Metadata-only results are inspection-only and create no VOD job, History row, or archive receipt."
     },
     "--skip-download": {
       "spellings": [
@@ -4061,40 +4076,46 @@
         "--write-playlist-metafiles"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "legacy141": "pass",
       "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--no-write-playlist-metafiles`.",
       "requiredTest": "O1 Windows names, templates and volumes",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3G.2",
+      "values": "Include or omit one journal-owned playlist metadata set. Each corresponding writer remains independently selected.",
+      "context": "Explicit local Windows playlist import through Downloads and its shared Advanced editor or preset",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md"
+      ],
+      "limits": "One approved destination, sanitized JSON and description, one thumbnail, successful complete media output required. Item writers retain their separate settings."
     },
     "--no-write-playlist-metafiles": {
       "spellings": [
         "--no-write-playlist-metafiles"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "legacy141": "pass",
       "contract": "Windows-safe name policy remains enforced. Preview the sanitized output and reject ambiguous multi-output or unowned destinations. Shared parser setting with `--write-playlist-metafiles`.",
       "requiredTest": "O1 Windows names, templates and volumes",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3G.2",
+      "values": "Include or omit one journal-owned playlist metadata set. Each corresponding writer remains independently selected.",
+      "context": "Explicit local Windows playlist import through Downloads and its shared Advanced editor or preset",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md"
+      ],
+      "limits": "One approved destination, sanitized JSON and description, one thumbnail, successful complete media output required. Item writers retain their separate settings."
     },
     "--clean-info-json": {
       "spellings": [
