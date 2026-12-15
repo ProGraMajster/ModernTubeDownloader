@@ -142,6 +142,8 @@ public sealed record DownloadProgress(
     string Status)
 {
     internal long ObservedBytesDelta { get; init; }
+    internal string? TransferStream { get; init; }
+    internal Infrastructure.VodMeasurement Measurement { get; init; }
 }
 
 public sealed record DownloadHistoryEntry(

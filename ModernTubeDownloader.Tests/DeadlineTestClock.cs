@@ -7,6 +7,8 @@ internal sealed class DeadlineTestClock : TimeProvider
     private readonly object sync = new();
     private readonly List<DeadlineTimer> timers = [];
     private TimeSpan elapsed;
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() { lock (sync) return elapsed.Ticks; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {

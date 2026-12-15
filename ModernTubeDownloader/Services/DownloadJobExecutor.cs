@@ -650,25 +650,33 @@ public sealed class DownloadJobExecutor(
     internal static IProgress<DownloadProgress> CreateDownloadProgress(
         Action<Action<DownloadQueueItem>, bool> update,
         DownloadStatus status,
-        string message) => new InlineProgress<DownloadProgress>(progress => update(queueItem =>
+        string message)
+    {
+        var telemetry = ProcessLogContext.Vod;
+        return new InlineProgress<DownloadProgress>(progress =>
         {
-            queueItem.Status = status;
-            queueItem.StatusMessage = message;
-            queueItem.StatusMessageKey = status switch
+            telemetry?.Observe(progress);
+            update(queueItem =>
             {
-                DownloadStatus.DownloadingVideo => "Queue.Detail.DownloadingVideo",
-                DownloadStatus.DownloadingAudio => "Queue.Detail.DownloadingAudio",
-                _ => queueItem.StatusMessageKey
-            };
-            queueItem.ProgressPercent = progress.Percent;
-            queueItem.DownloadedBytes = progress.DownloadedBytes;
-            queueItem.TotalBytes = progress.TotalBytes;
-            var downloading = progress.Status.Equals("downloading", StringComparison.OrdinalIgnoreCase);
-            queueItem.SpeedBytesPerSecond = downloading ? progress.SpeedBytesPerSecond : null;
-            queueItem.Eta = downloading ? progress.Eta : null;
-            if (progress.ObservedBytesDelta > 0)
-                queueItem.ObservedTransferBytes += Math.Min(progress.ObservedBytesDelta, long.MaxValue - queueItem.ObservedTransferBytes);
-        }, false));
+                queueItem.Status = status;
+                queueItem.StatusMessage = message;
+                queueItem.StatusMessageKey = status switch
+                {
+                    DownloadStatus.DownloadingVideo => "Queue.Detail.DownloadingVideo",
+                    DownloadStatus.DownloadingAudio => "Queue.Detail.DownloadingAudio",
+                    _ => queueItem.StatusMessageKey
+                };
+                queueItem.ProgressPercent = progress.Percent;
+                queueItem.DownloadedBytes = progress.DownloadedBytes;
+                queueItem.TotalBytes = progress.TotalBytes;
+                var downloading = progress.Status.Equals("downloading", StringComparison.OrdinalIgnoreCase);
+                queueItem.SpeedBytesPerSecond = downloading ? progress.SpeedBytesPerSecond : null;
+                queueItem.Eta = downloading ? progress.Eta : null;
+                if (progress.ObservedBytesDelta > 0)
+                    queueItem.ObservedTransferBytes += Math.Min(progress.ObservedBytesDelta, long.MaxValue - queueItem.ObservedTransferBytes);
+            }, false);
+        });
+    }
 
     internal static IProgress<double> CreateMergeProgress(Action<Action<DownloadQueueItem>, bool> update) =>
         new InlineProgress<double>(percent => update(queueItem => queueItem.ProgressPercent = percent, false));

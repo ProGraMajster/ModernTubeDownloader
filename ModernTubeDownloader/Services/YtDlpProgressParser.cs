@@ -14,7 +14,7 @@ public static class YtDlpProgressParser
         if (!line.StartsWith(Prefix, StringComparison.Ordinal))
             return false;
 
-        var parts = line[Prefix.Length..].Split('|');
+        var parts = line[Prefix.Length..].Split('|', 8);
         if (parts.Length < 7)
             return false;
 
@@ -32,7 +32,7 @@ public static class YtDlpProgressParser
             total,
             speed,
             etaSeconds is null || etaSeconds >= TimeSpan.MaxValue.TotalSeconds ? null : TimeSpan.FromSeconds(etaSeconds.Value),
-            parts[0]);
+            parts[0]) { TransferStream = parts.Length == 8 && parts[7] != "NA" ? parts[7] : null };
         return true;
     }
 

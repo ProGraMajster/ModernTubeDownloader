@@ -1,4 +1,5 @@
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Infrastructure;
 
 namespace ModernTubeDownloader.Services;
 
@@ -11,6 +12,7 @@ internal sealed class DownloadTransferEstimator(TimeProvider? timeProvider = nul
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private long? previousBytes;
+    private string? previousStream;
     private long previousTimestamp;
 
     public DownloadProgress Observe(DownloadProgress progress)
@@ -20,7 +22,11 @@ internal sealed class DownloadTransferEstimator(TimeProvider? timeProvider = nul
         var bytes = progress.DownloadedBytes is >= 0 ? progress.DownloadedBytes : null;
         long delta = 0;
         double? rate = null;
-        if (bytes is { } current && previousBytes is { } previous && current >= previous)
+        var changed = previousBytes is not null && progress.TransferStream is not null && previousStream is not null &&
+            !string.Equals(progress.TransferStream, previousStream, StringComparison.Ordinal);
+        var measurement = bytes is null ? VodMeasurement.Unknown : changed ? VodMeasurement.StreamChanged :
+            previousBytes is null ? VodMeasurement.Baseline : bytes < previousBytes ? VodMeasurement.CounterReset : VodMeasurement.Measured;
+        if (measurement == VodMeasurement.Measured && bytes is { } current && previousBytes is { } previous)
         {
             delta = current - previous;
             var elapsed = clock.GetElapsedTime(previousTimestamp, now).TotalSeconds;
@@ -35,8 +41,9 @@ internal sealed class DownloadTransferEstimator(TimeProvider? timeProvider = nul
         }
 
         previousBytes = downloading ? bytes : null;
+        previousStream = downloading ? progress.TransferStream : null;
         previousTimestamp = now;
-        return progress with { SpeedBytesPerSecond = rate, ObservedBytesDelta = delta };
+        return progress with { SpeedBytesPerSecond = rate, ObservedBytesDelta = delta, Measurement = measurement };
     }
 }
 

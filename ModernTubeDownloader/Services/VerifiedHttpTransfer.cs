@@ -51,6 +51,7 @@ internal sealed class VerifiedHttpTransfer(QueueStorageSafety? storage)
         var receipt = await ReadReceiptAsync(receiptPath, workspace, fingerprint, token).ConfigureAwait(false);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var bytes = new byte[128 * 1024];
+        ProcessLogContext.Vod?.UseManagedHttp();
         FileStream? stream = null;
         HttpResponseMessage? response = null;
         try
@@ -104,6 +105,13 @@ internal sealed class VerifiedHttpTransfer(QueueStorageSafety? storage)
             stream ??= Open(file, FileMode.CreateNew);
             var started = System.Diagnostics.Stopwatch.StartNew();
             var nextReport = TimeSpan.Zero;
+            long unreportedBytes = 0;
+            void ReportProgress()
+            {
+                progress?.Report(new(countWritten * 100d / total, countWritten, total, null, null, "downloading")
+                    { Measurement = VodMeasurement.Measured, ObservedBytesDelta = unreportedBytes });
+                unreportedBytes = 0;
+            }
             try
             {
                 await using var body = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -120,9 +128,10 @@ internal sealed class VerifiedHttpTransfer(QueueStorageSafety? storage)
                     await stream.WriteAsync(bytes.AsMemory(0, count), token).ConfigureAwait(false);
                     hash.AppendData(bytes, 0, count);
                     countWritten += count;
+                    unreportedBytes += count;
                     if (started.Elapsed >= nextReport)
                     {
-                        progress?.Report(new(countWritten * 100d / total, countWritten, total, null, null, "downloading"));
+                        ReportProgress();
                         nextReport = started.Elapsed + TimeSpan.FromMilliseconds(250);
                     }
                     if (etag is not null && countWritten - checkpoint >= CheckpointInterval)
@@ -134,10 +143,13 @@ internal sealed class VerifiedHttpTransfer(QueueStorageSafety? storage)
                     else if (checkpoint > 0 && countWritten > checkpoint)
                         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HttpBeyondPrefix);
                 }
+                if (unreportedBytes > 0) ReportProgress();
                 stream.Flush(flushToDisk: true);
             }
+
             catch
             {
+                if (unreportedBytes > 0) ReportProgress();
                 // A failed append can extend the physical file beyond the bytes hashed so far.
                 // Leave that evidence in place and keep the last matching durable checkpoint.
                 if (etag is not null && stream.Length == countWritten && countWritten > 0 && countWritten < total)

@@ -248,13 +248,20 @@ public sealed class QueueProcessor : IDisposable
                 }, true, saveInBackground: false);
                 await queue.CheckpointBeforeStartAsync(active.Cancellation.Token).ConfigureAwait(false);
                 var started = timing.UtcNow;
+                var sampleVod = logger.IsEnabled(DiagnosticLevel.Debug) ||
+                    logger is FileAppLogger file && file.IsSupportEnabled(DiagnosticModule.Downloads);
+                using var telemetry = sampleVod ? new VodAttemptDiagnostics(logger, item.Id, attempt, pacingClock) : null;
                 logger.Info($"Download started QueueItemId={item.Id} MediaId={item.VideoId} Attempt={attempt} MaxAttempts={maxAttempts} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={item.SelectedFormats?.VideoFormatId ?? "unresolved"} AudioFormatId={item.SelectedFormats?.AudioFormatId ?? "none"}");
                 try
                 {
-                    using var correlation = ProcessLogContext.Begin(item.Id, attempt, "download");
+                    using var correlation = ProcessLogContext.Begin(item.Id, attempt, "download", telemetry);
                     queue.Storage.ThrowIfBlocked();
                     executionStarted = true;
-                    await executor.ExecuteAsync(item, (update, persist) => queue.Update(item.Id, update, persist), active.Cancellation.Token).ConfigureAwait(false);
+                    await executor.ExecuteAsync(item, (update, persist) =>
+                    {
+                        queue.Update(item.Id, update, persist);
+                        telemetry?.SetPhase(item.Status);
+                    }, active.Cancellation.Token).ConfigureAwait(false);
                     if (item.FailureMessageKey is not null || item.FailureTechnicalSummary is not null ||
                         item.FailureCategory is not null || item.FailureHttpStatus is not null) queue.Update(item.Id, current =>
                     {
@@ -263,15 +270,17 @@ public sealed class QueueProcessor : IDisposable
                         current.FailureCategory = null;
                         current.FailureHttpStatus = null;
                     }, true);
+                    telemetry?.Finish(item.Status == DownloadStatus.Cancelled ? DiagnosticOutcome.Cancelled : DiagnosticOutcome.Completed);
                     logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Run, DiagnosticOutcome.Completed,
                         OperationId: item.Id, DurationMs: (long)(timing.UtcNow - started).TotalMilliseconds,
                         Counts: new(Items: attempt, Code: (int)item.Status)));
                     return;
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException) { telemetry?.Finish(DiagnosticOutcome.Cancelled); throw; }
                 catch (StoragePausedException) { throw; }
                 catch (Exception ex)
                 {
+                    telemetry?.Finish(DiagnosticOutcome.Failed);
                     queue.ReportStorageFailure(ex);
                     var stage = item.Status;
                     var failure = DownloadFailureClassifier.Classify(ex, stage);

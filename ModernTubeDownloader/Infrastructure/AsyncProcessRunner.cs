@@ -69,28 +69,32 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
             throw new ExternalProcessException($"Could not start {request.FileName}: {ex.Message}", null, ex);
         }
 
-        using var activity = ProcessActivity.Track(process, request.FileName);
+        using var activity = ProcessActivity.Track(process, request.FileName, operation, tool);
         // Accessing the redirected readers gives this runner their ownership.
         // Process.Dispose deliberately leaves readers obtained this way open.
         using var outputReader = process.StandardOutput;
         using var errorReader = process.StandardError;
         var outputMode = request.OutputMode ?? (request.StandardOutputLine is null ? ProcessOutputMode.Capture : ProcessOutputMode.Stream);
         var maximum = request.CaptureCharactersPerStream;
-        var stdoutTask = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken)
-            : ReadLinesAsync(outputReader, outputMode, request.StandardOutputLine);
-        var stderrTask = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken)
-            : ReadLinesAsync(errorReader, ProcessOutputMode.DiagnosticTail, request.StandardErrorLine);
+        Action? stdoutObserved = activity.Tool is { } tracked ? tracked.ReadStdout : null;
+        Action? stderrObserved = activity.Tool is { } trackedError ? trackedError.ReadStderr : null;
+        var stdoutTask = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken, stdoutObserved)
+            : ReadLinesAsync(outputReader, outputMode, request.StandardOutputLine, stdoutObserved);
+        var stderrTask = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken, stderrObserved)
+            : ReadLinesAsync(errorReader, ProcessOutputMode.DiagnosticTail, request.StandardErrorLine, stderrObserved);
         using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
 
         try
         {
             await process.WaitForExitAsync().ConfigureAwait(false);
+            activity.Tool?.Exited(stdoutTask, stderrTask);
             // A tool can exit while a descendant still owns its redirected
             // pipes. Closing the job terminates descendants and lets both
             // line readers reach EOF, including after an external tool kill.
             processJob?.Dispose();
             processJob = null;
             await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
+            activity.Tool?.Drained();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -132,7 +136,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
         logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run,
             successful ? DiagnosticOutcome.Completed : DiagnosticOutcome.Failed,
             successful ? DiagnosticLevel.Info : DiagnosticLevel.Warn, operation, parent, stopwatch.ElapsedMilliseconds,
-            Counts: new(Code: result.ExitCode, Context: tool, Items: output.Records, Errors: errorOutput.Records, ExitCode: result.ExitCode,
+            Counts: new(Code: result.ExitCode, Context: tool, ExitCode: result.ExitCode, StdoutRecords: output.Records, StderrRecords: errorOutput.Records,
                 Total: output.Lines.Count + errorOutput.Lines.Count,
                 Active: ProcessActivity.Count,
                 Dropped: maximum is null ? output.Records + errorOutput.Records - output.Lines.Count - errorOutput.Lines.Count : null))
@@ -166,7 +170,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
         };
     }
 
-    private static async Task<ProcessOutput> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)
+    private static async Task<ProcessOutput> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token, Action? observed)
     {
         var buffer = new char[4096];
         var output = new StringBuilder(Math.Min(buffer.Length, limit));
@@ -174,6 +178,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
         int read;
         while ((read = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) != 0)
         {
+            observed?.Invoke();
             var accepted = Math.Min(read, limit - output.Length);
             output.Append(buffer, 0, accepted);
             truncated |= accepted != read;

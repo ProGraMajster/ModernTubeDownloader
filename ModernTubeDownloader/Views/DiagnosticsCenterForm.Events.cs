@@ -261,7 +261,8 @@ internal sealed partial class DiagnosticsCenterForm
             (T("Exception"), row.ExceptionType?.ToString()), ("HRESULT", row.HResult is { } code ? $"0x{code:X8}" : null),
             (T("Version"), row.TargetVersion), (T("Related"), row.RelatedOperations is { Count: > 0 } related ? string.Join(", ", related) : null),
             ("PID / TID", $"{row.ProcessId} / {row.ThreadId}"),
-            (T("EventsCount"), row.Counts is null ? null : JsonSerializer.Serialize(row.Counts, DiagnosticRecord.Json))
+            (T("StderrRows"), row.StderrRows?.ToString("N0", Culture)),
+            (T("Counters"), DisplayCounters(row)), (T("VodSample"), DisplayVod(row))
         ]);
         LayoutLogInspector();
     }
@@ -384,8 +385,17 @@ internal sealed partial class DiagnosticsCenterForm
         $"HRESULT  {(row.HResult is { } value ? $"0x{value:X8}" : "—")}",
         row.RelatedOperations is { Count: > 0 } related ? T("Related") + " · " + string.Join(", ", related) : "",
         row.TargetVersion is null ? "" : $"{T("Version")}  {row.TargetVersion}",
-        row.Counts is null ? "" : JsonSerializer.Serialize(row.Counts, DiagnosticRecord.Json),
+        row.StderrRows is { } rows ? $"{T("StderrRows")}  {rows.ToString("N0", Culture)}" : "",
+        DisplayCounters(row) ?? "", DisplayVod(row) ?? "",
         row.Exceptions is null ? "" : JsonSerializer.Serialize(row.Exceptions, DiagnosticRecord.Json));
+
+    private static string? DisplayCounters(DiagnosticRecord row) => row.Counts is { } counts
+        ? JsonSerializer.Serialize(row.StderrRows is { } stderr ? counts with { Errors = null, StderrRecords = stderr } : counts,
+            DiagnosticRecord.Json)
+        : null;
+
+    private static string? DisplayVod(DiagnosticRecord row) => row.Vod is { } sample
+        ? JsonSerializer.Serialize(sample, DiagnosticRecord.Json) : null;
 
     private void BuildAnalysis(Section next)
     {

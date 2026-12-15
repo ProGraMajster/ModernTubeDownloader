@@ -48,7 +48,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             "--newline",
             "--progress",
             "--progress-delta", "0.2",
-            "--progress-template", YtDlpProgressParser.Template,
+            "--progress-template", liveStartPolicy is null ? YtDlpProgressParser.Template + "|%(info.format_id)j" : YtDlpProgressParser.Template,
             "--windows-filenames",
             "--trim-filenames", "180",
             "--no-overwrites"

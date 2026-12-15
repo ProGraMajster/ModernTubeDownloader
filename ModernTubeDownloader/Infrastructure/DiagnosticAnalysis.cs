@@ -1,6 +1,6 @@
 namespace ModernTubeDownloader.Infrastructure;
 
-internal enum DiagnosticOperationStatus { Unknown, Requested, Started, Running, Completed, Failed, Cancelled, Interrupted }
+internal enum DiagnosticOperationStatus { Unknown, Requested, Started, Running, Completed, Failed, Cancelled, Interrupted, EndUnconfirmed }
 
 internal sealed record DiagnosticOperation(Guid Id, DiagnosticModule Module, Guid Session, DateTimeOffset First,
     DateTimeOffset Last, DateTimeOffset? Start, DateTimeOffset? End, double? DurationMs, DiagnosticStage LastStage,
@@ -78,12 +78,14 @@ internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
         private DiagnosticRecord last = initial;
         private DiagnosticRecord? requested, start;
         private long events, warnings, errors;
+        private bool hasVodEvidence;
         private string? targetVersion;
         internal DiagnosticRecord First { get; private set; } = initial;
 
         internal void Add(DiagnosticRecord row)
         {
             events++;
+            hasVodEvidence |= row.Vod is not null;
             targetVersion ??= row.TargetVersion;
             if (row.LogLevel == DiagnosticLevel.Warn) warnings++;
             if (row.LogLevel >= DiagnosticLevel.Error) errors++;
@@ -129,6 +131,7 @@ internal sealed class DiagnosticAnalysis(DiagnosticLogReader reader)
                     DiagnosticOutcome.Failed or DiagnosticOutcome.Denied => DiagnosticOperationStatus.Failed,
                     DiagnosticOutcome.Cancelled => DiagnosticOperationStatus.Cancelled,
                     DiagnosticOutcome.Interrupted => DiagnosticOperationStatus.Interrupted,
+                    _ when hasVodEvidence => DiagnosticOperationStatus.EndUnconfirmed,
                     _ when root is null => DiagnosticOperationStatus.Unknown,
                     _ when start is null => DiagnosticOperationStatus.Requested,
                     _ when last.Outcome == DiagnosticOutcome.Progress => DiagnosticOperationStatus.Running,

@@ -22,6 +22,7 @@ public sealed record DiagnosticEvent(DiagnosticModule Module, DiagnosticStage St
     public DiagnosticCheckpoint? Checkpoint { get; init; }
     internal DiagnosticLayout? Layout { get; init; }
     internal DiagnosticModule? ActiveModule { get; init; }
+    internal VodTransferSample? Vod { get; init; }
 }
 
 public sealed record DiagnosticCounters(long? Items = null, long? Total = null, long? Files = null, long? Directories = null,
@@ -38,7 +39,18 @@ public sealed record DiagnosticCounters(long? Items = null, long? Total = null, 
     long? Potential = null, long? Unidentified = null, bool? AcknowledgedUncertainty = null,
     bool? ScanComplete = null, bool? HistoryAvailable = null, bool? QueueAvailable = null,
     long? Ready = null, long? AuthenticationRequired = null, long? Unavailable = null, long? Cancelled = null,
-    long? ApplicationErrors = null, bool? AutomaticChecks = null, bool? InstallAtStartup = null, bool? IsolatedQaProfile = null);
+    long? ApplicationErrors = null, bool? AutomaticChecks = null, bool? InstallAtStartup = null, bool? IsolatedQaProfile = null,
+    long? StdoutRecords = null, long? StderrRecords = null);
+
+internal enum VodMeasurement { Unknown, Baseline, Measured, CounterReset, StreamChanged }
+internal enum VodTransport { Native, ManagedHttp }
+internal enum VodProcessState { Running, Exited, Drained }
+internal enum VodPhase { Preparation, Video, Audio, Processing, Finalization }
+internal sealed record VodTransferSample(VodPhase Phase, VodTransport Transport,
+    VodMeasurement Measurement = VodMeasurement.Unknown, long? IntervalBytes = null, long TotalObservedBytes = 0,
+    long? LastCounterMs = null, long? LastProgressMs = null, bool? TotalKnown = null, int Resets = 0, int StreamChanges = 0,
+    VodProcessState? Process = null, long? LastStdoutMs = null, long? LastStderrMs = null,
+    bool? StdoutPending = null, bool? StderrPending = null);
 
 internal enum DiagnosticError { Other, IO, InvalidData, InvalidOperation, FileMissing, DirectoryMissing, DriveMissing, AccessDenied, Json, Timeout, Cancelled, Http, Win32, COM, BadImage, Aggregate, StorageFull, SharingViolation }
 
@@ -74,6 +86,11 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
     public DiagnosticLayout? Layout { get; init; }
     public DiagnosticModule? ActiveModule { get; init; }
     public IReadOnlyList<DiagnosticExceptionNode>? Exceptions { get; init; }
+    public VodTransferSample? Vod { get; init; }
+
+    [JsonIgnore]
+    internal long? StderrRows => Module == DiagnosticModule.Tools && Stage == DiagnosticStage.Run
+        ? Counts?.StderrRecords ?? Counts?.Errors : null;
 
     internal const int CurrentSchema = 2;
     private static readonly long Start = Stopwatch.GetTimestamp();
@@ -108,7 +125,8 @@ internal sealed record DiagnosticRecord(DateTimeOffset Timestamp, DiagnosticLeve
             BuildId = ExecutingBuildId, SourceCommit = ExecutingCommit, Reason = entry.Reason, Attempt = entry.Attempt,
             PreviousOutcome = entry.PreviousOutcome, Checkpoint = entry.Checkpoint, Layout = entry.Layout, ActiveModule = entry.ActiveModule,
             Exceptions = entry.Exception is { } exception ? CaptureExceptions(exception, entry.Level >= DiagnosticLevel.Warn) : null,
-            TargetVersion = ValidVersion(entry.TargetVersion), DetectedVersion = ValidVersion(entry.DetectedVersion), RelatedOperations = entry.RelatedOperations
+            TargetVersion = ValidVersion(entry.TargetVersion), DetectedVersion = ValidVersion(entry.DetectedVersion),
+            RelatedOperations = entry.RelatedOperations, Vod = entry.Vod
         };
     }
 

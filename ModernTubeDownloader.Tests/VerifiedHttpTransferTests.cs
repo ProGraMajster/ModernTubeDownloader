@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 
 namespace ModernTubeDownloader.Tests;
@@ -80,7 +82,23 @@ public sealed partial class WorkflowIntegrationTests
             await File.WriteAllBytesAsync(previous, prefix, token);
         }
 
-        var completed = await new VerifiedHttpTransfer(null).DownloadAsync(source, work, secondOutput, null, token);
+        var logger = new VodRecordingLogger();
+        var job = Guid.NewGuid();
+        using var telemetry = new VodAttemptDiagnostics(logger, job, 2);
+        using var context = ProcessLogContext.Begin(job, 2, "download", telemetry);
+        telemetry.SetPhase(DownloadStatus.DownloadingVideo);
+        var item = new DownloadQueueItem();
+        var progress = DownloadJobExecutor.CreateDownloadProgress((mutate, persist) =>
+        {
+            Assert.False(persist);
+            mutate(item);
+        }, DownloadStatus.DownloadingVideo, "Loopback");
+        var completed = await new VerifiedHttpTransfer(null).DownloadAsync(source, work, secondOutput, progress, token);
+        telemetry.Finish(DiagnosticOutcome.Completed);
+        var sample = Assert.Single(logger.Events, entry => entry.Outcome == DiagnosticOutcome.Completed).Vod!;
+        Assert.Equal(VodTransport.ManagedHttp, sample.Transport);
+        Assert.Equal(scenario == "same" ? original.Length - prefix.Length : original.Length, sample.TotalObservedBytes);
+        if (scenario == "same") SaveSamples("vod-managed-http-resume", [sample]);
         Assert.Equal(scenario == "same" ? original : other, await File.ReadAllBytesAsync(completed, token));
         var sent = requests.ToArray();
         if (scenario is "corrupt" or "weak")

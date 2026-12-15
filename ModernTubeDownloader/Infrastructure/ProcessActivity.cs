@@ -9,10 +9,11 @@ internal static class ProcessActivity
     private static readonly ConcurrentDictionary<int, Owned> active = new();
     internal sealed record Activity(string Name, TimeSpan Elapsed);
     internal sealed record Resource(string Tool, int Pid, long WorkingSet, long PrivateBytes, TimeSpan Cpu, TimeSpan Elapsed);
-    private sealed record Owned(string Name, long Start, long StartUtcTicks);
+    internal sealed record Owned(string Name, long Start, long StartUtcTicks);
     internal static int Count => active.Count;
-    public static IDisposable Track(Process process, string executable)
+    internal static Lease Track(Process process, string executable, Guid? operation = null, int context = 0)
     {
+        var tool = operation is { } idForLog ? ProcessLogContext.Vod?.StartTool(idForLog, context) : null;
         var name = Path.GetFileNameWithoutExtension(executable).ToLowerInvariant();
         // Custom executable paths and arguments never enter the UI telemetry.
         name = name switch { "yt-dlp" => "yt-dlp", "ffmpeg" => "FFmpeg", "ffprobe" => "ffprobe", "deno" => "Deno", "moderntubedownloader.updater" => "Updater", "moderntubedownloader.nativehost" => "NativeHost", _ => "Tool" };
@@ -21,10 +22,10 @@ internal static class ProcessActivity
             var id = process.Id;
             var owner = new Owned(name, Stopwatch.GetTimestamp(), process.StartTime.ToUniversalTime().Ticks);
             active[id] = owner;
-            return new Lease(id, owner);
+            return new Lease(id, owner, tool);
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-        { return new Lease(-1, null); }
+        { return new Lease(-1, null, tool); }
     }
     public static IReadOnlyList<Activity> Snapshot() => active.Values.Select(v => new Activity(v.Name, Stopwatch.GetElapsedTime(v.Start))).ToArray();
     internal static IReadOnlyList<Resource> Sample()
@@ -44,10 +45,12 @@ internal static class ProcessActivity
         return result;
     }
 
-    private sealed class Lease(int id, Owned? owner) : IDisposable
+    internal sealed class Lease(int id, Owned? owner, VodAttemptDiagnostics.Tool? tool) : IDisposable
     {
+        internal VodAttemptDiagnostics.Tool? Tool => tool;
         public void Dispose()
         {
+            tool?.Dispose();
             if (owner is not null) active.TryRemove(new KeyValuePair<int, Owned>(id, owner));
         }
     }

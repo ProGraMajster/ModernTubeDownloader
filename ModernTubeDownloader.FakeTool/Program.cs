@@ -3,6 +3,15 @@ using System.Text;
 using System.Text.Json.Nodes;
 
 var arguments = args.ToList();
+if (args is ["--vod-diagnostics-fixture", var gatePath, var vodFixtureMode] && vodFixtureMode is "complete" or "cancel")
+{
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    while (!File.Exists(gatePath)) await Task.Delay(20, deadline.Token);
+    if (vodFixtureMode == "cancel") await Task.Delay(Timeout.Infinite, deadline.Token);
+    for (var index = 0; index < 40; index++) Console.Error.WriteLine("SECRET-FIXTURE-STDERR");
+    Console.WriteLine("SECRET-FIXTURE-STDOUT");
+    return 0;
+}
 if (args is ["--output-json", var sizeText, var repeatText] &&
     int.TryParse(sizeText, out var jsonSize) && jsonSize is >= 1 and <= 200_000 &&
     int.TryParse(repeatText, out var jsonCount) && jsonCount is >= 1 and <= 20_000)

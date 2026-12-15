@@ -6,7 +6,7 @@ public sealed partial class AsyncProcessRunner
 {
     private sealed record ProcessOutput(IReadOnlyList<string> Lines, long Records, long Oversized, bool Truncated);
 
-    private async Task<ProcessOutput> ReadLinesAsync(StreamReader reader, ProcessOutputMode mode, Action<string>? callback)
+    private async Task<ProcessOutput> ReadLinesAsync(StreamReader reader, ProcessOutputMode mode, Action<string>? callback, Action? observedChunk)
     {
         const int streamLineLimit = 64 * 1024;
         const int structuredLimit = 32 * 1024 * 1024;
@@ -29,6 +29,7 @@ public sealed partial class AsyncProcessRunner
         int length;
         while ((length = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
         {
+            observedChunk?.Invoke();
             for (var start = 0; start < length;)
             {
                 if (skipLf)
