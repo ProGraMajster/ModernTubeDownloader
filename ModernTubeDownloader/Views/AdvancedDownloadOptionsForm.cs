@@ -34,6 +34,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly Button cancel;
     private readonly ComboBox mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio;
     private readonly TextBox mediaFormat, mediaSort, mediaQuality;
+    private readonly ComboBox mediaKeepVideo;
     private readonly Label mediaPreview;
     private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
     private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat;
@@ -193,11 +194,13 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         mediaAudio = MediaPicker<YtDlpAudioFormat>("MediaOptions.Audio", 1306, defaults.Audio,
             Enum.GetValues<YtDlpAudioFormat>(), YtDlpMediaPolicy.Name);
         mediaQuality = MediaInput("MediaOptions.Quality", 1368, defaults.AudioQuality);
+        mediaKeepVideo = MediaPicker<bool>("MediaOptions.KeepVideo", 1432, defaults.KeepVideo, [true, false],
+            value => text[value ? "MediaOptions.KeepVideoYes" : "MediaOptions.KeepVideoNo"]);
         mediaPreview = AppUi.Muted();
         mediaPreview.Multiline = true;
-        mediaPreview.SetBounds(20, 1432, 590, 58);
+        mediaPreview.SetBounds(20, 1496, 590, 96);
         content.Controls.Add(mediaPreview);
-        foreach (var picker in new[] { mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio })
+        foreach (var picker in new[] { mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio, mediaKeepVideo })
             picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         foreach (var field in new[] { mediaFormat, mediaSort, mediaQuality })
             field.TextChanged += (_, _) => RefreshMediaPreview();
@@ -357,6 +360,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             };
             var media = ReadMedia();
             sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, sponsorBlock) ?? new();
+            if (media?.KeepVideo is not null) YtDlpPostprocessPolicy.ValidateJob(media, MediaTimeRange.Full, subtitles, sponsorBlock);
             sponsorBlock.ToYtDlpCategories();
             if (media?.Audio is not null && (subtitles.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
                 throw new ArgumentException("MediaOptions.AudioConflict");
@@ -425,7 +429,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             native ? mediaSort.Text : null, native ? MediaValue<bool>(mediaForce) : null,
             native ? MediaValue<bool>(mediaFree) : null, MediaValue<YtDlpMediaContainer>(mediaMerge),
             MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text,
-            MediaValue<YtDlpMediaContainer>(mediaRecode), ReadOutput(), ReadPostprocess(), ReadWorkflow()));
+            MediaValue<YtDlpMediaContainer>(mediaRecode), ReadOutput(), ReadPostprocess(), ReadWorkflow())
+            { KeepVideo = MediaValue<bool>(mediaKeepVideo) });
     }
 
     private YtDlpPostprocessIntent? ReadPostprocess()
@@ -480,7 +485,13 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             var runtime = new YtDlpRuntimeIdentity(YtDlpSubtitlePolicy.Version, "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256);
             var result = YtDlpMediaPolicy.Resolve(intent, YtDlpConfigurationLevel.Job, runtime,
                 YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript | YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe, "managed");
-            mediaPreview.Text = text["MediaOptions.RuntimeCheck"] + Environment.NewLine + result.Snapshot?.RedactedPreview();
+            var outputs = intent.KeepVideo switch
+            {
+                true => text["MediaOptions.KeepVideoDisk"] + Environment.NewLine,
+                false => text["MediaOptions.KeepVideoAudioOnly"] + Environment.NewLine,
+                _ => ""
+            };
+            mediaPreview.Text = outputs + text["MediaOptions.RuntimeCheck"] + Environment.NewLine + result.Snapshot?.RedactedPreview();
         }
         catch (ArgumentException error) { mediaPreview.Text = text[error.Message]; }
     }

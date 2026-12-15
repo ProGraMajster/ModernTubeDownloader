@@ -36,6 +36,7 @@ internal static class DownloadPreparation
         YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        if (effectiveMedia?.KeepVideo is not null) throw new ArgumentException("MediaOptions.KeepVideoScope");
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
         var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, effectiveMedia?.Workflow?.Selection,

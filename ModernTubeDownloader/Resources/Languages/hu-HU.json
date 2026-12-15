@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Ellenőrzött HTTP/HTTPS-médialetöltés folytatása",
   "Transfer.UnverifiedResume": "A folytatáshoz közvetlen média-URL, közvetlen kapcsolat és kikapcsolt sütik szükségesek. A többi VOD-letöltés elölről indul, a részfájlok megmaradnak.",
   "Transfer.UnverifiedHttpResponse": "A közvetlen forrás válasza nem volt ellenőrizhető.",
-  "Transfer.UnverifiedHttpRedirect": "A közvetlen forrás az engedélyezett kapcsolati hatókörön kívülre irányított át."
+  "Transfer.UnverifiedHttpRedirect": "A közvetlen forrás az engedélyezett kapcsolati hatókörön kívülre irányított át.",
+  "MediaOptions.KeepVideo": "Eredeti videó az M4A mellett",
+  "MediaOptions.KeepVideoYes": "Az eredeti MP4 és az M4A megtartása",
+  "MediaOptions.KeepVideoNo": "Csak az M4A mentése",
+  "MediaOptions.KeepVideoDisk": "Az eredmény egy M4A és egy .original.mp4. A célmappában és a munkamappában mindkettőnek szüksége van helyre.",
+  "MediaOptions.KeepVideoAudioOnly": "Az eredmény egy M4A. Az eredeti MP4 a feladat ideiglenes bemenete.",
+  "MediaOptions.KeepVideoScope": "Egy teljes, hangot is tartalmazó HTTP(S) MP4-videóhoz válassza a natív b formátumot és az M4A-t. Használjon normál átvitelt felirat, vágás és további feldolgozás nélkül.",
+  "MediaOptions.KeepVideoMissing": "Nem sikerült igazolni, hogy az eredeti MP4 a letöltött, hangot is tartalmazó videó. Az eredmény hiányos."
 }

@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Verifizierte HTTP/HTTPS-Mediendownloads fortsetzen",
   "Transfer.UnverifiedResume": "Das Fortsetzen erfordert direkte Medien-URLs, eine direkte Verbindung und deaktivierte Cookies. Andere VOD-Downloads starten neu und behalten ihre Teildateien.",
   "Transfer.UnverifiedHttpResponse": "Die Antwort der direkten Quelle konnte nicht verifiziert werden.",
-  "Transfer.UnverifiedHttpRedirect": "Die direkte Quelle leitete außerhalb des genehmigten Verbindungsbereichs weiter."
+  "Transfer.UnverifiedHttpRedirect": "Die direkte Quelle leitete außerhalb des genehmigten Verbindungsbereichs weiter.",
+  "MediaOptions.KeepVideo": "Originalvideo neben M4A",
+  "MediaOptions.KeepVideoYes": "Original-MP4 und M4A behalten",
+  "MediaOptions.KeepVideoNo": "Nur M4A speichern",
+  "MediaOptions.KeepVideoDisk": "Erzeugt M4A und .original.mp4. Ziel und Arbeitsordner benötigen Platz für beide Dateien.",
+  "MediaOptions.KeepVideoAudioOnly": "Erzeugt M4A. Das Original-MP4 dient diesem Auftrag als temporäre Eingabe.",
+  "MediaOptions.KeepVideoScope": "Wählen Sie das native Format b und M4A für ein vollständiges MP4-Video mit Ton über HTTP(S). Verwenden Sie die Standardübertragung ohne Untertitel, Schnitte oder weitere Nachbearbeitung.",
+  "MediaOptions.KeepVideoMissing": "Das Original-MP4 konnte nicht als heruntergeladenes Video mit Ton bestätigt werden. Das Ergebnis ist unvollständig."
 }

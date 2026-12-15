@@ -13,7 +13,8 @@ using ModernTubeDownloader.Utilities;
 
 namespace ModernTubeDownloader.Services;
 
-internal sealed record ArtifactInput(DownloadArtifactKind Kind, string Format, string? Source, bool Required = false, string? Qualifier = null)
+internal sealed record ArtifactInput(DownloadArtifactKind Kind, string Format, string? Source, bool Required = false,
+    string? Qualifier = null, DownloadArtifactMediaProbe? MediaProbe = null)
 {
     internal string Suffix => Qualifier is null ? Format : $"{Qualifier}.{Format}";
 }
@@ -28,7 +29,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         [.. entries.Select(entry => entry.Path is { } path && changes.TryGetValue(path, out var destination)
             ? entry with { Path = destination } : entry)] : null;
 
-    internal async Task<DownloadArtifact[]?> ResumeAsync(DownloadQueueItem item, CancellationToken token)
+    internal async Task<DownloadArtifact[]?> ResumeAsync(DownloadQueueItem item, CancellationToken token, bool expectOriginalVideo = false)
     {
         var path = JournalPath(item);
         using var jobGate = await gates.AcquireAsync(path, token).ConfigureAwait(false);
@@ -38,6 +39,9 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         if (journal.Version != Version || journal.JobId != item.Id || journal.SessionId != item.JobSessionId ||
             journal.Partial && journal.Archive is not null ||
             journal.Entries.Length is 0 or > 100 || journal.Entries.Count(entry => entry.Artifact.Kind == DownloadArtifactKind.PrimaryMedia) != 1)
+            throw new InvalidDataException("OutputOptions.InvalidJournal");
+        if (expectOriginalVideo && journal.Entries.Count(entry => entry.Artifact is
+            { Kind: DownloadArtifactKind.AdditionalMedia, Required: true, Format: "mp4", MediaProbe: not null }) != 1)
             throw new InvalidDataException("OutputOptions.InvalidJournal");
         using var gate = await gates.AcquireAsync(journal.Destination, token).ConfigureAwait(false);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
@@ -87,12 +91,13 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
             if (stamp.Bytes == 0) throw new InvalidDataException("OutputOptions.InvalidArtifact");
             var stage = Path.Combine(directory, $".mtd-{id:N}.partial");
             var mtime = preserveMtime && input == primary ? File.GetLastWriteTimeUtc(input.Source) : (DateTime?)null;
-            entries.Add(new(new(id, item.Id, input.Kind, input.Format, input.Required, DownloadArtifactState.Verified,
-                final, stamp.Bytes, stamp.Hash), input.Source, stage, mtime));
+            entries.Add(new(new DownloadArtifact(id, item.Id, input.Kind, input.Format, input.Required, DownloadArtifactState.Verified,
+                final, stamp.Bytes, stamp.Hash) { MediaProbe = input.MediaProbe }, input.Source, stage, mtime));
         }
 
         var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
+        DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.JournalSaved);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
     }
 
@@ -137,18 +142,22 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 entry = entry with { Artifact = artifact with { State = DownloadArtifactState.Staged } };
                 journal.Entries[index] = entry;
                 await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
+                DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArtifactStaged);
             }
             if (entry.Artifact.State == DownloadArtifactState.Staged && File.Exists(entry.Stage))
             {
                 if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
                 await VerifyAsync(entry.Stage, artifact, token).ConfigureAwait(false);
                 File.Move(entry.Stage, final, overwrite: false);
+                DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArtifactRenamed);
             }
             await VerifyAsync(final, artifact, token).ConfigureAwait(false);
             if (entry.Artifact.State != DownloadArtifactState.Published)
             {
                 journal.Entries[index] = entry with { Artifact = artifact with { State = DownloadArtifactState.Published } };
                 await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
+                if (artifact.Kind != DownloadArtifactKind.PrimaryMedia)
+                    DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.CompanionPublished);
             }
         }
         return journal.Entries.Select(entry => entry.Artifact).ToArray();

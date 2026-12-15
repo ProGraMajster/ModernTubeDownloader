@@ -3,6 +3,7 @@ using ModernFormsNext.Testing;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
@@ -11,6 +12,49 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed partial class ExperiencePresentationTests
 {
+    [Theory]
+    [InlineData(false, "en", true)]
+    [InlineData(true, "pl", false)]
+    public async Task Stage3FOriginalVideoAppliesFromSharedEditorAndRoundTripsInPreset(bool modern, string language, bool keep)
+    {
+        using var fixture = new Fixture();
+        using var services = await fixture.Services(AppThemeMode.Dark);
+        services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
+        services.Localization.SetLanguage(language);
+        var opening = new YtDlpMediaIntent(YtDlpFormatMode.Native, "b", Audio: YtDlpAudioFormat.M4a);
+        YtDlpMediaIntent? edited;
+        using (var host = ModernFormsTestHost.Create())
+        using (var owner = new MainForm(services, classicUi: !modern, backgroundActivation: true))
+        using (var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, null,
+            new(), new(), PreferredVideoContainer.Auto, opening))
+        {
+            var shell = host.Show(owner, 1100, 780);
+            var modal = host.ShowDialog(form, shell, new TestViewport(690, 690));
+            var root = form.Controls.OfType<Panel>().Single();
+            Ui(host, () => Find<TextBox>(root, "AdvancedOptionSearch").Text = keep ? "-k" : "--no-keep-video");
+            Click(host, root, "AdvancedOptionFind");
+            var picker = Find<ComboBox>(root, "MediaOptions.KeepVideo");
+            Assert.Equal(services.Localization["MediaOptions.KeepVideo"], picker.AccessibleName);
+            Ui(host, () => picker.SelectedIndex = keep ? 1 : 2);
+            var outputText = services.Localization[keep ? "MediaOptions.KeepVideoDisk" : "MediaOptions.KeepVideoAudioOnly"];
+            Assert.Contains(Descendants(root).OfType<Control>(), control => control.Text.Contains(outputText, StringComparison.Ordinal));
+            Click(host, root, "AdvancedOptionsApply");
+            Pump(host, () => modal.IsClosed);
+            edited = form.Media;
+            Assert.Equal(keep, edited?.KeepVideo);
+            host.Dispatcher.ThrowUnhandledExceptions();
+        }
+
+        var library = services.DownloadPresets;
+        var saved = await library.SaveAsync(null, "Stage 3F fixture", new(Media: edited));
+        var read = Assert.Single(await new DownloadPresetLibrary(services.Paths).ReadAsync(), entry => entry.Id == saved.Id);
+        Assert.Equal(edited, read.Options.Media);
+        var portable = System.IO.Path.Combine(services.Paths.RootDirectory, "keep-video-preset.json");
+        await DownloadPresetLibrary.WritePortableAsync(portable, read, default);
+        Assert.Equal(edited, (await DownloadPresetLibrary.ReadPortableAsync(portable, default)).Options.Media);
+        await services.ShutdownAsync();
+    }
+
     [Fact]
     public void Stage3DOptionsResolveLabelsInEveryPublishedLocale()
     {
@@ -40,7 +84,9 @@ public sealed partial class ExperiencePresentationTests
             "Expert.ConfigChanged", "Expert.ConfigScope", "Expert.ReportInvalid", "Expert.ConsoleLayout",
             "OutputOptions.Thumbnail", "OutputOptions.AllThumbnails", "OutputOptions.ThumbnailFormat",
             "OutputOptions.ThumbnailFormatRequiresOutput", "Transfer.Continue", "Transfer.UnverifiedResume",
-            "Transfer.UnverifiedHttpResponse", "Transfer.UnverifiedHttpRedirect"
+            "Transfer.UnverifiedHttpResponse", "Transfer.UnverifiedHttpRedirect",
+            "MediaOptions.KeepVideo", "MediaOptions.KeepVideoYes", "MediaOptions.KeepVideoNo",
+            "MediaOptions.KeepVideoDisk", "MediaOptions.KeepVideoAudioOnly", "MediaOptions.KeepVideoScope", "MediaOptions.KeepVideoMissing"
         ];
         var catalog = new LocalizationService("en");
         foreach (var language in catalog.AvailableLanguages)

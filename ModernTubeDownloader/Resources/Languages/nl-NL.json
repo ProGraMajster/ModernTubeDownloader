@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Geverifieerde HTTP/HTTPS-mediadownloads hervatten",
   "Transfer.UnverifiedResume": "Hervatten vereist een rechtstreekse media-URL, een directe verbinding en uitgeschakelde cookies. Andere VOD-downloads beginnen opnieuw en bewaren deelbestanden.",
   "Transfer.UnverifiedHttpResponse": "De reactie van de directe bron kon niet worden geverifieerd.",
-  "Transfer.UnverifiedHttpRedirect": "De directe bron verwees door buiten het toegestane verbindingsbereik."
+  "Transfer.UnverifiedHttpRedirect": "De directe bron verwees door buiten het toegestane verbindingsbereik.",
+  "MediaOptions.KeepVideo": "Originele video naast M4A",
+  "MediaOptions.KeepVideoYes": "Originele MP4 en M4A bewaren",
+  "MediaOptions.KeepVideoNo": "Alleen M4A opslaan",
+  "MediaOptions.KeepVideoDisk": "Maakt een M4A en een .original.mp4. De doelmap en de werkmap hebben ruimte nodig voor beide bestanden.",
+  "MediaOptions.KeepVideoAudioOnly": "Maakt een M4A. De originele MP4 is tijdelijke invoer voor deze taak.",
+  "MediaOptions.KeepVideoScope": "Kies de native indeling b en M4A voor één volledige MP4-video met audio via HTTP(S). Gebruik de standaardoverdracht zonder ondertitels, knippen of extra nabewerking.",
+  "MediaOptions.KeepVideoMissing": "Het kon niet worden vastgesteld dat de originele MP4 de gedownloade video met audio is. Het resultaat is onvolledig."
 }

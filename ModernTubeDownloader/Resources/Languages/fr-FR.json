@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Reprendre les téléchargements HTTP/HTTPS vérifiés",
   "Transfer.UnverifiedResume": "La reprise nécessite une URL directe de média, une connexion directe et la désactivation des cookies. Les autres téléchargements VOD repartent de zéro et conservent les fichiers partiels.",
   "Transfer.UnverifiedHttpResponse": "La réponse de la source directe n’a pas pu être vérifiée.",
-  "Transfer.UnverifiedHttpRedirect": "La source directe a redirigé la requête hors du périmètre de connexion autorisé."
+  "Transfer.UnverifiedHttpRedirect": "La source directe a redirigé la requête hors du périmètre de connexion autorisé.",
+  "MediaOptions.KeepVideo": "Vidéo originale à côté du M4A",
+  "MediaOptions.KeepVideoYes": "Conserver le MP4 original et le M4A",
+  "MediaOptions.KeepVideoNo": "Enregistrer uniquement le M4A",
+  "MediaOptions.KeepVideoDisk": "Produit un M4A et un .original.mp4. La destination et le dossier de travail doivent pouvoir contenir les deux fichiers.",
+  "MediaOptions.KeepVideoAudioOnly": "Produit un M4A. Le MP4 original sert d’entrée temporaire à cette tâche.",
+  "MediaOptions.KeepVideoScope": "Choisissez le format natif b et M4A pour une seule vidéo MP4 complète avec audio sur HTTP(S). Utilisez le transfert standard sans sous-titres, découpage ni traitement supplémentaire.",
+  "MediaOptions.KeepVideoMissing": "Impossible de vérifier que le MP4 original correspond à la vidéo téléchargée avec audio. Le résultat est incomplet."
 }

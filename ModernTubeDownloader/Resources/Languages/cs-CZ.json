@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Pokračovat v ověřeném stahování médií HTTP/HTTPS",
   "Transfer.UnverifiedResume": "Pokračování podporuje přímé adresy médií, přímé připojení a vypnuté cookies. Ostatní stahování začne znovu a ponechá částečné soubory.",
   "Transfer.UnverifiedHttpResponse": "Odpověď přímého zdroje se nepodařilo ověřit.",
-  "Transfer.UnverifiedHttpRedirect": "Přímý zdroj přesměroval mimo povolený rozsah připojení."
+  "Transfer.UnverifiedHttpRedirect": "Přímý zdroj přesměroval mimo povolený rozsah připojení.",
+  "MediaOptions.KeepVideo": "Původní video vedle M4A",
+  "MediaOptions.KeepVideoYes": "Uložit původní MP4 i M4A",
+  "MediaOptions.KeepVideoNo": "Uložit pouze M4A",
+  "MediaOptions.KeepVideoDisk": "Uloží M4A a .original.mp4. Cíl i pracovní složka musí mít místo pro oba soubory.",
+  "MediaOptions.KeepVideoAudioOnly": "Uloží M4A. Původní MP4 slouží jako dočasný vstup této úlohy.",
+  "MediaOptions.KeepVideoScope": "Zvolte nativní formát b a M4A pro jedno celé video MP4 se zvukem přes HTTP(S). Použijte běžný přenos bez titulků, střihu a dalšího zpracování.",
+  "MediaOptions.KeepVideoMissing": "Původní MP4 se nepodařilo ověřit jako stažené video se zvukem. Výsledek je neúplný."
 }

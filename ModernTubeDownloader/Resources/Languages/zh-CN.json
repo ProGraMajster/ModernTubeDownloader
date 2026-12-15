@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "继续下载经过验证的 HTTP/HTTPS 媒体",
   "Transfer.UnverifiedResume": "续传需要直接媒体链接、直连和禁用 Cookie。其他点播下载会重新开始，并保留未完成的文件。",
   "Transfer.UnverifiedHttpResponse": "无法验证直接来源的响应。",
-  "Transfer.UnverifiedHttpRedirect": "直接来源重定向到了允许的连接范围之外。"
+  "Transfer.UnverifiedHttpRedirect": "直接来源重定向到了允许的连接范围之外。",
+  "MediaOptions.KeepVideo": "随 M4A 保存原始视频",
+  "MediaOptions.KeepVideoYes": "保留原始 MP4 和 M4A",
+  "MediaOptions.KeepVideoNo": "仅保存 M4A",
+  "MediaOptions.KeepVideoDisk": "生成 M4A 和 .original.mp4。目标文件夹和工作文件夹都需要容纳这两个文件的空间。",
+  "MediaOptions.KeepVideoAudioOnly": "生成 M4A。原始 MP4 是此任务的临时输入。",
+  "MediaOptions.KeepVideoScope": "对于通过 HTTP(S) 提供的单个完整且带音频的 MP4 视频，请选择原生格式 b 和 M4A。使用标准传输，关闭字幕、剪辑和其他后处理。",
+  "MediaOptions.KeepVideoMissing": "无法确认原始 MP4 是已下载且带音频的视频。结果不完整。"
 }

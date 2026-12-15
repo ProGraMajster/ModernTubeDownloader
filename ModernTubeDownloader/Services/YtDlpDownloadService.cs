@@ -1,14 +1,18 @@
+using System.Text.Json;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Services;
 
+internal sealed record YtDlpDownloadedMedia(string Primary, string? OriginalVideo = null);
+
 public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsService settings, IAppLogger logger)
 {
     private const string FilePrefix = "MTD_FILE|";
+    private const string OriginalPrefix = "MTD_ORIGINAL_VIDEO|";
 
-    public Task<string> DownloadFormatAsync(
+    public async Task<string> DownloadFormatAsync(
         string sourceUrl,
         string formatId,
         string outputDirectory,
@@ -19,15 +23,16 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         string? mergeOutputFormat = null,
         LiveStartPolicy? liveStartPolicy = null,
         string? outputTemplate = null,
-        string? legacyArguments = null) => DownloadAsync(sourceUrl, formatId, outputDirectory, progress, cancellationToken,
-            requestedRange, sponsorBlock, mergeOutputFormat, liveStartPolicy, outputTemplate, legacyArguments, null);
+        string? legacyArguments = null) => (await DownloadAsync(sourceUrl, formatId, outputDirectory, progress, cancellationToken,
+            requestedRange, sponsorBlock, mergeOutputFormat, liveStartPolicy, outputTemplate, legacyArguments, null)
+            .ConfigureAwait(false)).Primary;
 
-    internal Task<string> DownloadMediaAsync(string sourceUrl, YtDlpMediaInvocation media, string outputDirectory,
+    internal Task<YtDlpDownloadedMedia> DownloadMediaAsync(string sourceUrl, YtDlpMediaInvocation media, string outputDirectory,
         IProgress<DownloadProgress>? progress, CancellationToken token, MediaTimeRange range, SponsorBlockOptions? sponsorBlock,
         string? legacyArguments) => DownloadAsync(sourceUrl, null, outputDirectory, progress, token,
             range, sponsorBlock, null, null, null, legacyArguments, media);
 
-    private async Task<string> DownloadAsync(string sourceUrl, string? formatId, string outputDirectory,
+    private async Task<YtDlpDownloadedMedia> DownloadAsync(string sourceUrl, string? formatId, string outputDirectory,
         IProgress<DownloadProgress>? progress, CancellationToken cancellationToken, MediaTimeRange? requestedRange,
         SponsorBlockOptions? sponsorBlock, string? mergeOutputFormat, LiveStartPolicy? liveStartPolicy,
         string? outputTemplate, string? legacyArguments, YtDlpMediaInvocation? media)
@@ -82,6 +87,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         if (!string.IsNullOrWhiteSpace(mergeOutputFormat))
             suffix.AddRange(["--merge-output-format", mergeOutputFormat]);
         if (media?.Intent.Recode is not null) suffix.Add("--keep-video");
+        var keepVideo = media?.Intent.KeepVideo == true;
+        if (keepVideo) suffix.AddRange(["--print", $"before_dl:{OriginalPrefix}%(_filename)j"]);
         if (media?.Intent.Postprocess?.EmbedCover == true) suffix.AddRange(["-o", "thumbnail:source.%(ext)s"]);
         if (formatId is not null) suffix.AddRange(["-f", formatId]);
         suffix.AddRange([
@@ -99,6 +106,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             suffix, sourceUrl);
 
         var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var originals = new HashSet<string>(StringComparer.Ordinal);
         string? reportedFile = null;
         var transfer = new DownloadTransferEstimator();
         void HandleLine(string line)
@@ -110,6 +118,8 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
                 reportedFile = line[FilePrefix.Length..].Trim();
                 reported.Add(reportedFile);
             }
+            else if (keepVideo && line.StartsWith(OriginalPrefix, StringComparison.Ordinal))
+                originals.Add(line[OriginalPrefix.Length..]);
         }
 
         var operation = YtDlpOperationContract.For(liveStartPolicy is null ? YtDlpOperation.Vod : YtDlpOperation.LiveCapture,
@@ -119,6 +129,9 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             await runner.RunManagedAsync(operation, sourceUrl, composed, HandleLine,
                 cancellationToken: cancellationToken, media: media).ConfigureAwait(false);
         }
+        catch (ExternalProcessException processError) when (media?.Intent.KeepVideo is not null &&
+            processError.Result?.StandardErrorText.Contains("Requested format is not available", StringComparison.OrdinalIgnoreCase) == true)
+        { throw new InvalidDataException("MediaOptions.KeepVideoScope", processError); }
         catch (ExternalProcessException processError) when (media is not null &&
             (media.Intent.Remux is not null || media.Intent.Merge is not null || media.Intent.Recode is not null) &&
             processError.Result?.StandardErrorText is { } details &&
@@ -140,11 +153,25 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
                 Organizer.OrganizerPathSafety.CheckAncestors(file) is not { } attributes ||
                 (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 || new FileInfo(file).Length == 0)
                 throw new InvalidDataException("MediaOptions.InvalidArtifact");
-            return file;
+            if (!keepVideo) return new(file);
+            string? original;
+            try { original = originals.Count == 1 ? JsonSerializer.Deserialize<string>(originals.Single()) : null; }
+            catch (JsonException invalidMarker) { throw new InvalidDataException("MediaOptions.KeepVideoMissing", invalidMarker); }
+            if (string.IsNullOrWhiteSpace(original) || !Path.IsPathFullyQualified(original))
+                throw new InvalidDataException("MediaOptions.KeepVideoMissing");
+            original = Path.GetFullPath(original);
+            if (!original.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(original, Path.ChangeExtension(file, ".mp4"), StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(original, file, StringComparison.OrdinalIgnoreCase) ||
+                Organizer.OrganizerPathSafety.CheckAncestors(original) is not { } originalAttributes ||
+                (originalAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
+                new FileInfo(original).Length == 0)
+                throw new InvalidDataException("MediaOptions.KeepVideoMissing");
+            return new(file, original);
         }
 
         if (!string.IsNullOrWhiteSpace(reportedFile) && File.Exists(reportedFile))
-            return Path.GetFullPath(reportedFile);
+            return new(Path.GetFullPath(reportedFile));
 
         var files = Directory.EnumerateFiles(outputDirectory)
             .Where(path => !path.EndsWith(".part", StringComparison.OrdinalIgnoreCase) &&
@@ -153,7 +180,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             .ToArray();
 
         return files.Length == 1
-            ? Path.GetFullPath(files[0])
+            ? new(Path.GetFullPath(files[0]))
             : throw new InvalidDataException("yt-dlp completed but the downloaded file could not be identified.");
     }
 }

@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "検証済みの HTTP/HTTPS メディアを再開",
   "Transfer.UnverifiedResume": "ダウンロードを再開するには、メディアの直接 URL、直接接続、Cookie の無効化が必要です。他の VOD は最初から取得し、部分ファイルは保持します。",
   "Transfer.UnverifiedHttpResponse": "直接配信元の応答を検証できませんでした。",
-  "Transfer.UnverifiedHttpRedirect": "直接配信元が許可された接続範囲の外にリダイレクトしました。"
+  "Transfer.UnverifiedHttpRedirect": "直接配信元が許可された接続範囲の外にリダイレクトしました。",
+  "MediaOptions.KeepVideo": "M4A と一緒に元の動画を保存",
+  "MediaOptions.KeepVideoYes": "元の MP4 と M4A を保存",
+  "MediaOptions.KeepVideoNo": "M4A のみ保存",
+  "MediaOptions.KeepVideoDisk": "M4A と .original.mp4 を作成します。保存先と作業フォルダーには両方のファイルを置く容量が必要です。",
+  "MediaOptions.KeepVideoAudioOnly": "M4A を作成します。元の MP4 はこのジョブの一時入力です。",
+  "MediaOptions.KeepVideoScope": "音声を含む単一の完全な HTTP(S) MP4 動画に、ネイティブ形式 b と M4A を選択してください。字幕、切り取り、追加処理を使わずに標準転送を使用してください。",
+  "MediaOptions.KeepVideoMissing": "元の MP4 がダウンロードされた音声付き動画であることを確認できませんでした。結果は不完全です。"
 }

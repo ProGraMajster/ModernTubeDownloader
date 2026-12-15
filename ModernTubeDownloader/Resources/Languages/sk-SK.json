@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Pokračovať v overenom sťahovaní médií cez HTTP/HTTPS",
   "Transfer.UnverifiedResume": "Pokračovanie vyžaduje priamu adresu média, priame pripojenie a vypnuté cookies. Ostatné sťahovania VOD začnú znova a ponechajú čiastočné súbory.",
   "Transfer.UnverifiedHttpResponse": "Odpoveď priameho zdroja sa nepodarilo overiť.",
-  "Transfer.UnverifiedHttpRedirect": "Priamy zdroj presmeroval mimo povoleného rozsahu pripojenia."
+  "Transfer.UnverifiedHttpRedirect": "Priamy zdroj presmeroval mimo povoleného rozsahu pripojenia.",
+  "MediaOptions.KeepVideo": "Pôvodné video vedľa M4A",
+  "MediaOptions.KeepVideoYes": "Uložiť pôvodné MP4 aj M4A",
+  "MediaOptions.KeepVideoNo": "Uložiť iba M4A",
+  "MediaOptions.KeepVideoDisk": "Vytvorí M4A a .original.mp4. Cieľový aj pracovný priečinok musia mať miesto na oba súbory.",
+  "MediaOptions.KeepVideoAudioOnly": "Vytvorí M4A. Pôvodný MP4 je dočasným vstupom tejto úlohy.",
+  "MediaOptions.KeepVideoScope": "Vyberte natívny formát b a M4A pre jedno úplné video MP4 so zvukom cez HTTP(S). Použite štandardný prenos bez titulkov, strihu a ďalšieho spracovania.",
+  "MediaOptions.KeepVideoMissing": "Pôvodný MP4 sa nepodarilo overiť ako stiahnuté video so zvukom. Výsledok nie je úplný."
 }

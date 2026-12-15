@@ -89,6 +89,7 @@ public sealed partial class WorkflowIntegrationTests
     [InlineData(6)]
     [InlineData(7)]
     [InlineData(8)]
+    [InlineData(9)]
     [Trait("Fixture", "Stage3EDurability")]
     public async Task SnapshotSchemaReopensWithOriginalPolicy(int version)
     {
@@ -102,6 +103,7 @@ public sealed partial class WorkflowIntegrationTests
             6 => new(Workflow: new(Transfer: new(Continue: true))),
             7 => new(Workflow: new(ScopedMedia: new(YtDlpFixup.Warn))),
             8 => new(Output: new(Thumbnail: true, ThumbnailFormat: YtDlpThumbnailFormat.Webp)),
+            9 => new(YtDlpFormatMode.Native, "b", Audio: YtDlpAudioFormat.M4a) { KeepVideo = false },
             _ => throw new ArgumentOutOfRangeException(nameof(version))
         };
         var legacy = new LegacyYtDlpConfiguration("", Guid.Empty);

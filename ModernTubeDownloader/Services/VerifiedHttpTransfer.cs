@@ -129,7 +129,10 @@ internal sealed class VerifiedHttpTransfer(QueueStorageSafety? storage)
                     {
                         await CheckpointAsync(token).ConfigureAwait(false);
                         checkpoint = countWritten;
+                        DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HttpPrefixSaved);
                     }
+                    else if (checkpoint > 0 && countWritten > checkpoint)
+                        DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HttpBeyondPrefix);
                 }
                 stream.Flush(flushToDisk: true);
             }

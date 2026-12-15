@@ -43,6 +43,9 @@ public static partial class YtDlpPostprocessPolicy
 
     public static void ValidateJob(YtDlpMediaIntent? media, MediaTimeRange? range, SubtitleOptions? subtitles, SponsorBlockOptions? sponsor)
     {
+        if (media?.KeepVideo is not null && (range?.Mode == MediaRangeMode.Custom || subtitles?.Enabled == true ||
+            sponsor?.Mode is not (null or SponsorBlockMode.Off)))
+            throw new ArgumentException("MediaOptions.KeepVideoScope");
         if (media?.Workflow?.Streams?.Multiple == true && (range?.Mode == MediaRangeMode.Custom || sponsor?.Mode == SponsorBlockMode.Remove))
             throw new ArgumentException("MediaOptions.StreamTopology");
         if (media?.Postprocess is not { } post) return;

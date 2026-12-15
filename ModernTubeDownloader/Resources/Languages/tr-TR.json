@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "Doğrulanmış HTTP/HTTPS medya indirmesini sürdür",
   "Transfer.UnverifiedResume": "Sürdürmek için doğrudan medya URL’si, doğrudan bağlantı ve çerezlerin kapalı olması gerekir. Diğer VOD indirmeleri baştan başlar ve kısmi dosyaları saklar.",
   "Transfer.UnverifiedHttpResponse": "Doğrudan kaynağın yanıtı doğrulanamadı.",
-  "Transfer.UnverifiedHttpRedirect": "Doğrudan kaynak, onaylanan bağlantı kapsamı dışına yönlendirdi."
+  "Transfer.UnverifiedHttpRedirect": "Doğrudan kaynak, onaylanan bağlantı kapsamı dışına yönlendirdi.",
+  "MediaOptions.KeepVideo": "M4A ile birlikte özgün video",
+  "MediaOptions.KeepVideoYes": "Özgün MP4 ve M4A dosyalarını sakla",
+  "MediaOptions.KeepVideoNo": "Yalnızca M4A dosyasını kaydet",
+  "MediaOptions.KeepVideoDisk": "M4A ve .original.mp4 oluşturur. Hedef ve çalışma klasörlerinde iki dosya için de yer gerekir.",
+  "MediaOptions.KeepVideoAudioOnly": "M4A oluşturur. Özgün MP4 bu işin geçici girdisidir.",
+  "MediaOptions.KeepVideoScope": "HTTP(S) üzerinden ses içeren tek bir tam MP4 video için yerel b biçimini ve M4A'yı seçin. Altyazı, kesme veya ek son işlem olmadan standart aktarımı kullanın.",
+  "MediaOptions.KeepVideoMissing": "Özgün MP4 dosyasının indirilen sesli video olduğu doğrulanamadı. Sonuç eksik."
 }

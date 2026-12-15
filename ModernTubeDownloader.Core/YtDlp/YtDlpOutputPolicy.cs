@@ -21,8 +21,14 @@ public sealed record YtDlpOutputIntent(string Template = "%(title)s [%(id)s].%(e
 public enum DownloadArtifactKind { PrimaryMedia, AdditionalMedia, AudioTrack, Subtitle, Thumbnail, Metadata, Description, Chapter, InternetShortcut, Intermediate, Recovery }
 public enum DownloadArtifactState { Verified, Staged, Published, OptionalMissing }
 
+public sealed record DownloadArtifactMediaProbe(string Container, string VideoCodec, string AudioCodec, double DurationSeconds);
+
 public sealed record DownloadArtifact(Guid Id, Guid JobId, DownloadArtifactKind Kind, string Format, bool Required,
-    DownloadArtifactState State, string? Path, long? Bytes = null, string? Sha256 = null);
+    DownloadArtifactState State, string? Path, long? Bytes = null, string? Sha256 = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DownloadArtifactMediaProbe? MediaProbe { get; init; }
+}
 
 public static partial class YtDlpOutputPolicy
 {

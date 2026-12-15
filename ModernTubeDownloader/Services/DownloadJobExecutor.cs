@@ -40,8 +40,11 @@ public sealed class DownloadJobExecutor(
         var publisher = new DownloadArtifactPublisher(paths, storage);
         if (item.YtDlpOptionSnapshot is { ValueKind: JsonValueKind.Object } saved &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
-            schema.TryGetInt32(out var version) && version is >= 4 and <= 8 &&
-            await publisher.ResumeAsync(item, cancellationToken).ConfigureAwait(false) is { } resumed)
+            schema.TryGetInt32(out var version) && version is >= 4 and <= YtDlpJobOptions.CurrentSchema &&
+            await publisher.ResumeAsync(item, cancellationToken, version == YtDlpJobOptions.CurrentSchema &&
+                saved.TryGetProperty("media", out var mediaSnapshot) && mediaSnapshot.ValueKind == JsonValueKind.Object &&
+                mediaSnapshot.TryGetProperty("keepVideo", out var originalChoice) && originalChoice.ValueKind == JsonValueKind.True)
+                .ConfigureAwait(false) is { } resumed)
         {
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
@@ -52,12 +55,13 @@ public sealed class DownloadJobExecutor(
                 recoveredArchive.Identity, cancellationToken).ConfigureAwait(false);
             await RecordCompletionAsync(item, update, primary.Path!, recoveredDuration, item.RequestedRange ?? MediaTimeRange.Full,
                 recoveredWarnings, resumed, recoveredArchive,
-                await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+                await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false), replay: true).ConfigureAwait(false);
             return;
         }
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
+        YtDlpJobOptions.ValidateKeepVideoJob(item, savedMedia, legacy.Value);
         var transfer = savedMedia?.Workflow?.Transfer;
         var network = savedMedia?.Workflow?.Network;
         var media = savedMedia is not null && transfer is null && network is null && savedMedia.Workflow?.Streams is null &&
@@ -170,6 +174,7 @@ public sealed class DownloadJobExecutor(
 
         string? videoFile = null;
         string? audioFile = null;
+        ArtifactInput? originalVideo = null;
         var completionWarnings = new List<string>();
         try
         {
@@ -197,12 +202,22 @@ public sealed class DownloadJobExecutor(
                 var request = new YtDlpMediaInvocation(invocationIntent, optionSnapshot!.MediaProvenance!.Value, mtdFormat,
                     transfer is not null ? workspace : null);
                 var progress = CreateDownloadProgress(update, status, "Downloading media");
-                videoFile = verifiedSource is not null
-                    ? await new VerifiedHttpTransfer(storage).DownloadAsync(verifiedSource, Path.Combine(sessionRoot, $"origin-{formatHash}"),
-                        attemptDirectory, progress, cancellationToken).ConfigureAwait(false)
+                var downloaded = verifiedSource is not null
+                    ? new YtDlpDownloadedMedia(await new VerifiedHttpTransfer(storage).DownloadAsync(verifiedSource,
+                        Path.Combine(sessionRoot, $"origin-{formatHash}"), attemptDirectory, progress, cancellationToken).ConfigureAwait(false))
                     : await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace, progress,
                         cancellationToken, requestedRange, sponsorBlock, legacy.Value).ConfigureAwait(false);
+                videoFile = downloaded.Primary;
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
+                if (downloaded.OriginalVideo is { } original)
+                {
+                    var probe = await ffmpeg.TryProbeMediaAsync(original, cancellationToken, localArtifact: true).ConfigureAwait(false);
+                    if (probe is not { HasVideo: true, HasAudio: true, DurationSeconds: > 0, VideoCodec.Length: > 0 } ||
+                        !probe.FormatName.Split(',').Contains("mp4") || probe.AudioCodecs.Count == 0)
+                        throw new InvalidDataException("MediaOptions.KeepVideoMissing");
+                    originalVideo = new(DownloadArtifactKind.AdditionalMedia, "mp4", original, Required: true, Qualifier: "original",
+                        MediaProbe: new(probe.FormatName, probe.VideoCodec, probe.AudioCodecs[0], probe.DurationSeconds.Value));
+                }
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
             else if (combinedDownload)
@@ -380,7 +395,8 @@ public sealed class DownloadJobExecutor(
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
-            var usesJournal = verifiedSource is not null || typedOutput is not null || archiveReceipt is not null || media?.Workflow?.Streams?.Multiple == true ||
+            var usesJournal = verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
+                media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
                 partial && optionSnapshot is { SchemaVersion: >= 6 and <= 8 };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
@@ -395,10 +411,16 @@ public sealed class DownloadJobExecutor(
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
                     cancellationToken).ConfigureAwait(false);
+                if (originalVideo is { Source: { } source })
+                {
+                    storage?.Preflight(outputDirectory, checked(new FileInfo(source).Length + new FileInfo(preparedFile).Length));
+                    inputs = [.. inputs, originalVideo];
+                }
                 if (typedOutput?.PreserveMtime == true) File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(sourceForName));
                 artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, [.. inputs, .. chapterFiles],
                     typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt, partial).ConfigureAwait(false);
                 finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
+                DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArtifactsPublished);
                 completionWarnings.AddRange(artifacts.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                     .Select(artifact => $"could not save {artifact.Kind}"));
             }
@@ -498,38 +520,50 @@ public sealed class DownloadJobExecutor(
 
     private async Task RecordCompletionAsync(DownloadQueueItem item, Action<Action<DownloadQueueItem>, bool> update,
         string finalPath, double? finalDuration, MediaTimeRange requestedRange, List<string> completionWarnings,
-        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt, bool partial)
+        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt, bool partial, bool replay = false)
     {
-        var completedAt = DateTimeOffset.Now;
-        try
+        var prior = replay ? history.Find(item.Id) : null;
+        var alreadyRecorded = prior is { Artifacts: { } priorArtifacts } && artifacts is not null &&
+            prior.WasPartial == partial && string.Equals(prior.FinalPath, finalPath, StringComparison.OrdinalIgnoreCase) &&
+            priorArtifacts.SequenceEqual(artifacts);
+        var completedAt = alreadyRecorded ? prior!.CompletedAt : DateTimeOffset.Now;
+        if (!alreadyRecorded)
         {
-            await history.AddAsync(new DownloadHistoryEntry(
-                item.Id,
-                item.Title,
-                item.SourceUrl,
-                item.VideoId,
-                item.Channel,
-                QualityPreset.Find(item.QualityPresetId).DisplayName,
-                finalPath,
-                completedAt,
-                partial ? "Partial" : "Completed",
-                item.ThumbnailUrl,
-                item.QualityPresetId,
-                item.PlaylistId,
-                item.PlaylistTitle,
-                item.PlaylistIndex,
-                requestedRange, DurationSeconds: finalDuration, WasPartial: partial,
-                FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger))
-            { Artifacts = artifacts is null ? null : [.. artifacts] }, CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await history.AddAsync(new DownloadHistoryEntry(
+                    item.Id,
+                    item.Title,
+                    item.SourceUrl,
+                    item.VideoId,
+                    item.Channel,
+                    QualityPreset.Find(item.QualityPresetId).DisplayName,
+                    finalPath,
+                    completedAt,
+                    partial ? "Partial" : "Completed",
+                    item.ThumbnailUrl,
+                    item.QualityPresetId,
+                    item.PlaylistId,
+                    item.PlaylistTitle,
+                    item.PlaylistIndex,
+                    requestedRange, DurationSeconds: finalDuration, WasPartial: partial,
+                    FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger))
+                { Artifacts = artifacts is null ? null : [.. artifacts] }, CancellationToken.None).ConfigureAwait(false);
+                DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HistorySaved);
+            }
+            catch (Exception ex)
+            {
+                storage?.Report(ex);
+                logger.Error($"The download completed but history could not be saved for queue item {item.Id}.", ex);
+                if (artifacts is not null || archiveReceipt is not null) throw;
+                completionWarnings.Add("history could not be saved");
+            }
         }
-        catch (Exception ex)
+        if (archiveReceipt is not null)
         {
-            storage?.Report(ex);
-            logger.Error($"The download completed but history could not be saved for queue item {item.Id}.", ex);
-            if (artifacts is not null || archiveReceipt is not null) throw;
-            completionWarnings.Add("history could not be saved");
+            await archives.RecordAsync(archiveReceipt, CancellationToken.None).ConfigureAwait(false);
+            DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArchiveSaved);
         }
-        if (archiveReceipt is not null) await archives.RecordAsync(archiveReceipt, CancellationToken.None).ConfigureAwait(false);
 
         // VOD and LIVE share History: terminal observers must see the saved output record.
         update(queueItem =>

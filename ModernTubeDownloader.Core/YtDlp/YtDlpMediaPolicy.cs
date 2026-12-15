@@ -17,6 +17,7 @@ public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd
     YtDlpOutputIntent? Output = null, YtDlpPostprocessIntent? Postprocess = null, YtDlpWorkflowIntent? Workflow = null)
 {
     public static YtDlpMediaIntent Default { get; } = new();
+    public bool? KeepVideo { get; init; }
 }
 
 public static partial class YtDlpMediaPolicy
@@ -46,6 +47,7 @@ public static partial class YtDlpMediaPolicy
             ["--extract-audio"] = new([], contexts, RequiredTools: YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe),
             ["--audio-format"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"]),
             ["--audio-quality"] = new([YtDlpArgumentKind.Text], contexts, RequiresAny: ["--extract-audio"]),
+            ["--keep-video"] = KeepVideoPolicy(), ["--no-keep-video"] = KeepVideoPolicy(),
             ["--mtime"] = new([], contexts, ChoiceGroup: "mtime"),
             ["--no-mtime"] = new([], contexts, ChoiceGroup: "mtime"),
             ["--write-thumbnail"] = new([], contexts, ChoiceGroup: "thumbnail"),
@@ -119,6 +121,10 @@ public static partial class YtDlpMediaPolicy
             throw new ArgumentException("MediaOptions.QualityForCodec");
         var normalized = intent with { Format = format, SortProgram = sorting, AudioQuality = quality,
             Postprocess = YtDlpPostprocessPolicy.Freeze(intent.Postprocess), Workflow = YtDlpWorkflowIntent.Freeze(intent.Workflow) };
+        if (intent.KeepVideo is not null && (intent.Audio != YtDlpAudioFormat.M4a ||
+            intent.Mode != YtDlpFormatMode.Native || format != "b" || normalized.Postprocess is not null ||
+            normalized.Workflow is { Transfer: not null } or { Streams: not null } or { ScopedMedia: not null }))
+            throw new ArgumentException("MediaOptions.KeepVideoScope");
         if (normalized.Workflow?.Streams is { Multiple: true } topology)
         {
             if (intent.Mode != YtDlpFormatMode.Native || format is null || intent.Merge != YtDlpMediaContainer.Mkv ||
@@ -148,7 +154,8 @@ public static partial class YtDlpMediaPolicy
             YtDlpFormatMode.Mtd => mtdFormat,
             // Bare tokens such as mp4 and best are interpreted as native selectors.
             YtDlpFormatMode.FormatId => $"b*[format_id={intent.Format}]",
-            _ => intent.Format
+            // Both choices select one complete HTTP(S) MP4 containing video and audio.
+            _ => intent.KeepVideo is null ? intent.Format : "b[ext=mp4][protocol=https]/b[ext=mp4][protocol=http]"
         };
         if (selector is not null) input.Add(Text("--format", selector));
         if (intent.Workflow?.Streams is { } topology)
@@ -177,6 +184,7 @@ public static partial class YtDlpMediaPolicy
             input.Add(Toggle("--extract-audio"));
             input.Add(Text("--audio-format", Name(audio)));
             if (intent.AudioQuality is { } quality) input.Add(Text("--audio-quality", quality));
+            AddChoice(intent.KeepVideo, "--keep-video", "--no-keep-video");
         }
         if (intent.Output is { } output)
             input.Add(Toggle(output.PreserveMtime ? "--mtime" : "--no-mtime"));
@@ -241,6 +249,8 @@ public static partial class YtDlpMediaPolicy
     private static YtDlpOptionPolicy TextPolicy(YtDlpToolRequirement tools = YtDlpToolRequirement.None) =>
         new([YtDlpArgumentKind.Text], contexts, RequiredTools: tools);
     private static YtDlpOptionPolicy FlagPolicy(string group) => new([], contexts, ChoiceGroup: group);
+    private static YtDlpOptionPolicy KeepVideoPolicy() => new([], contexts, ChoiceGroup: "keep-video",
+        RequiredTools: YtDlpToolRequirement.Ffmpeg | YtDlpToolRequirement.Ffprobe, RequiresAny: ["--extract-audio"]);
     private static YtDlpOptionInput Text(string spelling, string value) => new(spelling, [new YtDlpArgument.Text(value)]);
     private static YtDlpOptionInput Toggle(string spelling) => new(spelling, []);
 

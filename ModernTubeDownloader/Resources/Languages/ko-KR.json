@@ -1901,5 +1901,12 @@
   "Transfer.Continue": "검증된 HTTP/HTTPS 미디어 다운로드 재개",
   "Transfer.UnverifiedResume": "재개하려면 직접 미디어 URL, 직접 연결, 쿠키 비활성화가 필요합니다. 다른 VOD는 처음부터 다운로드하며 부분 파일을 보관합니다.",
   "Transfer.UnverifiedHttpResponse": "직접 원본의 응답을 검증할 수 없습니다.",
-  "Transfer.UnverifiedHttpRedirect": "직접 원본이 승인된 연결 범위 밖으로 리디렉션했습니다."
+  "Transfer.UnverifiedHttpRedirect": "직접 원본이 승인된 연결 범위 밖으로 리디렉션했습니다.",
+  "MediaOptions.KeepVideo": "M4A와 함께 원본 동영상 저장",
+  "MediaOptions.KeepVideoYes": "원본 MP4와 M4A 저장",
+  "MediaOptions.KeepVideoNo": "M4A만 저장",
+  "MediaOptions.KeepVideoDisk": "M4A와 .original.mp4를 생성합니다. 대상 폴더와 작업 폴더에는 두 파일을 저장할 공간이 필요합니다.",
+  "MediaOptions.KeepVideoAudioOnly": "M4A를 생성합니다. 원본 MP4는 이 작업의 임시 입력입니다.",
+  "MediaOptions.KeepVideoScope": "오디오가 포함된 단일 HTTP(S) MP4 전체 동영상에 네이티브 형식 b와 M4A를 선택하세요. 자막, 구간 자르기, 추가 후처리 없이 표준 전송을 사용하세요.",
+  "MediaOptions.KeepVideoMissing": "원본 MP4가 다운로드한 오디오 포함 동영상인지 확인하지 못했습니다. 결과가 완전하지 않습니다."
 }

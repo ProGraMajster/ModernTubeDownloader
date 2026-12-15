@@ -202,6 +202,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["MediaOptions.Mode"] = "--format", ["MediaOptions.Format"] = "--format", ["MediaOptions.Sort"] = "--format-sort",
         ["MediaOptions.Merge"] = "--merge-output-format", ["MediaOptions.Remux"] = "--remux-video",
         ["MediaOptions.Recode"] = "--recode-video", ["MediaOptions.Audio"] = "--extract-audio --audio-format",
+        ["MediaOptions.KeepVideo"] = "--keep-video --no-keep-video",
         ["MediaOptions.Quality"] = "--audio-quality", ["MediaOptions.MultipleVideo"] = "--video-multistreams --no-video-multistreams",
         ["MediaOptions.MultipleAudio"] = "--audio-multistreams --no-audio-multistreams",
         ["MediaOptions.Availability"] = "--check-formats --no-check-formats", ["MediaOptions.Fixup"] = "--fixup",
