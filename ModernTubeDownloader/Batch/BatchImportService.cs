@@ -275,7 +275,7 @@ public sealed partial class BatchImportService : IDisposable
                 }
                 var rowOperation = Guid.NewGuid();
                 Exception? failureError = null;
-                DownloadFailure? failure = null;
+                Services.DownloadFailure? failure = null;
                 var applicationError = false;
                 entry.FailureEvidence = null;
                 using var correlation = ProcessLogContext.Begin(rowOperation, 0, "batch-entry");
