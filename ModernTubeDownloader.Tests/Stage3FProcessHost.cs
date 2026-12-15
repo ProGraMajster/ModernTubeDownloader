@@ -16,6 +16,8 @@ internal static class Stage3FProcessHost
 
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["--stage3f4-queue", var command, var root, var value])
+            return await Stage3F4QueueFixture.RunAsync(command, root, value);
         if (args is not [ "--stage3f-child", var directory, var operation, var pipeName ] ||
             operation is not ("cut" or "observe" or "retry" or "again" or "blocked") ||
             !Guid.TryParseExact(pipeName, "N", out _) ||

@@ -17,6 +17,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger) :
     private static readonly JsonSerializerOptions ReadOptions = CreateReadOptions();
     private readonly SemaphoreSlim gate = new(1, 1);
     public bool LoadFailed { get; private set; }
+    internal long SavedLength => new FileInfo(paths.QueueFile).Length;
 
     private static JsonSerializerOptions CreateReadOptions()
     {
@@ -48,10 +49,13 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger) :
         {
             // File.Exists also returns false for access failures. Open the file so
             // an unreadable profile can never be mistaken for a new empty queue.
+            QueueStoreTrace.Observer?.Invoke(new("OpenAttempt"));
             await using var stream = new FileStream(paths.QueueFile, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+            QueueStoreTrace.Observer?.Invoke(new("Opened", Bytes: stream.Length));
             var loaded = await JsonSerializer.DeserializeAsync<List<DownloadQueueItem?>>(
                 stream, ReadOptions, cancellationToken).ConfigureAwait(false)
                 ?? throw new JsonException("The saved queue is null, not a queue collection.");
+            QueueStoreTrace.Observer?.Invoke(new("Deserialized", loaded.Count, stream.Length));
             var identities = new HashSet<Guid>(loaded.Count);
             var workspaces = new HashSet<Guid>(loaded.Count);
             var result = new DownloadQueueItem[loaded.Count];

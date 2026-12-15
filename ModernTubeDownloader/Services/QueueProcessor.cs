@@ -245,7 +245,7 @@ public sealed class QueueProcessor : IDisposable
                         current.TemporaryFiles.Clear();
                     current.FinalFile = null;
                     current.ProgressPercent = 0;
-                }, true);
+                }, true, saveInBackground: false);
                 await queue.CheckpointBeforeStartAsync(active.Cancellation.Token).ConfigureAwait(false);
                 var started = timing.UtcNow;
                 logger.Info($"Download started QueueItemId={item.Id} MediaId={item.VideoId} Attempt={attempt} MaxAttempts={maxAttempts} QualityPreset={item.QualityPresetId} Container={item.PreferredVideoContainer} VideoFormatId={item.SelectedFormats?.VideoFormatId ?? "unresolved"} AudioFormatId={item.SelectedFormats?.AudioFormatId ?? "none"}");
@@ -255,7 +255,8 @@ public sealed class QueueProcessor : IDisposable
                     queue.Storage.ThrowIfBlocked();
                     executionStarted = true;
                     await executor.ExecuteAsync(item, (update, persist) => queue.Update(item.Id, update, persist), active.Cancellation.Token).ConfigureAwait(false);
-                    queue.Update(item.Id, current =>
+                    if (item.FailureMessageKey is not null || item.FailureTechnicalSummary is not null ||
+                        item.FailureCategory is not null || item.FailureHttpStatus is not null) queue.Update(item.Id, current =>
                     {
                         current.FailureMessageKey = null;
                         current.FailureTechnicalSummary = null;

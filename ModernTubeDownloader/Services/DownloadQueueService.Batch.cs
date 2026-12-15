@@ -202,7 +202,7 @@ public sealed partial class DownloadQueueService
             try
             {
                 if (pause) await settings!.SaveAsync().ConfigureAwait(false);
-                else await WriteQueueAsync(snapshot, token).ConfigureAwait(false);
+                else await WriteQueueAsync(snapshot, writingRevision, "BatchEdit", token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!pause && token.IsCancellationRequested) { throw; }
             catch (Exception error) { ReportPersistenceFailure(error); throw; }

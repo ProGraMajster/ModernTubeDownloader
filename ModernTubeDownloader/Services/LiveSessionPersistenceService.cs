@@ -71,12 +71,19 @@ public sealed class LiveSessionPersistenceService(AppPaths paths, IAppLogger log
     // interruption is idempotent by the durable original SessionId.
     public async Task MigrateLegacyQueueAsync(SettingsService settings, CancellationToken token = default)
     {
-        var queue = await new QueuePersistenceService(paths, logger).LoadAsync(token).ConfigureAwait(false);
-        if (!queue.Any(item => item.LiveSession is not null)) return;
+        var store = new QueuePersistenceService(paths, logger);
+        var queue = await store.LoadAsync(token).ConfigureAwait(false);
+        await MigrateLoadedQueueAsync(store, queue, settings, token).ConfigureAwait(false);
+    }
+
+    internal async Task<bool> MigrateLoadedQueueAsync(QueuePersistenceService store, IReadOnlyList<DownloadQueueItem> queue,
+        SettingsService settings, CancellationToken token = default)
+    {
+        if (store.LoadFailed || !queue.Any(item => item.LiveSession is not null)) return false;
         var sessions = (await LoadAsync(token)).ToList();
         // Keep both source and destination intact and permit a diagnostic UI.
         // Queue.LoadAsync independently blocks any unmigrated LIVE source rows.
-        if (LoadFailed) return;
+        if (LoadFailed) return false;
         foreach (var item in queue.Where(item => item.LiveSession is not null))
         {
             var live = item.LiveSession!;
@@ -116,9 +123,9 @@ public sealed class LiveSessionPersistenceService(AppPaths paths, IAppLogger log
             sessions.Add(live);
         }
         await SaveAsync(sessions, token).ConfigureAwait(false);
-        await AtomicJsonFile.WriteAsync(paths.QueueFile,
-            queue.Where(item => item.LiveSession is null).ToArray(), token).ConfigureAwait(false);
+        await store.SaveAsync(queue.Where(item => item.LiveSession is null).ToArray(), token).ConfigureAwait(false);
         logger.Info($"Migrated legacy LIVE sessions out of VOD queue Count={queue.Count(item => item.LiveSession is not null)}");
+        return true;
     }
 
     private static Dictionary<string, JsonElement>? MergeFields(Dictionary<string, JsonElement>? destination, Dictionary<string, JsonElement>? source)

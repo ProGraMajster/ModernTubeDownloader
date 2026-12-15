@@ -188,6 +188,12 @@ public sealed partial class DownloadQueueService
             ReportPersistenceFailure(error);
             throw;
         }
+        ApplyLoadedQueue(loaded);
+    }
+
+    // AppServices passes only the result of this queue's validated persistence load.
+    internal void ApplyLoadedQueue(IReadOnlyList<DownloadQueueItem> loaded)
+    {
         if (persistence.LoadFailed)
         {
             LoadFailed = true;
@@ -469,7 +475,7 @@ public sealed partial class DownloadQueueService
         return item;
     }
 
-    internal void Update(Guid id, Action<DownloadQueueItem> update, bool persist = false)
+    internal void Update(Guid id, Action<DownloadQueueItem> update, bool persist = false, bool saveInBackground = true)
     {
         DownloadStatus status;
         var stoppedScope = false;
@@ -500,8 +506,8 @@ public sealed partial class DownloadQueueService
         }
         Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Item, id, status));
         if (stoppedScope) Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection));
-        if (persist)
-            _ = SaveSafelyAsync();
+        if (persist && (saveInBackground || stoppedScope))
+            _ = SaveSafelyAsync("Status." + status);
     }
 
     public Task SaveAsync(CancellationToken cancellationToken = default) => SaveCheckpointAsync(true, cancellationToken);
@@ -528,7 +534,7 @@ public sealed partial class DownloadQueueService
                     }
                 writingRevision = revision;
             }
-            try { await WriteQueueAsync(snapshot, token).ConfigureAwait(false); }
+            try { await WriteQueueAsync(snapshot, writingRevision, "Relocate", token).ConfigureAwait(false); }
             catch (Exception error) { ReportPersistenceFailure(error); throw; }
             lock (sync)
             {
@@ -571,7 +577,7 @@ public sealed partial class DownloadQueueService
                 snapshot.First(entry => entry.Id == intent.Id).FinalFile = intent.Target;
                 writingRevision = revision;
             }
-            try { await WriteQueueAsync(snapshot, token).ConfigureAwait(false); }
+            try { await WriteQueueAsync(snapshot, writingRevision, "Relink", token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception error) { ReportPersistenceFailure(error); throw; }
             lock (sync)
@@ -604,7 +610,7 @@ public sealed partial class DownloadQueueService
         }
     }
 
-    private async Task SaveCheckpointAsync(bool retryDegraded, CancellationToken cancellationToken = default)
+    private async Task SaveCheckpointAsync(bool retryDegraded, CancellationToken cancellationToken = default, string reason = "Mutation")
     {
         ThrowIfLoadFailed();
         await checkpointGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -617,7 +623,7 @@ public sealed partial class DownloadQueueService
             {
                 DownloadQueueItem[] snapshot; long writingRevision;
                 lock (sync) { snapshot = items.Select(item => item.PersistenceCopy()).ToArray(); writingRevision = revision; }
-                await WriteQueueAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                await WriteQueueAsync(snapshot, writingRevision, retryDegraded ? "Explicit" : reason, cancellationToken).ConfigureAwait(false);
                 lock (sync) savedRevision = writingRevision;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -626,11 +632,14 @@ public sealed partial class DownloadQueueService
         finally { checkpointGate.Release(); }
     }
 
-    private async Task WriteQueueAsync(DownloadQueueItem[] snapshot, CancellationToken token)
+    private async Task WriteQueueAsync(DownloadQueueItem[] snapshot, long writingRevision, string reason, CancellationToken token)
     {
         var measured = logger.IsEnabled(DiagnosticLevel.Debug);
-        var started = measured ? Stopwatch.GetTimestamp() : 0;
+        var observer = QueueStoreTrace.Observer;
+        var started = measured || observer is not null ? Stopwatch.GetTimestamp() : 0;
         await persistence.SaveAsync(snapshot, token).ConfigureAwait(false);
+        observer?.Invoke(new(reason, snapshot.Length, (persistence as QueuePersistenceService)?.SavedLength,
+            writingRevision, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
         if (measured) logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Save, DiagnosticOutcome.Completed,
             DiagnosticLevel.Debug, DurationMs: (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
             Counts: new(Items: snapshot.Length)));
@@ -700,7 +709,7 @@ public sealed partial class DownloadQueueService
     internal async Task CheckpointBeforeStartAsync(CancellationToken token)
     {
         Storage.ThrowIfBlocked();
-        await SaveCheckpointAsync(false, token).ConfigureAwait(false);
+        await SaveCheckpointAsync(false, token, "BeforeStart").ConfigureAwait(false);
         Storage.ThrowIfBlocked();
     }
 
@@ -722,12 +731,12 @@ public sealed partial class DownloadQueueService
         }
     }
 
-    internal async Task SaveSafelyAsync()
+    internal async Task SaveSafelyAsync(string reason = "Mutation")
     {
         // No per-progress/per-job retry storm on a known failing disk. Resume is
         // the bounded explicit retry boundary; dirty runtime state remains owned.
         if (IsReadOnly || Storage.State.PersistenceDegraded) return;
-        try { await SaveCheckpointAsync(false).ConfigureAwait(false); }
+        try { await SaveCheckpointAsync(false, reason: reason).ConfigureAwait(false); }
         catch (Exception) { /* SaveAsync recorded and latched the actual failure. */ }
     }
 

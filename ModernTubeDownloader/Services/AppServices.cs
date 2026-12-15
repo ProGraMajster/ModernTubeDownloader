@@ -1,5 +1,6 @@
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Localization;
+using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.WebRemote;
 
@@ -126,24 +127,44 @@ public sealed class AppServices : IDisposable
             OperationId: startupOperation, DurationMs: stageClock.ElapsedMilliseconds, Counts: new(Items: history.Count)));
         var queueStore = new QueuePersistenceService(paths, logger);
         var liveStore = new LiveSessionPersistenceService(paths, logger);
+        stageClock.Restart();
+        IReadOnlyList<DownloadQueueItem> loadedQueue;
+        using (PerformanceDiagnostics.Measure("queue.read")) loadedQueue = queueStore.LoadAsync().GetAwaiter().GetResult();
+        var queueReadMs = stageClock.ElapsedMilliseconds;
         // A damaged shared History makes this a diagnostic runtime. Do not
         // migrate/normalize otherwise valid stores before recovery and reopen.
+        var migrated = false;
+        Exception? migrationError = null;
         stageClock.Restart();
         using (PerformanceDiagnostics.Measure("live.migrate"))
-            if (!history.LoadFailed) liveStore.MigrateLegacyQueueAsync(settings).GetAwaiter().GetResult();
+            if (!history.LoadFailed && !queueStore.LoadFailed)
+                try { migrated = liveStore.MigrateLoadedQueueAsync(queueStore, loadedQueue, settings).GetAwaiter().GetResult(); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                { migrationError = error; }
         logger.Event(new(DiagnosticModule.Migration, DiagnosticStage.Load,
-            history.LoadFailed ? DiagnosticOutcome.Skipped : DiagnosticOutcome.Completed, DurationMs: stageClock.ElapsedMilliseconds));
+            history.LoadFailed || queueStore.LoadFailed ? DiagnosticOutcome.Skipped :
+            migrationError is not null || liveStore.LoadFailed ? DiagnosticOutcome.Failed : DiagnosticOutcome.Completed,
+            migrationError is not null || liveStore.LoadFailed ? DiagnosticLevel.Warn : DiagnosticLevel.Info,
+            DurationMs: stageClock.ElapsedMilliseconds, Exception: migrationError));
         var live = new LiveSessionService(liveStore, settings, logger, () => !history.LoadFailed);
         using (PerformanceDiagnostics.Measure("live.load")) live.LoadAsync().GetAwaiter().GetResult();
         var storageSafety = new QueueStorageSafety(directories: () =>
             [paths.RootDirectory, paths.AuthenticationDirectory, settings.Current.TemporaryDirectory, settings.Current.FinalOutputDirectory]);
         var queue = new DownloadQueueService(queueStore, logger, settings, storageSafety, () => !history.LoadFailed);
         stageClock.Restart();
-        using (PerformanceDiagnostics.Measure("queue.load")) queue.LoadAsync().GetAwaiter().GetResult();
+        using (PerformanceDiagnostics.Measure("queue.load"))
+        {
+            if (migrated || migrationError is not null)
+                queue.LoadAsync().GetAwaiter().GetResult();
+            else
+                queue.ApplyLoadedQueue(loadedQueue);
+        }
         logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Load,
             queue.LoadFailed ? DiagnosticOutcome.Failed : DiagnosticOutcome.Completed,
             queue.LoadFailed ? DiagnosticLevel.Warn : DiagnosticLevel.Info,
-            DurationMs: stageClock.ElapsedMilliseconds, Counts: new(Items: queue.Count)));
+            DurationMs: queueReadMs + stageClock.ElapsedMilliseconds, Counts: new(Items: queue.Count)));
+        if (migrationError is not null)
+            storageSafety.Report(migrationError, persistence: true);
         if (live.LoadFailed)
             storageSafety.Report(new IOException("LIVE storage could not be loaded; preserve original data before recovery."), persistence: true);
         if (history.LoadFailed)
