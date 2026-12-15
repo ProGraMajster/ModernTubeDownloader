@@ -214,6 +214,17 @@ if (arguments.Contains("--dump-single-json"))
     }
     var richPlaylist = Environment.GetEnvironmentVariable("MTD_FAKE_PLAYLIST_VISUAL") == "1";
     var checkUrl = arguments.LastOrDefault() ?? string.Empty;
+    if (checkUrl == "https://example.test/3g/no-formats")
+    {
+        if (arguments.LastOrDefault(value => value is "--ignore-no-formats-error" or "--no-ignore-no-formats-error")
+            != "--ignore-no-formats-error")
+        {
+            Console.Error.WriteLine("ERROR: No video formats found!");
+            return 1;
+        }
+        Console.WriteLine("""{"id":"3g","title":"Metadata-only fixture","uploader":"Fixture channel","duration":52,"formats":[]}""");
+        return 0;
+    }
     if (checkUrl.StartsWith("https://example.test/source/unavailable", StringComparison.Ordinal))
     {
         Console.Error.WriteLine("ERROR: Video unavailable");

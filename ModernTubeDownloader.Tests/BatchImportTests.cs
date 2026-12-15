@@ -51,6 +51,34 @@ public sealed partial class BatchImportTests(ITestOutputHelper output)
     };
 
     [Fact]
+    [Trait("Fixture", "Stage3G")]
+    public async Task MetadataOnlyBatchRowCanBeInspectedAndReanalyzedBeforeAdmission()
+    {
+        await using var fixture = new Fixture();
+        var formatsArrived = false;
+        using var service = fixture.Service((url, _) =>
+        {
+            var value = Metadata(url);
+            if (!formatsArrived && url.EndsWith("/empty", StringComparison.Ordinal))
+            {
+                value.Formats.Clear();
+                value.MetadataOnly = true;
+            }
+            return Task.FromResult(new SourceCheckResult(url, value, null, null));
+        });
+        var session = await service.ImportTextAsync("https://example.test/empty\nhttps://example.test/ready", "360", PreferredVideoContainer.Mp4);
+        await service.SetDestinationAsync(session, fixture.Root, "metadata", false);
+        await service.StartAsync(session);
+        var empty = Assert.Single(session.Snapshot(), row => row.Status == BatchEntryStatus.MetadataOnly);
+        Assert.True((await service.MetadataAsync(session, empty.Id))!.MetadataOnly);
+        Assert.Equal(0, await service.AddReadyAsync(session, new HashSet<Guid> { empty.Id }));
+        Assert.Empty(fixture.Queue.Snapshot());
+        formatsArrived = true;
+        await service.StartAsync(session, new HashSet<Guid> { empty.Id });
+        Assert.Equal(2, await service.AddReadyAsync(session));
+    }
+
+    [Fact]
     public async Task InvalidBatchOptionsAreRejectedBeforeRecordingAnAdmissionIntent()
     {
         await using var f = new Fixture();

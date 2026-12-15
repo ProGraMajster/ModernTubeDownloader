@@ -42,6 +42,7 @@ public sealed class Stage3FProcessTests
     [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataWriteStarted", false)]
     [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataReady", false)]
     [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataCommitted", false)]
+    [InlineData("PlaylistMetadataRenamed", "playlist-metadata", false)]
     [Trait("Fixture", "Stage3FProcess")]
     public async Task RealProcessDeathUsesDurableDownloadFacts(string checkpoint, string scenario, bool archive)
     {
@@ -51,6 +52,7 @@ public sealed class Stage3FProcessTests
         var worker = scenario == "worker";
         var keep = scenario is "keep" or "missing-original" or "keep-collision";
         var audioOnly = scenario == "audio-only";
+        var playlistMetadata = scenario == "playlist-metadata";
         const string lostMetadataScenario = "lost-queue-metadata";
         var lostMetadata = scenario.StartsWith(lostMetadataScenario, StringComparison.Ordinal);
         var metadataPoint = lostMetadata && scenario.Length > lostMetadataScenario.Length
@@ -122,6 +124,17 @@ public sealed class Stage3FProcessTests
             PreferredVideoContainer.Auto, media: media, hasExplicitMedia: true);
         item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, settings.Current.LegacyArguments);
         if (lostMetadata) item.RawMetadataJson = Stage3F5QueueTests.Payload('a');
+        PlaylistMetadataPublication.Plan? playlistPlan = null;
+        if (playlistMetadata)
+        {
+            var list = new PlaylistMetadata("list", "Fixture list", "Fixture", origin + "/origin.html", null, [])
+                { Description = "A description for the playlist." };
+            playlistPlan = PlaylistMetadataPublication.Preview(list, [item],
+                new(Metadata: true, Description: true, PlaylistMetafiles: true), settings.Current)!;
+            using var thumbnails = new ThumbnailCacheService(paths, new NullAppLogger());
+            await new PlaylistMetadataPublication(paths, null).PrepareAsync(playlistPlan, list, [item], thumbnails, token);
+            await File.WriteAllTextAsync(Path.Combine(output, playlistPlan.BaseName + ".json"), "foreign file", token);
+        }
         await new QueuePersistenceService(paths, new NullAppLogger()).SaveAsync([item], token);
         await File.WriteAllTextAsync(Path.Combine(directory, "fixture.json"),
             JsonSerializer.Serialize(new Stage3FProcessHost.Request(item.Id, point)), token);
@@ -133,6 +146,12 @@ public sealed class Stage3FProcessTests
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var killed = await Run("cut", pipe);
         var seenBefore = requests.Count;
+        if (playlistPlan is not null)
+        {
+            Assert.True(File.Exists(Path.Combine(output, "one.mp4")));
+            Assert.True(File.Exists(Path.Combine(output, playlistPlan.BaseName + " (2).description")));
+            Assert.False(File.Exists(Path.Combine(output, playlistPlan.BaseName + " (2).json")));
+        }
         int? metadataCutPid = null;
         if (metadataPoint is { } cut)
         {
@@ -242,8 +261,18 @@ public sealed class Stage3FProcessTests
                 Assert.Equal(new("html5mediaembed", "origin-1"), entry.Identity);
                 if (point == DownloadRecoveryPoint.ArchiveSaved) Assert.Equal(Assert.Single(observed.Archive), entry);
             }
-            Assert.Equal(scenario == "keep-collision" ? 3 : point == DownloadRecoveryPoint.CompanionPublished || audioOnly ? 2 : 1,
+            Assert.Equal(playlistMetadata ? 4 : scenario == "keep-collision" ? 3 : point == DownloadRecoveryPoint.CompanionPublished || audioOnly ? 2 : 1,
                 Directory.GetFiles(output).Length);
+            if (playlistPlan is not null)
+            {
+                Assert.Equal("foreign file", await File.ReadAllTextAsync(Path.Combine(output, playlistPlan.BaseName + ".json"), token));
+                Assert.Equal("A description for the playlist.", await File.ReadAllTextAsync(
+                    Path.Combine(output, playlistPlan.BaseName + " (2).description"), token));
+                using var playlistOutput = JsonDocument.Parse(await File.ReadAllTextAsync(
+                    Path.Combine(output, playlistPlan.BaseName + " (2).json"), token));
+                Assert.Equal(item.VideoId, playlistOutput.RootElement.GetProperty("entries")[0].GetProperty("id").GetString());
+                Assert.Single(playlistOutput.RootElement.GetProperty("entries").EnumerateArray());
+            }
             if (audioOnly || scenario == "keep-collision")
                 Assert.Equal("Existed before this job.", await File.ReadAllTextAsync(previousOriginal, token));
             if (keep || audioOnly)

@@ -503,6 +503,50 @@ public sealed class DownloadsDashboardPresentationTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Fixture", "Stage3G")]
+    public async Task MetadataOnlyAnalysisKeepsDetailsAndRetryButCannotAdd(bool dashboard)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mtd-3g-metadata-ui-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var services = await CreateServicesAsync(directory);
+            using (var host = ModernFormsTestHost.Create())
+            {
+                services.Appearance.Initialize();
+                var view = new DownloadsView(services, useDashboard: dashboard);
+                host.Show(view, 1240, 900);
+                view.SetDashboard(dashboard);
+                const string url = "https://example.test/3g/no-formats";
+#pragma warning disable xUnit1031 // Keep the TestHost on its owner thread during each analysis.
+                view.AcceptDesktopUrlAsync(url).GetAwaiter().GetResult();
+                Assert.False(Find<Button>(view, "DetailsButton").Visible);
+                services.Settings.Current.AllowMetadataOnlyAnalysis = true;
+                view.AcceptDesktopUrlAsync(url).GetAwaiter().GetResult();
+                host.ProcessPendingWork();
+                Assert.True(Find<Button>(view, "DetailsButton").Enabled);
+                Assert.True(Find<Button>(view, "AnalyzeButton").Enabled);
+                var add = Find<Button>(view, "AddToQueueButton");
+                Assert.False(add.Visible);
+                add.PerformClick();
+                Assert.Empty(services.Queue.Snapshot());
+                Assert.Empty(services.History.Snapshot());
+                view.AcceptDesktopUrlAsync("https://example.test/watch/sample-ready").GetAwaiter().GetResult();
+                host.ProcessPendingWork();
+                Assert.True(add.Enabled && add.Visible);
+#pragma warning restore xUnit1031
+            }
+            await services.ShutdownAsync();
+        }
+        finally
+        {
+            AppearancePresentation.Current = new();
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static T Find<T>(Control root, string id) where T : Control
     {
         if (root.AccessibleAutomationId == id) return (T)root;

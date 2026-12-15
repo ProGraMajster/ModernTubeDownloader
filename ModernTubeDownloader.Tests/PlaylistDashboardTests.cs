@@ -33,8 +33,13 @@ public sealed class PlaylistDashboardTests
             host.Show(row, 960, 160);
             var old = new DownloadQueueItem { Title = "Old", Status = DownloadStatus.Completed, ProgressPercent = 100, ThumbnailUrl = imageUrl };
             var current = new DownloadQueueItem { Title = "Current", Status = DownloadStatus.Failed, ProgressPercent = 17 };
-            row.UpdateItem(old, true); host.ProcessPendingWork();
+            row.UpdateItem(old, true);
             var preview = row.Controls.OfType<PictureBox>().First();
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                host.ProcessPendingWork();
+                return preview.Image is SkiaSharp.SKBitmap;
+            }, TimeSpan.FromSeconds(4)), "The old row's thumbnail never reached the test dispatcher.");
             Assert.IsType<SkiaSharp.SKBitmap>(preview.Image);
             Assert.NotSame(cached, preview.Image);
             Assert.Equal(cached.GetPixel(0, 0), ((SkiaSharp.SKBitmap)preview.Image).GetPixel(0, 0));
