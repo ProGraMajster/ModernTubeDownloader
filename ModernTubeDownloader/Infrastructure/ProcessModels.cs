@@ -11,6 +11,7 @@ public sealed record ProcessRunRequest(
 {
     internal int? CaptureCharactersPerStream { get; init; }
     internal bool StopOnCaptureLimit { get; init; }
+    internal Action? Started { get; init; }
     internal ProcessOutputMode? OutputMode { get; init; }
     internal string? SearchPathPrefix { get; init; }
     internal IReadOnlyDictionary<string, string>? EnvironmentOverrides { get; init; }

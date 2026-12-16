@@ -27,6 +27,8 @@ public static partial class DownloadFailureClassifier
     public static DownloadFailure Classify(Exception error, DownloadStatus stage = DownloadStatus.Waiting,
         bool isLiveCapture = false)
     {
+        if (error is PlaylistJoinException join)
+            return new(DownloadFailureCategory.Unsupported, null, false, join.Message, join.Details ?? join.Message, null);
         if (error is QueueMetadataUnavailableException) return new(DownloadFailureCategory.Disk, null, false,
             QueueMetadataUnavailableException.MessageKey, "Saved queue metadata could not be verified.", null);
         if (error is InvalidDataException && error.Message == "Discovery.Identity")

@@ -34,6 +34,7 @@ public sealed class DownloadJobExecutor(
     private readonly IQueuePersistence queuePersistence = queuePersistence ?? new QueuePersistenceService(paths, logger);
     private readonly PlaylistMetadataPublication playlistPublications = new(paths, storage);
     private readonly LocalVideoComments comments = new(readComments ?? ytDlpRunner.ReadLocalCommentsAsync);
+    internal PlaylistJoinService? PlaylistJoin { get; set; }
 
     internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
     {
@@ -58,12 +59,18 @@ public sealed class DownloadJobExecutor(
         CancellationToken cancellationToken)
     {
         storage?.ThrowIfBlocked();
+        if (item.PlaylistJoin is not null)
+        {
+            await (PlaylistJoin ?? throw new PlaylistJoinException("Join.Invalid"))
+                .ExecuteAsync(item, update, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         var publisher = new DownloadArtifactPublisher(paths, storage);
         var saved = item.YtDlpOptionSnapshot ?? default;
         var mediaJournal = saved.ValueKind == JsonValueKind.Object &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
             schema.TryGetInt32(out var version) && version is >= 4 and <= YtDlpJobOptions.CurrentSchema;
-        if ((mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue) &&
+        if ((mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin) &&
             await publisher.ResumeAsync(item, cancellationToken, mediaJournal &&
                 saved.TryGetProperty("media", out var mediaSnapshot) && mediaSnapshot.ValueKind == JsonValueKind.Object &&
                 mediaSnapshot.TryGetProperty("keepVideo", out var originalChoice) && originalChoice.ValueKind == JsonValueKind.True)
@@ -125,6 +132,15 @@ public sealed class DownloadJobExecutor(
         {
             preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             LocalVodSearch.RequireYoutubeIdentity(expectedYoutubeId, item.SourceUrl, preflightMetadata);
+            MediaAvailabilityPolicy.EnsureDownloadable(preflightMetadata);
+        }
+        if (item.VerifyForPlaylistJoin)
+        {
+            preflightMetadata ??= await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
+            if (preflightMetadata.Id != item.VideoId || preflightMetadata.MediaType is "playlist" or "multi_video" ||
+                !YtDlpMetadataService.TryValidateSourceUrl(preflightMetadata.WebpageUrl, out var actual, out _) ||
+                !YtDlpMetadataService.TryValidateSourceUrl(item.SourceUrl, out var approved, out _) || approved != actual)
+                throw new PlaylistJoinException("Join.Changed", item.PlaylistIndex);
             MediaAvailabilityPolicy.EnsureDownloadable(preflightMetadata);
         }
         if (selection is null)
@@ -427,7 +443,7 @@ public sealed class DownloadJobExecutor(
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
-            var usesJournal = item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue ||
+            var usesJournal = item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
                 partial && optionSnapshot is { SchemaVersion: >= 6 and <= YtDlpJobOptions.CurrentSchema };
@@ -570,6 +586,13 @@ public sealed class DownloadJobExecutor(
         {
             try
             {
+                string? primaryHash = null;
+                if (!partial && artifacts is null && item.PlaylistImportId.HasValue &&
+                    Path.GetExtension(finalPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { primaryHash = (await DownloadArtifactPublisher.InspectAsync(finalPath, CancellationToken.None).ConfigureAwait(false)).Hash; }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                }
                 await history.AddAsync(new DownloadHistoryEntry(
                     item.Id,
                     item.Title,
@@ -587,7 +610,8 @@ public sealed class DownloadJobExecutor(
                     item.PlaylistIndex,
                     requestedRange, DurationSeconds: finalDuration, WasPartial: partial,
                     FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger))
-                { Artifacts = artifacts is null ? null : [.. artifacts] }, CancellationToken.None).ConfigureAwait(false);
+                { Artifacts = artifacts is null ? null : [.. artifacts], PlaylistImportId = item.PlaylistImportId, FileSha256 = primaryHash },
+                    CancellationToken.None).ConfigureAwait(false);
                 DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HistorySaved);
             }
             catch (Exception ex)

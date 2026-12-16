@@ -124,10 +124,10 @@ internal sealed partial class HistoryEntryCard : UserControl
             .FirstOrDefault(item => string.Equals(item.DisplayName, entry.Quality, StringComparison.OrdinalIgnoreCase))?.Id;
         var quality = qualityId is not null ? text[$"Quality.{qualityId}"] : entry.Quality;
         var appearance = AppearancePresentation.Current.History;
-        facts.Text = string.Join("  •  ", new[] { entry.Channel, appearance.ShowSource ? SourcePresentation.Host(entry.SourceUrl) : null, appearance.ShowQuality ? quality : null,
+        facts.Text = string.Join("  •  ", new[] { entry.IsPlaylistJoin ? text["Status.Concatenated"] : entry.Channel, appearance.ShowSource ? SourcePresentation.Host(entry.SourceUrl) : null, appearance.ShowQuality ? quality : null,
             appearance.ShowContainer ? System.IO.Path.GetExtension(entry.FinalPath).TrimStart('.').ToUpperInvariant() : null, appearance.ShowDate ? text.Get("History.CompletedAt", entry.CompletedAt.ToLocalTime().ToString("g", text.Culture)) : null }.Where(value => !string.IsNullOrEmpty(value))) +
             (entry.WasLiveRecording ? $"  •  LIVE{(entry.WasPartial ? " • " + text["Live.State.Partial"] : string.Empty)}" : string.Empty) +
-            (string.IsNullOrWhiteSpace(entry.PlaylistTitle) ? string.Empty : $"  •  {text.Get("Queue.PlaylistPart", entry.PlaylistTitle)}");
+            (entry.IsPlaylistJoin || string.IsNullOrWhiteSpace(entry.PlaylistTitle) ? string.Empty : $"  •  {text.Get("Queue.PlaylistPart", entry.PlaylistTitle)}");
         path.Text = text.Get("History.Path", entry.FinalPath);
     }
 

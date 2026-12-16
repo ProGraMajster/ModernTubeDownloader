@@ -384,7 +384,7 @@ internal sealed partial class HistoryEntryCard
             cells[i].Visible = !compact; cells[i].AutoEllipsis = true;
         }
         historySource.SetBounds(0, (cells[0].Height - 16) / 2, 16, 16); historySource.Visible = !compact;
-        var completed = entry.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase);
+        var completed = entry.IsPlaylistJoin || entry.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase);
         var statusColor = entry.WasPartial ? AppThemeTokens.Warning : completed ? AppThemeTokens.Success : AppThemeTokens.Error;
         AppUi.BindForeground(cells[5], statusColor);
         if (compact)

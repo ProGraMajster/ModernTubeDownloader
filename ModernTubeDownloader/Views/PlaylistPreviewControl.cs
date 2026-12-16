@@ -33,6 +33,7 @@ internal sealed class PlaylistPreviewControl : UserControl
     private readonly Button nextPage;
     private readonly Label pageText;
     private readonly Button addSelected;
+    private readonly Button join = new DashboardButton { AccessibleAutomationId = "PlaylistJoin" };
     private readonly Button advancedOptions;
     private readonly Button checkSelected = new DashboardButton { AccessibleAutomationId = "PlaylistCheckSelected" };
     private readonly Button checkNext = new DashboardButton { AccessibleAutomationId = "PlaylistCheckNext" };
@@ -137,12 +138,14 @@ internal sealed class PlaylistPreviewControl : UserControl
         addSelected = new Button { AccessibleAutomationId = "PlaylistAddSelectedButton" };
         AppUi.Primary(addSelected);
         addSelected.Click += (_, _) => AddRequested?.Invoke(this, EventArgs.Empty);
+        AppUi.Secondary(join);
+        join.Click += (_, _) => JoinRequested?.Invoke(this, EventArgs.Empty);
         advancedOptions = new Button { AccessibleAutomationId = "PlaylistAdvancedOptionsButton" };
         AppUi.Secondary(advancedOptions);
         advancedOptions.Click += (_, _) => AdvancedOptionsRequested?.Invoke(this, EventArgs.Empty);
         Controls.AddRange([title, facts, selectedCount, selectAll, clearSelection, qualityLabel, quality,
             containerLabel, container, rangeEditor, rangeHint, feedback, entries,
-            previousPage, nextPage, pageText, advancedOptions, addSelected, closePreview, checkSelected, checkNext, cancelCheck, checkStatus]);
+            previousPage, nextPage, pageText, advancedOptions, addSelected, closePreview, checkSelected, checkNext, cancelCheck, checkStatus, join]);
         AppUi.Secondary(previewOptions); AppUi.Secondary(collapseEntries);
         previewOptions.Click += (_, _) => { optionsExpanded = !optionsExpanded; LayoutControls(); };
         collapseEntries.Click += (_, _) => { entriesCollapsed = !entriesCollapsed; LayoutControls(); };
@@ -177,6 +180,8 @@ internal sealed class PlaylistPreviewControl : UserControl
         ApplyLocalization();
     }
     public event EventHandler? AddRequested;
+    internal event EventHandler? JoinRequested;
+    internal SelectionDisposition? ScopeAt(int ordinal) => scopeResult?.Outcomes[ordinal];
     public event EventHandler? AdvancedOptionsRequested;
     public PlaylistSelection? Selection => selection;
     public QualityPreset SelectedPreset => quality.SelectedItem is LocalizedOption<QualityPreset> option ? option.Value : QualityPreset.All[0];
@@ -326,6 +331,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         if (dashboard) selectedCount.Text += " · " + text[$"Quality.{SelectedPreset.Id}"] + " · " + text[$"Container.{SelectedContainer}"];
         var admissible = selection.SelectedOrdinals.Count(selection.CanAdmit);
         addSelected.Enabled = !scopeBusy && checking is null && (scope is null ? admissible > 0 : scopeResult?.Accepted.Count > 0);
+        join.Enabled = !scopeBusy && checking is null && selection.SelectedCount > 0;
         checkSelected.Enabled = checking is null && selection.SelectedCount > 0;
         checkNext.Enabled = checking is null && selection.NextCheckBatch().Length > 0;
         cancelCheck.Enabled = checking is not null;
@@ -481,6 +487,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         previousPage.Text = text["Playlist.PreviousPage"];
         nextPage.Text = text["Playlist.NextPage"];
         addSelected.Text = text["Playlist.AddSelected"];
+        join.Text = text["Join.Action"];
         advancedOptions.Text = text["Advanced.MoreOptions"];
         checkSelected.Text = text["Discovery.CheckSelected"];
         checkNext.Text = text["Discovery.CheckNext"];
@@ -547,6 +554,12 @@ internal sealed class PlaylistPreviewControl : UserControl
                 Math.Max(90, Height - (rangeEditor.IsCustom ? 285 : 265)));
         }
         rangeHint.Visible = rangeEditor.IsCustom;
+        join.Visible = selection is { IsSearch: false, Playlist.IsMultiVideo: false } && JoinRequested is not null;
+        if (join.Visible)
+        {
+            join.SetBounds(20, entries.Top, Math.Min(260, width - 40), 30);
+            entries.SetBounds(entries.Left, entries.Top + 35, entries.Width, Math.Max(55, entries.Height - 35));
+        }
         foreach (var control in new Control[] { checkSelected, checkNext, cancelCheck, checkStatus }) control.Visible = HasChecks;
         if (HasChecks)
         {
@@ -606,7 +619,10 @@ internal sealed class PlaylistPreviewControl : UserControl
             if (x > inset && x + width > w - inset) { x = inset; y += T(34) + 6; }
             button.SetBounds(x, y, width, T(34)); x = button.Right + 8;
         }
-        Action(addSelected); Action(previewOptions); Action(collapseEntries);
+        join.Visible = selection is { IsSearch: false, Playlist.IsMultiVideo: false } && JoinRequested is not null;
+        Action(addSelected);
+        if (join.Visible) Action(join);
+        Action(previewOptions); Action(collapseEntries);
         y += T(34) + 8;
         foreach (var control in new Control[] { qualityLabel, quality, containerLabel, container, rangeEditor, advancedOptions }) control.Visible = optionsExpanded;
         rangeHint.Visible = optionsExpanded && rangeEditor.IsCustom;

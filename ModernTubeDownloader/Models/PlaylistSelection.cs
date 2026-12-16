@@ -25,6 +25,7 @@ public sealed class PlaylistSelection
     }
 
     public PlaylistMetadata Playlist { get; }
+    internal Guid ImportId { get; } = Guid.NewGuid();
     internal bool RequiresChecks { get; }
     internal bool IsSearch { get; }
     internal bool IsChecking => Volatile.Read(ref checking) != 0;
@@ -167,6 +168,7 @@ public sealed class PlaylistSelection
                 PlaylistId = IsSearch ? null : string.IsNullOrWhiteSpace(Playlist.Id) ? Playlist.SourceUrl : Playlist.Id,
                 PlaylistTitle = IsSearch ? null : Playlist.Title,
                 PlaylistIndex = IsSearch ? null : pair.entry.PlaylistIndex,
+                PlaylistImportId = IsSearch || Playlist.IsMultiVideo ? null : ImportId,
                 SelectionScopeId = scopeId, SelectionErrorLimit = errorLimit, SelectionStopOnArchive = stopOnArchive
                 // Flat playlist entries have no formats. The existing FormatSelector runs
                 // after each entry is fully analyzed by the ordinary queue worker.

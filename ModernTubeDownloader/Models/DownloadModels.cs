@@ -48,6 +48,12 @@ public sealed class DownloadQueueItem
     public string? PlaylistId { get; set; }
     public string? PlaylistTitle { get; set; }
     public int? PlaylistIndex { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PlaylistImportId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PlaylistJoinPlan? PlaylistJoin { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool VerifyForPlaylistJoin { get; set; }
     public string? ExpectedYoutubeMediaId { get; set; }
     public Guid? PlaylistPublicationId { get; set; }
     public Guid? SelectionScopeId { get; set; }
@@ -191,6 +197,10 @@ public sealed record DownloadHistoryEntry(
     long? FileSizeBytes = null)
 {
     public string? FileSha256 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PlaylistImportId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsPlaylistJoin { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public System.Collections.Immutable.ImmutableArray<DownloadArtifact>? Artifacts { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

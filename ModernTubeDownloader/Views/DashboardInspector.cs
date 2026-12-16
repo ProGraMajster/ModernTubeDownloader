@@ -133,13 +133,15 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         historyMode = false;
         fields.SingleLineValues = true; // Full values remain in each native tooltip.
         fields.InsetValues = true;
-        var changed = queueId != item.Id || queued != (item.Status == DownloadStatus.Queued);
+        var editable = item.Status == DownloadStatus.Queued && item.PlaylistJoin is null && !item.VerifyForPlaylistJoin;
+        var changed = queueId != item.Id || queued != editable;
         var payloadChanged = changed || !ReferenceEquals(shownPayload, item.MetadataContent);
-        queueId = item.Id; queued = item.Status == DownloadStatus.Queued; options.Visible = true;
+        queueId = item.Id; queued = editable; options.Visible = item.PlaylistJoin is null;
         Present(item.Title, item.Channel, item.SourceUrl, item.ThumbnailUrl, item.FinalFile);
         playlistContext.Text = string.IsNullOrWhiteSpace(item.PlaylistTitle) ? "" : services.Localization.Get("Queue.PlaylistPart", item.PlaylistTitle) +
             (item.PlaylistIndex is { } ordinal ? $" · #{ordinal}" : "");
-        folderPath = item.FinalFile is { Length: > 0 } finalFile ? System.IO.Path.GetDirectoryName(finalFile) : services.Settings.Current.FinalOutputDirectory;
+        folderPath = item.FinalFile is { Length: > 0 } finalFile ? System.IO.Path.GetDirectoryName(finalFile) :
+            item.PlaylistJoin?.Directory ?? services.Settings.Current.FinalOutputDirectory;
         openFolder.Enabled = Directory.Exists(folderPath);
         imageDuration.Text = DashboardStyle.Duration(item.DurationSeconds);
         var t = services.Localization;
@@ -239,14 +241,14 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         Present(entry.Title, entry.Channel, entry.SourceUrl, entry.ThumbnailUrl, entry.FinalPath);
         imageDuration.Text = entry.DurationSeconds is { } seconds ? DashboardStyle.Duration(seconds) : "";
         var t = services.Localization;
-        factText = entry.Status + "\n\n" + entry.CompletedAt.ToLocalTime().ToString("g", t.Culture) + "\n\n" +
+        factText = t["Status." + entry.Status] + "\n\n" + entry.CompletedAt.ToLocalTime().ToString("g", t.Culture) + "\n\n" +
             SourcePresentation.Host(entry.SourceUrl) + " · " + entry.Quality + "\n\n" + entry.FinalPath +
             (entry.RecordedDuration is { } duration ? "\n\n" + duration : "");
         fields.SetRows((t["Dashboard.Source"], SourcePresentation.Host(entry.SourceUrl)), (t["Dashboard.AddedAt"], entry.CompletedAt.ToLocalTime().ToString("g", t.Culture)),
             (t["Dashboard.Duration"], entry.DurationSeconds is { } durationSeconds ? DashboardStyle.Duration(durationSeconds) : "—"),
             (t["Downloads.Container"], System.IO.Path.GetExtension(entry.FinalPath).TrimStart('.').ToUpperInvariant()),
             (t["Downloads.Quality"], entry.Quality), (t["Dashboard.Size"], entry.FileSizeBytes is { } size ? DashboardStyle.Bytes(size) : "—"));
-        var completed = entry.Status == "Completed" && !entry.WasPartial;
+        var completed = (entry.IsPlaylistJoin || entry.Status == "Completed") && !entry.WasPartial;
         PresentRecordDetails("Status." + (entry.WasPartial ? "Partial" : entry.Status), completed ? AppThemeTokens.Success : entry.WasPartial ? AppThemeTokens.Warning : AppThemeTokens.Error,
             completed ? AppIconKind.Check : AppIconKind.Info, entry.FinalPath);
         RefreshText(); LayoutInspector();
@@ -320,7 +322,8 @@ internal sealed partial class DashboardInspector : AppScrollPanel
                 : null;
             services.Queue.Update(id, item =>
             {
-                if (item.Status != DownloadStatus.Queued) throw new InvalidOperationException("Queue item is active.");
+                if (item.Status != DownloadStatus.Queued || item.PlaylistJoin is not null || item.VerifyForPlaylistJoin)
+                    throw new InvalidOperationException("Queue item options are fixed.");
                 item.QualityPresetId = q.Value.Id; item.PreferredVideoContainer = c.Value; item.SelectedFormats = formats;
                 item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = effectiveSponsor?.Copy() ?? new();
                 item.YtDlpOptionSnapshot = snapshot;

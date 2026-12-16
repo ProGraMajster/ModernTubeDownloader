@@ -246,6 +246,7 @@ internal sealed partial class DownloadsView : UserControl
 
         playlistPreview = new PlaylistPreviewControl(text, services.Thumbnails, services.Metadata.CheckPlaylistEntryAsync) { Visible = false };
         playlistPreview.AddRequested += PlaylistAddRequested;
+        playlistPreview.JoinRequested += PlaylistJoinRequested;
         playlistPreview.DashboardLayoutChanged += (_, _) => UpdateLayout();
         playlistPreview.CloseRequested += (_, _) => ClearAnalyzedPreview();
         playlistPreview.AdvancedOptionsRequested += AdvancedClicked;
@@ -1605,7 +1606,10 @@ internal sealed partial class DownloadsView : UserControl
             case QueueItemAction.Retry: services.Queue.Retry(e.ItemId); break;
             case QueueItemAction.RetryCommentExport: await RetryCommentExportAsync(e.ItemId); break;
             case QueueItemAction.Details: await ShowQueueDetailsAsync(e.ItemId); break;
-            case QueueItemAction.Cancel: services.Processor.CancelActive(e.ItemId); break;
+            case QueueItemAction.JoinCompleted: await OpenCompletedJoinAsync(e.ItemId); break;
+            case QueueItemAction.Cancel:
+                if (!services.Queue.CancelWaitingPlaylistJoin(e.ItemId)) services.Processor.CancelActive(e.ItemId);
+                break;
 
             case QueueItemAction.OpenFile: ShellService.OpenFile(services.Queue.Find(e.ItemId)?.FinalFile); break;
             case QueueItemAction.OpenFolder: ShellService.OpenFolderForFile(services.Queue.Find(e.ItemId)?.FinalFile); break;
@@ -1642,6 +1646,11 @@ internal sealed partial class DownloadsView : UserControl
         var owner = FindForm();
         if (item is null || owner is null)
             return;
+        if (item.PlaylistJoin is not null)
+        {
+            await ShowSavedJoinAsync(item, owner);
+            return;
+        }
 
         if (item is { Status: DownloadStatus.Failed, LiveSession: null })
         {
@@ -1818,6 +1827,7 @@ internal sealed partial class DownloadsView : UserControl
             services.Tools.Changed -= ToolStatusChanged;
             text.LanguageChanged -= LanguageChanged;
             playlistPreview.AddRequested -= PlaylistAddRequested;
+            playlistPreview.JoinRequested -= PlaylistJoinRequested;
             playlistPreview.AdvancedOptionsRequested -= AdvancedClicked;
             SizeChanged -= ViewSizeChanged;
             VisibleChanged -= ViewVisibleChanged;

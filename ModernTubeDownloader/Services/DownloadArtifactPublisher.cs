@@ -238,7 +238,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
             throw new InvalidDataException("OutputOptions.InvalidArtifact");
     }
 
-    private static async Task<(long Bytes, string Hash)> InspectAsync(string path, CancellationToken token)
+    internal static async Task<(long Bytes, string Hash)> InspectAsync(string path, CancellationToken token)
     {
         if (OrganizerPathSafety.CheckAncestors(path) is not { } attributes || (attributes & FileAttributes.Directory) != 0)
             throw new FileNotFoundException("OutputOptions.InvalidArtifact");

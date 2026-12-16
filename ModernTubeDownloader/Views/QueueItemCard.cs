@@ -23,7 +23,8 @@ internal enum QueueItemAction
     Details,
     Cancel,
     OpenFile,
-    OpenFolder
+    OpenFolder,
+    JoinCompleted
 }
 
 internal sealed class QueueItemActionEventArgs(Guid itemId, QueueItemAction action) : EventArgs
@@ -280,8 +281,10 @@ internal sealed partial class QueueItemCard : UserControl
         switch (item.Status)
         {
             case DownloadStatus.Queued:
-                SetAction(primaryAction, text["Common.Remove"], QueueItemAction.Remove);
-                SetAction(secondaryAction, text["Queue.MoveUp"], QueueItemAction.MoveUp);
+                SetAction(primaryAction, text[item.PlaylistJoin is null ? "Common.Remove" : "Common.Cancel"],
+                    item.PlaylistJoin is null ? QueueItemAction.Remove : QueueItemAction.Cancel);
+                SetAction(secondaryAction, text[item.PlaylistJoin is null ? "Queue.MoveUp" : "Join.Plan"],
+                    item.PlaylistJoin is null ? QueueItemAction.MoveUp : QueueItemAction.Details);
                 break;
             case DownloadStatus.Waiting:
             case DownloadStatus.DownloadingVideo:
@@ -319,6 +322,9 @@ internal sealed partial class QueueItemCard : UserControl
         actionsMenu.Items.Clear();
         AddMenuItem(text["Common.Select"], QueueItemAction.Select);
         actionsMenu.Items.Add(new MenuSeparatorItem());
+        if (item.PlaylistJoin is not null) AddMenuItem(text["Join.Plan"], QueueItemAction.Details);
+        else if (item.Status == DownloadStatus.Completed && item.PlaylistImportId.HasValue)
+            AddMenuItem(text["Join.Action"], QueueItemAction.JoinCompleted);
         if (item.Status == DownloadStatus.Queued)
         {
             AddMenuItem(text["Queue.MoveFirst"], QueueItemAction.MoveFirst);
@@ -326,7 +332,8 @@ internal sealed partial class QueueItemCard : UserControl
             AddMenuItem(text["Queue.MoveDown"], QueueItemAction.MoveDown);
             AddMenuItem(text["Queue.MoveLast"], QueueItemAction.MoveLast);
             actionsMenu.Items.Add(new MenuSeparatorItem());
-            AddMenuItem(text["Common.Remove"], QueueItemAction.Remove);
+            AddMenuItem(text[item.PlaylistJoin is null ? "Common.Remove" : "Common.Cancel"],
+                item.PlaylistJoin is null ? QueueItemAction.Remove : QueueItemAction.Cancel);
         }
         else if (item.Status is DownloadStatus.Waiting or DownloadStatus.DownloadingVideo or
                  DownloadStatus.DownloadingAudio or DownloadStatus.Merging or DownloadStatus.Finalizing)
@@ -336,7 +343,7 @@ internal sealed partial class QueueItemCard : UserControl
         else if (item.Status is DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Interrupted or DownloadStatus.Partial)
         {
             AddMenuItem(text["Common.Retry"], QueueItemAction.Retry);
-            AddMenuItem(text["Common.Details"], QueueItemAction.Details);
+            if (item.PlaylistJoin is null) AddMenuItem(text["Common.Details"], QueueItemAction.Details);
             if (item.FinalFile is not null)
             {
                 AddMenuItem(text["Common.OpenFile"], QueueItemAction.OpenFile);

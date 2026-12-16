@@ -54,6 +54,7 @@ public sealed class AppServices : IDisposable
     public DownloadQueueService Queue { get; }
     public QueueProcessor Processor { get; }
     internal DownloadJobExecutor VODExecutor { get; private set; } = null!;
+    internal PlaylistJoinService PlaylistJoin { get; private set; } = null!;
     public HistoryService History { get; }
     internal DownloadArchiveService Archives { get; }
     internal MediaVerificationService MediaVerification { get; private set; } = null!;
@@ -179,6 +180,8 @@ public sealed class AppServices : IDisposable
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
         var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail);
         var services = new AppServices(paths, logger, settings, localization, appearance, tools, metadata, queue, processor, history, thumbnails, httpClient);
+        services.PlaylistJoin = new(paths, settings, queue, history, tools, logger);
+        downloader.PlaylistJoin = services.PlaylistJoin;
         services.MediaVerification = new(history, settings, logger, (row, timeout, token) =>
             ffmpeg.VerifyFinalizedFileAsync(row.FinalPath, row.FileSizeBytes, row.DurationSeconds, timeout, token));
         services.DownloadPresets = new(paths);

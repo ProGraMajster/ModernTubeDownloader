@@ -229,7 +229,7 @@ public sealed class QueueProcessor : IDisposable
         {
             var workflow = YtDlpJobOptions.MediaForEditing(item)?.Workflow;
             var transfer = workflow?.Transfer;
-            var maxAttempts = settings.Current.RetryFailedDownloads && !YtDlpTransferPolicy.ControlsRetries(transfer) &&
+            var maxAttempts = item.PlaylistJoin is null && settings.Current.RetryFailedDownloads && !YtDlpTransferPolicy.ControlsRetries(transfer) &&
                 workflow?.Network?.ExtractorRetries is null
                 ? 1 + settings.Current.AdditionalRetryAttempts : 1;
             for (var attempt = 1; attempt <= maxAttempts; attempt++)

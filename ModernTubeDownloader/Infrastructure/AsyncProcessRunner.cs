@@ -87,6 +87,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
 
         try
         {
+            request.Started?.Invoke();
             await process.WaitForExitAsync().ConfigureAwait(false);
             activity.Tool?.Exited(stdoutTask, stderrTask);
             // A tool can exit while a descendant still owns its redirected

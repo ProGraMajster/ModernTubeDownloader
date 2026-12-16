@@ -35,6 +35,7 @@ public sealed record PlaylistMetadata(
     IReadOnlyList<PlaylistEntry> Entries)
 {
     public bool IsPartial { get; init; }
+    public bool IsMultiVideo { get; init; }
     public string? Description { get; init; }
     public int EntryCount => Entries.Count;
 
@@ -91,6 +92,7 @@ public sealed record PlaylistMetadata(
             Thumbnail(root), entries)
         {
             IsPartial = entriesElement.GetArrayLength() > maximumEntries || PositiveIndex(root, "playlist_count") > entries.Count,
+            IsMultiVideo = String(root, "_type") == "multi_video",
             Description = String(root, "description")
         };
     }

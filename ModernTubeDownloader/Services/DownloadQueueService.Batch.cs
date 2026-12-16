@@ -54,6 +54,10 @@ public sealed partial class DownloadQueueService
                 item.SelectionScopeId is { } scope && activeScopes.Contains(scope)) return false;
             if (nextInGroup is not null && item.SelectionScopeId is { } group && item.SelectionSequence is { } sequence &&
                 nextInGroup[group] != sequence) return false;
+            if (item.PlaylistJoin is { Parts.IsDefault: false } join && join.Parts.Any(part =>
+                items.Any(source => source.Id == part.JobId && (admissionOwners.Contains(source.Id) ||
+                    source.Status is DownloadStatus.Queued or DownloadStatus.Interrupted || IsActive(source.Status)))))
+                return false;
             if (item.ScheduledStart is not { } schedule || schedule.DueUtc <= utcNow) return true;
             if (nextScheduled is null || schedule.DueUtc < nextScheduled) nextScheduled = schedule.DueUtc;
             return false;
@@ -161,6 +165,7 @@ public sealed partial class DownloadQueueService
             QueueBatchAction.Remove => QueueBatchSkip.None,
             QueueBatchAction.Retry => CanRetry(item) ? QueueBatchSkip.None : QueueBatchSkip.State,
             _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
+            QueueBatchAction.ApplyPreset when item.PlaylistJoin is not null || item.VerifyForPlaylistJoin => QueueBatchSkip.State,
             QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
             QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,
             QueueBatchAction.Schedule when item.LiveSession is not null => QueueBatchSkip.State,

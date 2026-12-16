@@ -97,7 +97,7 @@ internal static class HistoryPage
 
     private static Category Classify(DownloadHistoryEntry entry)
     {
-        var category = Category.All | (!entry.WasPartial && entry.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase)
+        var category = Category.All | (!entry.WasPartial && (entry.IsPlaylistJoin || entry.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase))
             ? Category.Completed : Category.Error);
         var extension = Path.GetExtension(entry.FinalPath.AsSpan());
         foreach (var value in AudioExtensions)
