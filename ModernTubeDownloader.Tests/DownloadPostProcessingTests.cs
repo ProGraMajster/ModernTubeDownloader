@@ -105,10 +105,10 @@ public sealed class DownloadPostProcessingTests : IDisposable
     [Theory]
     [InlineData("movie.mp4", "movie.json")]
     [InlineData("movie (1).mp4", "movie (1).json")]
-    public async Task SidecarUsesTheFinalVideoBasenameAndPreservesRawMetadata(string videoName, string expectedJsonName)
+    public async Task SidecarUsesTheFinalVideoBasenameAndExportsOnlyPublicMetadata(string videoName, string expectedJsonName)
     {
         var finalPath = CreateVideo(videoName);
-        const string rawJson = "{\"id\":\"sample\",\"unknown_future_field\":{\"preserved\":true}}";
+        const string rawJson = "{\"id\":\"sample\",\"uploader\":\"public author\",\"unknown_future_field\":{\"private\":true},\"comments\":[{\"text\":\"private body\"}]}";
 
         var result = await DownloadPostProcessor.ProcessAsync(
             finalPath,
@@ -118,7 +118,10 @@ public sealed class DownloadPostProcessingTests : IDisposable
 
         var expectedPath = Path.Combine(root, expectedJsonName);
         Assert.Equal(expectedPath, result.MetadataSidecarPath);
-        Assert.Equal(rawJson, await File.ReadAllTextAsync(expectedPath));
+        using var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(expectedPath));
+        Assert.Equal("public author", json.RootElement.GetProperty("uploader").GetString());
+        Assert.False(json.RootElement.TryGetProperty("unknown_future_field", out _));
+        Assert.False(json.RootElement.TryGetProperty("comments", out _));
     }
 
     [Fact]

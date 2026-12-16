@@ -43,6 +43,7 @@ public sealed class Stage3FProcessTests
     [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataReady", false)]
     [InlineData("ArtifactRenamed", "lost-queue-metadata-MetadataCommitted", false)]
     [InlineData("PlaylistMetadataRenamed", "playlist-metadata", false)]
+    [InlineData("MetadataSidecarRenamed", "comment-sidecar", true)]
     [Trait("Fixture", "Stage3FProcess")]
     public async Task RealProcessDeathUsesDurableDownloadFacts(string checkpoint, string scenario, bool archive)
     {
@@ -53,6 +54,7 @@ public sealed class Stage3FProcessTests
         var keep = scenario is "keep" or "missing-original" or "keep-collision";
         var audioOnly = scenario == "audio-only";
         var playlistMetadata = scenario == "playlist-metadata";
+        var commentSidecar = scenario == "comment-sidecar";
         const string lostMetadataScenario = "lost-queue-metadata";
         var lostMetadata = scenario.StartsWith(lostMetadataScenario, StringComparison.Ordinal);
         var metadataPoint = lostMetadata && scenario.Length > lostMetadataScenario.Length
@@ -116,7 +118,8 @@ public sealed class Stage3FProcessTests
             ? new YtDlpMediaIntent(YtDlpFormatMode.Native, "b", Workflow: new(Transfer: new(Continue: true),
                 Network: new(Proxy: YtDlpProxyMode.Direct, WithoutCredentials: true)))
             : new YtDlpMediaIntent(YtDlpFormatMode.Native, "b", Audio: keep || audioOnly ? YtDlpAudioFormat.M4a : null,
-                Output: new(Template: "one.%(ext)s", Metadata: !keep && point == DownloadRecoveryPoint.CompanionPublished),
+                Output: new(Template: "one.%(ext)s", Metadata: !keep && (point == DownloadRecoveryPoint.CompanionPublished || commentSidecar))
+                    { Comments = commentSidecar ? true : null },
                 Workflow: archive ? new(Archive: new("fixture", DownloadArchiveMode.DownloadAgain)) : null)
                 { KeepVideo = keep ? true : audioOnly ? false : null };
         var item = DownloadPreparation.PrepareVideo(new() { Id = "fixture", Title = "fixture", WebpageUrl =
@@ -139,6 +142,7 @@ public sealed class Stage3FProcessTests
         await File.WriteAllTextAsync(Path.Combine(directory, "fixture.json"),
             JsonSerializer.Serialize(new Stage3FProcessHost.Request(item.Id, point)), token);
         var previousOriginal = Path.Combine(output, "one.original.mp4");
+        if (commentSidecar) await File.WriteAllTextAsync(Path.Combine(output, "foreign.json"), "foreign file", token);
         if (audioOnly || scenario == "keep-collision")
             await File.WriteAllTextAsync(previousOriginal, "Existed before this job.", token);
 
@@ -146,6 +150,11 @@ public sealed class Stage3FProcessTests
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var killed = await Run("cut", pipe);
         var seenBefore = requests.Count;
+        if (commentSidecar)
+        {
+            Assert.True(File.Exists(Path.Combine(output, "one.json")));
+            Assert.False(File.Exists(Path.Combine(output, "one.mp4")));
+        }
         if (playlistPlan is not null)
         {
             Assert.True(File.Exists(Path.Combine(output, "one.mp4")));
@@ -261,8 +270,16 @@ public sealed class Stage3FProcessTests
                 Assert.Equal(new("html5mediaembed", "origin-1"), entry.Identity);
                 if (point == DownloadRecoveryPoint.ArchiveSaved) Assert.Equal(Assert.Single(observed.Archive), entry);
             }
-            Assert.Equal(playlistMetadata ? 4 : scenario == "keep-collision" ? 3 : point == DownloadRecoveryPoint.CompanionPublished || audioOnly ? 2 : 1,
+            Assert.Equal(playlistMetadata ? 4 : scenario == "keep-collision" || commentSidecar ? 3 : point == DownloadRecoveryPoint.CompanionPublished || audioOnly ? 2 : 1,
                 Directory.GetFiles(output).Length);
+            if (commentSidecar)
+            {
+                Assert.Equal("foreign file", await File.ReadAllTextAsync(Path.Combine(output, "foreign.json"), token));
+                using var sidecar = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(output, "one.json"), token));
+                Assert.Equal("unsupported", sidecar.RootElement.GetProperty("comments").GetProperty("status").GetString());
+                Assert.Equal(0, sidecar.RootElement.GetProperty("comments").GetProperty("count").GetInt32());
+                Assert.Single(row.Artifacts!.Value, artifact => artifact.Kind == DownloadArtifactKind.Metadata);
+            }
             if (playlistPlan is not null)
             {
                 Assert.Equal("foreign file", await File.ReadAllTextAsync(Path.Combine(output, playlistPlan.BaseName + ".json"), token));

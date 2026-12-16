@@ -860,10 +860,16 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
         var sidecarPath = Path.ChangeExtension(completed.FinalFile, ".json");
         Assert.Equal(Path.GetFileNameWithoutExtension(completed.FinalFile), Path.GetFileNameWithoutExtension(sidecarPath));
         Assert.True(File.Exists(sidecarPath));
-        Assert.Contains("unknown_future_field", await File.ReadAllTextAsync(sidecarPath), StringComparison.Ordinal);
+        using (var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(sidecarPath)))
+        {
+            Assert.Equal("sample123", json.RootElement.GetProperty("id").GetString());
+            Assert.False(json.RootElement.TryGetProperty("unknown_future_field", out _));
+            Assert.False(json.RootElement.TryGetProperty("formats", out _));
+        }
         Assert.Equal(new DateTime(2026, 8, 30), File.GetCreationTime(completed.FinalFile).Date);
         Assert.Single(services.History.Snapshot());
         Assert.True(File.Exists(Path.Combine(paths.MetadataDirectory, "sample123.json")));
+        Assert.Contains("unknown_future_field", await File.ReadAllTextAsync(Path.Combine(paths.MetadataDirectory, "sample123.json")));
         await services.ShutdownAsync();
 
         var reloadedHistory = new HistoryService(paths, new NullAppLogger());

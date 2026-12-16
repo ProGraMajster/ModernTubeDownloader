@@ -879,6 +879,60 @@ public sealed class DownloadsDashboardPresentationTests(Xunit.Abstractions.ITest
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    [Fact]
+    [Trait("Fixture", "Stage3I")]
+    public async Task MeasureFiftyThousandRowsToFirstVisiblePlaylistPage()
+    {
+        const string source = "https://example.test/playlist/stage-3i";
+        var fixture = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            id = "large", title = "Synthetic playlist", _type = "playlist",
+            entries = Enumerable.Range(1, 50_000).Select(i => new { id = "p" + i, title = "Video " + i,
+                webpage_url = "https://example.test/video/" + i, playlist_index = i })
+        });
+        var parseTimes = new double[3];
+        var visibleTimes = new double[3];
+        for (var trial = 0; trial < 3; trial++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var playlist = PlaylistMetadata.Parse(fixture, source, 50_000);
+            parseTimes[trial] = clock.Elapsed.TotalMilliseconds;
+            var checkedPositions = new System.Collections.Concurrent.ConcurrentQueue<int>();
+            PlaylistSelection selection;
+            using (var host = ModernFormsTestHost.Create())
+            {
+                var preview = new PlaylistPreviewControl(new ModernTubeDownloader.Localization.LocalizationService("en"),
+                    inspect: Inspect);
+                host.Show(preview, 1100, 650);
+                host.ProcessPendingWork();
+                clock.Restart();
+                host.Dispatcher.Post(() => preview.ShowPlaylist(playlist, "best", requireChecks: true));
+                host.ProcessPendingWork();
+                host.Dispatcher.ThrowUnhandledExceptions();
+                Assert.True(Find<CheckBox>(preview, "PlaylistEntryToggle1").Visible);
+                visibleTimes[trial] = clock.Elapsed.TotalMilliseconds;
+                Assert.Empty(checkedPositions);
+                host.Dispatcher.Post(() => Find<Button>(preview, "PlaylistNextPageButton").PerformClick());
+                host.ProcessPendingWork();
+                Assert.True(Find<CheckBox>(preview, "PlaylistEntryToggle41").Visible);
+                Assert.Empty(checkedPositions);
+                selection = preview.Selection!;
+            }
+            await selection.CheckEntriesAsync([20, 24_999, 49_999], Inspect, null, default).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(new[] { 21, 25_000, 50_000 }, checkedPositions.Order());
+
+            Task<PlaylistFormatCheck> Inspect(PlaylistEntry row, CancellationToken _)
+            {
+                checkedPositions.Enqueue(row.PlaylistIndex);
+                return Task.FromResult(new PlaylistFormatCheck(PlaylistCheckState.Ready));
+            }
+        }
+        output.WriteLine($"50,000 rows, 3 trials. JSON parse and model materialization median/range: {Stats(parseTimes)} ms. " +
+            $"First visible control page median/range: {Stats(visibleTimes)} ms. Simulated full checks 0 open / 0 page / 3 explicit, per trial.");
+        static string Stats(double[] times) => FormattableString.Invariant(
+            $"{times.Order().ElementAt(1):F1} [{times.Min():F1}–{times.Max():F1}]");
+    }
+
     private static async Task<AppServices> CreateServicesAsync(string directory, string? ytDlp = null)
     {
         var paths = AppPaths.Create(directory); paths.EnsureCreated();
