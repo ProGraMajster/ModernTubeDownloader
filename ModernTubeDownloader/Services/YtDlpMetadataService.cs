@@ -38,12 +38,14 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     }
 
     private async Task<VideoMetadata> AnalyzeCoreAsync(string sourceUrl, YtDlpOperation context,
-        string legacyArguments, CancellationToken cancellationToken, YtDlpNetworkIntent? network = null, bool? metadataOnly = null)
+        string legacyArguments, CancellationToken cancellationToken, YtDlpNetworkIntent? network = null,
+        bool? metadataOnly = null, bool inspectPlaylistRow = false)
     {
         if (!TryValidateSourceUrl(sourceUrl, out var normalizedUrl, out var validationError))
             throw new ArgumentException(validationError, nameof(sourceUrl));
 
-        var arguments = BuildArguments(normalizedUrl, legacyArguments, metadataOnly: metadataOnly);
+        var arguments = BuildArguments(normalizedUrl, legacyArguments, metadataOnly: metadataOnly,
+            inspectPlaylistRow: inspectPlaylistRow);
         if (context == YtDlpOperation.SourcePreview)
         {
             var bounded = arguments.ToList();
@@ -93,9 +95,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             if (string.IsNullOrWhiteSpace(json))
                 throw new InvalidDataException("yt-dlp completed without returning playlist metadata JSON.");
             if (metadataOnly == true && result.OutputTruncated) throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
-            var playlist = PlaylistMetadata.Parse(json, normalizedUrl, metadataOnly == true ? MetadataPlaylistLimit : YtDlpSelectionPolicy.Limit,
-                inspectFormats: metadataOnly == true);
-            if (metadataOnly == true && playlist.EntryCount == MetadataPlaylistLimit) playlist = playlist with { IsPartial = true };
+            var playlist = PlaylistMetadata.Parse(json, normalizedUrl, YtDlpSelectionPolicy.Limit);
             if (Utilities.CommandLineArgumentTokenizer.LimitsPlaylistPreview(legacyArguments)) playlist = playlist with { IsPartial = true };
             logger.Info($"Analyzed playlist id={playlist.Id}, entries={playlist.EntryCount}.");
             return playlist;
@@ -111,7 +111,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
     }
 
     internal static IReadOnlyList<string> BuildArguments(string normalizedUrl, string? customArguments,
-        bool useCookieFile = false, string? cookieFilePath = null, bool? metadataOnly = null)
+        bool useCookieFile = false, string? cookieFilePath = null, bool? metadataOnly = null, bool inspectPlaylistRow = false)
     {
         var arguments = new List<string>
         {
@@ -123,12 +123,49 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             "--encoding", "utf-8"
         };
         var suffix = new List<string>();
+        if (inspectPlaylistRow) suffix.AddRange(["--no-playlist", "--no-flat-playlist"]);
         if (metadataOnly is { } allow) suffix.Add(MetadataFlag(allow));
         CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);
         return YtDlpInvocationComposer.Compose(arguments, customArguments, suffix, normalizedUrl);
     }
 
-    internal const int MetadataPlaylistLimit = 20;
+    internal async Task<PlaylistFormatCheck> CheckPlaylistEntryAsync(PlaylistEntry entry, CancellationToken token)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            if (!entry.IsAvailable || string.IsNullOrWhiteSpace(entry.Id))
+                return new(PlaylistCheckState.Failed, "Discovery.Identity");
+            var metadata = await AnalyzeCoreAsync(entry.SourceUrl, YtDlpOperation.Metadata, settings.Current.CustomYtDlpArguments,
+                limit.Token, metadataOnly: settings.Current.AllowMetadataOnlyAnalysis, inspectPlaylistRow: true).ConfigureAwait(false);
+            var sameSource = LocalVodSearch.IsYoutubeUrl(entry.SourceUrl, entry.Id)
+                ? LocalVodSearch.IsYoutubeUrl(metadata.WebpageUrl, entry.Id) &&
+                  YtDlpArchivePolicy.Identify(metadata) == new DownloadArchiveIdentity("youtube", entry.Id)
+                : TryValidateSourceUrl(metadata.WebpageUrl, out var url, out _) &&
+                  TryValidateSourceUrl(entry.SourceUrl, out var expected, out _) && url == expected;
+            if (!sameSource || metadata.Id != entry.Id || metadata.MediaType is "playlist" or "multi_video" or "url" or "url_transparent")
+                return new(PlaylistCheckState.Failed, "Discovery.Identity");
+            var availability = MediaAvailabilityPolicy.Classify(metadata);
+            if (availability == MediaAvailabilityKind.MetadataOnly)
+                return new(PlaylistCheckState.MetadataOnly, "Analysis.MetadataOnly",
+                    new(metadata.Id, metadata.Title, metadata.DisplayChannel, metadata.DurationSeconds, metadata.UploadDate), KnownNoFormats: true);
+            MediaAvailabilityPolicy.EnsureDownloadable(metadata);
+            return FormatSelector.GetAvailablePresets(metadata).Count > 0
+                ? new(PlaylistCheckState.Ready)
+                : new(PlaylistCheckState.Failed, "Error.Download.Format", KnownNoFormats: true);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return new(PlaylistCheckState.Failed, "Error.Download.Timeout");
+        }
+        catch (Exception error) when (error is ExternalProcessException or MediaAvailabilityException or InvalidDataException)
+        {
+            var failure = DownloadFailureClassifier.Classify(error);
+            return new(PlaylistCheckState.Failed, failure.UserMessageKey,
+                KnownNoFormats: error is ExternalProcessException && failure.Category == DownloadFailureCategory.Format);
+        }
+    }
 
     private static string MetadataFlag(bool allow) => allow ? "--ignore-no-formats-error" : "--no-ignore-no-formats-error";
 
@@ -142,9 +179,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
             "--playlist-end", (YtDlpSelectionPolicy.Limit + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
         var suffix = new List<string>();
-        if (metadataOnly is { } allow) suffix.Add(MetadataFlag(allow));
-        if (metadataOnly == true)
-            suffix.AddRange(["--no-flat-playlist", "--playlist-items", $"1:{MetadataPlaylistLimit}"]);
+        if (metadataOnly is { } allow) suffix.AddRange(["--flat-playlist", MetadataFlag(allow)]);
         CookieFileService.AppendCookieArguments(suffix, useCookieFile, cookieFilePath);
         return YtDlpInvocationComposer.Compose(arguments, customArguments, suffix, normalizedUrl);
     }

@@ -34,6 +34,14 @@ internal sealed class PlaylistPreviewControl : UserControl
     private readonly Label pageText;
     private readonly Button addSelected;
     private readonly Button advancedOptions;
+    private readonly Button checkSelected = new DashboardButton { AccessibleAutomationId = "PlaylistCheckSelected" };
+    private readonly Button checkNext = new DashboardButton { AccessibleAutomationId = "PlaylistCheckNext" };
+    private readonly Button cancelCheck = new DashboardButton { AccessibleAutomationId = "PlaylistCancelCheck" };
+    private readonly Label checkStatus = AppUi.Muted();
+    private readonly Func<PlaylistEntry, CancellationToken, Task<PlaylistFormatCheck>>? inspect;
+    private CancellationTokenSource? checking;
+    private HashSet<string> archived = [];
+    internal bool HasChecks => inspect is not null && selection is { IsSearch: false };
     private readonly List<PlaylistEntryRow> rows = [];
     private PlaylistSelection? selection;
     private YtDlpSelectionIntent? scope;
@@ -42,6 +50,7 @@ internal sealed class PlaylistPreviewControl : UserControl
     private bool scopeBusy;
     private HashSet<string> queuedSources = [], historySources = [];
     private int page;
+    private readonly Dictionary<int, int> pageScroll = [];
     private bool binding;
     private bool dashboard;
     private readonly ThumbnailCacheService? thumbnails;
@@ -55,10 +64,18 @@ internal sealed class PlaylistPreviewControl : UserControl
     public int DashboardHeight { get; private set; } = 370;
 
 
-    public PlaylistPreviewControl(LocalizationService text, ThumbnailCacheService? thumbnails = null)
+    public PlaylistPreviewControl(LocalizationService text, ThumbnailCacheService? thumbnails = null,
+        Func<PlaylistEntry, CancellationToken, Task<PlaylistFormatCheck>>? inspect = null)
     {
         this.text = text;
         this.thumbnails = thumbnails;
+        this.inspect = inspect;
+        checkStatus.AccessibleAutomationId = "PlaylistCheckProgress";
+        checkStatus.AutoEllipsis = true;
+        foreach (var button in new[] { checkSelected, checkNext, cancelCheck }) AppUi.Secondary(button);
+        checkSelected.Click += async (_, _) => await CheckAsync(selectedOnly: true);
+        checkNext.Click += async (_, _) => await CheckAsync(selectedOnly: false);
+        cancelCheck.Click += (_, _) => checking?.Cancel();
         AccessibleAutomationId = "PlaylistPreview";
         AppUi.Card(this);
         closePreview = new Button { Text = "×", AccessibleAutomationId = "PlaylistClosePreview", Visible = false };
@@ -125,7 +142,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         advancedOptions.Click += (_, _) => AdvancedOptionsRequested?.Invoke(this, EventArgs.Empty);
         Controls.AddRange([title, facts, selectedCount, selectAll, clearSelection, qualityLabel, quality,
             containerLabel, container, rangeEditor, rangeHint, feedback, entries,
-            previousPage, nextPage, pageText, advancedOptions, addSelected, closePreview]);
+            previousPage, nextPage, pageText, advancedOptions, addSelected, closePreview, checkSelected, checkNext, cancelCheck, checkStatus]);
         AppUi.Secondary(previewOptions); AppUi.Secondary(collapseEntries);
         previewOptions.Click += (_, _) => { optionsExpanded = !optionsExpanded; LayoutControls(); };
         collapseEntries.Click += (_, _) => { entriesCollapsed = !entriesCollapsed; LayoutControls(); };
@@ -188,9 +205,13 @@ internal sealed class PlaylistPreviewControl : UserControl
     public void ShowPlaylist(
         PlaylistMetadata playlist,
         string? defaultPresetId,
-        PreferredVideoContainer defaultContainer = PreferredVideoContainer.Auto)
+        PreferredVideoContainer defaultContainer = PreferredVideoContainer.Auto, bool requireChecks = false, bool isSearch = false)
     {
-        selection = new PlaylistSelection(playlist);
+        CancelChecks();
+        checking = null;
+        selection = new PlaylistSelection(playlist, requireChecks, isSearch);
+        archived.Clear();
+        checkStatus.Text = "";
         scopeLifetime?.Cancel();
         scope = null;
         scopeResult = null;
@@ -199,6 +220,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         historySources.Clear();
         rangeEditor.Reset();
         page = 0;
+        pageScroll.Clear();
         feedback.Text = string.Empty;
         SetOptions(defaultPresetId, defaultContainer);
         BuildPage();
@@ -208,6 +230,7 @@ internal sealed class PlaylistPreviewControl : UserControl
     private void ChangePage(int target)
     {
         if (selection is null || target < 0 || target >= PageCount()) return;
+        pageScroll[page] = entries.VerticalScrollProperties.Value;
         page = target;
         BuildPage();
         RefreshPageControls();
@@ -235,6 +258,7 @@ internal sealed class PlaylistPreviewControl : UserControl
                 var entry = selection.Playlist.Entries[ordinal];
                 var row = new PlaylistEntryRow(ordinal, entry, selection.IsSelected(ordinal));
                 row.Selector.CheckedChanged += RowCheckedChanged;
+                row.Details.Click += async (_, _) => await ShowDetailsAsync(row.Ordinal);
                 rows.Add(row);
                 entries.Controls.Add(row);
                 row.SetDashboard(dashboard);
@@ -245,7 +269,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         RefreshRowText();
         RefreshSelection();
         ResizeRows();
-        entries.VerticalScrollProperties.Value = 0;
+        entries.VerticalScrollProperties.Value = pageScroll.GetValueOrDefault(page);
         UiCrashDiagnostics.Record("playlist.rebuild.end", "playlistEntries", entries.Controls.Count);
     }
 
@@ -300,7 +324,11 @@ internal sealed class PlaylistPreviewControl : UserControl
             : text.Get("Playlist.SelectedCount", selection.SelectedCount, selection.Playlist.EntryCount);
         if (scopeResult?.Partial == true || selection.Playlist.IsPartial) selectedCount.Text += " · " + text["Selection.Partial"];
         if (dashboard) selectedCount.Text += " · " + text[$"Quality.{SelectedPreset.Id}"] + " · " + text[$"Container.{SelectedContainer}"];
-        addSelected.Enabled = !scopeBusy && (scope is null ? selection.SelectedCount > 0 : scopeResult?.Accepted.Count > 0);
+        var admissible = selection.SelectedOrdinals.Count(selection.CanAdmit);
+        addSelected.Enabled = !scopeBusy && checking is null && (scope is null ? admissible > 0 : scopeResult?.Accepted.Count > 0);
+        checkSelected.Enabled = checking is null && selection.SelectedCount > 0;
+        checkNext.Enabled = checking is null && selection.NextCheckBatch().Length > 0;
+        cancelCheck.Enabled = checking is not null;
     }
 
     private void RefreshRowText()
@@ -311,21 +339,103 @@ internal sealed class PlaylistPreviewControl : UserControl
             var entry = selection.Playlist.Entries[row.Ordinal];
             var known = entry.SourceUrl;
             var identity = known.Length == 0 ? "" : BatchImportParser.Identity(known);
-            var status = scopeResult is { } result ? text["Selection." + result.Outcomes[row.Ordinal]] : null;
+            var state = selection.CheckAt(row.Ordinal);
+            var status = HasChecks ? text["Discovery.Check." + state.State] : null;
+            if (state.MessageKey is { } failure && state.State == PlaylistCheckState.Failed) status = Decorate(status, text[failure]);
+            if (scopeResult is { } result && result.Outcomes[row.Ordinal] is not SelectionDisposition.Accepted)
+                status = Decorate(status, text["Selection." + result.Outcomes[row.Ordinal]]);
+            if (selection.IsSearch)
+            {
+                if (entry.ErrorReason is { } reason) status = Decorate(status, text[reason]);
+                else if (!entry.IsAvailable) status = Decorate(status, text["Playlist.Unavailable"]);
+                else if (entry.DurationSeconds is null || string.IsNullOrWhiteSpace(entry.Channel) || string.IsNullOrWhiteSpace(entry.Title))
+                    status = Decorate(status, text["Discovery.MissingFacts"]);
+            }
             if (queuedSources.Contains(identity)) status = Decorate(status, text["Selection.InQueue"]);
             if (historySources.Contains(identity)) status = Decorate(status, text["Selection.InHistory"]);
+            if (archived.Contains(entry.Id)) status = Decorate(status, text["Discovery.InArchive"]);
+            var canRetry = checking is null && state.State is PlaylistCheckState.Failed or PlaylistCheckState.Cancelled;
+            row.SetDetails(state.Details is not null || canRetry, text[state.Details is not null ? "Common.Details" : "Common.Retry"]);
             row.SetText(text[entry.MetadataOnly ? "Batch.Status.MetadataOnly" : entry.ErrorReason == "Analysis.Incomplete" ?
-                "Analysis.Incomplete" : "Playlist.Unavailable"], status);
+                "Analysis.Incomplete" : "Playlist.Unavailable"], status, showFacts: selection.IsSearch);
         }
         static string Decorate(string? left, string right) => left is null ? right : left + " · " + right;
     }
 
     internal Task ApplyScopeAsync(YtDlpSelectionIntent? policy, IEnumerable<string> queued, IEnumerable<string> history)
     {
-        scope = policy;
+        scope = selection?.IsSearch == true ? null : policy;
         queuedSources = queued.Where(url => !string.IsNullOrWhiteSpace(url)).Select(BatchImportParser.Identity).ToHashSet(StringComparer.Ordinal);
         historySources = history.Where(url => !string.IsNullOrWhiteSpace(url)).Select(BatchImportParser.Identity).ToHashSet(StringComparer.Ordinal);
         return RefreshScopeAsync();
+    }
+
+    internal void SetArchiveMatches(HashSet<string> ids)
+    {
+        archived = ids;
+        RefreshRowText();
+    }
+
+    internal void CancelChecks() => checking?.Cancel();
+
+    private async Task ShowDetailsAsync(int ordinal)
+    {
+        if (selection is not { } target || FindForm() is not { } owner) return;
+        if (target.CheckAt(ordinal).Details is { } details)
+        {
+            using var form = new VideoDetailsForm(details.ForDisplay(target.Playlist.Entries[ordinal].SourceUrl), text, thumbnails,
+                canRetryAnalysis: checking is null);
+            if (await form.ShowDialog(owner) != DialogResult.Retry || !ReferenceEquals(selection, target)) return;
+        }
+        await CheckAsync(selectedOnly: false, retryOrdinal: ordinal);
+    }
+
+    private async Task CheckAsync(bool selectedOnly, int? retryOrdinal = null)
+    {
+        if (!HasChecks || checking is not null || selection is not { } target || inspect is null) return;
+        int[] ordinals = retryOrdinal is { } ordinal ? [ordinal]
+            : selectedOnly ? target.SelectedOrdinals.Where(index => target.Playlist.Entries[index].IsAvailable).ToArray()
+                : target.NextCheckBatch();
+        if (ordinals.Length == 0) return;
+        var range = text.Get("Discovery.CheckRange", target.Playlist.Entries[ordinals[0]].PlaylistIndex,
+            target.Playlist.Entries[ordinals[^1]].PlaylistIndex, ordinals.Length);
+        if (ordinals.Length > PlaylistSelection.CheckBatchSize)
+        {
+            if (FindForm() is not { } owner) return;
+            using var confirm = AppMessageBox.Confirmation(text["Discovery.CheckSelected"], range,
+                text["Common.Analyze"], text["Common.Cancel"], "PlaylistCheckConfirm");
+            if (await confirm.ShowDialog(owner) != DialogResult.Yes || !ReferenceEquals(selection, target) || checking is not null)
+                return;
+        }
+        using var owned = new CancellationTokenSource();
+        checking = owned;
+        checkStatus.Text = range + " · 0/" + ordinals.Length;
+        RefreshSelectionCount();
+        var updates = new CheckProgress(count => Application.RunOnUIThread(() =>
+        {
+            if (!ReferenceEquals(selection, target) || !ReferenceEquals(checking, owned)) return;
+            checkStatus.Text = range + " · " + count + "/" + ordinals.Length;
+            RefreshRowText();
+        }));
+        try { await target.CheckEntriesAsync(ordinals, inspect, updates, owned.Token); }
+        catch (OperationCanceledException) when (owned.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(checking, owned)) checking = null;
+            if (ReferenceEquals(selection, target))
+            {
+                var accepted = target.SelectedOrdinals.Count(target.CanAdmit);
+                var totals = ordinals.CountBy(index => target.CheckAt(index).State).ToDictionary();
+                checkStatus.Text = string.Join(" · ", totals.Select(pair => text["Discovery.Check." + pair.Key] + " " + pair.Value)) +
+                    " · " + text.Get("Discovery.CheckSummary", accepted, target.SelectedCount - accepted);
+                await RefreshScopeAsync();
+            }
+        }
+    }
+
+    private sealed class CheckProgress(Action<int> report) : IProgress<int>
+    {
+        public void Report(int value) => report(value);
     }
 
     private async Task RefreshScopeAsync()
@@ -372,12 +482,16 @@ internal sealed class PlaylistPreviewControl : UserControl
         nextPage.Text = text["Playlist.NextPage"];
         addSelected.Text = text["Playlist.AddSelected"];
         advancedOptions.Text = text["Advanced.MoreOptions"];
+        checkSelected.Text = text["Discovery.CheckSelected"];
+        checkNext.Text = text["Discovery.CheckNext"];
+        cancelCheck.Text = text["Common.Cancel"];
         qualityLabel.Text = text["Downloads.Quality"];
         containerLabel.Text = text["Downloads.Container"];
         rangeHint.Text = text["Range.KeyframeWarning"];
         if (selection is not null)
         {
-            title.Text = string.IsNullOrWhiteSpace(selection.Playlist.Title) ? text["Playlist.Untitled"] : selection.Playlist.Title;
+            title.Text = selection.IsSearch ? text["Discovery.Results"] :
+                string.IsNullOrWhiteSpace(selection.Playlist.Title) ? text["Playlist.Untitled"] : selection.Playlist.Title;
             facts.Text = text.Get("Playlist.Facts", selection.Playlist.Channel ?? text["Common.NotAvailable"], selection.Playlist.EntryCount) + (dashboard ? " · " + text.Get("Playlist.Availability", selection.Playlist.Entries.Count(e => e.IsAvailable), selection.Playlist.Entries.Count(e => !e.IsAvailable)) : "");
             RefreshPageControls();
             RefreshRowText();
@@ -433,6 +547,17 @@ internal sealed class PlaylistPreviewControl : UserControl
                 Math.Max(90, Height - (rangeEditor.IsCustom ? 285 : 265)));
         }
         rangeHint.Visible = rangeEditor.IsCustom;
+        foreach (var control in new Control[] { checkSelected, checkNext, cancelCheck, checkStatus }) control.Visible = HasChecks;
+        if (HasChecks)
+        {
+            var top = entries.Top;
+            var actionWidth = (width - 56) / 3;
+            checkSelected.SetBounds(20, top, actionWidth, 32);
+            checkNext.SetBounds(checkSelected.Right + 8, top, actionWidth, 32);
+            cancelCheck.SetBounds(checkNext.Right + 8, top, actionWidth, 32);
+            checkStatus.SetBounds(20, top + 34, width - 40, 23);
+            entries.SetBounds(entries.Left, top + 58, entries.Width, Math.Max(56, entries.Height - 58));
+        }
         if (width >= 760)
         {
             previousPage.Text = text["Playlist.PreviousPage"];
@@ -501,6 +626,14 @@ internal sealed class PlaylistPreviewControl : UserControl
         feedback.Multiline = true;
         feedback.SetBounds(inset, y, w - 32, string.IsNullOrEmpty(feedback.Text) ? 0 : T(38));
         if (feedback.Height > 0) y = feedback.Bottom + 6;
+        foreach (var control in new Control[] { checkSelected, checkNext, cancelCheck, checkStatus }) control.Visible = HasChecks && !entriesCollapsed;
+        if (checkSelected.Visible)
+        {
+            x = inset; Action(checkSelected); Action(checkNext); Action(cancelCheck);
+            y += T(34) + 4;
+            checkStatus.SetBounds(inset, y, w - 32, T(24));
+            y = checkStatus.Bottom + 6;
+        }
         foreach (var control in new Control[] { entries, selectAll, clearSelection, previousPage, nextPage, pageText }) control.Visible = !entriesCollapsed;
         if (!entriesCollapsed)
         {
@@ -540,7 +673,7 @@ internal sealed class PlaylistPreviewControl : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { text.LanguageChanged -= LanguageChanged; pageLifetime?.Cancel(); pageLifetime?.Dispose(); pageLifetime = null;
+        if (disposing) { CancelChecks(); selection = null; text.LanguageChanged -= LanguageChanged; pageLifetime?.Cancel(); pageLifetime?.Dispose(); pageLifetime = null;
             scopeLifetime?.Cancel(); scopeLifetime?.Dispose(); scopeLifetime = null; }
         base.Dispose(disposing);
     }
@@ -620,19 +753,38 @@ internal sealed class PlaylistEntryRow : Panel
         AppUi.BindBackground(image, AppThemeTokens.SurfaceSecondary);
         AppUi.BindBackground(placeholder, AppThemeTokens.SurfaceSecondary);
         image.Controls.Add(placeholder);
-        Controls.AddRange([Selector, number, title, detail, image]);
+        AppUi.Secondary(Details);
+        Controls.AddRange([Selector, number, title, detail, image, Details]);
         SizeChanged += (_, _) => LayoutContent();
         LayoutContent();
     }
 
     public int Ordinal { get; }
     public CheckBox Selector { get; }
+    internal Button Details { get; } = new DashboardButton { Visible = false };
 
-    public void SetText(string unavailable, string? scope = null)
+    internal void SetDetails(bool visible, string caption)
+    {
+        Details.AccessibleAutomationId = $"PlaylistEntryInfo{Ordinal + 1}";
+        Details.Text = caption;
+        if (Details.Visible == visible) return;
+        Details.Visible = visible;
+        LayoutContent();
+    }
+
+    public void SetText(string unavailable, string? scope = null, bool showFacts = false)
     {
         title.Text = string.IsNullOrWhiteSpace(entry.Title) ? unavailable : entry.Title;
+        if (showFacts)
+        {
+            detail.Text = string.Join(" · ", new[] { entry.Channel, entry.DurationSeconds is { } duration ? FormatDuration(duration) : null, scope }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+            detail.AccessibleName = detail.Text;
+            return;
+        }
         detail.Text = scope ?? (!entry.IsAvailable ? unavailable :
             entry.DurationSeconds is { } seconds ? FormatDuration(seconds) : dashboard ? "—" : string.Empty);
+        detail.AccessibleName = detail.Text;
     }
 
     private static string FormatDuration(double seconds)
@@ -651,7 +803,9 @@ internal sealed class PlaylistEntryRow : Panel
             number.SetBounds(36, (Height - AppTypography.TextHeight(28)) / 2, AppTypography.TextHeight(32), AppTypography.TextHeight(28));
             image.SetBounds(number.Right + 8, (Height - 54) / 2, 96, 54);
             var left = image.Right + 12;
-            title.SetBounds(left, 6, Math.Max(0, Width - left - 12), AppTypography.TextHeight(42));
+            var detailsWidth = Details.Visible ? Math.Min(146, DashboardVisual.ActionWidth(Details)) : 0;
+            Details.SetBounds(Width - detailsWidth - 10, 8, detailsWidth, AppTypography.TextHeight(32));
+            title.SetBounds(left, 6, Math.Max(0, Width - left - 12 - detailsWidth), AppTypography.TextHeight(42));
             detail.TextAlign = ContentAlignment.MiddleLeft;
             detail.SetBounds(left, title.Bottom, Math.Max(0, Width - left - 12), AppTypography.TextHeight(22));
             return;
@@ -659,8 +813,10 @@ internal sealed class PlaylistEntryRow : Panel
         detail.TextAlign = ContentAlignment.MiddleRight;
         Selector.SetBounds(9, 9, 25, 25);
         number.SetBounds(40, 7, 40, 28);
-        var detailWidth = Math.Min(112, Math.Max(82, Width / 5));
-        detail.SetBounds(Width - detailWidth - 12, 7, detailWidth, 28);
-        title.SetBounds(88, 7, Math.Max(0, Width - detailWidth - 108), 28);
+        var buttonWidth = Details.Visible ? Math.Min(128, DashboardVisual.ActionWidth(Details)) : 0;
+        Details.SetBounds(Width - buttonWidth - 8, 5, buttonWidth, 30);
+        var detailWidth = Math.Min(390, Math.Max(82, (Width - buttonWidth) * 2 / 5));
+        detail.SetBounds(Width - detailWidth - buttonWidth - 12, 7, detailWidth, 28);
+        title.SetBounds(88, 7, Math.Max(0, Width - detailWidth - buttonWidth - 108), 28);
     }
 }

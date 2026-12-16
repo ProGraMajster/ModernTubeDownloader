@@ -101,9 +101,15 @@ public sealed class DownloadJobExecutor(
             ? new FormatSelection(null, null, "", null, false, false)
             : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
+        if (item.ExpectedYoutubeMediaId is { } expectedYoutubeId)
+        {
+            preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
+            LocalVodSearch.RequireYoutubeIdentity(expectedYoutubeId, item.SourceUrl, preflightMetadata);
+            MediaAvailabilityPolicy.EnsureDownloadable(preflightMetadata);
+        }
         if (selection is null)
         {
-            var metadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
+            var metadata = preflightMetadata ?? await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             preflightMetadata = metadata;
             rawMetadata = metadata.RawJson;
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
@@ -121,7 +127,7 @@ public sealed class DownloadJobExecutor(
                 queueItem.RawMetadataJson = metadata.RawJson;
             }, true);
         }
-        else if (!string.IsNullOrWhiteSpace(rawMetadata))
+        else if (preflightMetadata is null && !string.IsNullOrWhiteSpace(rawMetadata))
         {
             // Reuse already analyzed metadata; never start another metadata process just for a size hint.
             try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(rawMetadata, JsonDefaults.Options); }

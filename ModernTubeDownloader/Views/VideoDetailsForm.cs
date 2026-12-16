@@ -18,7 +18,8 @@ internal sealed class VideoDetailsForm : Form
     private bool disposed;
     private readonly IDisposable typographyLayout;
 
-    public VideoDetailsForm(VideoMetadata metadata, LocalizationService text, ThumbnailCacheService? thumbnails = null)
+    public VideoDetailsForm(VideoMetadata metadata, LocalizationService text, ThumbnailCacheService? thumbnails = null,
+        bool canRetryAnalysis = false)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(text);
@@ -32,6 +33,17 @@ internal sealed class VideoDetailsForm : Form
         tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Padding(12), AccessibleAutomationId = "DetailsTabs" };
         AppUi.Surface(tabs);
         Controls.Add(tabs);
+        if (canRetryAnalysis)
+        {
+            var footer = new Panel { Dock = DockStyle.Bottom, Height = AppTypography.TextHeight(52) };
+            AppUi.Surface(footer);
+            var retry = new DashboardButton { Text = text["Common.Retry"], AccessibleAutomationId = "DetailsRetryAnalysis" };
+            AppUi.Primary(retry);
+            retry.SetBounds(12, 8, Math.Max(140, DashboardVisual.ActionWidth(retry)), AppTypography.TextHeight(34));
+            retry.Click += (_, _) => DialogResult = DialogResult.Retry;
+            footer.Controls.Add(retry);
+            Controls.Add(footer);
+        }
         text.LanguageChanged += LanguageChanged;
         BuildTabs();
         typographyLayout = AppTypography.RegisterLayout(BuildTabs);

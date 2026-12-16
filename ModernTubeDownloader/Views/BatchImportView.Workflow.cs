@@ -140,6 +140,19 @@ internal sealed partial class BatchImportView
         if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync(imported);
     }
 
+    private async Task SearchVideosAsync()
+    {
+        if (FindForm() is not { } owner) return;
+        var archive = session?.PreparedPreset?.Media?.Workflow?.Archive?.Name ?? "default";
+        using var dialog = new BatchSearchForm(services, QualityPreset.All[quality.SelectedIndex].Id,
+            (PreferredVideoContainer)container.SelectedIndex, archive);
+        using var registration = RegisterDialog?.Invoke(dialog);
+        if (await dialog.ShowDialog(owner) != DialogResult.Yes || disposed || dialog.Approved is not { } approved) return;
+        var imported = await services.Batch.ImportApprovedSearchAsync(approved, dialog.SelectedQuality, dialog.SelectedContainer,
+            (int)workers.Value, OperationToken);
+        if (!disposed) { path.Text = ""; Present(imported); }
+    }
+
     private async Task ImportAndDownloadAsync()
     {
         if (session is null && string.IsNullOrWhiteSpace(path.Text))

@@ -29,6 +29,8 @@ public static partial class DownloadFailureClassifier
     {
         if (error is QueueMetadataUnavailableException) return new(DownloadFailureCategory.Disk, null, false,
             QueueMetadataUnavailableException.MessageKey, "Saved queue metadata could not be verified.", null);
+        if (error is InvalidDataException && error.Message == "Discovery.Identity")
+            return new(DownloadFailureCategory.Unsupported, null, false, "Discovery.Identity", "The source identity changed.", null);
         if (error is MediaAvailabilityException { Kind: MediaAvailabilityKind.MetadataOnly or MediaAvailabilityKind.Incomplete } analysis)
             return new(DownloadFailureCategory.Format, null, false,
                 analysis.Kind == MediaAvailabilityKind.MetadataOnly ? "Analysis.MetadataOnly" : "Analysis.Incomplete",

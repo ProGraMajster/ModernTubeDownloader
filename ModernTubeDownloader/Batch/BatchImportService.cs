@@ -124,8 +124,23 @@ public sealed partial class BatchImportService : IDisposable
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
     }
 
+    internal Task<BatchImportSession> ImportApprovedSearchAsync(PlaylistSelection selection,
+        QualityPreset quality, PreferredVideoContainer container, int workers, CancellationToken token)
+    {
+        if (!selection.IsSearch) throw new ArgumentException("Discovery.Identity");
+        var matches = selection.CreateQueueItems(quality, container);
+        if (matches.Count == 0 || matches.Count > LocalVodSearch.BatchLimit * LocalVodSearch.ResultLimit ||
+            matches.Any(item => !LocalVodSearch.IsYoutubeUrl(item.SourceUrl, item.ExpectedYoutubeMediaId)))
+            throw new ArgumentException("Discovery.Identity");
+        var urls = string.Join('\n', matches.Select(item => item.SourceUrl));
+        return ImportCoreAsync("YouTube.txt", cancellation => BatchImportParser.ParseTextAsync(urls, cancellation),
+            quality.Id, container, workers, token, null,
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(urls))), searchResults: true);
+    }
+
     private async Task<BatchImportSession> ImportCoreAsync(string name, Func<CancellationToken, IAsyncEnumerable<BatchRawEntry>> source,
-        string quality, PreferredVideoContainer container, int workers, CancellationToken token, IProgress<BatchOperationProgress>? progress, string sourceHash)
+        string quality, PreferredVideoContainer container, int workers, CancellationToken token, IProgress<BatchOperationProgress>? progress,
+        string sourceHash, bool searchResults = false)
     {
         if (!QualityPreset.All.Any(value => value.Id == quality) || !Enum.IsDefined(container) || workers is < 1 or > 8)
             throw new ArgumentException("Batch.Error.Options");
@@ -164,6 +179,7 @@ public sealed partial class BatchImportService : IDisposable
             await foreach (var raw in source(cancellation))
             {
                 var entry = BatchImportParser.Validate(raw, session, ++ordinal);
+                if (searchResults) entry.ExpectedYoutubeMediaId = new Uri(entry.Url).Query[3..];
                 if (entry.Status == BatchEntryStatus.Pending && !identities.Add((entry.Identity, entry.Quality, entry.Container, entry.Range))) entry.Status = BatchEntryStatus.Duplicate;
                 yield return entry;
                 if (ordinal % 1000 == 0) progress?.Report(new("Import", ordinal));
@@ -304,33 +320,37 @@ public sealed partial class BatchImportService : IDisposable
                     else if (result.OpenLive || result.Playlist is not null || result.Facts?.Kind == SourceMediaKind.Playlist)
                     { entry.Status = BatchEntryStatus.Unsupported; entry.ErrorKey = "Batch.Error.Interactive"; }
                     else if (result.Metadata is not { } metadata) entry.Status = result.MessageKey == "Sources.Unsupported" ? BatchEntryStatus.Unsupported : BatchEntryStatus.Failed;
-                    else if (metadata.MetadataOnly)
-                    {
-                        entry.Title = metadata.Title;
-                        entry.DurationSeconds = metadata.DurationSeconds;
-                        await store.SaveMetadataAsync(session.Id, entry.Id, metadata, token);
-                        entry.HasMetadata = true;
-                        entry.Status = BatchEntryStatus.MetadataOnly;
-                        entry.ErrorKey = "Analysis.MetadataOnly";
-                        entry.EstimatedSizeBytes = null;
-                    }
                     else
                     {
-                        entry.Title = metadata.Title; entry.ErrorKey = entry.Range.Validate(metadata.DurationSeconds);
-                        if (entry.ErrorKey is not null) entry.Status = BatchEntryStatus.Failed;
-                        else
+                        LocalVodSearch.RequireYoutubeIdentity(entry.ExpectedYoutubeMediaId, entry.Url, metadata);
+                        if (metadata.MetadataOnly)
                         {
-                            var preset = session.PreparedPreset;
-                            var (quality, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preset);
-                            var format = DownloadPreparation.SelectFormats(metadata, QualityPreset.Find(quality), container, preset?.Media);
-                            entry.EstimatedSizeBytes = MediaSizeEstimator.Estimate(metadata, format, entry.Range);
+                            entry.Title = metadata.Title;
                             entry.DurationSeconds = metadata.DurationSeconds;
                             await store.SaveMetadataAsync(session.Id, entry.Id, metadata, token);
                             entry.HasMetadata = true;
-                            entry.Status = queue.ContainsPendingOrActive(metadata.Id, quality, container, entry.Range,
-                                preset?.Subtitles ?? settings.Current.SubtitleDefaults, preset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults,
-                                preset?.Media)
-                                ? BatchEntryStatus.Duplicate : BatchEntryStatus.Ready;
+                            entry.Status = BatchEntryStatus.MetadataOnly;
+                            entry.ErrorKey = "Analysis.MetadataOnly";
+                            entry.EstimatedSizeBytes = null;
+                        }
+                        else
+                        {
+                            entry.Title = metadata.Title; entry.ErrorKey = entry.Range.Validate(metadata.DurationSeconds);
+                            if (entry.ErrorKey is not null) entry.Status = BatchEntryStatus.Failed;
+                            else
+                            {
+                                var preset = session.PreparedPreset;
+                                var (quality, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preset);
+                                var format = DownloadPreparation.SelectFormats(metadata, QualityPreset.Find(quality), container, preset?.Media);
+                                entry.EstimatedSizeBytes = MediaSizeEstimator.Estimate(metadata, format, entry.Range);
+                                entry.DurationSeconds = metadata.DurationSeconds;
+                                await store.SaveMetadataAsync(session.Id, entry.Id, metadata, token);
+                                entry.HasMetadata = true;
+                                entry.Status = queue.ContainsPendingOrActive(metadata.Id, quality, container, entry.Range,
+                                    preset?.Subtitles ?? settings.Current.SubtitleDefaults, preset?.SponsorBlock ?? settings.Current.SponsorBlockDefaults,
+                                    preset?.Media)
+                                    ? BatchEntryStatus.Duplicate : BatchEntryStatus.Ready;
+                            }
                         }
                     }
                 }
@@ -342,6 +362,8 @@ public sealed partial class BatchImportService : IDisposable
                     entry.ErrorKey = "Error.Download.Timeout";
                     failureError = new TimeoutException("Batch analysis deadline exceeded.");
                 }
+                catch (InvalidDataException error) when (error.Message == "Discovery.Identity")
+                { entry.Status = BatchEntryStatus.Unsupported; entry.ErrorKey = error.Message; }
                 catch (Exception ex) { entry.Status = BatchEntryStatus.Failed; entry.ErrorKey = "Batch.Error.Analysis"; failureError = ex; applicationError = true; }
                 finally { Interlocked.Decrement(ref run.Active); }
                 var rejected = entry.Status is BatchEntryStatus.Failed or BatchEntryStatus.Unsupported or BatchEntryStatus.AuthRequired;
@@ -557,6 +579,7 @@ public sealed partial class BatchImportService : IDisposable
                 {
                     var metadata = await store.MetadataAsync(session.Id, entry.Id, token) ?? throw new InvalidDataException("Batch.Error.Metadata");
                     if (string.IsNullOrWhiteSpace(metadata.WebpageUrl)) metadata.WebpageUrl = entry.Url;
+                    LocalVodSearch.RequireYoutubeIdentity(entry.ExpectedYoutubeMediaId, entry.Url, metadata);
                     var (qualityId, container) = ResolveEntryOptions(entry, session.DefaultQuality, session.DefaultContainer, preparedPreset);
                     var quality = QualityPreset.Find(qualityId);
                     var subtitles = preparedPreset?.Subtitles ?? settings.Current.SubtitleDefaults;
@@ -565,6 +588,7 @@ public sealed partial class BatchImportService : IDisposable
                         subtitles, sponsor, preparedPreset, preparedPreset?.SubtitleLevel
                             ?? ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Global);
                     item.Id = entry.Id; // Stable durable operation identity, including terminal queue jobs.
+                    item.ExpectedYoutubeMediaId = entry.ExpectedYoutubeMediaId;
                     item.OutputDirectory = outputDirectory;
                     candidates.Add((entry, item));
                 }

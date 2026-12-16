@@ -15,6 +15,29 @@ public sealed class YtDlpProcessRunner(
 {
     private readonly YtDlpRuntimeVerifier runtimeVerifier = new(processRunner);
 
+    internal async Task<string> ReadLocalSearchAsync(string input, CancellationToken token)
+    {
+        if (!LocalVodSearch.TryPhrase(input, out var phrase)) throw new ArgumentException(LocalVodSearch.InvalidPhrase);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(25));
+        try
+        {
+            await using var executable = await AcquireAsync(ExternalToolKind.YtDlp, false, limit.Token).ConfigureAwait(false);
+            var result = await processRunner.RunAsync(new ProcessRunRequest(executable.ExecutablePath,
+                ["--ignore-config", "--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes",
+                 "--no-cache-dir", "--flat-playlist", "--skip-download", "--dump-single-json",
+                 "--encoding", "utf-8", "--socket-timeout", "6", "--retries", "0", "--extractor-retries", "0",
+                 "--use-extractors", "youtube:search,youtube", "--playlist-end", LocalVodSearch.ResultLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                 "--", $"ytsearch{LocalVodSearch.ResultLimit}:{phrase}"])
+                { CaptureCharactersPerStream = LocalVodSearch.CaptureLimit }, limit.Token).ConfigureAwait(false);
+            if (!result.IsSuccess || result.OutputTruncated)
+                throw new InvalidDataException(LocalVodSearch.InvalidResult);
+            return result.StandardOutputText;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { throw new TimeoutException("Local search exceeded its deadline."); }
+    }
+
     public IDisposable? BeginAuthenticationSession(string url) => authentication?.BeginSession(url);
     public Task ExecuteAuthenticationAttemptAsync(string url, Func<Task> attempt, CancellationToken token) =>
         authentication is null ? attempt() : authentication.ExecuteAsync(url, async () =>

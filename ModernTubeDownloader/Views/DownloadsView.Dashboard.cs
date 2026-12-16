@@ -120,6 +120,7 @@ internal sealed partial class DownloadsView
         dashboardAdd = new DashboardButton { AccessibleAutomationId = "DashboardQuickQueue", JoinedEdge = 1 }; AppUi.Primary(dashboardAdd);
         dashboardAdd.Click += async (_, _) =>
         {
+            if (SearchMode) { AnalyzeClicked(this, EventArgs.Empty); return; }
             if (analyzedMetadata is not null) { AddClicked(this, EventArgs.Empty); return; }
             dashboardAdd.Enabled = false;
             try { await AcceptExternalRequestAsync(new(urlInput.Text, true, true, Source: "desktop", Intent: ExternalMediaIntent.QuickQueue)); }
@@ -146,6 +147,7 @@ internal sealed partial class DownloadsView
     }
     private void DashboardAddMenu(object? sender, EventArgs e)
     {
+        if (SearchMode) { AnalyzeClicked(this, EventArgs.Empty); return; }
         dashboardMenu.Items.Clear();
         dashboardMenu.Items.Add(text["Common.Analyze"], null, (_, _) => _ = AnalyzeAsync());
         dashboardMenu.Items.Add(text["Dashboard.AddWithOptions"], null, async (_, _) => { await AnalyzeAsync(); if (analyzedMetadata is not null) AdvancedClicked(this, EventArgs.Empty); });
@@ -227,21 +229,31 @@ internal sealed partial class DownloadsView
         var row = AppTypography.TextHeight(46); var wideToolbar = queueWidth >= AppTypography.TextHeight(860);
         var hasPages = DashboardPageCount > 1;
         var toolbarRows = wideToolbar ? 1 : 2;
-        header.Visible = false; urlLabel.Visible = supportedSourcesButton.Visible = false;
+        header.Visible = false; supportedSourcesButton.Visible = false; urlLabel.Visible = SearchMode;
         header.SetBounds(0, 0, 0, 0);
         AppUi.BindGradient(urlPanel, DownloadsVisual.Background, DownloadsVisual.BackgroundEnd); urlPanel.Style.Border.Width = 0;
         var inputLeft = margin + origin.X + (inline ? 7 : 0);
-        urlPanel.SetBounds(inputLeft, 38 + origin.Y, inputWidth, row);
+        var inputTop = SearchMode ? AppTypography.TextHeight(26) : 0;
+        urlPanel.SetBounds(inputLeft, 38 + origin.Y, inputWidth, row + inputTop);
+        urlLabel.SetBounds(0, 0, inputWidth, inputTop);
         var addWidth = Math.Min(inputWidth / 3, AppTypography.TextHeight(214));
         var dropWidth = AppTypography.TextHeight(38);
-        dashboardAdd!.SetBounds(inputLeft + inputWidth - addWidth, urlPanel.Top, addWidth - dropWidth, row);
-        analyzeButton.SetBounds(inputWidth - dropWidth, 0, dropWidth, row); analyzeButton.Text = "⌄"; analyzeButton.AccessibleName = text["Common.Analyze"];
+        dashboardAdd!.SetBounds(inputLeft + inputWidth - addWidth, urlPanel.Top + inputTop, addWidth - dropWidth, row);
+        analyzeButton.SetBounds(inputWidth - dropWidth, inputTop, dropWidth, row); analyzeButton.Text = "⌄";
+        analyzeButton.AccessibleName = text[SearchPending ? "Common.Cancel" : SearchMode ? "Discovery.Search" : "Common.Analyze"];
         pasteToolTip.SetToolTip(analyzeButton, text["Common.Analyze"]);
-        pasteButton.SetBounds(inputWidth - addWidth - AppTypography.TextHeight(102) - 12, 0, AppTypography.TextHeight(102), row);
-        urlInput.SetBounds(0, 0, Math.Max(180, pasteButton.Left - 12), row); DashboardVisual.SetPadding(urlInput, new Padding(42, 0, 12, 0)); dashboardLink!.SetBounds(12, (row - 20) / 2, 20, 20); dashboardLink.BringToFront();
+        pasteButton.Visible = !SearchMode;
+        pasteButton.SetBounds(inputWidth - addWidth - AppTypography.TextHeight(102) - 12, inputTop, AppTypography.TextHeight(102), row);
+        var modeWidth = Math.Clamp(inputWidth / 6, 74, AppTypography.TextHeight(122));
+        inputMode.SetBounds(0, inputTop, modeWidth, row);
+        var inputRight = SearchMode ? inputWidth - addWidth : pasteButton.Left;
+        urlInput.SetBounds(inputMode.Right + 8, inputTop, Math.Max(48, inputRight - inputMode.Right - 20), row);
+        DashboardVisual.SetPadding(urlInput, new Padding(42, 0, 12, 0));
+        dashboardLink!.SetBounds(urlInput.Left + 12, inputTop + (row - 20) / 2, 20, 20); dashboardLink.BringToFront();
         var chipRowHeight = AppTypography.TextHeight(38); var chipRows = 1; var chipX = 0;
         foreach (var chip in dashboardChips!.Controls.OfType<Button>())
         {
+            chip.Enabled = !SearchMode || chip.Text == text["Sources.Link"];
             DashboardVisual.Button(chip);
             chip.Width = Math.Min(width, DashboardVisual.ActionWidth(chip, withIcon: true)); chip.Height = chipRowHeight;
             if (chipX > 0 && chipX + chip.Width > width) { chipRows++; chipX = 0; }
@@ -392,6 +404,8 @@ internal sealed partial class DownloadsView
             DashboardVisual.SetPadding(button!, new Padding(32, 0, 8, 0));
         }
         analyzeButton.Text = ""; DashboardVisual.Icon(analyzeButton, AppIconKind.ChevronDown, true);
+        dashboardAdd!.Text = text[SearchMode ? SearchPending ? "Common.Cancel" : "Discovery.Search" : "Downloads.AddToQueue"];
+        dashboardAdd.AccessibleName = dashboardAdd.Text;
         // The adjacent native buttons form one split surface; each keeps its own Invoke action.
         foreach (var button in new[] { dashboardAdd, analyzeButton })
             foreach (var style in new[] { button!.Style, button.StyleHover, button.StylePressed, button.StyleFocused, button.StyleDisabled })

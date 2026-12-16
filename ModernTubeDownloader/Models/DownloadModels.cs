@@ -48,6 +48,7 @@ public sealed class DownloadQueueItem
     public string? PlaylistId { get; set; }
     public string? PlaylistTitle { get; set; }
     public int? PlaylistIndex { get; set; }
+    public string? ExpectedYoutubeMediaId { get; set; }
     public Guid? PlaylistPublicationId { get; set; }
     public Guid? SelectionScopeId { get; set; }
     public int? SelectionErrorLimit { get; set; }

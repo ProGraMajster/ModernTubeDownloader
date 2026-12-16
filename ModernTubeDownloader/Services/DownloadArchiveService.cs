@@ -24,6 +24,12 @@ internal sealed class DownloadArchiveService(AppPaths paths)
     internal async Task<bool> ContainsAsync(string name, DownloadArchiveIdentity identity, CancellationToken token) =>
         (await ReadAsync(name, token).ConfigureAwait(false)).ContainsKey(identity);
 
+    internal async Task<HashSet<string>> FindYoutubeIdsAsync(string name, IEnumerable<string> ids, CancellationToken token)
+    {
+        var entries = await ReadAsync(name, token).ConfigureAwait(false);
+        return ids.Where(id => entries.ContainsKey(new DownloadArchiveIdentity("youtube", id))).ToHashSet(StringComparer.Ordinal);
+    }
+
     internal async Task<IReadOnlyList<DownloadArchiveEntry>> SearchAsync(string name, string query, int limit, CancellationToken token) =>
         (await ReadAsync(name, token).ConfigureAwait(false)).Values.Where(entry => entry.Identity.MediaId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             entry.Identity.Provider.Contains(query, StringComparison.OrdinalIgnoreCase)).OrderByDescending(entry => entry.RecordedAt)

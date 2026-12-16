@@ -16,6 +16,7 @@ public sealed class BatchImportEntry
     [JsonRequired] public string Url { get; set; } = "";
     public string Identity { get; set; } = "";
     public string Source { get; set; } = "";
+    public string? ExpectedYoutubeMediaId { get; set; }
     public string Title { get; set; } = "";
     public string Quality { get; set; } = "best";
     public PreferredVideoContainer Container { get; set; }

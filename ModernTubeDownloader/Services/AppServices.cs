@@ -64,6 +64,7 @@ public sealed class AppServices : IDisposable
     public WebRemoteHost WebRemote { get; private set; } = null!;
     public SupportedSourcesService Sources { get; private set; } = null!;
     public SourceCheckService SourceCheck { get; private set; } = null!;
+    internal LocalVodSearch LocalSearch { get; private set; } = null!;
     public ApplicationUpdateService Updates { get; private set; } = null!;
     public ModernTubeDownloader.Batch.BatchImportService Batch { get; private set; } = null!;
     internal DownloadPresetLibrary DownloadPresets { get; private set; } = null!;
@@ -211,6 +212,7 @@ public sealed class AppServices : IDisposable
         tools.Start();
         services.Sources = new SupportedSourcesService(tools, processRunner, logger);
         services.SourceCheck = new SourceCheckService(metadata, logger);
+        services.LocalSearch = new(ytDlpRunner.ReadLocalSearchAsync);
         services.Batch = new(new ModernTubeDownloader.Batch.BatchSessionStore(Path.Combine(paths.RootDirectory, "Batch")),
             services.SourceCheck.CheckLocalAsync, queue, settings, logger, completedHistoryIds: () => history.LoadFailed
                 ? throw new IOException("History could not be loaded; Batch completion evidence is unavailable.")

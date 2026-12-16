@@ -55,6 +55,7 @@ internal sealed partial class BatchImportView : UserControl
         void Add(string key, Action action) { var button = new DashboardButton { Width = 160, Height = 38, Margin = new Padding(0, 0, 8, 8), AccessibleAutomationId = "Batch" + key }; AppUi.Secondary(button); button.Click += (_, _) => action(); toolbar.Controls.Add(button); buttons.Add(key, button); }
         Add("Browse", () => _ = RunAsync(BrowseAsync)); Add("Import", () => _ = RunAsync(async () => { await ImportAsync(); if (workflowMode.SelectedIndex == 1) await BeginAutomaticAsync([session!]); }));
         Add("Paste", () => _ = RunAsync(async () => await ImportClipboardTextAsync(await Clipboard.GetTextAsync() ?? "")));
+        Add("SearchVideos", () => _ = RunAsync(SearchVideosAsync));
         buttons["Paste"].Visible = false;
         Add("Examples", () => _ = RunAsync(ShowExamplesAsync));
         Add("Recovery", () => _ = RunAsync(ShowRecoveryAsync));
@@ -112,6 +113,7 @@ internal sealed partial class BatchImportView : UserControl
             {
                 "NamedPreset" => "Preset.Title",
                 "InspectEvidence" => "Diagnostics.Center.Title",
+                "SearchVideos" => "Discovery.Batch",
                 _ => "Batch." + key
             }];
         ApplyWorkflowText();
@@ -241,7 +243,7 @@ internal sealed partial class BatchImportView : UserControl
                 "Analyze" or "Add" => !busy && session is not null && !operating,
                 "NamedPreset" => !busy && !operating,
                 "Pause" => !busy && session is not null && services.Batch.IsAnalyzing,
-                _ => !busy && (session is not null || key is "Browse" or "Import" or "Paste" or "Examples")
+                _ => !busy && (session is not null || key is "Browse" or "Import" or "Paste" or "Examples" or "SearchVideos")
             };
         }
         RefreshWorkflow();
