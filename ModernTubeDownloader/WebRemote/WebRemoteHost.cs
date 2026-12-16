@@ -546,7 +546,7 @@ public sealed class WebRemoteHost : IDisposable
                 {
                     var named = (await services.DownloadPresets.ReadAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id);
                     if (named is null) return Results.Conflict(new { error = "presetUnavailable" });
-                    if (named.Options.Media?.Workflow?.Network is not null)
+                    if (named.Options.Media?.Workflow?.Network is not null || named.Options.Media?.Output?.Comments == true)
                         return Results.Conflict(new { error = "presetUnavailable" });
                     resolved = DownloadPresetLibrary.Resolve(services.Settings.Current, named, range, request.Quality, explicitContainer,
                         request.UseSubtitleDefaults.HasValue ? subtitles : null, request.UseSponsorBlockDefaults.HasValue ? sponsorBlock : null);

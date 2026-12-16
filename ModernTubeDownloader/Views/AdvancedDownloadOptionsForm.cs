@@ -38,6 +38,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly Label mediaPreview;
     private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
     private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat, outputPlaylistMetafiles;
+    private readonly ComboBox outputComments;
+    private readonly Label commentsPreview = AppUi.Muted();
     private readonly CheckBox outputEnabled, outputRestrict, outputMtime, outputShortcut, outputAllThumbnails;
     private readonly Label outputPreview;
     private readonly VideoMetadata? outputMetadataPreview;
@@ -261,6 +263,23 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             field.TextChanged += (_, _) => RefreshMediaPreview();
         postDisableSponsor.CheckedChanged += (_, _) => RefreshMediaPreview();
         InitializeWorkflowControls(defaults.Workflow);
+        var commentsTop = WorkflowControlsBottom + 8;
+        workflowCategories.Add((commentsTop, "Comments.Title", false));
+        outputComments = MediaPicker<bool>("Comments.Write", commentsTop, output.Comments, [true, false], OptionLabel);
+        outputComments.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
+        var enableJson = new DashboardButton { Text = text["Comments.EnableJson"], AccessibleAutomationId = "CommentsEnableJson" };
+        AppUi.Secondary(enableJson);
+        enableJson.SetBounds(20, commentsTop + 72, 235, 34);
+        enableJson.Click += (_, _) =>
+        {
+            outputEnabled.Checked = true;
+            outputMetadata.SelectedIndex = 1;
+            RefreshMediaPreview();
+        };
+        commentsPreview.Multiline = true;
+        commentsPreview.SetBounds(20, commentsTop + 114, 590, 135);
+        content.Controls.AddRange([enableJson, commentsPreview]);
+        WorkflowControlsBottom = commentsTop + 261;
         RefreshMediaPreview();
         scroll.Controls.Add(content);
 
@@ -383,7 +402,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal)
+                error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal) ||
+                error.Message.StartsWith("Comments.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -445,12 +465,16 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
 
     private YtDlpOutputIntent? ReadOutput()
     {
+        var comments = MediaValue<bool>(outputComments);
+        if (comments == true && (!outputEnabled.Checked || MediaValue<bool>(outputMetadata) != true))
+            throw new ArgumentException("Comments.RequiresJson");
         if (!outputEnabled.Checked) return null;
         if (!int.TryParse(outputLength.Text, out var length)) throw new ArgumentException("OutputOptions.InvalidTemplate");
         return YtDlpOutputPolicy.Freeze(new(outputTemplate.Text, outputPlaceholder.Text, outputRestrict.Checked, length,
             outputMtime.Checked, MediaValue<bool>(outputDescription), MediaValue<bool>(outputMetadata), MediaValue<bool>(outputThumbnail),
             outputShortcut.Checked, outputAllThumbnails.Checked,
-            outputThumbnailFormat.Enabled ? MediaValue<YtDlpThumbnailFormat>(outputThumbnailFormat) : null, MediaValue<bool>(outputPlaylistMetafiles)));
+            outputThumbnailFormat.Enabled ? MediaValue<YtDlpThumbnailFormat>(outputThumbnailFormat) : null,
+            MediaValue<bool>(outputPlaylistMetafiles)) { Comments = comments });
     }
 
     private void RefreshMediaPreview()
@@ -464,6 +488,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             outputMetadata, outputThumbnail, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails, outputPlaylistMetafiles }) control.Enabled = outputEnabled.Checked;
         outputThumbnailFormat.Enabled = outputEnabled.Checked && (outputAllThumbnails.Checked || MediaValue<bool>(outputThumbnail) == true);
         outputPreview.Text = fields;
+        commentsPreview.Text = text[MediaValue<bool>(outputComments) == true &&
+            (!outputEnabled.Checked || MediaValue<bool>(outputMetadata) != true) ? "Comments.RequiresJson" : "Comments.Scope"];
         postSelection.Enabled = MediaValue<bool>(postSplit) == true;
         postTags.Enabled = postMappings.Enabled = postReplacements.Enabled = MediaValue<bool>(postMetadata) == true;
         postSponsorTitle.Enabled = !postDisableSponsor.Checked;
@@ -482,6 +508,11 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 };
                 outputPreview.Text = fields + Environment.NewLine + text["OutputOptions.Preview"] + " " +
                     YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), extension);
+                if (output.Comments == true)
+                    commentsPreview.Text = text.Get("Comments.Preview",
+                        YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), "json"),
+                        LocalVideoComments.MaximumComments, LocalVideoComments.MaximumBytes / (1024 * 1024)) +
+                        Environment.NewLine + text["Comments.Scope"];
             }
             var runtime = new YtDlpRuntimeIdentity(YtDlpSubtitlePolicy.Version, "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256);
             var result = YtDlpMediaPolicy.Resolve(intent, YtDlpConfigurationLevel.Job, runtime,

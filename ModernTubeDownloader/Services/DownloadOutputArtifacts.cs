@@ -23,7 +23,7 @@ internal static partial class DownloadOutputArtifacts
 
     internal static async Task<IReadOnlyList<ArtifactInput>> PrepareAsync(DownloadQueueItem item, YtDlpOutputIntent intent,
         bool defaultMetadata, VideoMetadata? metadata, string workspace, string primary, IReadOnlyList<string> subtitles,
-        CancellationToken token)
+        CancellationToken token, PublicComments? comments = null)
     {
         var inputs = new List<ArtifactInput> { new(DownloadArtifactKind.PrimaryMedia, Path.GetExtension(primary)[1..], primary, true) };
         foreach (var subtitle in subtitles)
@@ -33,15 +33,17 @@ internal static partial class DownloadOutputArtifacts
         if (intent.Metadata ?? defaultMetadata)
         {
             // Written through the application's JSON owner. This intentionally omits raw extractor/format/url data.
-            var file = Path.Combine(workspace, "public-metadata.json");
-            await AtomicJsonFile.WriteRawJsonAsync(file, JsonSerializer.Serialize(new
+            string? file = null;
+            if (comments is null || !LocalVideoComments.RequiresRetry(comments))
             {
-                id = PublicText(item.VideoId), title = PublicText(item.Title), uploader = PublicText(metadata?.Uploader),
-                channel = PublicText(item.Channel), upload_date = PublicText(metadata?.UploadDate),
-                duration = item.DurationSeconds is { } duration && double.IsFinite(duration) ? (double?)duration : null,
-                playlist_title = PublicText(item.PlaylistTitle), playlist_index = item.PlaylistIndex,
-                webpage_url = CanonicalSource(item.SourceUrl)
-            }, JsonDefaults.Options), token).ConfigureAwait(false);
+                var target = Path.Combine(workspace, "public-metadata.json");
+                try
+                {
+                    await AtomicJsonFile.WriteRawJsonAsync(target, PublicJson(item, metadata, comments), token).ConfigureAwait(false);
+                    file = target;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
             inputs.Add(new(DownloadArtifactKind.Metadata, "json", file));
         }
         if (intent.Description == true)
@@ -98,14 +100,30 @@ internal static partial class DownloadOutputArtifacts
         return inputs;
     }
 
+    internal static string PublicJson(DownloadQueueItem item, VideoMetadata? metadata, PublicComments? comments = null) =>
+        JsonSerializer.Serialize(new PublicVideoJson(PublicText(item.VideoId), PublicText(item.Title),
+            PublicText(metadata?.Uploader), PublicText(item.Channel), PublicText(metadata?.UploadDate),
+            item.DurationSeconds is { } duration && double.IsFinite(duration) ? duration : null,
+            PublicText(item.PlaylistTitle), item.PlaylistIndex, CanonicalSource(item.SourceUrl), comments), JsonDefaults.Options);
+
+    private sealed record PublicVideoJson(string? Id, string? Title, string? Uploader, string? Channel,
+        [property: System.Text.Json.Serialization.JsonPropertyName("upload_date")] string? UploadDate, double? Duration,
+        [property: System.Text.Json.Serialization.JsonPropertyName("playlist_title")] string? PlaylistTitle,
+        [property: System.Text.Json.Serialization.JsonPropertyName("playlist_index")] int? PlaylistIndex,
+        [property: System.Text.Json.Serialization.JsonPropertyName("webpage_url")] string? WebpageUrl,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        PublicComments? Comments);
+
     internal static string? PublicText(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        value = value[..Math.Min(value.Length, 16_384)];
-        return UrlOrCredential().Replace(LogSanitizer.Redact(value), "[redacted]");
+        var maximum = Math.Min(value.Length, 16_384);
+        if (maximum < value.Length && char.IsHighSurrogate(value[maximum - 1])) maximum--;
+        value = value[..maximum];
+        return PrivatePath().Replace(UrlOrCredential().Replace(LogSanitizer.Redact(value), "[redacted]"), "[redacted]");
     }
 
-    private static string? CanonicalSource(string source)
+    internal static string? CanonicalSource(string source)
     {
         if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             !uri.IsDefaultPort || uri.UserInfo.Length != 0) return null;
@@ -130,4 +148,7 @@ internal static partial class DownloadOutputArtifacts
     [GeneratedRegex(@"(?i)\b(?:https?://|ftp://)\S+|\b(?:cookie|authorization|password|signature|token)\s*[:=][^\r\n]+",
         RegexOptions.CultureInvariant)]
     private static partial Regex UrlOrCredential();
+
+    [GeneratedRegex("""(?i)(?:\b[A-Z]:[\\/]|\\\\)[^\r\n"<>]+""", RegexOptions.CultureInvariant)]
+    private static partial Regex PrivatePath();
 }

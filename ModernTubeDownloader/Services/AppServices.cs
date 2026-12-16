@@ -53,6 +53,7 @@ public sealed class AppServices : IDisposable
     public YtDlpAuthenticationProvider Authentication { get; private set; } = null!;
     public DownloadQueueService Queue { get; }
     public QueueProcessor Processor { get; }
+    internal DownloadJobExecutor VODExecutor { get; private set; } = null!;
     public HistoryService History { get; }
     internal DownloadArchiveService Archives { get; }
     internal MediaVerificationService MediaVerification { get; private set; } = null!;
@@ -213,6 +214,7 @@ public sealed class AppServices : IDisposable
         services.Sources = new SupportedSourcesService(tools, processRunner, logger);
         services.SourceCheck = new SourceCheckService(metadata, logger);
         services.LocalSearch = new(ytDlpRunner.ReadLocalSearchAsync);
+        services.VODExecutor = downloader;
         services.Batch = new(new ModernTubeDownloader.Batch.BatchSessionStore(Path.Combine(paths.RootDirectory, "Batch")),
             services.SourceCheck.CheckLocalAsync, queue, settings, logger, completedHistoryIds: () => history.LoadFailed
                 ? throw new IOException("History could not be loaded; Batch completion evidence is unavailable.")

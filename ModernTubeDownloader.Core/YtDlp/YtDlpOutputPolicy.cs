@@ -10,6 +10,9 @@ public sealed record YtDlpOutputIntent(string Template = "%(title)s [%(id)s].%(e
     bool? Description = null, bool? Metadata = null, bool? Thumbnail = null, bool Shortcut = false, bool AllThumbnails = false,
     YtDlpThumbnailFormat? ThumbnailFormat = null, bool? PlaylistMetafiles = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Comments { get; init; }
+
     public string ThumbnailExtension() => ThumbnailFormat switch
     {
         YtDlpThumbnailFormat.Png => "png",
@@ -38,6 +41,8 @@ public static partial class YtDlpOutputPolicy
 
     public static YtDlpOutputIntent Freeze(YtDlpOutputIntent intent)
     {
+        if (intent.Comments == true && intent.Metadata != true)
+            throw new ArgumentException("Comments.RequiresJson");
         if (intent.ThumbnailFormat is { } format && (!Enum.IsDefined(format) || !intent.AllThumbnails && intent.Thumbnail != true))
             throw new ArgumentException("OutputOptions.ThumbnailFormatRequiresOutput");
         if (intent.Template is null || intent.Template.Length is 0 or > 240 ||

@@ -218,7 +218,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["OutputOptions.Template"] = "--output", ["OutputOptions.Thumbnail"] = "--write-thumbnail --no-write-thumbnail",
         ["OutputOptions.ThumbnailFormat"] = "--convert-thumbnails",
         ["OutputOptions.PlaylistMetafiles"] = "--write-playlist-metafiles --no-write-playlist-metafiles",
-        ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters"
+        ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters",
+        ["Comments.Write"] = "--write-comments --get-comments --no-write-comments --no-get-comments"
     };
 
     private sealed record CatalogRow(Control Control, int Top);

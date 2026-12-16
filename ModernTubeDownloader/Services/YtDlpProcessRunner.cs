@@ -15,6 +15,19 @@ public sealed class YtDlpProcessRunner(
 {
     private readonly YtDlpRuntimeVerifier runtimeVerifier = new(processRunner);
 
+    internal async Task<ProcessRunResult?> ReadLocalCommentsAsync(string url, CancellationToken token)
+    {
+        await using var executable = await toolManager.AcquireReviewedYtDlpAsync(
+            YtDlpMediaPolicy.Id, runtimeVerifier, token).ConfigureAwait(false);
+        if (executable?.RuntimeEvidence is not { Identity: { } identity } ||
+            !YtDlpReviewedReleases.Allows(identity, YtDlpMediaPolicy.Id)) return null;
+        return await processRunner.RunAsync(new ProcessRunRequest(executable.ExecutablePath, LocalVideoComments.Arguments(url))
+        {
+            CaptureCharactersPerStream = LocalVideoComments.CaptureLimit,
+            StopOnCaptureLimit = true
+        }, token).ConfigureAwait(false);
+    }
+
     internal async Task<string> ReadLocalSearchAsync(string input, CancellationToken token)
     {
         if (!LocalVodSearch.TryPhrase(input, out var phrase)) throw new ArgumentException(LocalVodSearch.InvalidPhrase);

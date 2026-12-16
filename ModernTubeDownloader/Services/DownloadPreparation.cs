@@ -38,6 +38,8 @@ internal static class DownloadPreparation
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         if (effectiveMedia?.KeepVideo is not null) throw new ArgumentException("MediaOptions.KeepVideoScope");
+        if (!selection.IsSearch && effectiveMedia?.Output?.Comments == true)
+            throw new ArgumentException("Comments.SingleVideo");
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
         var items = selection.CreateQueueItems(quality, container, range, subtitles, sponsorBlock, selectionOverride ?? effectiveMedia?.Workflow?.Selection,

@@ -1,5 +1,6 @@
 using ModernFormsNext;
 using ModernFormsNext.Animations;
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Localization;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
@@ -18,6 +19,7 @@ internal enum QueueItemAction
     MoveFirst,
     MoveLast,
     Retry,
+    RetryCommentExport,
     Details,
     Cancel,
     OpenFile,
@@ -346,6 +348,10 @@ internal sealed partial class QueueItemCard : UserControl
         {
             AddMenuItem(text["Common.OpenFile"], QueueItemAction.OpenFile);
             AddMenuItem(text["Common.OpenFolder"], QueueItemAction.OpenFolder);
+            if (item.Status == DownloadStatus.Completed && YtDlpJobOptions.MediaForEditing(item)?.Output?.Comments == true &&
+                item.Artifacts?.Any(artifact => artifact.Kind == DownloadArtifactKind.Metadata &&
+                    artifact.State == DownloadArtifactState.OptionalMissing) == true)
+                AddMenuItem(text["Comments.Retry"], QueueItemAction.RetryCommentExport);
         }
     }
 

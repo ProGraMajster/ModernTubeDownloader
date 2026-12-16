@@ -1,4 +1,5 @@
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Organizer;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Settings;
 
@@ -31,7 +32,25 @@ internal static class DownloadPostProcessor
             sidecarPath = Path.ChangeExtension(finalPath, ".json");
             try
             {
-                await AtomicJsonFile.WriteRawJsonAsync(sidecarPath, rawMetadata, CancellationToken.None).ConfigureAwait(false);
+                VideoMetadata? metadata = null;
+                try { metadata = YtDlpMetadataReader.ReadVideo([rawMetadata], item.SourceUrl); }
+                catch (InvalidDataException) { }
+                var directory = Path.GetDirectoryName(sidecarPath)!;
+                using var owner = OrganizerPathSafety.HoldDirectory(directory, false, "OutputOptions.UnsafePath");
+                var stage = Path.Combine(directory, $".mtd-{Guid.NewGuid():N}.partial");
+                var ownsStage = false;
+                try
+                {
+                    await using (var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true))
+                    {
+                        ownsStage = true;
+                        await file.WriteAsync(System.Text.Encoding.UTF8.GetBytes(DownloadOutputArtifacts.PublicJson(item, metadata))).ConfigureAwait(false);
+                        file.Flush(true);
+                    }
+                    File.Move(stage, sidecarPath, overwrite: false);
+                    ownsStage = false;
+                }
+                finally { if (ownsStage) File.Delete(stage); }
             }
             catch (Exception ex)
             {

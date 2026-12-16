@@ -177,6 +177,13 @@ internal sealed class NamedDownloadPresetsForm : Form
                 (media.Audio is { } audio ? $" · {YtDlpMediaPolicy.Name(audio)}" : ""));
             if (media.Output?.PlaylistMetafiles is { } playlistFiles)
                 lines.Add($"{text["OutputOptions.PlaylistMetafiles"]} · {Flag(playlistFiles)}");
+            if (media.Output?.Comments is { } comments)
+            {
+                lines.Add($"{text["Comments.Write"]} · {Flag(comments)}");
+                if (comments) lines.Add(text.Get("Comments.Preview",
+                    YtDlpOutputPolicy.Render(media.Output, new Dictionary<string, string?>(), "json"),
+                    LocalVideoComments.MaximumComments, LocalVideoComments.MaximumBytes / (1024 * 1024)));
+            }
             if (media.Workflow?.Selection?.BreakPerInput is { } perInput)
                 lines.Add(text[perInput ? "Selection.StopThisInput" : "Selection.StopGroup"]);
         }

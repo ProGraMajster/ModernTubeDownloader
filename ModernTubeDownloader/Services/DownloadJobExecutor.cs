@@ -25,13 +25,32 @@ public sealed class DownloadJobExecutor(
     FfmpegService ffmpeg,
     HistoryService history,
     IAppLogger logger,
-    QueueStorageSafety? storage = null, IQueuePersistence? queuePersistence = null) : IDownloadJobExecutor
+    QueueStorageSafety? storage = null, IQueuePersistence? queuePersistence = null,
+    Func<string, CancellationToken, Task<ProcessRunResult?>>? readComments = null) : IDownloadJobExecutor
 {
     private readonly YtDlpDownloadService downloader = new(ytDlpRunner, settings, logger);
     private readonly SubtitleDownloadService subtitles = new(ytDlpRunner, settings, logger);
     private readonly DownloadArchiveService archives = new(paths);
     private readonly IQueuePersistence queuePersistence = queuePersistence ?? new QueuePersistenceService(paths, logger);
     private readonly PlaylistMetadataPublication playlistPublications = new(paths, storage);
+    private readonly LocalVideoComments comments = new(readComments ?? ytDlpRunner.ReadLocalCommentsAsync);
+
+    internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
+    {
+        if (item.Status != DownloadStatus.Completed || YtDlpJobOptions.MediaForEditing(item)?.Output?.Comments != true)
+            throw new InvalidOperationException("Comments.RetryUnavailable");
+        var publisher = new DownloadArtifactPublisher(paths, storage);
+        var artifacts = await publisher.RetryMetadataAsync(item, async (path, cancellation) =>
+        {
+            var result = await comments.FetchAsync(item, cancellation).ConfigureAwait(false);
+            if (LocalVideoComments.RequiresRetry(result)) throw new IOException("Comments.ExportFailed");
+            await AtomicJsonFile.WriteRawJsonAsync(path, DownloadOutputArtifacts.PublicJson(item, null, result), cancellation)
+                .ConfigureAwait(false);
+        }, token).ConfigureAwait(false);
+        if (history.Find(item.Id) is { } row && row.Artifacts?.SequenceEqual(artifacts) != true)
+            await history.AddAsync(row with { Artifacts = [.. artifacts] }, token).ConfigureAwait(false);
+        return artifacts;
+    }
 
     public async Task ExecuteAsync(
         DownloadQueueItem item,
@@ -62,7 +81,8 @@ public sealed class DownloadJobExecutor(
                 await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false), replay: true).ConfigureAwait(false);
             return;
         }
-        var rawMetadata = await queuePersistence.ReadRawMetadataAsync(item, cancellationToken).ConfigureAwait(false);
+        var rawMetadata = YtDlpMetadataReader.ExcludeComments(
+            await queuePersistence.ReadRawMetadataAsync(item, cancellationToken).ConfigureAwait(false));
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
@@ -410,7 +430,7 @@ public sealed class DownloadJobExecutor(
             var usesJournal = item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
-                partial && optionSnapshot is { SchemaVersion: >= 6 and <= 8 };
+                partial && optionSnapshot is { SchemaVersion: >= 6 and <= YtDlpJobOptions.CurrentSchema };
             DownloadArtifact[]? artifacts = null;
             string finalPath;
             if (usesJournal)
@@ -420,10 +440,12 @@ public sealed class DownloadJobExecutor(
                 if (!finalProbe.HasVideo && !finalProbe.HasAudio) throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 var name = typedOutput is null ? $"{baseName}.{container}" :
                     YtDlpOutputPolicy.Render(typedOutput, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
+                var commentResult = typedOutput?.Comments == true && item.PlaylistId is null && !partial
+                    ? await comments.FetchAsync(item, cancellationToken).ConfigureAwait(false) : null;
                 var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput ?? new(),
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, commentResult).ConfigureAwait(false);
                 if (originalVideo is { Source: { } source })
                 {
                     storage?.Preflight(outputDirectory, checked(new FileInfo(source).Length + new FileInfo(preparedFile).Length));
@@ -515,7 +537,9 @@ public sealed class DownloadJobExecutor(
             await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt, partial)
                 .ConfigureAwait(false);
 
-            if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && transfer?.KeepFragments != true && storage?.State.IsBlocked != true)
+            if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && transfer?.KeepFragments != true && storage?.State.IsBlocked != true &&
+                !(typedOutput?.Comments == true && artifacts?.Any(a => a.Kind == DownloadArtifactKind.Metadata &&
+                    a.State == DownloadArtifactState.OptionalMissing) == true))
                 TryDeleteAttemptDirectory(attemptDirectory);
         }
         catch (OperationCanceledException) { throw; }
@@ -581,12 +605,15 @@ public sealed class DownloadJobExecutor(
         }
 
         // VOD and LIVE share History: terminal observers must see the saved output record.
+        var commentExportMissing = YtDlpJobOptions.MediaForEditing(item)?.Output?.Comments == true &&
+            artifacts?.Any(artifact => artifact.Kind == DownloadArtifactKind.Metadata &&
+                artifact.State == DownloadArtifactState.OptionalMissing) == true;
         update(queueItem =>
         {
             queueItem.Status = partial ? DownloadStatus.Partial : DownloadStatus.Completed;
             queueItem.StatusMessage = partial ? "Potentially incomplete: missing fragments were allowed" :
                 completionWarnings.Count == 0 ? "Completed" : $"Completed ({string.Join(", ", completionWarnings)})";
-            queueItem.StatusMessageKey = partial ? "Transfer.PotentiallyIncomplete" :
+            queueItem.StatusMessageKey = partial ? "Transfer.PotentiallyIncomplete" : commentExportMissing ? "Comments.ExportFailed" :
                 completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings";
             queueItem.HasPostProcessingWarnings = completionWarnings.Count != 0;
             queueItem.ProgressPercent = 100;

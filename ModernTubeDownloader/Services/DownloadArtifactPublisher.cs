@@ -102,6 +102,44 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
     }
 
+    internal async Task<DownloadArtifact[]> RetryMetadataAsync(DownloadQueueItem item,
+        Func<string, CancellationToken, Task> prepare, CancellationToken token)
+    {
+        var path = JournalPath(item);
+        using var jobGate = await gates.AcquireAsync(path, token).ConfigureAwait(false);
+        OrganizerPathSafety.CheckAncestors(path);
+        var journal = await AtomicJsonFile.ReadAsync<Journal>(path, token).ConfigureAwait(false);
+        if (journal is not { Version: Version, Lead: DownloadArtifactKind.PrimaryMedia, Partial: false } ||
+            journal.JobId != item.Id || journal.SessionId != item.JobSessionId)
+            throw new InvalidDataException("Comments.RetryUnavailable");
+        var primary = journal.Entries.Single(entry => entry.Artifact.Kind == DownloadArtifactKind.PrimaryMedia).Artifact;
+        if (primary.State != DownloadArtifactState.Published || primary.Path is null ||
+            !OrganizerPathSafety.Comparer.Equals(item.FinalFile, primary.Path))
+            throw new InvalidDataException("Comments.RetryUnavailable");
+        var index = Array.FindIndex(journal.Entries, entry => entry.Artifact.Kind == DownloadArtifactKind.Metadata);
+        if (index < 0) throw new InvalidDataException("Comments.RetryUnavailable");
+        var previous = journal.Entries[index];
+        using var directoryGate = await gates.AcquireAsync(journal.Destination, token).ConfigureAwait(false);
+        using var directory = HoldDirectory(journal.Destination, create: false);
+        await VerifyAsync(primary.Path, primary, token).ConfigureAwait(false);
+        if (previous.Artifact.State != DownloadArtifactState.OptionalMissing)
+            return await CompleteAsync(path, journal, token).ConfigureAwait(false);
+
+        var final = Path.ChangeExtension(primary.Path, ".json");
+        if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
+        using var workspace = HoldDirectory(journal.Workspace, create: true);
+        var source = Path.Combine(journal.Workspace, "public-metadata.json");
+        if (previous.Source is { } retained && OrganizerPathSafety.Comparer.Equals(retained, source) && File.Exists(source))
+            await VerifyAsync(source, previous.Artifact, token).ConfigureAwait(false);
+        else
+            await prepare(source, token).ConfigureAwait(false);
+        var stamp = await InspectAsync(source, token).ConfigureAwait(false);
+        var artifact = previous.Artifact with { Path = final, Bytes = stamp.Bytes, Sha256 = stamp.Hash, State = DownloadArtifactState.Verified };
+        journal.Entries[index] = new(artifact, source, Path.Combine(journal.Destination, $".mtd-{artifact.Id:N}.partial"), null);
+        await SaveAsync(path, journal, token).ConfigureAwait(false);
+        return await CompleteAsync(path, journal, token).ConfigureAwait(false);
+    }
+
     private async Task<DownloadArtifact[]> CompleteAsync(string journalPath, Journal journal, CancellationToken token)
     {
         using var folder = HoldDirectory(journal.Destination, create: false);
@@ -150,6 +188,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
                 await VerifyAsync(entry.Stage, artifact, token).ConfigureAwait(false);
                 File.Move(entry.Stage, final, overwrite: false);
+                if (journal.Lead == DownloadArtifactKind.PrimaryMedia && artifact.Kind == DownloadArtifactKind.Metadata)
+                    DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.MetadataSidecarRenamed);
                 DownloadRecoveryCheckpoint.Reach(journal.Lead == DownloadArtifactKind.PrimaryMedia
                     ? DownloadRecoveryPoint.ArtifactRenamed : DownloadRecoveryPoint.PlaylistMetadataRenamed);
             }

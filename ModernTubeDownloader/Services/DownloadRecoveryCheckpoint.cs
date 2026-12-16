@@ -4,7 +4,7 @@ internal enum DownloadRecoveryPoint
 {
     JournalSaved, ArtifactStaged, ArtifactRenamed, CompanionPublished, ArtifactsPublished,
     HistorySaved, ArchiveSaved, HttpPrefixSaved, HttpBeyondPrefix,
-    MetadataWriteStarted, MetadataReady, MetadataCommitted, PlaylistMetadataRenamed
+    MetadataWriteStarted, MetadataReady, MetadataCommitted, PlaylistMetadataRenamed, MetadataSidecarRenamed
 }
 
 // The integration host installs the observer in its own process. Production has no command-line or configuration switch.

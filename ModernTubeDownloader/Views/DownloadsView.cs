@@ -1060,7 +1060,8 @@ internal sealed partial class DownloadsView : UserControl
         catch (Exception ex)
         {
             services.Logger.Error("Adding selected playlist entries failed.", ex);
-            playlistPreview.SetFeedback(ex.Message.StartsWith("Playlist.Metadata", StringComparison.Ordinal) ? text[ex.Message] :
+            playlistPreview.SetFeedback(ex.Message == "Comments.SingleVideo" ||
+                ex.Message.StartsWith("Playlist.Metadata", StringComparison.Ordinal) ? text[ex.Message] :
                 ex is ArgumentException ? text["Range.Error.Duration"] : text["Error.Generic"]);
         }
         finally { playlistAdmissionPending = false; }
@@ -1602,6 +1603,7 @@ internal sealed partial class DownloadsView : UserControl
             case QueueItemAction.MoveFirst: MoveSelectedTo(0); break;
             case QueueItemAction.MoveLast: MoveSelectedTo(int.MaxValue); break;
             case QueueItemAction.Retry: services.Queue.Retry(e.ItemId); break;
+            case QueueItemAction.RetryCommentExport: await RetryCommentExportAsync(e.ItemId); break;
             case QueueItemAction.Details: await ShowQueueDetailsAsync(e.ItemId); break;
             case QueueItemAction.Cancel: services.Processor.CancelActive(e.ItemId); break;
 
@@ -1609,6 +1611,29 @@ internal sealed partial class DownloadsView : UserControl
             case QueueItemAction.OpenFolder: ShellService.OpenFolderForFile(services.Queue.Find(e.ItemId)?.FinalFile); break;
         }
         BuildQueueMenu();
+    }
+
+    private async Task RetryCommentExportAsync(Guid id)
+    {
+        if (services.Queue.Find(id) is not { } item) return;
+        try
+        {
+            var results = await services.VODExecutor.RetryCommentExportAsync(item, lifetimeCancellation.Token);
+            var stillMissing = results.Any(artifact => artifact.Kind == DownloadArtifactKind.Metadata &&
+                artifact.State == DownloadArtifactState.OptionalMissing);
+            services.Queue.Update(id, current =>
+            {
+                current.Artifacts = [.. results];
+                if (!stillMissing && current.StatusMessageKey == "Comments.ExportFailed")
+                    current.StatusMessageKey = "Comments.Exported";
+            }, persist: true);
+            if (!disposed) feedback.Text = text[stillMissing ? "Comments.ExportFailed" : "Comments.Exported"];
+        }
+        catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            if (!disposed) feedback.Text = text[error.Message == "OutputOptions.OutputCollision" ? error.Message : "Comments.ExportFailed"];
+        }
     }
 
     private async Task ShowQueueDetailsAsync(Guid itemId)

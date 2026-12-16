@@ -10,6 +10,7 @@ public sealed record ProcessRunRequest(
     Action<string>? StandardErrorLine = null)
 {
     internal int? CaptureCharactersPerStream { get; init; }
+    internal bool StopOnCaptureLimit { get; init; }
     internal ProcessOutputMode? OutputMode { get; init; }
     internal string? SearchPathPrefix { get; init; }
     internal IReadOnlyDictionary<string, string>? EnvironmentOverrides { get; init; }

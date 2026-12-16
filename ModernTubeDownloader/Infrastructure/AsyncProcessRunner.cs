@@ -78,9 +78,10 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
         var maximum = request.CaptureCharactersPerStream;
         Action? stdoutObserved = activity.Tool is { } tracked ? tracked.ReadStdout : null;
         Action? stderrObserved = activity.Tool is { } trackedError ? trackedError.ReadStderr : null;
-        var stdoutTask = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken, stdoutObserved)
+        Action? stopOnLimit = request.StopOnCaptureLimit ? () => TryKillProcessTree(process) : null;
+        var stdoutTask = maximum is { } stdoutLimit ? ReadBoundedAsync(outputReader, stdoutLimit, cancellationToken, stdoutObserved, stopOnLimit)
             : ReadLinesAsync(outputReader, outputMode, request.StandardOutputLine, stdoutObserved);
-        var stderrTask = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken, stderrObserved)
+        var stderrTask = maximum is { } stderrLimit ? ReadBoundedAsync(errorReader, stderrLimit, cancellationToken, stderrObserved, stopOnLimit)
             : ReadLinesAsync(errorReader, ProcessOutputMode.DiagnosticTail, request.StandardErrorLine, stderrObserved);
         using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
 
@@ -170,7 +171,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
         };
     }
 
-    private static async Task<ProcessOutput> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token, Action? observed)
+    private static async Task<ProcessOutput> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token, Action? observed, Action? stopOnLimit)
     {
         var buffer = new char[4096];
         var output = new StringBuilder(Math.Min(buffer.Length, limit));
@@ -182,6 +183,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger)
             var accepted = Math.Min(read, limit - output.Length);
             output.Append(buffer, 0, accepted);
             truncated |= accepted != read;
+            if (truncated && stopOnLimit is not null) { stopOnLimit(); break; }
         }
         return new([output.ToString()], 0, 0, truncated);
     }
