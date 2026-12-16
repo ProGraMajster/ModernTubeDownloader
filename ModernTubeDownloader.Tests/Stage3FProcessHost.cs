@@ -25,6 +25,9 @@ internal static class Stage3FProcessHost
         if (args is ["--stage3f5-child", var profileDirectory, var mode, var metadataChannel] &&
             mode is "cut" or "observe" && Guid.TryParseExact(metadataChannel, "N", out _))
             return await RunMetadataAsync(profileDirectory, mode, metadataChannel);
+        if (args is ["--stage3j-comments-child", var commentsDirectory, var commentsChannel] &&
+            Guid.TryParseExact(commentsChannel, "N", out _))
+            return await RunCommentsPublicationAsync(commentsDirectory, commentsChannel);
         if (args is not [ "--stage3f-child", var directory, var operation, var pipeName ] ||
             operation is not ("cut" or "observe" or "retry" or "again" or "blocked") ||
             !Guid.TryParseExact(pipeName, "N", out _) ||
@@ -36,7 +39,13 @@ internal static class Stage3FProcessHost
             var token = timeout.Token;
             var request = JsonSerializer.Deserialize<Request>(await File.ReadAllTextAsync(Path.Combine(directory, "fixture.json"), token))!;
             using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
-            if (operation == "cut") await AcknowledgeCutAsync(pipe, request.Point, token);
+            void RecordJoinStart(DownloadRecoveryPoint point)
+            {
+                if (point == DownloadRecoveryPoint.PlaylistJoinStarted)
+                    File.AppendAllLines(Path.Combine(directory, "join-starts.txt"), [Environment.ProcessId.ToString()]);
+            }
+            if (operation == "cut") await AcknowledgeCutAsync(pipe, request.Point, token, RecordJoinStart);
+            else DownloadRecoveryCheckpoint.Observer = RecordJoinStart;
 
             var profile = AppPaths.Create(Path.Combine(directory, "profile"));
             using var http = new HttpClient(new NoNetwork());
@@ -88,6 +97,36 @@ internal static class Stage3FProcessHost
         finally { DownloadRecoveryCheckpoint.Observer = null; }
     }
 
+    internal static string SyntheticCommentResponse => """
+        {"extractor_key":"Youtube","id":"mtd3i000001","webpage_url":"https://www.youtube.com/watch?v=mtd3i000001",
+        "comments":[{"id":"c0","text":"Komentarz 😀","timestamp":1797438800,"author":"PRIVATE_TEST_AUTHOR"},
+        {"id":"c1","text":"Odpowiedź","parent":"c0"}]}
+        """;
+
+    private static async Task<int> RunCommentsPublicationAsync(string directory, string pipeName)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var token = timeout.Token;
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+            await AcknowledgeCutAsync(pipe, DownloadRecoveryPoint.MetadataSidecarRenamed, token);
+            var paths = AppPaths.Create(Path.Combine(directory, "profile"));
+            var logger = new NullAppLogger();
+            var item = (await new QueuePersistenceService(paths, logger).LoadAsync(token)).Single();
+            var file = Path.Combine(directory, "source-021.mp4");
+            var comments = LocalVideoComments.Parse(SyntheticCommentResponse, item.VideoId);
+            var inputs = await DownloadOutputArtifacts.PrepareAsync(item, new(Metadata: true) { Comments = true },
+                false, null, directory, file, [], token, comments);
+            var archive = new DownloadArchiveReceipt("fixture", new("youtube", item.VideoId), item.Id);
+            await new DownloadArtifactPublisher(paths, null).PublishAsync(item, directory, item.OutputDirectory!,
+                "commented.mp4", inputs, false, Settings.FileConflictBehavior.Fail, token, archive);
+            return 3;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { DownloadRecoveryCheckpoint.Observer = null; }
+    }
+
     private static async Task<int> RunMetadataAsync(string directory, string operation, string pipeName)
     {
         try
@@ -122,11 +161,13 @@ internal static class Stage3FProcessHost
         finally { DownloadRecoveryCheckpoint.Observer = null; }
     }
 
-    private static async Task AcknowledgeCutAsync(NamedPipeClientStream pipe, DownloadRecoveryPoint expected, CancellationToken token)
+    private static async Task AcknowledgeCutAsync(NamedPipeClientStream pipe, DownloadRecoveryPoint expected, CancellationToken token,
+        Action<DownloadRecoveryPoint>? observe = null)
     {
         await pipe.ConnectAsync(token);
         DownloadRecoveryCheckpoint.Observer = point =>
         {
+            observe?.Invoke(point);
             if (point != expected) return;
             using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
             writer.WriteLine($"{Environment.ProcessId}:{point}");
