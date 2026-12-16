@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--write-comments --no-write-comments",
+      "status": "managed-real-representative",
+      "stage": "3I.1",
+      "values": "Explicitly include or omit a bounded comment section in the cleaned public video JSON. JSON publication is its own choice.",
+      "context": "Local Windows single-video Downloads and approved Batch rows through the canonical queue",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": ["STAGE-3I-REPORT.md", "STAGE-3I-QUALIFICATION.md"],
+      "limits": "Public YouTube only with a reviewed runtime, one probe at a time, 30-second deadline, up to 100 comments and replies, and a 1 MiB public section. Raw comments never go to normal metadata analysis, presets, or the MKV attachment."
+    },
+    {
+      "groups": "--embed-info-json --no-embed-info-json",
+      "status": "managed-real-representative",
+      "stage": "3I.3",
+      "values": "Create a local MKV copy with one verified mtd-metadata.json attachment, or copy unchanged when attachment output is disabled.",
+      "context": "Local Windows Expert MKV metadata operation on an existing reviewed MKV file",
+      "platform": "Windows",
+      "runtime": "FFmpeg and FFprobe local process, with native yt-dlp 2026.12.06 and 2026.12.12 compared separately",
+      "evidence": ["STAGE-3I-REPORT.md", "STAGE-3I-QUALIFICATION.md"],
+      "limits": "Stream-copy only. Explicit output folder, no overwrites, one sanitized attachment without comments, and preserve existing attachments. No raw yt-dlp attachment arguments, queue jobs, History, or archive receipts."
+    },
+    {
       "groups": "--default-search",
       "status": "managed-real-representative",
       "stage": "3H.1",

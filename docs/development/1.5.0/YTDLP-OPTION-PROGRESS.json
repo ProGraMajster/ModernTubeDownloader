@@ -8,18 +8,18 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 55,
+    "inventoried": 51,
     "managed-partial": 35,
-    "managed-real-representative": 27,
+    "managed-real-representative": 31,
     "typed-integration": 43,
     "typed-real-representative": 33
   },
   "bySupport": {
     "baseline workflow": 32,
-    "managed equivalent with representative effects": 27,
+    "managed equivalent with representative effects": 31,
     "native Expert utility": 2,
     "partial managed equivalent": 35,
-    "pending": 38,
+    "pending": 34,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -48,14 +48,16 @@
     "3G.1": 2,
     "3G.2": 2,
     "3G.3": 2,
-    "3H.1": 1
+    "3H.1": 1,
+    "3I.1": 2,
+    "3I.3": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 38,
+  "pendingImplementation": 34,
   "pendingByRoute": {
-    "Local": 27,
+    "Local": 25,
     "Scoped": 7,
-    "Typed": 4
+    "Typed": 2
   },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
@@ -4174,20 +4176,23 @@
         "--get-comments"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "legacy141": "pass",
       "contract": "Extractor-dependent. Upstream may imply writing info JSON; enforce sanitization and independent size limits. Shared parser setting with `--no-write-comments`.",
       "requiredTest": "O2 sanitized comments and sidecars",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3I.1",
+      "values": "Explicitly include or omit a bounded comment section in the cleaned public video JSON. JSON publication is its own choice.",
+      "context": "Local Windows single-video Downloads and approved Batch rows through the canonical queue",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3I-REPORT.md",
+        "STAGE-3I-QUALIFICATION.md"
+      ],
+      "limits": "Public YouTube only with a reviewed runtime, one probe at a time, 30-second deadline, up to 100 comments and replies, and a 1 MiB public section. Raw comments never go to normal metadata analysis, presets, or the MKV attachment."
     },
     "--no-write-comments": {
       "spellings": [
@@ -4195,20 +4200,23 @@
         "--no-get-comments"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Typed",
       "targetContext": "VOD/Batch",
       "legacy141": "pass",
       "contract": "Source capability and content sizes vary. Own and sanitize output before either final publication or persistence. Shared parser setting with `--write-comments`.",
       "requiredTest": "O2 sanitized comments and sidecars",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3I.1",
+      "values": "Explicitly include or omit a bounded comment section in the cleaned public video JSON. JSON publication is its own choice.",
+      "context": "Local Windows single-video Downloads and approved Batch rows through the canonical queue",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3I-REPORT.md",
+        "STAGE-3I-QUALIFICATION.md"
+      ],
+      "limits": "Public YouTube only with a reviewed runtime, one probe at a time, 30-second deadline, up to 100 comments and replies, and a 1 MiB public section. Raw comments never go to normal metadata analysis, presets, or the MKV attachment."
     },
     "--load-info-json": {
       "spellings": [
@@ -4981,40 +4989,46 @@
         "--embed-info-json"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Native attachment may contain credentials, URLs or local paths. Inspect a fixture against sanitized product expectations and actual MKV support. Shared parser setting with `--no-embed-info-json`.",
       "requiredTest": "O2 metadata sensitivity and container",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3I.3",
+      "values": "Create a local MKV copy with one verified mtd-metadata.json attachment, or copy unchanged when attachment output is disabled.",
+      "context": "Local Windows Expert MKV metadata operation on an existing reviewed MKV file",
+      "platform": "Windows",
+      "runtime": "FFmpeg and FFprobe local process, with native yt-dlp 2026.12.06 and 2026.12.12 compared separately",
+      "evidence": [
+        "STAGE-3I-REPORT.md",
+        "STAGE-3I-QUALIFICATION.md"
+      ],
+      "limits": "Stream-copy only. Explicit output folder, no overwrites, one sanitized attachment without comments, and preserve existing attachments. No raw yt-dlp attachment arguments, queue jobs, History, or archive receipts."
     },
     "--no-embed-info-json": {
       "spellings": [
         "--no-embed-info-json"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Native attachment may expose unsanitized fields. Review destination and privacy, and verify actual container support. Shared parser setting with `--embed-info-json`.",
       "requiredTest": "O2 metadata sensitivity and container",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3I.3",
+      "values": "Create a local MKV copy with one verified mtd-metadata.json attachment, or copy unchanged when attachment output is disabled.",
+      "context": "Local Windows Expert MKV metadata operation on an existing reviewed MKV file",
+      "platform": "Windows",
+      "runtime": "FFmpeg and FFprobe local process, with native yt-dlp 2026.12.06 and 2026.12.12 compared separately",
+      "evidence": [
+        "STAGE-3I-REPORT.md",
+        "STAGE-3I-QUALIFICATION.md"
+      ],
+      "limits": "Stream-copy only. Explicit output folder, no overwrites, one sanitized attachment without comments, and preserve existing attachments. No raw yt-dlp attachment arguments, queue jobs, History, or archive receipts."
     },
     "--parse-metadata": {
       "spellings": [
