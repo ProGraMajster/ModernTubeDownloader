@@ -20,6 +20,14 @@ The same selection keeps six states: unchecked, checking, formats available, met
 
 Checks bind to an ordinal in the preview and verify its original URL and media ID against the single-video response. They save the outcome and compact display fields in memory. Canonical queue jobs keep the same approved order and identity fields used by the earlier playlist flow. [Stage 3H workflows and limits](STAGE-3H-REPORT.md)
 
+## Joining approved playlist items
+
+Select 2–20 positions from one complete ordinary playlist preview. Choose **Join into one file**, arrange the parts with **Move up** and **Move down**, review the destination, and choose a verified variant when several are available. **Check files** verifies the chosen local inputs and shows how many parts still need a download. **Join into one file** in that dialog saves the plan and adds only the missing approved source jobs. Opening the preview or dialog does no new format check or transfer.
+
+On a completed item from an import in the queue, use its actions menu and choose **Join into one file** to review verified results from that import. The completed-import dialog lists up to 200 positions. Use **Include part** and **Exclude part** to select the subset. A saved join's **Playlist join plan** action shows the recorded order, destination and current source state. If a part goes missing, restore the same verified file or restore its reference through Organizer, then retry. To change the chosen parts, approve a new plan.
+
+Unavailable formats, duplicate inputs, filter decisions, download limits, archive hits and unverified files produce separate reasons. Archive membership alone cannot supply an input. An existing typed primary or a primary with verified size and SHA-256 can be reused. Generic playlist metadata, thumbnail and JSON artifacts, and an original retained alongside an extracted audio primary are excluded. [Stage 3J workflow](STAGE-3J-REPORT.md)
+
 ## Explicit local search
 
 Select **Search** in Downloads, enter a phrase, and submit it. The preview opens with no items selected. Choose the videos and select **Add selected**. In Batch Import, use **Search rows**, enter up to three lines with the prefix `? `, and review the combined results. Approving the rows creates a normal Batch session with the selected video URLs. Use the existing Analyze and Add actions to complete Batch admission.

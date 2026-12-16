@@ -8,6 +8,17 @@
   ],
   "implementation": [
     {
+      "groups": "--concat-playlist",
+      "status": "managed-partial",
+      "stage": "3J",
+      "values": "An explicit Windows playlist join queues an additional ordered MP4 using compatible H.264 SDR and AAC streams. Ordinary playlist downloading keeps its existing behavior.",
+      "context": "Local Classic and Modern Dashboard playlist preview and verified results from a completed import",
+      "platform": "Windows",
+      "runtime": "Leased FFmpeg and FFprobe for the join, with native Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately",
+      "evidence": ["STAGE-3J-REPORT.md", "STAGE-3J-QUALIFICATION.md"],
+      "limits": "2–20 approved parts of one ordinary playlist, matching stream properties, a verified primary for each part, and local inputs and destination. Native multi_video behavior, single-item renames, transcodes, HDR, chapters, and extra streams are outside this route."
+    },
+    {
       "groups": "--write-comments --no-write-comments",
       "status": "managed-real-representative",
       "stage": "3I.1",

@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 51,
-    "managed-partial": 35,
+    "inventoried": 50,
+    "managed-partial": 36,
     "managed-real-representative": 31,
     "typed-integration": 43,
     "typed-real-representative": 33
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 31,
     "native Expert utility": 2,
-    "partial managed equivalent": 35,
-    "pending": 34,
+    "partial managed equivalent": 36,
+    "pending": 33,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -50,13 +50,14 @@
     "3G.3": 2,
     "3H.1": 1,
     "3I.1": 2,
-    "3I.3": 2
+    "3I.3": 2,
+    "3J": 1
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 34,
+  "pendingImplementation": 33,
   "pendingByRoute": {
     "Local": 25,
-    "Scoped": 7,
+    "Scoped": 6,
     "Typed": 2
   },
   "reviewedExecutables": [
@@ -5102,20 +5103,23 @@
         "--concat-playlist"
       ],
       "parserArgument": "1 × string `POLICY` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Requires consistent compatible playlist streams and verified result identity. Conflicts with one-job/one-media assumptions.",
       "requiredTest": "F2 chapter and multi-output ownership",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3J",
+      "values": "An explicit Windows playlist join queues an additional ordered MP4 using compatible H.264 SDR and AAC streams. Ordinary playlist downloading keeps its existing behavior.",
+      "context": "Local Classic and Modern Dashboard playlist preview and verified results from a completed import",
+      "platform": "Windows",
+      "runtime": "Leased FFmpeg and FFprobe for the join, with native Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately",
+      "evidence": [
+        "STAGE-3J-REPORT.md",
+        "STAGE-3J-QUALIFICATION.md"
+      ],
+      "limits": "2–20 approved parts of one ordinary playlist, matching stream properties, a verified primary for each part, and local inputs and destination. Native multi_video behavior, single-item renames, transcodes, HDR, chapters, and extra streams are outside this route."
     },
     "--fixup": {
       "spellings": [
