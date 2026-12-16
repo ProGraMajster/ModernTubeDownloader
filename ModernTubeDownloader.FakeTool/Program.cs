@@ -289,11 +289,43 @@ if (arguments.Contains("--dump-single-json"))
         }
     }
     var sourceUrl = ValueAfter(arguments, "--") ?? arguments.LastOrDefault() ?? string.Empty;
+    if (sourceUrl.StartsWith("ytsearch10:", StringComparison.Ordinal))
+    {
+        var phrase = sourceUrl["ytsearch10:".Length..];
+        if (ValueAfter(arguments, "--playlist-end") != "10" ||
+            ValueAfter(arguments, "--use-extractors") != "youtube:search,youtube" ||
+            !arguments.Contains("--ignore-config") || !arguments.Contains("--no-plugin-dirs") ||
+            !arguments.Contains("--skip-download") || arguments.Contains("--cookies"))
+            return 65;
+        if (phrase == "Stage 3H slow") await Task.Delay(TimeSpan.FromSeconds(8));
+        if (phrase is not ("-żółć \"gęś\"" or "Stage 3H slow" or "Stage 3H new" or "Stage 3H empty")) return 66;
+        var searchEntries = new JsonArray();
+        if (phrase != "Stage 3H empty")
+            foreach (var ordinal in phrase == "Stage 3H new" ? new[] { 4, 5 } : new[] { 1, 2, 3 })
+            {
+                var id = $"mtd3h{ordinal:000000}";
+                searchEntries.Add(new JsonObject
+                {
+                    ["_type"] = "url", ["ie_key"] = "Youtube", ["id"] = id,
+                    ["url"] = $"https://www.youtube.com/watch?v={id}", ["title"] = $"Search result {ordinal}",
+                    ["uploader"] = "Fixture author", ["duration"] = 20 + ordinal
+                });
+            }
+        Console.WriteLine(new JsonObject
+        {
+            ["_type"] = "playlist", ["extractor_key"] = "YoutubeSearch", ["id"] = phrase, ["entries"] = searchEntries
+        }.ToJsonString());
+        return 0;
+    }
     if (sourceUrl.Contains("/playlist?", StringComparison.OrdinalIgnoreCase) ||
         sourceUrl.Contains("/playlist/", StringComparison.OrdinalIgnoreCase))
     {
         var count = int.TryParse(Environment.GetEnvironmentVariable("MTD_FAKE_PLAYLIST_COUNT"), out var configuredCount)
             ? Math.Clamp(configuredCount, 0, 500) : 12;
+        var stage3H = Uri.TryCreate(sourceUrl, UriKind.Absolute, out var fixture) && fixture.Host == "example.test" &&
+            fixture.AbsolutePath.StartsWith("/playlist/stage-3h/", StringComparison.Ordinal) &&
+            int.TryParse(fixture.Segments[^1], out _);
+        if (stage3H) count = Math.Clamp(int.Parse(fixture!.Segments[^1]), 1, 53);
         if (richPlaylist && sourceUrl.Contains("list=empty", StringComparison.Ordinal)) count = 0;
         if (richPlaylist && sourceUrl.Contains("list=error", StringComparison.Ordinal))
         { Console.Error.WriteLine("ERROR: Synthetic playlist analysis failed"); return 1; }
@@ -306,7 +338,8 @@ if (arguments.Contains("--dump-single-json"))
             {
                 ["id"] = id,
                 ["title"] = richPlaylist ? PlaylistTitle(index) : index == 3 ? "[Private video]" : $"Playlist sample {index:000}",
-                ["webpage_url"] = richPlaylist ? $"https://www.youtube.com/watch?v={id}" : $"https://example.test/watch?id={id}",
+                ["webpage_url"] = stage3H ? $"https://example.test/stage-3h/watch?id={id}" :
+                    richPlaylist ? $"https://www.youtube.com/watch?v={id}" : $"https://example.test/watch?id={id}",
                 ["playlist_index"] = index,
                 ["duration"] = richPlaylist ? PlaylistDuration(index) : 40 + index,
                 ["thumbnail"] = richPlaylist && index != 4 ? $"https://example.test/dashboard/fixture-{(index - 1) % 6}.png" : null,
@@ -331,6 +364,31 @@ if (arguments.Contains("--dump-single-json"))
     var title = Environment.GetEnvironmentVariable("MTD_FAKE_METADATA_TITLE");
     var thumbnail = Environment.GetEnvironmentVariable("MTD_FAKE_METADATA_THUMBNAIL");
     var sourceUri = Uri.TryCreate(sourceUrl, UriKind.Absolute, out var parsedUri) ? parsedUri : null;
+    if (sourceUri?.Host == "www.youtube.com" && sourceUri.Query.StartsWith("?v=mtd3h", StringComparison.Ordinal))
+    {
+        var metadata = JsonNode.Parse(metadataJson)!.AsObject();
+        metadata["id"] = sourceUri.Query == "?v=mtd3h000099" ? "mtd3h000098" : sourceUri.Query[3..];
+        metadata["webpage_url"] = sourceUrl;
+        metadata["original_url"] = sourceUrl;
+        metadata["extractor_key"] = "Youtube";
+        metadata["extractor"] = "youtube";
+        Console.WriteLine(metadata.ToJsonString());
+        return 0;
+    }
+    if (sourceUri?.Host == "example.test" && sourceUri.AbsolutePath == "/stage-3h/watch" &&
+        sourceUri.Query == "?id=p047")
+    {
+        if (!arguments.Contains("--ignore-no-formats-error"))
+        { Console.Error.WriteLine("ERROR: No video formats found"); return 1; }
+        var metadata = JsonNode.Parse(metadataJson)!.AsObject();
+        metadata["id"] = "p047";
+        metadata["title"] = "Playlist sample p047";
+        metadata["webpage_url"] = sourceUrl;
+        metadata["original_url"] = sourceUrl;
+        metadata["formats"] = new JsonArray();
+        Console.WriteLine(metadata.ToJsonString());
+        return 0;
+    }
     if (sourceUrl.Contains("/source/opaque", StringComparison.Ordinal))
     {
         var opaque = JsonNode.Parse(metadataJson)!.AsObject();

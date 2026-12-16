@@ -2,6 +2,8 @@ using ModernFormsNext;
 using ModernFormsNext.Accessibility;
 using ModernFormsNext.Testing;
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Batch;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Shell;
@@ -12,7 +14,7 @@ using Path = System.IO.Path;
 namespace ModernTubeDownloader.Tests;
 
 [Collection("ModernFormsNext TestHost")]
-public sealed class DownloadsDashboardPresentationTests
+public sealed class DownloadsDashboardPresentationTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
     [InlineData(AppThemeMode.Dark, AppThemeMode.Light, 100)]
@@ -592,7 +594,292 @@ public sealed class DownloadsDashboardPresentationTests
         }
     }
 
-    private static async Task<AppServices> CreateServicesAsync(string directory)
+    [Theory]
+    [InlineData(19, false, 19, false)]
+    [InlineData(20, false, 20, false)]
+    [InlineData(21, false, 21, false)]
+    [InlineData(53, false, 53, false)]
+    [InlineData(19, true, 19, false)]
+    [InlineData(20, true, 20, false)]
+    [InlineData(21, true, 21, false)]
+    [InlineData(53, true, 53, false)]
+    [Trait("Fixture", "Stage3H")]
+    public async Task OpeningPlaylistKeepsTheFullFlatPreviewInBothModes(int count, bool metadataOnly, int visible, bool partial)
+    {
+        var directory = Directory.CreateTempSubdirectory("mtd-3h-baseline-").FullName;
+        try
+        {
+            using var services = await CreateServicesAsync(directory);
+            services.Settings.Current.AllowMetadataOnlyAnalysis = metadataOnly;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var source = $"https://example.test/playlist/stage-3h/{count}";
+            var arguments = YtDlpMetadataService.BuildPlaylistArguments(source, null, metadataOnly: metadataOnly);
+            Assert.Contains("--flat-playlist", arguments);
+            Assert.DoesNotContain("--no-flat-playlist", arguments);
+            Assert.DoesNotContain("--playlist-items", arguments);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var playlist = await services.Metadata.AnalyzeLocalPlaylistAsync(source, deadline.Token);
+            output.WriteLine($"{count} entries / metadata-only {metadataOnly}: flat preview {clock.ElapsedMilliseconds} ms; full analyses at opening 0");
+            Assert.Equal(visible, playlist.EntryCount);
+            Assert.Equal(partial, playlist.IsPartial);
+            Assert.Equal(visible, playlist.Entries[^1].PlaylistIndex);
+            await services.ShutdownAsync();
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    [Trait("Fixture", "Stage3H")]
+    public async Task SelectedLatePositionsCheckThroughTheProcessAndSurviveQueueReopen()
+    {
+        var directory = Directory.CreateTempSubdirectory("mtd-3h-playlist-").FullName;
+        try
+        {
+            using (var services = await CreateServicesAsync(directory))
+            {
+                services.Settings.Current.AllowMetadataOnlyAnalysis = true;
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                var playlist = await services.Metadata.AnalyzeLocalPlaylistAsync("https://example.test/playlist/stage-3h/53", deadline.Token);
+                var selection = new PlaylistSelection(playlist, requireChecks: true, isSearch: false);
+                selection.Clear();
+                foreach (var ordinal in new[] { 52, 20, 46 }) selection.Set(ordinal, true);
+                Assert.Empty(selection.CreateQueueItems(QualityPreset.Find("best")));
+                var calls = new System.Collections.Concurrent.ConcurrentQueue<int>();
+                Task<PlaylistFormatCheck> Inspect(PlaylistEntry row, CancellationToken token)
+                {
+                    calls.Enqueue(row.PlaylistIndex);
+                    return services.Metadata.CheckPlaylistEntryAsync(row, token);
+                }
+                Assert.Empty(calls);
+                await selection.CheckEntriesAsync(selection.SelectedOrdinals, Inspect, null, deadline.Token);
+                Assert.Equal(new[] { 21, 47, 53 }, calls.Order());
+                Assert.Equal(PlaylistCheckState.Ready, selection.CheckAt(20).State);
+                var details = Assert.IsType<PlaylistMetadataDetails>(selection.CheckAt(46).Details);
+                Assert.Equal("p047", details.Id);
+                Assert.Equal(PlaylistCheckState.MetadataOnly, selection.CheckAt(46).State);
+                Assert.Equal(PlaylistCheckState.Ready, selection.CheckAt(52).State);
+                await selection.CheckEntriesAsync([46], Inspect, null, deadline.Token);
+                Assert.Equal(47, calls.Last());
+                Assert.Equal(PlaylistCheckState.MetadataOnly, selection.CheckAt(46).State);
+                var ordinary = new PlaylistSelection(playlist, requireChecks: false, isSearch: false);
+                ordinary.Clear(); ordinary.Set(46, true);
+                services.Settings.Current.AllowMetadataOnlyAnalysis = false;
+                Assert.Single(ordinary.CreateQueueItems(QualityPreset.Find("best")));
+                await ordinary.CheckEntriesAsync([46], Inspect, null, deadline.Token);
+                Assert.Equal(PlaylistCheckState.Failed, ordinary.CheckAt(46).State);
+                Assert.True(ordinary.CheckAt(46).KnownNoFormats);
+                Assert.Empty(ordinary.CreateQueueItems(QualityPreset.Find("best")));
+                Assert.Equal(5, calls.Count);
+                Assert.Equal(2, services.Queue.AddRangeSkippingDuplicates(selection.CreateQueueItems(QualityPreset.Find("best"))).Added);
+                await services.Queue.SaveAsync(deadline.Token);
+                await services.ShutdownAsync();
+            }
+            var logger = new NullAppLogger();
+            var reopened = new DownloadQueueService(new QueuePersistenceService(AppPaths.Create(directory), logger), logger);
+            await reopened.LoadAsync();
+            Assert.Equal(new[] { "p021", "p053" }, reopened.Snapshot().Select(row => row.VideoId));
+            Assert.Equal(new int?[] { 21, 53 }, reopened.Snapshot().Select(row => row.PlaylistIndex));
+            Assert.DoesNotContain("unknown_future_field", File.ReadAllText(AppPaths.Create(directory).QueueFile));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Fixture", "Stage3H")]
+    public async Task DownloadShellsOnlyQueueAnExplicitSearchSelection(bool dashboard)
+    {
+        var directory = Directory.CreateTempSubdirectory("mtd-3h-search-ui-").FullName;
+        try
+        {
+            using var services = await CreateServicesAsync(directory);
+            using (var host = ModernFormsTestHost.Create())
+            {
+                services.Appearance.Initialize();
+                var view = new DownloadsView(services);
+                Ui(() =>
+                {
+                    host.Show(view, 1450, 960);
+                    if (dashboard) { AppTypography.SetDashboardPresentation(view, true); view.SetDashboard(true); }
+                });
+                var mode = Find<ComboBox>(view, "DownloadInputMode");
+                var input = Find<TextBox>(view, "DownloadUrlInput");
+                var search = Find<Button>(view, dashboard ? "DashboardQuickQueue" : "AnalyzeButton");
+                Ui(() => input.Text = "Stage 3H new");
+                Assert.False(dashboard ? Find<Button>(view, "AnalyzeButton").Enabled : search.Enabled);
+                Assert.Empty(services.Queue.Snapshot());
+                Ui(() =>
+                {
+                    mode.SelectedIndex = 1;
+                    input.Text = "Stage 3H slow";
+                    search.PerformClick();
+                    input.Text = "Stage 3H new";
+                    search.PerformClick();
+                });
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    host.ProcessPendingWork();
+                    host.Dispatcher.ThrowUnhandledExceptions();
+                    return FindOrNull<Label>(view, "PlaylistEntryTitle1") is { Visible: true, Text: "Search result 4" };
+                }, TimeSpan.FromSeconds(10)));
+                Assert.Empty(services.Queue.Snapshot());
+                Assert.Empty(services.History.Snapshot());
+                var add = Find<Button>(view, "PlaylistAddSelectedButton");
+                Assert.False(add.Enabled);
+                Ui(() =>
+                {
+                    Find<CheckBox>(view, "PlaylistEntryToggle2").Checked = true;
+                    Find<CheckBox>(view, "PlaylistEntryToggle1").Checked = true;
+                    add.PerformClick(); add.PerformClick();
+                });
+                Assert.Equal(new[] { "mtd3h000004", "mtd3h000005" }, services.Queue.Snapshot().Select(job => job.ExpectedYoutubeMediaId));
+                Assert.Empty(services.History.Snapshot());
+
+                void Ui(Action action)
+                { host.Dispatcher.Post(action); host.ProcessPendingWork(); host.Dispatcher.ThrowUnhandledExceptions(); }
+            }
+            await services.Queue.SaveAsync();
+            await services.ShutdownAsync();
+            var logger = new NullAppLogger();
+            var reopened = new DownloadQueueService(new QueuePersistenceService(AppPaths.Create(directory), logger), logger);
+            await reopened.LoadAsync();
+            Assert.Equal(new[] { "mtd3h000004", "mtd3h000005" }, reopened.Snapshot().Select(job => job.ExpectedYoutubeMediaId));
+            Assert.DoesNotContain("Stage 3H", File.ReadAllText(AppPaths.Create(directory).QueueFile));
+        }
+        finally
+        {
+            AppearancePresentation.Current = new();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Fixture", "Stage3H")]
+    public async Task PlaylistPreviewChecksSelectionAcrossPagesWithoutRebuildingTheVisibleRows()
+    {
+        var directory = Directory.CreateTempSubdirectory("mtd-3h-playlist-ui-").FullName;
+        try
+        {
+            using var services = await CreateServicesAsync(directory);
+            services.Settings.Current.AllowMetadataOnlyAnalysis = true;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var playlist = await services.Metadata.AnalyzeLocalPlaylistAsync("https://example.test/playlist/stage-3h/53", deadline.Token);
+            var inspected = new System.Collections.Concurrent.ConcurrentQueue<int>();
+            using (var host = ModernFormsTestHost.Create())
+            {
+                var preview = new PlaylistPreviewControl(services.Localization, inspect: (row, token) =>
+                {
+                    inspected.Enqueue(row.PlaylistIndex);
+                    return services.Metadata.CheckPlaylistEntryAsync(row, token);
+                });
+                Assert.Empty(inspected);
+                Ui(() =>
+                {
+                    host.Show(preview, 1100, 620);
+                    preview.ShowPlaylist(playlist, "best", requireChecks: true);
+                    Find<Button>(preview, "PlaylistClearSelectionButton").PerformClick();
+                    Find<CheckBox>(preview, "PlaylistEntryToggle21").Checked = true;
+                    Find<Button>(preview, "PlaylistNextPageButton").PerformClick();
+                    Find<CheckBox>(preview, "PlaylistEntryToggle47").Checked = true;
+                    Find<CheckBox>(preview, "PlaylistEntryToggle53").Checked = true;
+                });
+                Assert.Empty(inspected);
+                var entryList = Find<FlowLayoutPanel>(preview, "PlaylistEntriesList");
+                var viewRow = Find<CheckBox>(preview, "PlaylistEntryToggle47");
+                Ui(() =>
+                {
+                    entryList.VerticalScrollProperties.Value = 100;
+                    Find<Button>(preview, "PlaylistCheckSelected").PerformClick();
+                });
+                var scroll = entryList.VerticalScrollProperties.Value;
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    host.ProcessPendingWork();
+                    host.Dispatcher.ThrowUnhandledExceptions();
+                    return Find<Button>(preview, "PlaylistEntryInfo47").Visible &&
+                        Find<Button>(preview, "PlaylistAddSelectedButton").Enabled;
+                }, TimeSpan.FromSeconds(10)));
+                Assert.Same(viewRow, Find<CheckBox>(preview, "PlaylistEntryToggle47"));
+                Assert.Equal(scroll, entryList.VerticalScrollProperties.Value);
+                Assert.Equal(new[] { 21, 47, 53 }, inspected.Order());
+                Ui(() =>
+                {
+                    Find<Button>(preview, "PlaylistPreviousPageButton").PerformClick();
+                    Assert.True(Find<CheckBox>(preview, "PlaylistEntryToggle21").Checked);
+                    Find<Button>(preview, "PlaylistNextPageButton").PerformClick();
+                });
+                Assert.Equal(scroll, entryList.VerticalScrollProperties.Value);
+                Assert.True(Find<CheckBox>(preview, "PlaylistEntryToggle47").Checked);
+                Assert.Equal(PlaylistCheckState.MetadataOnly, preview.Selection!.CheckAt(46).State);
+                Assert.Equal(3, inspected.Count);
+
+                void Ui(Action action)
+                { host.Dispatcher.Post(action); host.ProcessPendingWork(); host.Dispatcher.ThrowUnhandledExceptions(); }
+            }
+            await services.ShutdownAsync();
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    [Trait("Fixture", "Stage3H")]
+    public async Task BatchApprovalPersistsOnlySelectedYoutubeIdentities()
+    {
+        var directory = Directory.CreateTempSubdirectory("mtd-3h-batch-").FullName;
+        try
+        {
+            using var services = await CreateServicesAsync(directory);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var results = await services.LocalSearch.SearchBatchAsync("? -żółć \"gęś\"\n? Stage 3H new", deadline.Token);
+            Assert.Equal(5, results.EntryCount);
+            Assert.Empty(await services.Batch.RecentAsync(deadline.Token));
+            var selection = new PlaylistSelection(results, requireChecks: false, isSearch: true);
+            selection.Set(4, true); selection.Set(1, true);
+            var session = await services.Batch.ImportApprovedSearchAsync(selection, QualityPreset.Find("best"), PreferredVideoContainer.Auto, 1, deadline.Token);
+            Assert.Equal(new[] { "mtd3h000002", "mtd3h000005" }, session.Entries.Select(row => row.ExpectedYoutubeMediaId));
+            Assert.Empty(services.Queue.Snapshot());
+            Assert.Empty(services.History.Snapshot());
+            await services.Batch.StartAsync(session).WaitAsync(deadline.Token);
+            Assert.All(session.Entries, row => Assert.Equal(BatchEntryStatus.Ready, row.Status));
+            Assert.Equal(2, await services.Batch.AddReadyAsync(session, token: deadline.Token));
+            Assert.Equal(new[] { "mtd3h000002", "mtd3h000005" }, services.Queue.Snapshot().Select(job => job.ExpectedYoutubeMediaId));
+            Assert.Empty(services.History.Snapshot());
+            await services.ShutdownAsync();
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    [Trait("Fixture", "Stage3HOnline")]
+    public async Task PublicYoutubeSearchThroughTheApplicationRuntime()
+    {
+        if (Environment.GetEnvironmentVariable("MTD_STAGE3H_ONLINE_YTDLP") is not { Length: > 0 } executable)
+        {
+            output.WriteLine("Online qualification requires MTD_STAGE3H_ONLINE_YTDLP.");
+            return;
+        }
+        var directory = Directory.CreateTempSubdirectory("mtd-3h-online-").FullName;
+        try
+        {
+            using var services = await CreateServicesAsync(directory, executable);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var results = await services.LocalSearch.SearchAsync("public domain nature footage", deadline.Token);
+            var eligible = results.Entries.Where(row => row.IsAvailable).ToArray();
+            output.WriteLine($"YouTube returned {results.EntryCount} rows, {eligible.Length} verified eligible, in {clock.ElapsedMilliseconds} ms.");
+            Assert.InRange(results.EntryCount, 1, LocalVodSearch.ResultLimit);
+            Assert.NotEmpty(eligible);
+            Assert.All(eligible, row => Assert.True(LocalVodSearch.IsYoutubeUrl(row.SourceUrl, row.Id)));
+            Assert.Empty(services.Queue.Snapshot());
+            Assert.Empty(services.History.Snapshot());
+            Assert.Empty(await services.Batch.RecentAsync(deadline.Token));
+            await services.ShutdownAsync();
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    private static async Task<AppServices> CreateServicesAsync(string directory, string? ytDlp = null)
     {
         var paths = AppPaths.Create(directory); paths.EnsureCreated();
         var settings = new SettingsService(paths, new NullAppLogger()); await settings.LoadAsync();
@@ -600,6 +887,7 @@ public sealed class DownloadsDashboardPresentationTests
         settings.Current.Updates.AutomaticChecks = false; settings.Current.FinalOutputDirectory = Path.Combine(directory, "output"); settings.Current.TemporaryDirectory = Path.Combine(directory, "temp");
         settings.Current.UseCustomYtDlp = settings.Current.UseCustomFfmpeg = settings.Current.UseCustomDeno = true;
         settings.Current.CustomYtDlpPath = settings.Current.CustomFfmpegPath = settings.Current.CustomFfprobePath = CoreTests.FakeToolPath();
+        if (ytDlp is not null) settings.Current.CustomYtDlpPath = ytDlp;
         var tools = Path.Combine(directory, "fake"); Directory.CreateDirectory(tools);
         foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "ModernTubeDownloader.FakeTool.*")) File.Copy(file, Path.Combine(tools, Path.GetFileName(file)));
         settings.Current.CustomDenoPath = Path.Combine(tools, "deno.exe"); File.Copy(CoreTests.FakeToolPath(), settings.Current.CustomDenoPath);
