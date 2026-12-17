@@ -5,6 +5,8 @@ using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +16,7 @@ using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
+using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Tests;
 
@@ -74,11 +77,276 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
             row => Assert.Null(row.PlaylistImportId));
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(20, true)]
+    [InlineData(21, true)]
+    [InlineData(53, true)]
+    [Trait("Fixture", "Stage3J1")]
+    public void CountLimitsApplyToApprovedParts(int count, bool accepted)
+    {
+        var import = Guid.NewGuid();
+        var plan = Plan(Path.GetTempPath(), import, [.. Enumerable.Range(1, count)
+            .Select(position => Part(PartJob(position, import, "https://example.test/")))]);
+        if (accepted)
+        {
+            PlaylistJoinService.Validate(plan);
+            Assert.True(JsonSerializer.SerializeToUtf8Bytes(plan).Length < 32 * 1024);
+        }
+        else Assert.Equal("Join.Count", Assert.Throws<PlaylistJoinException>(() => PlaylistJoinService.Validate(plan)).Message);
+    }
+
     [Fact]
+    [Trait("Fixture", "Stage3J1")]
+    public void SpaceMathAccountsForOnePoolSeparateVolumesAndActiveReservations()
+    {
+        var probe = new FixtureSpaceProbe();
+        var storage = new QueueStorageSafety(probe);
+        const long total = 100L * 1024 * 1024;
+        var allocations = PlaylistJoinSpace.ForJoin("C:\\work", "C:\\out", total, 0, adopt: true);
+        var work = allocations[0].Bytes;
+        var floor = QueueStorageSafety.FreeSpaceReserve;
+        Assert.Equal(work + floor, Assert.Single(storage.Space(allocations)).Required);
+        var split = storage.Space(PlaylistJoinSpace.ForJoin("C:\\work", "D:\\out", total, 0, adopt: false));
+        Assert.Equal(work + floor, split[0].Required);
+        Assert.Equal(work - total + floor, split[1].Required);
+        var afterInputCopies = PlaylistJoinSpace.ForJoin("C:\\work", "D:\\out", total, total, adopt: false);
+        Assert.All(afterInputCopies, allocation => Assert.Equal(work - total, allocation.Bytes));
+        probe.Free = work + floor;
+        using var first = storage.OpenReservation();
+        using var second = storage.OpenReservation();
+        first.Refresh(allocations);
+        Assert.Equal(work, Assert.Single(storage.Space(allocations)).Others);
+        Assert.Throws<StorageCommitmentException>(() => second.Refresh(allocations));
+        Assert.False(storage.State.IsBlocked);
+        second.Refresh(new StorageAllocation("D:\\out", total));
+        first.Refresh(new StorageAllocation("C:\\work", 10));
+        probe.Free = floor + 9;
+        Assert.Throws<StorageSpaceException>(() => first.Refresh(new StorageAllocation("C:\\work", 10)));
+        Assert.True(storage.State.IsBlocked);
+    }
+
+    [Fact]
+    [Trait("Fixture", "Stage3J1")]
+    public void InputAndDurationBoundsRejectOverflowImmediately()
+    {
+        Assert.Equal(PlaylistJoinSpace.MaximumInputBytes, PlaylistJoinSpace.InputBytes([PlaylistJoinSpace.MaximumInputBytes]));
+        Assert.Throws<PlaylistJoinException>(() => PlaylistJoinSpace.InputBytes([PlaylistJoinSpace.MaximumInputBytes, 1]));
+        Assert.Throws<PlaylistJoinException>(() => PlaylistJoinSpace.InputBytes([long.MaxValue, long.MaxValue]));
+        PlaylistJoinSpace.CheckDuration(14400);
+        Assert.Throws<PlaylistJoinException>(() => PlaylistJoinSpace.CheckDuration(14400.01));
+        Assert.Equal(TimeSpan.FromMinutes(15), PlaylistJoinSpace.LocalWorkTimeout);
+    }
+
+    private sealed class FixtureSpaceProbe : IQueueStorageProbe
+    {
+        private long free;
+        internal long Free { get => Interlocked.Read(ref free); set => Interlocked.Exchange(ref free, value); }
+        public long? AvailableBytes(string directory) => Free;
+        public Task CheckWritableAsync(IEnumerable<string> directories, CancellationToken token) => Task.CompletedTask;
+    }
+
+    [Stage3JMediaTheory]
+    [InlineData(21)]
+    [InlineData(53)]
+    [Trait("Fixture", "Stage3JMedia")]
+    public async Task ManyShortClipsRetainAllPacketsAcrossQueueReopen(int count)
+    {
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), "parts-" + count);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
+        var token = limit.Token;
+        var paths = await MakeProfileAsync(home, token);
+        var media = (await GenerateAsync(home, token)).Values.ToArray();
+        Guid operation;
+        var order = Enumerable.Range(1, count).Reverse().ToArray();
+        using (var app = AppServices.Create(paths, deferWorkStart: true))
+        {
+            var import = Guid.NewGuid();
+            var approved = new List<PlaylistJoinPart>();
+            foreach (var position in order)
+                approved.Add(await RecordPrimaryAsync(app, PartJob(position, import, "https://example.test/"), media[(position - 1) % media.Length], token));
+            operation = await app.Queue.AddPlaylistJoinAsync("Large selection", Plan(app.Settings.Current.FinalOutputDirectory, import, [.. approved]), [], token);
+            await app.Queue.SaveAsync(token);
+            await app.ShutdownAsync();
+        }
+        using var reopened = AppServices.Create(paths, deferWorkStart: true);
+        var plan = reopened.Queue.Find(operation)!.PlaylistJoin!;
+        Assert.Equal(order, plan.Parts.Select(row => row.Position));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(plan).Length;
+        Assert.InRange(bytes, 1, 32 * 1024);
+        var watch = Stopwatch.StartNew();
+        using var host = Process.GetCurrentProcess();
+        var before = host.WorkingSet64;
+        var peak = before;
+        reopened.Queue.SetPaused(false);
+        await reopened.StartWorkAsync();
+        var complete = WaitAsync(reopened.Queue, operation, DownloadStatus.Completed, token);
+        while (!complete.IsCompleted)
+        {
+            host.Refresh();
+            peak = Math.Max(peak, host.WorkingSet64);
+            await Task.WhenAny(complete, Task.Delay(100, token));
+        }
+        var job = await complete;
+        var result = reopened.History.Find(operation)!;
+        Assert.Equal(count, result.PartsCount);
+        // This generator's AAC packet coverage needs a 0.832 second advance per
+        // interior segment and leaves one 1024-sample AAC frame at the end.
+        var fixtureDuration = (count - 1) * 0.832 + 0.8 + 1024d / 48000;
+        Assert.InRange(result.DurationSeconds!.Value, fixtureDuration - 0.001, fixtureDuration + 0.001);
+        Assert.Equal(count + 1, reopened.History.Snapshot().Count);
+        Assert.Equal(result.FileSha256, Hash(await File.ReadAllBytesAsync(job.FinalFile!, token)));
+        output.WriteLine($"parts={count}, manifest={bytes} bytes, result={result.FileSizeBytes} bytes, seconds={result.DurationSeconds:F3}, elapsed={watch.ElapsedMilliseconds}ms, host sampled working set before/peak={before}/{peak}");
+        await reopened.ShutdownAsync();
+    }
+
+    [Stage3JMediaFact]
+    [Trait("Fixture", "Stage3JMedia")]
+    public async Task DeniedPublicationKeepsVerifiedResultForExplicitRetry()
+    {
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), "denied");
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = limit.Token;
+        var paths = await MakeProfileAsync(home, token);
+        var media = await GenerateAsync(home, token);
+        using var app = AppServices.Create(paths, deferWorkStart: true);
+        var import = Guid.NewGuid();
+        var destination = new DirectoryInfo(app.Settings.Current.FinalOutputDirectory);
+        var parts = new List<PlaylistJoinPart>();
+        foreach (var position in new[] { 53, 21, 47 })
+            parts.Add(await RecordPrimaryAsync(app, PartJob(position, import, "https://example.test/"), media[position], token));
+        var id = await app.Queue.AddPlaylistJoinAsync("Denied output", Plan(destination.FullName, import, [.. parts]), [], token);
+        using var user = WindowsIdentity.GetCurrent();
+        var deny = new FileSystemAccessRule(user.User!, FileSystemRights.CreateFiles, AccessControlType.Deny);
+        var acl = destination.GetAccessControl();
+        acl.AddAccessRule(deny);
+        destination.SetAccessControl(acl);
+        PreparedPlaylistJoin ready;
+        try
+        {
+            app.Queue.SetPaused(false);
+            await app.StartWorkAsync();
+            var failed = await WaitAsync(app.Queue, id, DownloadStatus.Failed, token);
+            ready = Assert.IsType<PreparedPlaylistJoin>(failed.PlaylistJoinPrepared);
+            Assert.False(File.Exists(Path.Combine(destination.FullName, "joined.mp4")));
+            Assert.True(File.Exists(Path.Combine(ready.Workspace, "joined.mp4")));
+        }
+        finally
+        {
+            acl.RemoveAccessRuleSpecific(deny);
+            destination.SetAccessControl(acl);
+        }
+        Assert.True(app.Queue.Retry(id));
+        var completed = await WaitAsync(app.Queue, id, DownloadStatus.Completed, token);
+        Assert.Equal(ready.Sha256, Hash(await File.ReadAllBytesAsync(completed.FinalFile!, token)));
+        Assert.Equal(4, app.History.Snapshot().Count);
+        await app.ShutdownAsync();
+    }
+
+    [Stage3JMediaFact]
+    [Trait("Fixture", "Stage3JMedia")]
+    public async Task CompetingJoinCountsItsCommitmentAndAFreeSpaceDropKeepsTheVerifiedOutput()
+    {
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), "competing");
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        var token = limit.Token;
+        var paths = await MakeProfileAsync(home, token, workers: 2);
+        var probe = new FixtureSpaceProbe { Free = QueueStorageSafety.FreeSpaceReserve + 1_100_000 };
+        var media = await GenerateAsync(home, token);
+        using var app = AppServices.CreateCore(paths, null, null, null, null, true, AppBranding.Version, storageProbe: probe);
+        var import = Guid.NewGuid();
+        var parts = new List<PlaylistJoinPart>();
+        foreach (var position in new[] { 53, 21, 47 })
+            parts.Add(await RecordPrimaryAsync(app, PartJob(position, import, "https://example.test/"), media[position], token));
+        var plan = Plan(app.Settings.Current.FinalOutputDirectory, import, [.. parts]);
+        var first = await app.Queue.AddPlaylistJoinAsync("First", plan, [], token);
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var joins = 0;
+        DownloadRecoveryCheckpoint.Observer = point =>
+        {
+            if (point == DownloadRecoveryPoint.PlaylistJoinStarted && Interlocked.Increment(ref joins) == 1)
+            {
+                started.TrySetResult();
+                release.Wait(token);
+            }
+            if (point == DownloadRecoveryPoint.PlaylistJoinVerified && joins == 1)
+                probe.Free = QueueStorageSafety.FreeSpaceReserve - 1;
+        };
+        try
+        {
+            app.Queue.SetPaused(false);
+            await app.StartWorkAsync();
+            await started.Task.WaitAsync(token);
+            var second = await app.Queue.AddPlaylistJoinAsync("Second", plan with { FileName = "second.mp4" }, [], token);
+            Assert.Equal("Join.SpaceReserved", (await WaitAsync(app.Queue, second, DownloadStatus.Failed, token)).FailureMessageKey);
+            Assert.False(app.Queue.Storage.State.IsBlocked);
+            release.Set();
+            var stopped = await WaitAsync(app.Queue, first, DownloadStatus.Failed, token);
+            var ready = Assert.IsType<PreparedPlaylistJoin>(stopped.PlaylistJoinPrepared);
+            Assert.True(app.Queue.Storage.State.IsBlocked);
+            Assert.False(File.Exists(Path.Combine(plan.Directory, plan.FileName)));
+            probe.Free = long.MaxValue;
+            Assert.True(await app.Queue.ResumeAsync(token));
+            Assert.True(app.Queue.Retry(first));
+            Assert.True(app.Queue.Retry(second));
+            var firstResult = await WaitAsync(app.Queue, first, DownloadStatus.Completed, token);
+            await WaitAsync(app.Queue, second, DownloadStatus.Completed, token);
+            Assert.Equal(ready.Sha256, Hash(await File.ReadAllBytesAsync(firstResult.FinalFile!, token)));
+            Assert.Equal(2, joins);
+            Assert.Equal(2, app.History.Snapshot().Count(row => row.IsPlaylistJoin));
+        }
+        finally
+        {
+            release.Set();
+            DownloadRecoveryCheckpoint.Observer = null;
+        }
+        await app.ShutdownAsync();
+    }
+
+    [Stage3JMediaFact]
+    [Trait("Fixture", "Stage3JMedia")]
+    public async Task ActiveCancellationOnlyStopsTheJoinAndAllowsRetry()
+    {
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), "cancel");
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = limit.Token;
+        var paths = await MakeProfileAsync(home, token);
+        var media = await GenerateAsync(home, token);
+        using var app = AppServices.Create(paths, deferWorkStart: true);
+        var import = Guid.NewGuid();
+        var parts = new List<PlaylistJoinPart>();
+        foreach (var position in new[] { 53, 21, 47 })
+            parts.Add(await RecordPrimaryAsync(app, PartJob(position, import, "https://example.test/"), media[position], token));
+        var plan = Plan(app.Settings.Current.FinalOutputDirectory, import, [.. parts]);
+        var id = await app.Queue.AddPlaylistJoinAsync("Cancel", plan, [], token);
+        DownloadRecoveryCheckpoint.Observer = point =>
+        {
+            if (point == DownloadRecoveryPoint.PlaylistJoinStarted) app.Processor.CancelActive(id);
+        };
+        try
+        {
+            app.Queue.SetPaused(false);
+            await app.StartWorkAsync();
+            await WaitAsync(app.Queue, id, DownloadStatus.Cancelled, token);
+        }
+        finally { DownloadRecoveryCheckpoint.Observer = null; }
+        Assert.False(File.Exists(Path.Combine(plan.Directory, plan.FileName)));
+        Assert.Equal(3, app.History.Snapshot().Count);
+        Assert.True(app.Queue.Retry(id));
+        await WaitAsync(app.Queue, id, DownloadStatus.Completed, token);
+        foreach (var source in app.History.Snapshot().Where(row => !row.IsPlaylistJoin))
+            Assert.Equal(Hash(await File.ReadAllBytesAsync(media[source.PlaylistIndex!.Value], token)),
+                Hash(await File.ReadAllBytesAsync(source.FinalPath, token)));
+        await app.ShutdownAsync();
+    }
+
+    [Stage3JMediaFact]
     [Trait("Fixture", "Stage3JMedia")]
     public async Task RealDownloadsJoinInApprovedOrderAcrossRestartWithoutReusingTheNetwork()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3J_EVIDENCE") is not { Length: > 0 } evidence) return;
+        var evidence = Stage3JQualification.RequireEvidence();
         var home = CreateFixture(evidence, "order");
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = limit.Token;
@@ -134,11 +402,11 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         }
     }
 
-    [Fact]
+    [Stage3JMediaFact]
     [Trait("Fixture", "Stage3JMedia")]
     public async Task MissingAndChangedPartsFailAndAConfirmedMovedPartCanBeRetried()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3J_EVIDENCE") is not { Length: > 0 } evidence) return;
+        var evidence = Stage3JQualification.RequireEvidence();
         var home = CreateFixture(evidence, "missing");
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var token = limit.Token;
@@ -182,13 +450,13 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         await app.ShutdownAsync();
     }
 
-    [Theory]
+    [Stage3JMediaTheory]
     [InlineData(true, "audio.sample_rate")]
     [InlineData(false, "video.width")]
     [Trait("Fixture", "Stage3JMedia")]
     public async Task DifferentAudioAndVideoParametersAndLowSpacePreventAJoin(bool audio, string field)
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3J_EVIDENCE") is not { Length: > 0 } evidence) return;
+        var evidence = Stage3JQualification.RequireEvidence();
         var home = CreateFixture(evidence, "incompatible");
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = limit.Token;
@@ -212,17 +480,27 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         await app.ShutdownAsync();
     }
 
-    [Theory]
+    [Stage3JMediaTheory]
     [InlineData("PlaylistJoinStarted", 2)]
+    [InlineData("PlaylistJoinVerified", 1)]
+    [InlineData("ArtifactAdopted", 1)]
     [InlineData("ArtifactRenamed", 1)]
     [Trait("Fixture", "Stage3JProcess")]
-    public async Task ChildProcessRestartKeepsOneResultAndOnlyRepeatsAnUnfinishedJoin(string cutName, int expectedFfmpegCalls)
+    public Task ChildProcessRestartKeepsOneResultAndOnlyRepeatsAnUnfinishedJoin(string cutName, int expectedFfmpegCalls) =>
+        CheckCrashAsync(cutName, expectedFfmpegCalls, null);
+
+    [Stage3JMediaFact(secondVolume: true)]
+    [Trait("Fixture", "Stage3JProcess")]
+    public Task CrossVolumeCopyRetainsBothCopiesUntilPublicationAndRecovers() =>
+        CheckCrashAsync("ArtifactStaged", 1, Environment.GetEnvironmentVariable("MTD_STAGE3J_SECOND_VOLUME"), secondVolume: true);
+
+    private async Task CheckCrashAsync(string cutName, int expectedFfmpegCalls, string? volumeRoot, bool secondVolume = false)
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3J_EVIDENCE") is not { Length: > 0 } evidence) return;
+        var evidence = Stage3JQualification.RequireEvidence(secondVolume);
         var home = CreateFixture(evidence, cutName);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = limit.Token;
-        var paths = await MakeProfileAsync(home, token);
+        var paths = await MakeProfileAsync(home, token, volumeRoot is null ? null : CreateFixture(volumeRoot, "cross-copy"));
         var media = await GenerateAsync(home, token);
         var requests = new ConcurrentQueue<(string, string, string)>();
         await using var server = await StartServer(media, requests, token);
@@ -235,6 +513,9 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         {
             var import = Guid.NewGuid();
             destination = app.Settings.Current.FinalOutputDirectory;
+            var workVolume = Assert.IsType<WindowsStorageVolume>(WindowsStorageVolume.Find(Path.Combine(home, "work")));
+            var outputVolume = Assert.IsType<WindowsStorageVolume>(WindowsStorageVolume.Find(destination));
+            Assert.Equal(!secondVolume, workVolume.Id == outputVolume.Id);
             var approved = new List<PlaylistJoinPart>();
             foreach (var position in new[] { 53, 21, 47 })
                 approved.Add(await RecordPrimaryAsync(app, PartJob(position, import, server.Urls.Single()), media[position], token));
@@ -253,8 +534,35 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         var publishedDigest = File.Exists(joined) ? Hash(await File.ReadAllBytesAsync(joined, token)) : null;
         var workspaceBytes = Directory.EnumerateFiles(Path.Combine(home, "work", "playlist-joins"), "*", SearchOption.AllDirectories)
             .Sum(file => new FileInfo(file).Length);
+        var stage = Directory.GetFiles(destination, ".mtd-*.partial");
+        var provisional = Directory.GetFiles(Path.Combine(home, "work", "playlist-joins"), "joined.mp4", SearchOption.AllDirectories);
+        PublicationFileIdentity? movedIdentity = null;
+        if (cut == DownloadRecoveryPoint.ArtifactAdopted)
+        {
+            Assert.Empty(provisional);
+            movedIdentity = PublicationFileIdentity.Read(Assert.Single(stage));
+            Assert.NotNull(movedIdentity);
+        }
+        if (cut == DownloadRecoveryPoint.PlaylistJoinVerified)
+        {
+            Assert.Single(provisional);
+            Assert.Empty(stage);
+        }
+        if (secondVolume)
+            Assert.Equal(Hash(await File.ReadAllBytesAsync(Assert.Single(provisional), token)),
+                Hash(await File.ReadAllBytesAsync(Assert.Single(stage), token)));
+        var destinationBytes = stage.Sum(file => new FileInfo(file).Length) + (File.Exists(joined) ? new FileInfo(joined).Length : 0);
         var before = await ChildObserveAsync(home, operation, "observe", token);
         Assert.Equal(DownloadStatus.Interrupted, before.After);
+        if (cut == DownloadRecoveryPoint.ArtifactAdopted)
+        {
+            await File.WriteAllTextAsync(joined, "foreign contender", token);
+            var collision = await ChildObserveAsync(home, operation, "retry", token);
+            Assert.Equal(DownloadStatus.Failed, collision.After);
+            Assert.Equal("foreign contender", await File.ReadAllTextAsync(joined, token));
+            Assert.True(File.Exists(Assert.Single(stage)));
+            File.Move(joined, Path.Combine(destination, "foreign-contender.txt"), overwrite: false);
+        }
         var retry = await ChildObserveAsync(home, operation, "retry", token);
         var again = await ChildObserveAsync(home, operation, "again", token);
         Assert.True(retry.After == DownloadStatus.Completed, retry.Error);
@@ -269,19 +577,23 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         var result = Assert.Single(again.History, row => row.IsPlaylistJoin);
         var digest = Hash(await File.ReadAllBytesAsync(joined, token));
         Assert.Equal(result.FileSha256, digest);
+        if (movedIdentity is not null) Assert.Equal(movedIdentity, PublicationFileIdentity.Read(joined));
         if (publishedDigest is not null) Assert.Equal(publishedDigest, digest);
         foreach (var row in again.History.Where(row => !row.IsPlaylistJoin))
             Assert.Equal(Hash(await File.ReadAllBytesAsync(media[row.PlaylistIndex!.Value], token)), Hash(await File.ReadAllBytesAsync(row.FinalPath, token)));
         var count = File.ReadAllLines(Path.Combine(home, "join-starts.txt")).Length;
         Assert.Equal(expectedFfmpegCalls, count);
-        output.WriteLine($"{cutName}: FFmpeg joins={count}, media requests={requests.Count}, history={again.History.Length}, archive={again.Archive.Length}, workspace bytes={workspaceBytes}, result SHA256={digest}");
+        Assert.Single(File.ReadAllLines(Path.Combine(home, "join-history.txt")));
+        Assert.Empty(Directory.GetFiles(destination, ".mtd-*.partial"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(home, "work", "playlist-joins"), "*", SearchOption.AllDirectories));
+        output.WriteLine($"{cutName}: FFmpeg joins={count}, media requests={requests.Count}, History writes=1, archive={again.Archive.Length}, work bytes={workspaceBytes}, staged/final bytes={destinationBytes}, result SHA256={digest}");
     }
 
-    [Fact]
+    [Stage3JMediaFact]
     [Trait("Fixture", "Stage3JProcess")]
     public async Task InterruptedPublicJsonWithACommentAndReplyRecoversExactBytes()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3J_EVIDENCE") is not { Length: > 0 } evidence) return;
+        var evidence = Stage3JQualification.RequireEvidence();
         var home = CreateFixture(evidence, "positive-comments");
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = limit.Token;
@@ -408,7 +720,7 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         }
     }
 
-    private static async Task<AppPaths> MakeProfileAsync(string home, CancellationToken token)
+    private static async Task<AppPaths> MakeProfileAsync(string home, CancellationToken token, string? outputDirectory = null, int workers = 1)
     {
         var paths = AppPaths.Create(Path.Combine(home, "profile")); paths.EnsureCreated();
         var settings = new SettingsService(paths, new NullAppLogger()); await settings.LoadAsync(token);
@@ -417,10 +729,10 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         settings.Current.Updates.AutomaticChecks = false;
         settings.Current.RetryFailedDownloads = false;
         settings.Current.AutoResumeAfterRestart = false;
-        settings.Current.MaxSimultaneousDownloads = 1;
+        settings.Current.MaxSimultaneousDownloads = workers;
         settings.Current.EnableInterDownloadDelay = false;
         settings.Current.TemporaryDirectory = Path.Combine(home, "work");
-        settings.Current.FinalOutputDirectory = Path.Combine(home, "output");
+        settings.Current.FinalOutputDirectory = outputDirectory ?? Path.Combine(home, "output");
         settings.Current.SaveMetadataJsonSidecar = false;
         settings.Current.UseCustomYtDlp = settings.Current.UseCustomFfmpeg = settings.Current.UseCustomDeno = true;
         settings.Current.CustomYtDlpPath = ToolPath("YTDLP");

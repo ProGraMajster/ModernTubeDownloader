@@ -43,6 +43,10 @@ internal static class Stage3FProcessHost
             {
                 if (point == DownloadRecoveryPoint.PlaylistJoinStarted)
                     File.AppendAllLines(Path.Combine(directory, "join-starts.txt"), [Environment.ProcessId.ToString()]);
+                if (point == DownloadRecoveryPoint.HistorySaved &&
+                    (request.Point is DownloadRecoveryPoint.PlaylistJoinStarted or DownloadRecoveryPoint.PlaylistJoinVerified or
+                         DownloadRecoveryPoint.ArtifactAdopted || File.Exists(Path.Combine(directory, "join-starts.txt"))))
+                    File.AppendAllLines(Path.Combine(directory, "join-history.txt"), [Environment.ProcessId.ToString()]);
             }
             if (operation == "cut") await AcknowledgeCutAsync(pipe, request.Point, token, RecordJoinStart);
             else DownloadRecoveryCheckpoint.Observer = RecordJoinStart;
