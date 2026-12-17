@@ -189,6 +189,7 @@ public sealed class DownloadJobExecutor(
             }, true);
             return;
         }
+        using var transferSpace = storage?.OpenReservation();
         if (preflightMetadata is not null)
         {
             var sizes = selection.FormatIds.Select(id => preflightMetadata.Formats.FirstOrDefault(format => format.Id == id))
@@ -196,8 +197,8 @@ public sealed class DownloadJobExecutor(
             if (sizes.Length > 0 && sizes.All(size => size is > 0) && sizes.Sum(size => (decimal)size!.Value) < long.MaxValue / 2)
             {
                 var expected = (long)sizes.Sum(size => (decimal)size!.Value);
-                storage?.Preflight(settings.Current.TemporaryDirectory, expected * 2);
-                storage?.Preflight(outputDirectory, expected);
+                transferSpace?.Refresh(new StorageAllocation(settings.Current.TemporaryDirectory, expected * 2),
+                    new StorageAllocation(outputDirectory, expected));
             }
         }
         FileSystemUtilities.EnsureWritableDirectory(settings.Current.TemporaryDirectory);
@@ -323,6 +324,7 @@ public sealed class DownloadJobExecutor(
                 update(queueItem => queueItem.TemporaryFiles.Add(audioFile), true);
             }
 
+            transferSpace?.Dispose();
             var sourceForName = videoFile ?? audioFile ?? throw new InvalidOperationException("No downloaded source file is available.");
             if (media is null && selection.RequiresStreamProbe)
             {
@@ -339,7 +341,8 @@ public sealed class DownloadJobExecutor(
             {
                 storage?.ThrowIfBlocked();
                 var allocation = new[] { videoFile, audioFile }.Where(file => file is not null).Sum(file => new FileInfo(file!).Length);
-                storage?.Preflight(settings.Current.TemporaryDirectory, allocation);
+                using var mergeSpace = storage?.OpenReservation();
+                mergeSpace?.Refresh(new StorageAllocation(settings.Current.TemporaryDirectory, allocation));
                 update(queueItem =>
                 {
                     queueItem.Status = DownloadStatus.Merging;

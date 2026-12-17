@@ -29,6 +29,8 @@ public static partial class DownloadFailureClassifier
     {
         if (error is PlaylistJoinException join)
             return new(DownloadFailureCategory.Unsupported, null, false, join.Message, join.Details ?? join.Message, null);
+        if (error is StorageCommitmentException)
+            return new(DownloadFailureCategory.Disk, null, false, "Join.SpaceReserved", "Active storage commitments exceeded available space.", null);
         if (error is QueueMetadataUnavailableException) return new(DownloadFailureCategory.Disk, null, false,
             QueueMetadataUnavailableException.MessageKey, "Saved queue metadata could not be verified.", null);
         if (error is InvalidDataException && error.Message == "Discovery.Identity")

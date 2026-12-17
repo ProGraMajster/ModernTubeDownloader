@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ModernTubeDownloader.Core.YtDlp;
 
 namespace ModernTubeDownloader.Models;
@@ -52,6 +53,8 @@ public sealed class DownloadQueueItem
     public Guid? PlaylistImportId { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PlaylistJoinPlan? PlaylistJoin { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PreparedPlaylistJoin? PlaylistJoinPrepared { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool VerifyForPlaylistJoin { get; set; }
     public string? ExpectedYoutubeMediaId { get; set; }

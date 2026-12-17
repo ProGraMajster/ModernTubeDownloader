@@ -126,20 +126,37 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
             input, null, token).ConfigureAwait(false);
     }
 
+    internal (IReadOnlyList<VolumeSpace> Volumes, decimal MinimumWork) PreviewSpace(
+        string destination, long bytes, IReadOnlyList<StorageAllocation> downloads)
+    {
+        var work = OrganizerPathSafety.DirectoryPath(settings.Current.TemporaryDirectory, allowRoot: true);
+        destination = OrganizerPathSafety.DirectoryPath(destination, allowRoot: true);
+        var staging = PlaylistJoinSpace.ForJoin(work, destination, bytes, 0, WindowsStorageVolume.CanRename(work, destination));
+        var baseWork = (decimal)staging[0].Bytes + QueueStorageSafety.FreeSpaceReserve;
+        var retainedOnWork = downloads.Where(download => queue.Storage.SameVolume(work, download.Directory)).Sum(download => (decimal)download.Bytes);
+        return (queue.Storage.Space([.. staging, .. downloads]), baseWork + retainedOnWork);
+    }
+
     internal async Task ExecuteAsync(DownloadQueueItem job, Action<Action<DownloadQueueItem>, bool> update, CancellationToken token)
     {
         var plan = job.PlaylistJoin ?? throw new PlaylistJoinException("Join.Invalid");
         Validate(plan);
-        var workspace = Path.Combine(settings.Current.TemporaryDirectory, "playlist-joins", job.JobSessionId.ToString("N"));
-        var publisher = new DownloadArtifactPublisher(paths, queue.Storage);
+        var workspace = ReadyWorkspace(job);
+        using var space = queue.Storage.OpenReservation();
+        var publisher = new DownloadArtifactPublisher(paths, queue.Storage, space);
         if (await publisher.ResumeAsync(job, token).ConfigureAwait(false) is { } recovered)
         {
             await CompleteAsync(job, plan, recovered, update, token).ConfigureAwait(false);
-            CleanScratch(workspace, preserveCompletion: true);
+            CleanScratch(workspace, plan, preserveCompletion: true);
+            return;
+        }
+        if (job.PlaylistJoinPrepared is { } finished)
+        {
+            await PublishPreparedAsync(job, plan, finished, publisher, space, update, token).ConfigureAwait(false);
             return;
         }
 
-        CleanScratch(workspace, preserveCompletion: false);
+        CleanScratch(workspace, plan, preserveCompletion: false);
         var inputs = plan.Parts.Select(part => Resolve(plan, part)).ToArray();
         if (inputs.Any(input => input.Part.Receipt is null))
         {
@@ -148,14 +165,13 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
             await queue.SaveAsync(token).ConfigureAwait(false);
         }
         OrganizerPathSafety.CheckAncestors(workspace, directoriesOnly: true);
-        var total = inputs.Sum(input => input.Receipt.Bytes);
-        if (total <= 0 || total > 64L * 1024 * 1024 * 1024) throw new PlaylistJoinException("Join.Size");
-        var sameVolume = OrganizerPathSafety.Comparer.Equals(Path.GetPathRoot(workspace), Path.GetPathRoot(plan.Directory));
-        queue.Storage.Preflight(workspace, checked(total * (sameVolume ? 3 : 2)));
-        if (!sameVolume) queue.Storage.Preflight(plan.Directory, total);
+        var total = PlaylistJoinSpace.InputBytes(inputs.Select(input => input.Receipt.Bytes));
+        OrganizerPathSafety.DirectoryPath(plan.Directory, allowRoot: true);
+        var adopt = WindowsStorageVolume.CanRename(workspace, plan.Directory);
+        space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, 0, adopt));
         using var owned = OrganizerPathSafety.HoldDirectory(workspace, true, "OutputOptions.UnsafePath");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromMinutes(15));
+        limit.CancelAfter(PlaylistJoinSpace.LocalWorkTimeout);
         var cancellation = limit.Token;
         await using var ffmpeg = await tools.AcquireAsync(ExternalToolKind.Ffmpeg, cancellation).ConfigureAwait(false);
         var ffprobe = ffmpeg.FfprobePath ?? throw new PlaylistJoinException("Join.Tools");
@@ -170,6 +186,7 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         var timing = new List<(double Duration, PacketRange[] Ranges)>(inputs.Length);
         using var expected = new PacketDigest();
         double duration = 0;
+        long copied = 0;
         PlaylistJoinMedia? first = null;
         for (var index = 0; index < inputs.Length; index++)
         {
@@ -181,7 +198,9 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
                 throw new PlaylistJoinException("Join.Incompatible", inputs[index].Part.Position, string.Join(", ", differences));
             first ??= inspected;
             duration += inspected.Seconds;
-            if (duration > 4 * 3600) throw new PlaylistJoinException("Join.Size");
+            PlaylistJoinSpace.CheckDuration(duration);
+            copied += inputs[index].Receipt.Bytes;
+            space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, copied, adopt));
             timing.Add((inspected.Seconds, await ScanPacketsAsync(ffprobe, copy, expected, inputs[index].Part.Position, cancellation).ConfigureAwait(false)));
         }
         var script = new List<string> { "ffconcat version 1.0" };
@@ -201,6 +220,8 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         var manifest = Path.Combine(workspace, "parts.ffconcat");
         await File.WriteAllLinesAsync(manifest, script, Encoding.ASCII, cancellation).ConfigureAwait(false);
         var prepared = Path.Combine(workspace, "joined.mp4");
+        adopt = WindowsStorageVolume.CanRename(workspace, plan.Directory);
+        space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, total, adopt));
         var combined = await processes.RunAsync(new ProcessRunRequest(ffmpeg.ExecutablePath,
             ["-hide_banner", "-v", "error", "-xerror", "-nostdin", "-n", "-protocol_whitelist", "file",
              "-f", "concat", "-safe", "1", "-auto_convert", "0", "-i", manifest,
@@ -224,23 +245,58 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         using var observed = new PacketDigest();
         await ScanPacketsAsync(ffprobe, prepared, observed, null, cancellation).ConfigureAwait(false);
         if (observed.Take() != expected.Take()) throw new PlaylistJoinException("Join.Verification", facts: "packets");
-        logger.Info($"Playlist join verified JobId={job.Id} Parts={inputs.Length} WorkBytes={total + new FileInfo(prepared).Length} ElapsedMs={started.ElapsedMilliseconds}");
-        update(item => { item.Status = DownloadStatus.Finalizing; item.StatusMessageKey = "Queue.Detail.Finalizing"; }, true);
-        var result = await publisher.PublishAsync(job, workspace, plan.Directory, plan.FileName,
-            [new(DownloadArtifactKind.PrimaryMedia, "mp4", prepared, Required: true,
-                MediaProbe: new("mp4", "h264", "aac", actual.Seconds))], false, settings.Current.ConflictBehavior, cancellation)
-            .ConfigureAwait(false);
-        await CompleteAsync(job, plan, result, update, CancellationToken.None).ConfigureAwait(false);
-        CleanScratch(workspace, preserveCompletion: true);
+        cancellation.ThrowIfCancellationRequested();
+        using (var file = File.OpenHandle(prepared, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+            RandomAccess.FlushToDisk(file);
+        var stamp = await DownloadArtifactPublisher.InspectAsync(prepared, cancellation).ConfigureAwait(false);
+        logger.Info($"Playlist join verified JobId={job.Id} Parts={inputs.Length} WorkBytes={total + stamp.Bytes} ElapsedMs={started.ElapsedMilliseconds}");
+        var ready = new PreparedPlaylistJoin(workspace, stamp.Bytes, stamp.Hash, actual.Seconds);
+        update(item =>
+        {
+            item.PlaylistJoinPrepared = ready;
+            item.Status = DownloadStatus.Finalizing;
+            item.StatusMessageKey = "Queue.Detail.Finalizing";
+        }, true);
+        await queue.SaveAsync(cancellation).ConfigureAwait(false);
+        DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.PlaylistJoinVerified);
+        await PublishPreparedAsync(job, plan, ready, publisher, space, update, cancellation).ConfigureAwait(false);
     }
 
-    private void CleanScratch(string workspace, bool preserveCompletion)
+    private string ReadyWorkspace(DownloadQueueItem job)
+    {
+        var name = job.JobSessionId.ToString("N");
+        if (job.PlaylistJoinPrepared is not { } ready)
+            return Path.Combine(settings.Current.TemporaryDirectory, "playlist-joins", name);
+        var workspace = OrganizerPathSafety.LocalPath(ready.Workspace);
+        if (Path.GetFileName(workspace) != name || Path.GetFileName(Path.GetDirectoryName(workspace)) != "playlist-joins" ||
+            ready.Bytes <= 0 || ready.Sha256 is not { Length: 64 } || !ready.Sha256.All(char.IsAsciiHexDigit) ||
+            !double.IsFinite(ready.Seconds) || ready.Seconds <= 0)
+            throw new InvalidDataException("OutputOptions.InvalidJournal");
+        return workspace;
+    }
+
+    private async Task PublishPreparedAsync(DownloadQueueItem job, PlaylistJoinPlan plan, PreparedPlaylistJoin ready,
+        DownloadArtifactPublisher publisher, QueueStorageSafety.Reservation space,
+        Action<Action<DownloadQueueItem>, bool> update, CancellationToken token)
+    {
+        space.Refresh(new StorageAllocation(plan.Directory,
+            WindowsStorageVolume.CanRename(ready.Workspace, plan.Directory) ? 0 : ready.Bytes));
+        using var folder = OrganizerPathSafety.HoldDirectory(ready.Workspace, false, "OutputOptions.UnsafePath");
+        var result = await publisher.PublishAsync(job, ready.Workspace, plan.Directory, plan.FileName,
+            [new(DownloadArtifactKind.PrimaryMedia, "mp4", Path.Combine(ready.Workspace, "joined.mp4"), Required: true,
+                MediaProbe: new("mp4", "h264", "aac", ready.Seconds))], false, settings.Current.ConflictBehavior, token)
+            .ConfigureAwait(false);
+        await CompleteAsync(job, plan, result, update, CancellationToken.None).ConfigureAwait(false);
+        CleanScratch(ready.Workspace, plan, preserveCompletion: true);
+    }
+
+    private void CleanScratch(string workspace, PlaylistJoinPlan plan, bool preserveCompletion)
     {
         try
         {
             if (OrganizerPathSafety.CheckAncestors(workspace, directoriesOnly: true) is null) return;
             using var directory = OrganizerPathSafety.HoldDirectory(workspace, false, "OutputOptions.UnsafePath");
-            var parts = Enumerable.Range(0, PlaylistJoinPlan.MaximumParts).Select(index => $"part-{index:D3}.mp4");
+            var parts = Enumerable.Range(0, plan.Parts.Length).Select(index => $"part-{index:D3}.mp4");
             foreach (var file in parts.Append("parts.ffconcat").Append("joined.mp4"))
             {
                 var scratch = Path.Combine(workspace, file);
@@ -264,11 +320,14 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         var existing = history.Find(job.Id);
         var completed = existing?.CompletedAt ?? DateTimeOffset.UtcNow;
         if (existing?.Artifacts?.SequenceEqual(artifacts) != true)
+        {
             await history.AddAsync(new(job.Id, job.Title, "", "", "", "", path, completed, "Concatenated",
                 PlaylistId: plan.PlaylistId, PlaylistTitle: job.Title, PartsCount: plan.Parts.Length, DurationSeconds: probe.DurationSeconds,
                 FileSizeBytes: primary.Bytes)
             { PlaylistImportId = plan.ImportId, IsPlaylistJoin = true, Artifacts = [.. artifacts], FileSha256 = primary.Sha256 }, token)
                 .ConfigureAwait(false);
+            DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HistorySaved);
+        }
         update(item =>
         {
             item.FinalFile = path;
@@ -277,6 +336,7 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
             item.StatusMessageKey = "Join.Completed";
             item.ProgressPercent = 100;
             item.CompletedAt = completed;
+            item.PlaylistJoinPrepared = null;
         }, true);
     }
 

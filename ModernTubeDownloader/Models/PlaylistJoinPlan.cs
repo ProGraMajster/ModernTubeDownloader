@@ -11,6 +11,8 @@ public sealed record PlaylistJoinPart(int Position, string Title, string VideoId
 public sealed record PlaylistJoinPlan(Guid ImportId, string PlaylistId, string Directory, string FileName,
     ImmutableArray<PlaylistJoinPart> Parts)
 {
-    [JsonIgnore] public const int MaximumParts = 20;
+    [JsonIgnore] public const int MaximumParts = 53;
     public int Version { get; init; } = 1;
 }
+
+public sealed record PreparedPlaylistJoin(string Workspace, long Bytes, string Sha256, double Seconds);

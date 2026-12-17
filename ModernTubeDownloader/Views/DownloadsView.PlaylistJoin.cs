@@ -78,13 +78,15 @@ internal sealed partial class DownloadsView
                         item.Status is DownloadStatus.Queued or DownloadStatus.Waiting or DownloadStatus.DownloadingAudio or
                             DownloadStatus.DownloadingVideo or DownloadStatus.Merging or DownloadStatus.Finalizing))
                         options.Add(new(new(position, JoinTitle(row.Title), row.Id, row.SourceUrl, item.Id, item.JobSessionId,
-                            PlaylistJoinService.Variant(item), null), text["Join.PendingPart"] + " · " + item.QualityPresetId));
+                            PlaylistJoinService.Variant(item), null), text["Join.PendingPart"] + " · " + item.QualityPresetId,
+                            Bytes: row.Bytes ?? row.EstimatedBytes, Seconds: item.DurationSeconds, DownloadDirectory: item.OutputDirectory));
                     if (options.Count == 0 && archives.Contains(row.Id)) problem = "Join.Archived";
                     else if (options.Count == 0 && candidates.TryGetValue(position, out var item))
                     {
                         item.VerifyForPlaylistJoin = true;
                         options.Add(new(new(position, JoinTitle(row.Title), row.Id, row.SourceUrl, item.Id, item.JobSessionId,
-                            PlaylistJoinService.Variant(item), null), text["Join.DownloadPart"] + " · " + item.QualityPresetId, item));
+                            PlaylistJoinService.Variant(item), null), text["Join.DownloadPart"] + " · " + item.QualityPresetId, item,
+                            Bytes: row.Bytes ?? row.EstimatedBytes, Seconds: item.DurationSeconds, DownloadDirectory: item.OutputDirectory));
                     }
                     else if (options.Count == 0) problem = "Join.Unverified";
                 }
@@ -141,13 +143,13 @@ internal sealed partial class DownloadsView
         var item = services.Queue.Find(row.QueueItemId);
         return new(new(position, JoinTitle(row.Title), row.VideoId, row.SourceUrl, row.QueueItemId, item?.JobSessionId,
             item is null ? null : PlaylistJoinService.Variant(item), receipt),
-            $"{text["Join.Reuse"]} · {row.Quality} · {Path.GetFileName(row.FinalPath)}", Path: row.FinalPath);
+            $"{text["Join.Reuse"]} · {row.Quality} · {Path.GetFileName(row.FinalPath)}", Path: row.FinalPath, Seconds: row.DurationSeconds);
     }
 
     private async Task ShowJoinReviewAsync(Form owner, Guid import, string playlistId, string title, IReadOnlyList<PlaylistJoinRow> rows,
         bool chooseRows = false)
     {
-        if (rows.Count < 2 || rows.Count > (chooseRows ? 200 : PlaylistJoinPlan.MaximumParts))
+        if (rows.Count < 2 || (!chooseRows && rows.Count > PlaylistJoinPlan.MaximumParts))
         {
             feedback.Text = text["Join.Count"];
             return;

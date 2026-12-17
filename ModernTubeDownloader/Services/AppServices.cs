@@ -88,7 +88,8 @@ public sealed class AppServices : IDisposable
     internal static AppServices CreateCore(AppPaths paths, HttpClient? httpClient,
         IToolReleaseSource? releaseSource, IToolBinaryValidator? toolValidator,
         ModernFormsNext.Notifications.ISystemNotificationService? notifications, bool deferWorkStart, string experienceVersion,
-        FileAppLogger? startupLogger = null, Guid? startupOperation = null, Action<StartupPhase>? report = null)
+        FileAppLogger? startupLogger = null, Guid? startupOperation = null, Action<StartupPhase>? report = null,
+        IQueueStorageProbe? storageProbe = null)
     {
         using var createTiming = PerformanceDiagnostics.Measure("services.create");
         var startup = System.Diagnostics.Stopwatch.StartNew();
@@ -151,7 +152,7 @@ public sealed class AppServices : IDisposable
             DurationMs: stageClock.ElapsedMilliseconds, Exception: migrationError));
         var live = new LiveSessionService(liveStore, settings, logger, () => !history.LoadFailed);
         using (PerformanceDiagnostics.Measure("live.load")) live.LoadAsync().GetAwaiter().GetResult();
-        var storageSafety = new QueueStorageSafety(directories: () =>
+        var storageSafety = new QueueStorageSafety(storageProbe, () =>
             [paths.RootDirectory, paths.AuthenticationDirectory, settings.Current.TemporaryDirectory, settings.Current.FinalOutputDirectory]);
         var queue = new DownloadQueueService(queueStore, logger, settings, storageSafety, () => !history.LoadFailed);
         stageClock.Restart();

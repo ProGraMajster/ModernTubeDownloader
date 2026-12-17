@@ -32,6 +32,8 @@ public sealed class StorageSpaceException : IOException
     public StorageSpaceException() : base("Insufficient free space for the estimated operation and reserve.") { }
 }
 
+internal sealed class StorageCommitmentException() : InvalidOperationException("Other active operations have committed the available space.");
+
 /// <summary>No new media phase may start until an explicit successful recovery checkpoint.</summary>
 public sealed class StoragePausedException : IOException
 {
