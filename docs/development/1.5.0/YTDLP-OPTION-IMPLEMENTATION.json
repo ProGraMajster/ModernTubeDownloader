@@ -8,6 +8,39 @@
   ],
   "implementation": [
     {
+      "groups": "--load-info-json",
+      "status": "managed-partial",
+      "stage": "3L",
+      "values": "Open a local public MTD video JSON or a supported single-video yt-dlp info JSON and inspect approved saved fields offline. The preview can supply a verified public YouTube watch identity for shortcut export.",
+      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Managed JSON projection. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
+      "evidence": ["STAGE-3L-REPORT.md", "STAGE-3L-QUALIFICATION.md"],
+      "limits": "2 MiB, depth 32, 160,000 tokens and one video. The app forwards neither the file nor its values to a tool. Native info-JSON replay, playlists, formats, credentials and network refresh remain outside this route."
+    },
+    {
+      "groups": "--write-webloc-link",
+      "status": "managed-real-representative",
+      "stage": "3L",
+      "values": "Export a verified, UTF-8 plist with one URL from the approved local metadata preview. Publication creates a new file under the confirmed name.",
+      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Managed XML writer. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
+      "evidence": ["STAGE-3L-REPORT.md", "STAGE-3L-QUALIFICATION.md"],
+      "limits": "One canonical public YouTube watch URL. Windows creation and XML validation covered. Opening the shortcut on macOS and OS file associations remain unverified."
+    },
+    {
+      "groups": "--write-desktop-link",
+      "status": "managed-real-representative",
+      "stage": "3L",
+      "values": "Export a verified UTF-8 Desktop Entry with a display name, Type=Link and one canonical URL. Publication creates a new file without adding executable permissions or actions.",
+      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Managed Desktop Entry writer. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
+      "evidence": ["STAGE-3L-REPORT.md", "STAGE-3L-QUALIFICATION.md"],
+      "limits": "One canonical public YouTube watch URL. Windows creation and format validation covered. Opening the link in a Linux desktop environment remains unverified."
+    },
+    {
       "groups": "--no-force-overwrites",
       "status": "inventoried",
       "stage": null,

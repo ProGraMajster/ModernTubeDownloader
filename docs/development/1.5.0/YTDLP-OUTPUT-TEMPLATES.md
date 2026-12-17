@@ -13,6 +13,8 @@ Absolute paths, traversal, formatting modifiers, unreviewed fields, device names
 | Thumbnails | Native single or all thumbnails converted to JPEG in the attempt workspace. Validate image type and dimensions. Publish at most 32 with deterministic numbering. |
 | `--write-link`, `--write-url-link` | One MTD-generated Windows shortcut for a recognized public YouTube watch ID. It uses a canonical URL with only the media ID. Other sources result in an optional warning. |
 
+For `.webloc` and `.desktop`, use the separate **yt-dlp Expert CLI → Open video metadata** operation. It reads a picked video JSON and derives the filename from the sanitized title and validated video ID. The reviewed local folder and per-format names are independent of VOD templates and collision settings. A competing filename is preserved. After a partial export, retry targets the format that still needs a file. [Expert file operations](EXPERT-CLI-FILE-OPERATIONS.md)
+
 The public video JSON exposes video ID, title, uploader, channel, upload date, duration, optional playlist title and position, and a canonical supported YouTube watch URL. The public JSON produced by legacy VOD jobs uses this projection too. Private QueueMetadata retains compatible non-comment extractor metadata. No previously published files are rewritten by this change.
 
 In **Advanced → Comments**, choose whether to include a comment section. **Enable the JSON file** is an explicit action. The preview shows the resolved or provisional companion name and the limits. A named preset can be applied to approved Batch rows. Only the local approved job initiates retrieval, and the standalone playlist JSON remains comment-free. [Stage 3I report](STAGE-3I-REPORT.md)

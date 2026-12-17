@@ -8,18 +8,18 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 48,
-    "managed-partial": 38,
-    "managed-real-representative": 31,
+    "inventoried": 45,
+    "managed-partial": 39,
+    "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 33
   },
   "bySupport": {
     "baseline workflow": 32,
-    "managed equivalent with representative effects": 31,
+    "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 38,
-    "pending": 31,
+    "partial managed equivalent": 39,
+    "pending": 28,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -52,12 +52,13 @@
     "3I.1": 2,
     "3I.3": 2,
     "3J": 1,
-    "3K": 2
+    "3K": 2,
+    "3L": 3
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 31,
+  "pendingImplementation": 28,
   "pendingByRoute": {
-    "Local": 25,
+    "Local": 22,
     "Scoped": 4,
     "Typed": 2
   },
@@ -4228,20 +4229,23 @@
         "--load-info-json"
       ],
       "parserArgument": "1 × string `FILE` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Local approved JSON input only. Reject incompatible native execution claims if the file, credentials or URLs cannot be safely reviewed.",
       "requiredTest": "L1 output and L2 file review",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3L",
+      "values": "Open a local public MTD video JSON or a supported single-video yt-dlp info JSON and inspect approved saved fields offline. The preview can supply a verified public YouTube watch identity for shortcut export.",
+      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Managed JSON projection. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
+      "evidence": [
+        "STAGE-3L-REPORT.md",
+        "STAGE-3L-QUALIFICATION.md"
+      ],
+      "limits": "2 MiB, depth 32, 160,000 tokens and one video. The app forwards neither the file nor its values to a tool. Native info-JSON replay, playlists, formats, credentials and network refresh remain outside this route."
     },
     "--cookies": {
       "spellings": [
@@ -4539,40 +4543,46 @@
         "--write-webloc-link"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Native can create a webloc artifact; handling as an Internet shortcut depends on the macOS association.",
       "requiredTest": "O2 artifact with platform-specific open",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3L",
+      "values": "Export a verified, UTF-8 plist with one URL from the approved local metadata preview. Publication creates a new file under the confirmed name.",
+      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Managed XML writer. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
+      "evidence": [
+        "STAGE-3L-REPORT.md",
+        "STAGE-3L-QUALIFICATION.md"
+      ],
+      "limits": "One canonical public YouTube watch URL. Windows creation and XML validation covered. Opening the shortcut on macOS and OS file associations remain unverified."
     },
     "--write-desktop-link": {
       "spellings": [
         "--write-desktop-link"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "managed equivalent with representative effects",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Native can create a desktop-entry artifact; handling the entry depends on the desktop environment.",
       "requiredTest": "O2 artifact with platform-specific open",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-real-representative",
+      "stage": "3L",
+      "values": "Export a verified UTF-8 Desktop Entry with a display name, Type=Link and one canonical URL. Publication creates a new file without adding executable permissions or actions.",
+      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Managed Desktop Entry writer. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
+      "evidence": [
+        "STAGE-3L-REPORT.md",
+        "STAGE-3L-QUALIFICATION.md"
+      ],
+      "limits": "One canonical public YouTube watch URL. Windows creation and format validation covered. Opening the link in a Linux desktop environment remains unverified."
     },
     "--extract-audio": {
       "spellings": [

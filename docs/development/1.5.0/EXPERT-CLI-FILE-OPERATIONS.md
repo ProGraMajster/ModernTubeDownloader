@@ -6,11 +6,17 @@ The sensitive-data export action opens a local destination picker, creates a new
 
 **MKV metadata** is a managed operation in the local Expert window. Choose an existing MKV, an output folder and whether to attach sanitized JSON. An optional picked JSON supplies allowlisted video facts. Without one, the operation reads the MKV title, artist and duration. Review the destination and attachment name, then run. The file receives one new attachment named `mtd-metadata.json`, with MIME `application/json`. The attachment never includes the comment section. With attachment disabled, the tool makes a byte-identical copy with all existing attachments. The operation has an isolated workspace and publishes to a new path only after validation. The Expert CLI's native argument allowlist is unchanged. [Stage 3I qualification](STAGE-3I-QUALIFICATION.md)
 
+**Open video metadata** in the local Expert window accepts a public MTD video JSON or a supported single-video yt-dlp info JSON. Inspect or copy the title, channel, uploader, ID, upload date, duration and validated source URL from the read-only preview. File identity depends on the JSON shape. The operation reads at most 2 MiB, 32 levels of nesting and 160,000 JSON tokens, with an eight-second read and parse deadline. Duplicate keys, playlists and malformed JSON are rejected. Opening a newer selection cancels the previous read.
+
+Choose **.webloc**, **.desktop** or both, choose a local destination, then **Review shortcuts**. Check each destination path and URL before selecting **Export shortcuts**. The exporter uses the captured preview and derives a canonical HTTPS YouTube watch URL from the checked ID. Native yt-dlp metadata must identify the YouTube extractor and declare public availability. MTD video JSON carries the provider in its verified watch address and has no availability field. An ambiguous source can still show approved video facts. Link review and export are disabled for it.
+
+Each shortcut is staged under a private Expert session, copied to a temporary file at the destination, flushed and compared to the encoded bytes before a no-replace rename. The two formats have independent results. After partial success, **Retry missing shortcuts** attempts the failed format at the reviewed path. URL handling is offline even when the input contains stream URLs or thumbnail fields. The operation creates no queue, History or Download Archive record. Windows file creation was qualified separately from opening the file on another platform. [Stage 3L qualification](STAGE-3L-QUALIFICATION.md)
+
 | Other operation | Contract required |
 |---|---|
-| `--load-info-json` | Verified sanitized metadata format, no implicit redirects or input URLs, version and content limits, and explicit source authorization. |
+| Full native `--load-info-json` execution | Resume or re-extract from a saved native job only under a separate reviewed input and network authorization contract. The local offline preview covers the read-only subset. |
 | `--cache-dir`, `--rm-cache-dir` | Ownership, manifest, collision controls and explicit deletion scope. Native recursive cache removal stays unavailable. |
 | `--force-write-archive` | Keep archive writes on the queue's verified publication and completion path. |
 | `--write-pages`, `--dump-pages` | A scoped diagnostic capture/redaction contract for responses that may include private tokens, paths, and content. |
-| Additional shortcut formats | Platform-specific URL launch handling and artifact format verification. |
+| Opening portable shortcuts | Platform-specific association and launch checks remain separate from Windows artifact writing. |
 | Standalone native media download | A separate admission, media verification and publication contract. The normal queue remains the supported downloader. |
