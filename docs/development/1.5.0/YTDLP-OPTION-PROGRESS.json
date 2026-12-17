@@ -5117,9 +5117,11 @@
       "runtime": "Leased FFmpeg and FFprobe for the join, with native Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately",
       "evidence": [
         "STAGE-3J-REPORT.md",
-        "STAGE-3J-QUALIFICATION.md"
+        "STAGE-3J-QUALIFICATION.md",
+        "STAGE-3J1-REPORT.md",
+        "STAGE-3J1-QUALIFICATION.md"
       ],
-      "limits": "2–20 approved parts of one ordinary playlist, matching stream properties, a verified primary for each part, and local inputs and destination. Native multi_video behavior, single-item renames, transcodes, HDR, chapters, and extra streams are outside this route."
+      "limits": "2–53 approved parts of one ordinary playlist, up to 64 GiB and four hours of input, and a 15-minute local preparation budget. Match stream properties and verify each primary. Fixed NTFS same-volume adoption and verified copy fallback preserve one output. Native multi_video behavior, single-item renames, transcodes, HDR, chapters, and extra streams are outside this route."
     },
     "--fixup": {
       "spellings": [
