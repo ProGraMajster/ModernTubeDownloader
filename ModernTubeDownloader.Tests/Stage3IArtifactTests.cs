@@ -316,6 +316,7 @@ public sealed class Stage3IArtifactTests(Xunit.Abstractions.ITestOutputHelper ou
             Assert.Equal("application/json", streams[4].GetProperty("tags").GetProperty("mimetype").GetString());
             Assert.Empty(services.History.Snapshot());
             Assert.Empty(services.Queue.Snapshot());
+            Assert.False(Directory.Exists(Path.Combine(services.Paths.RootDirectory, "download-archives")));
             output.WriteLine($"attachment_bytes={bytes.Length}; sha256={Digest(bytes)}; retained_streams=4; chapters=1");
             await services.ShutdownAsync();
         }
