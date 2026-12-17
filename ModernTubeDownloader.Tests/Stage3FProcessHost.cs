@@ -20,6 +20,8 @@ internal static class Stage3FProcessHost
 
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["--stage3m-cache-child", var expertProfile, var cacheMode])
+            return await Stage3MCacheTests.ChildAsync(expertProfile, cacheMode);
         if (args is ["--stage3f4-queue", var command, var root, var value])
             return await Stage3F4QueueFixture.RunAsync(command, root, value);
         if (args is ["--stage3f5-child", var profileDirectory, var mode, var metadataChannel] &&

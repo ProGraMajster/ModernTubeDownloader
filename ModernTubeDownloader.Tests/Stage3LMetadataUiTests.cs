@@ -38,6 +38,7 @@ public sealed partial class ExperiencePresentationTests
         using var services = await fixture.Services(AppThemeMode.Dark, http);
         services.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
         services.Localization.SetLanguage(language);
+        services.Settings.Current.ExpertCacheEnabled = watchProcesses;
 
         var requests = 0;
         var builder = WebApplication.CreateSlimBuilder([]);
@@ -144,6 +145,7 @@ public sealed partial class ExperiencePresentationTests
             Assert.Empty(services.Queue.Snapshot());
             Assert.Empty(services.History.Snapshot());
             Assert.False(Directory.Exists(Path.Combine(services.Paths.RootDirectory, "download-archives")));
+            Assert.False(Directory.Exists(Path.Combine(services.Paths.RootDirectory, "expert-cache")));
             Ui(host, () => child!.Close());
             Ui(host, () => expert.Close());
         }
