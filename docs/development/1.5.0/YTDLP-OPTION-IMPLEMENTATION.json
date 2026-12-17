@@ -8,6 +8,39 @@
   ],
   "implementation": [
     {
+      "groups": "--no-force-overwrites",
+      "status": "inventoried",
+      "stage": null,
+      "values": "Native tri-state reset reviewed. Windows queue integration remains pending.",
+      "context": "Native comparison and the guarded Windows single-video download route",
+      "platform": "Windows",
+      "runtime": "Windows x64 stable 2026.12.06 and 2026.12.12",
+      "evidence": ["STAGE-3K-REPORT.md", "STAGE-3K-QUALIFICATION.md"],
+      "limits": "The native flag can allow replacement of a related file. The queue retains mandatory --no-overwrites, fresh attempt directories and journal-owned sidecar publication. There is no equivalent replace-related-files choice on this route."
+    },
+    {
+      "groups": "--post-overwrites",
+      "status": "managed-partial",
+      "stage": "3K",
+      "values": "Before publication, an explicit retry stream-copies a new working M4A from the verified original MP4 and retains the old verified M4A until its replacement is verified.",
+      "context": "Local Windows single-video Downloads in Classic and Modern Dashboard, under Advanced and Working audio retry",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 or 2026.12.12 for the whole MP4, with leased FFmpeg and FFprobe for the private M4A",
+      "evidence": ["STAGE-3K-REPORT.md", "STAGE-3K-QUALIFICATION.md"],
+      "limits": "Native b, M4A and Keep original MP4. One full-length HTTP(S) MP4 with one video stream and one AAC stream. Existing publication journals take precedence. Scope excludes shared presets, playlist, Batch, Remote, LIVE, automation, and native clobbering."
+    },
+    {
+      "groups": "--no-post-overwrites",
+      "status": "managed-partial",
+      "stage": "3K",
+      "values": "Before publication, an explicit retry reuses the saved working M4A after verifying its receipt and digest. A missing or unreceipted incomplete result is prepared from the verified MP4.",
+      "context": "Local Windows single-video Downloads in Classic and Modern Dashboard, under Advanced and Working audio retry",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 or 2026.12.12 for the whole MP4, with leased FFmpeg and FFprobe for the private M4A",
+      "evidence": ["STAGE-3K-REPORT.md", "STAGE-3K-QUALIFICATION.md"],
+      "limits": "Matches the working-file reuse choice for a verified result. An invalid or foreign output is ineligible. Scope excludes shared presets, playlist, Batch, Remote, LIVE, automation, and native clobbering."
+    },
+    {
       "groups": "--concat-playlist",
       "status": "managed-partial",
       "stage": "3J",

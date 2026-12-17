@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 50,
-    "managed-partial": 36,
+    "inventoried": 48,
+    "managed-partial": 38,
     "managed-real-representative": 31,
     "typed-integration": 43,
     "typed-real-representative": 33
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 31,
     "native Expert utility": 2,
-    "partial managed equivalent": 36,
-    "pending": 33,
+    "partial managed equivalent": 38,
+    "pending": 31,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -51,13 +51,14 @@
     "3H.1": 1,
     "3I.1": 2,
     "3I.3": 2,
-    "3J": 1
+    "3J": 1,
+    "3K": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 33,
+  "pendingImplementation": 31,
   "pendingByRoute": {
     "Local": 25,
-    "Scoped": 6,
+    "Scoped": 4,
     "Typed": 2
   },
   "reviewedExecutables": [
@@ -3847,12 +3848,15 @@
       "requiredTest": "D2 interrupted fragments and cleanup",
       "status": "inventoried",
       "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "values": "Native tri-state reset reviewed. Windows queue integration remains pending.",
+      "context": "Native comparison and the guarded Windows single-video download route",
+      "platform": "Windows",
+      "runtime": "Windows x64 stable 2026.12.06 and 2026.12.12",
+      "evidence": [
+        "STAGE-3K-REPORT.md",
+        "STAGE-3K-QUALIFICATION.md"
+      ],
+      "limits": "The native flag can allow replacement of a related file. The queue retains mandatory --no-overwrites, fresh attempt directories and journal-owned sidecar publication. There is no equivalent replace-related-files choice on this route."
     },
     "--continue": {
       "spellings": [
@@ -4763,40 +4767,46 @@
         "--post-overwrites"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--no-post-overwrites`.",
       "requiredTest": "D2 local process workspace and protocols",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3K",
+      "values": "Before publication, an explicit retry stream-copies a new working M4A from the verified original MP4 and retains the old verified M4A until its replacement is verified.",
+      "context": "Local Windows single-video Downloads in Classic and Modern Dashboard, under Advanced and Working audio retry",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 or 2026.12.12 for the whole MP4, with leased FFmpeg and FFprobe for the private M4A",
+      "evidence": [
+        "STAGE-3K-REPORT.md",
+        "STAGE-3K-QUALIFICATION.md"
+      ],
+      "limits": "Native b, M4A and Keep original MP4. One full-length HTTP(S) MP4 with one video stream and one AAC stream. Existing publication journals take precedence. Scope excludes shared presets, playlist, Batch, Remote, LIVE, automation, and native clobbering."
     },
     "--no-post-overwrites": {
       "spellings": [
         "--no-post-overwrites"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Only contexts with proven intermediate ownership and protocol compatibility. Keep recovery and final publication authoritative. Shared parser setting with `--post-overwrites`.",
       "requiredTest": "D2 local process workspace and protocols",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3K",
+      "values": "Before publication, an explicit retry reuses the saved working M4A after verifying its receipt and digest. A missing or unreceipted incomplete result is prepared from the verified MP4.",
+      "context": "Local Windows single-video Downloads in Classic and Modern Dashboard, under Advanced and Working audio retry",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 or 2026.12.12 for the whole MP4, with leased FFmpeg and FFprobe for the private M4A",
+      "evidence": [
+        "STAGE-3K-REPORT.md",
+        "STAGE-3K-QUALIFICATION.md"
+      ],
+      "limits": "Matches the working-file reuse choice for a verified result. An invalid or foreign output is ineligible. Scope excludes shared presets, playlist, Batch, Remote, LIVE, automation, and native clobbering."
     },
     "--embed-subs": {
       "spellings": [
