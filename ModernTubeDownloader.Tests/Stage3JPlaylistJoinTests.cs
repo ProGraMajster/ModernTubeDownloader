@@ -636,17 +636,17 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         output.WriteLine($"comment rows=2; replies=1; sha256={Hash(actual)}; media requests={requests.Count}");
     }
 
-    private static Task WriteChildRequestAsync(string home, Guid id, DownloadRecoveryPoint cut, CancellationToken token) =>
+    internal static Task WriteChildRequestAsync(string home, Guid id, DownloadRecoveryPoint cut, CancellationToken token) =>
         File.WriteAllTextAsync(Path.Combine(home, "fixture.json"), JsonSerializer.Serialize(new Stage3FProcessHost.Request(id, cut)), token);
 
-    private static async Task<Stage3FProcessHost.Observation> ChildObserveAsync(string home, Guid id, string operation, CancellationToken token)
+    internal static async Task<Stage3FProcessHost.Observation> ChildObserveAsync(string home, Guid id, string operation, CancellationToken token)
     {
         await RunChildAsync(home, id, operation, token);
         return JsonSerializer.Deserialize<Stage3FProcessHost.Observation>(
             await File.ReadAllTextAsync(Path.Combine(home, operation + ".json"), token))!;
     }
 
-    private static async Task RunChildAsync(string home, Guid id, string operation, CancellationToken token,
+    internal static async Task RunChildAsync(string home, Guid id, string operation, CancellationToken token,
         DownloadRecoveryPoint? cut = null, bool positiveComments = false)
     {
         var pipeName = id.ToString("N");
@@ -720,7 +720,7 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         }
     }
 
-    private static async Task<AppPaths> MakeProfileAsync(string home, CancellationToken token, string? outputDirectory = null, int workers = 1)
+    internal static async Task<AppPaths> MakeProfileAsync(string home, CancellationToken token, string? outputDirectory = null, int workers = 1)
     {
         var paths = AppPaths.Create(Path.Combine(home, "profile")); paths.EnsureCreated();
         var settings = new SettingsService(paths, new NullAppLogger()); await settings.LoadAsync(token);
@@ -783,7 +783,7 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         }
     }
 
-    private static async Task<WebApplication> StartServer(Dictionary<int, string> media,
+    internal static async Task<WebApplication> StartServer(Dictionary<int, string> media,
         ConcurrentQueue<(string, string, string)> requests, CancellationToken token)
     {
         var builder = WebApplication.CreateSlimBuilder([]);
@@ -799,7 +799,7 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         return server;
     }
 
-    private static async Task<Dictionary<int, string>> GenerateAsync(string home, CancellationToken token) => new()
+    internal static async Task<Dictionary<int, string>> GenerateAsync(string home, CancellationToken token) => new()
     {
         [21] = await CreateMedia(home, 21, "green", 440, "96x64", 48000, token),
         [47] = await CreateMedia(home, 47, "red", 330, "96x64", 48000, token),
@@ -821,7 +821,7 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         Assert.True(result.IsSuccess, result.StandardErrorText);
     }
 
-    private static string CreateFixture(string root, string name) =>
+    internal static string CreateFixture(string root, string name) =>
         Directory.CreateDirectory(Path.Combine(root, $"{name}-{Guid.NewGuid():N}")).FullName;
     private static string ToolPath(string name) => Assert.IsType<string>(Environment.GetEnvironmentVariable("MTD_STAGE3A_" + name));
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

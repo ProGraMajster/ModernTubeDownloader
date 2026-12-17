@@ -39,7 +39,7 @@ internal static class Stage3FProcessHost
             var token = timeout.Token;
             var request = JsonSerializer.Deserialize<Request>(await File.ReadAllTextAsync(Path.Combine(directory, "fixture.json"), token))!;
             using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
-            void RecordJoinStart(DownloadRecoveryPoint point)
+            void RecordCheckpoints(DownloadRecoveryPoint point)
             {
                 if (point == DownloadRecoveryPoint.PlaylistJoinStarted)
                     File.AppendAllLines(Path.Combine(directory, "join-starts.txt"), [Environment.ProcessId.ToString()]);
@@ -47,9 +47,13 @@ internal static class Stage3FProcessHost
                     (request.Point is DownloadRecoveryPoint.PlaylistJoinStarted or DownloadRecoveryPoint.PlaylistJoinVerified or
                          DownloadRecoveryPoint.ArtifactAdopted || File.Exists(Path.Combine(directory, "join-starts.txt"))))
                     File.AppendAllLines(Path.Combine(directory, "join-history.txt"), [Environment.ProcessId.ToString()]);
+                if (point == DownloadRecoveryPoint.WorkingAudioStarted)
+                    File.AppendAllLines(Path.Combine(directory, "audio-starts.txt"), [Environment.ProcessId.ToString()]);
+                if (point == DownloadRecoveryPoint.HistorySaved && File.Exists(Path.Combine(directory, "audio-starts.txt")))
+                    File.AppendAllLines(Path.Combine(directory, "audio-history.txt"), [Environment.ProcessId.ToString()]);
             }
-            if (operation == "cut") await AcknowledgeCutAsync(pipe, request.Point, token, RecordJoinStart);
-            else DownloadRecoveryCheckpoint.Observer = RecordJoinStart;
+            if (operation == "cut") await AcknowledgeCutAsync(pipe, request.Point, token, RecordCheckpoints);
+            else DownloadRecoveryCheckpoint.Observer = RecordCheckpoints;
 
             var profile = AppPaths.Create(Path.Combine(directory, "profile"));
             using var http = new HttpClient(new NoNetwork());

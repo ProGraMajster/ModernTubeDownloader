@@ -32,6 +32,7 @@ public sealed class Stage3FProcessTests
     [InlineData("ArchiveSaved", "recover", true)]
     [InlineData("HttpPrefixSaved", "matching", false)]
     [InlineData("HttpPrefixSaved", "changed", false)]
+    [InlineData("HttpPrefixSaved", "changed-prefix", false)]
     [InlineData("HttpBeyondPrefix", "matching", false)]
     [InlineData("ArtifactRenamed", "worker", false)]
     [InlineData("CompanionPublished", "keep", true)]
@@ -83,6 +84,7 @@ public sealed class Stage3FProcessTests
         var initial = await CreateMedia("initial", "96x64");
         var replacement = scenario is "changed" or "keep" ? await CreateMedia("replacement", "160x96") : initial;
         var requests = new ConcurrentQueue<(string Path, string Method, string Range)>();
+        var validators = new ConcurrentQueue<string>();
         var activeNativeRequest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int[] workerPids = [];
         var replaced = false;
@@ -98,6 +100,7 @@ public sealed class Stage3FProcessTests
         server.MapMethods("/movie.mp4", ["GET", "HEAD"], async (HttpContext http) =>
         {
             requests.Enqueue(("/movie.mp4", http.Request.Method, http.Request.Headers.Range.ToString()));
+            if (HttpMethods.IsGet(http.Request.Method)) validators.Enqueue(http.Request.Headers.IfRange.ToString());
             var changed = Volatile.Read(ref replaced);
             if (worker && !changed && HttpMethods.IsGet(http.Request.Method))
             {
@@ -150,6 +153,7 @@ public sealed class Stage3FProcessTests
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var killed = await Run("cut", pipe);
         var seenBefore = requests.Count;
+        var validatorsBefore = validators.Count;
         if (commentSidecar)
         {
             Assert.True(File.Exists(Path.Combine(output, "one.json")));
@@ -201,8 +205,22 @@ public sealed class Stage3FProcessTests
             Assert.Equal(initial.AsSpan(0, bytes.Length).ToArray(), bytes);
             if (point == DownloadRecoveryPoint.HttpPrefixSaved) Assert.Equal(prefixLength, bytes.LongLength);
             else Assert.True(bytes.LongLength > prefixLength);
+            Assert.Equal("\"generation-a\"", json.RootElement.GetProperty("eTag").GetString());
+            if (scenario == "changed-prefix")
+            {
+                bytes[^1] ^= 0xff;
+                await File.WriteAllBytesAsync(part, bytes, token);
+            }
             preserved = Hash(bytes);
             Volatile.Write(ref replaced, scenario == "changed");
+        }
+        else if (point == DownloadRecoveryPoint.JournalSaved)
+        {
+            var path = Assert.Single(Directory.GetFiles(Path.Combine(paths.RootDirectory, "publications"), "*.json"));
+            using var journal = JsonDocument.Parse(await File.ReadAllBytesAsync(path, token));
+            Assert.Equal(1, journal.RootElement.GetProperty("version").GetInt32());
+            Assert.All(journal.RootElement.GetProperty("entries").EnumerateArray().ToArray(),
+                entry => Assert.False(entry.TryGetProperty("identity", out _)));
         }
         else if (scenario == "tamper")
         {
@@ -322,8 +340,10 @@ public sealed class Stage3FProcessTests
         else if (!transfer) Assert.Empty(subsequent);
         else
         {
-            Assert.Equal(point == DownloadRecoveryPoint.HttpPrefixSaved ? $"bytes={prefixLength}-" : "", Assert.Single(subsequent).Range);
-            if (scenario == "changed" || point == DownloadRecoveryPoint.HttpBeyondPrefix)
+            var useRange = point == DownloadRecoveryPoint.HttpPrefixSaved && scenario != "changed-prefix";
+            Assert.Equal(useRange ? $"bytes={prefixLength}-" : "", Assert.Single(subsequent).Range);
+            Assert.Equal(useRange ? "\"generation-a\"" : "", Assert.Single(validators.Skip(validatorsBefore)));
+            if (scenario is "changed" or "changed-prefix" || point == DownloadRecoveryPoint.HttpBeyondPrefix)
                 Assert.Equal(preserved, Hash(await File.ReadAllBytesAsync(part!, token)));
         }
         await File.WriteAllTextAsync(Path.Combine(directory, "evidence.json"), JsonSerializer.Serialize(new
@@ -333,6 +353,7 @@ public sealed class Stage3FProcessTests
             scenario, archive, metadataCutPid, metadataCheckpoint = metadataPoint?.ToString(), prefixLength, retainedSha256 = preserved, workerPids,
             expectedMediaSha256 = Hash(replaced ? replacement : initial), requestsBefore = seenBefore,
             requestsAfter = subsequent.Select(entry => new { entry.Path, entry.Method, entry.Range }),
+            ifRangeAfter = validators.Skip(validatorsBefore),
             state = reopened.After.ToString(), history = reopened.History.Length, archiveCount = reopened.Archive.Length
         }, new JsonSerializerOptions { WriteIndented = true }), token);
 

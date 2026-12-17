@@ -139,6 +139,12 @@ if (arguments.Contains("-encoders"))
     return 0;
 }
 
+if (arguments.Contains("-muxers"))
+{
+    Console.WriteLine("  E ipod                 iPod H.264 MP4");
+    return 0;
+}
+
 if (arguments.Contains("-version"))
 {
     Console.WriteLine("ffmpeg version 8.0-test");
@@ -474,6 +480,14 @@ if (arguments.Contains("--skip-download") &&
     var format = ValueAfter(arguments, "--convert-subs") ?? "vtt";
     await File.WriteAllTextAsync(Path.Combine(outputDirectory, $"subtitle.{language}.{format}"),
         format == "srt" ? "1\n00:00:00,000 --> 00:00:01,000\nTest\n" : "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nTest\n");
+    return 0;
+}
+
+if (ValueAfter(arguments, "-f") == "ipod" && ValueAfter(arguments, "-c:a") == "copy")
+{
+    var output = arguments[^1];
+    if (File.Exists(Path.Combine(Path.GetDirectoryName(output)!, "fixture-corrupt-audio")))
+        await File.WriteAllTextAsync(output, "synthetic corrupt M4A");
     return 0;
 }
 
