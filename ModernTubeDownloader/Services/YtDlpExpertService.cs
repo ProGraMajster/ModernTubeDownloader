@@ -9,6 +9,7 @@ namespace ModernTubeDownloader.Services;
 internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null)
 {
     private readonly AsyncProcessRunner processes = new(new NullAppLogger());
+    internal ExpertCache Cache { get; } = new(paths);
 
     internal static YtDlpExpertPlan Prepare(string command)
     {
@@ -17,14 +18,14 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
     }
 
     internal async Task<ExpertUtilityResult> RunAsync(string command, string version, string? approvedFolder,
-        CancellationToken token, bool enableDeno = false) =>
-        await RunVerifiedAsync(Prepare(command), version, approvedFolder, enableDeno, token).ConfigureAwait(false);
+        CancellationToken token, bool enableDeno = false, bool enableCache = false) =>
+        await RunVerifiedAsync(Prepare(command), version, approvedFolder, enableDeno, enableCache, token).ConfigureAwait(false);
 
     internal async Task<ExpertUtilityResult> RunAsync(YtDlpExpertConfiguration config, string version, string? approvedFolder,
-        CancellationToken token, bool enableDeno = false)
+        CancellationToken token, bool enableDeno = false, bool enableCache = false)
     {
         await config.VerifyAsync(token).ConfigureAwait(false);
-        return await RunVerifiedAsync(config.Command, version, approvedFolder, enableDeno, token).ConfigureAwait(false);
+        return await RunVerifiedAsync(config.Command, version, approvedFolder, enableDeno, enableCache, token).ConfigureAwait(false);
     }
 
     internal async Task<string[]> VersionsAsync(CancellationToken token) =>
@@ -32,18 +33,32 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
         .Where(item => !item.Withdrawn && item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id))
         .Select(item => item.Version).Distinct().OrderDescending(StringComparer.Ordinal).ToArray();
 
-    private async Task<ExpertUtilityResult> RunVerifiedAsync(YtDlpExpertPlan plan, string version, string? approvedFolder,
-        bool enableDeno, CancellationToken token)
+    private async Task<YtDlpReviewedRelease> SelectReleaseAsync(string version, CancellationToken token)
     {
         var releases = (await tools.ReadRuntimeTrustAsync(token).ConfigureAwait(false)).Approved
             .Where(item => item.Version == version && !item.Withdrawn && item.CompatiblePolicies.Contains(YtDlpExpertPolicy.Id)).ToArray();
-        var release = releases.SingleOrDefault() ??
-            throw new InvalidOperationException("Expert.RuntimeUnavailable");
+        return releases.SingleOrDefault() ?? throw new InvalidOperationException("Expert.RuntimeUnavailable");
+    }
+
+    internal async Task<ExpertCacheScope> CacheScopeAsync(string version, CancellationToken token)
+    {
+        var release = await SelectReleaseAsync(version, token).ConfigureAwait(false);
+        return new(release.Version, release.Sha256.ToLowerInvariant());
+    }
+
+    private async Task<ExpertUtilityResult> RunVerifiedAsync(YtDlpExpertPlan plan, string version, string? approvedFolder,
+        bool enableDeno, bool enableCache, CancellationToken token)
+    {
+        var release = await SelectReleaseAsync(version, token).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(45));
         string? workspace = null;
         try
         {
+            var useCache = plan.UsesPrivateCache(enableCache);
+            using var disabled = useCache ? null : Cache.EnterUtility();
+            using var cached = useCache ? await Cache.BeginUseAsync(new(release.Version, release.Sha256.ToLowerInvariant()), limit.Token)
+                .ConfigureAwait(false) : null;
             await using var lease = await tools.AcquireReviewedYtDlpAsync(YtDlpExpertPolicy.Id,
                 new YtDlpRuntimeVerifier(processes), limit.Token, release.Sha256).ConfigureAwait(false) ??
                 throw new InvalidOperationException("Expert.RuntimeUnavailable");
@@ -58,6 +73,7 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             // Metadata-only commands do not need FFmpeg. Prevent discovery of a global executable
             // by giving yt-dlp the verified, initially empty session directory.
             var arguments = plan.Arguments.ToList();
+            cached?.Configure(arguments);
             if (deno is not null) arguments.InsertRange(arguments.Count - 2, ["--js-runtimes", $"deno:{deno.ExecutablePath}"]);
             var result = await processes.RunAsync(new ProcessRunRequest(lease.ExecutablePath,
                 ["--ffmpeg-location", workspace, .. arguments])
@@ -69,6 +85,18 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
                     ["DENO_DIR"] = Path.Combine(workspace, "deno-cache"), ["DENO_NO_UPDATE_CHECK"] = "1"
                 }
             }, limit.Token).ConfigureAwait(false);
+            if (cached is not null)
+            {
+                if (result.IsSuccess && !result.OutputTruncated)
+                {
+                    cached.ObserveDiagnostics(result.StandardErrorText);
+                    try { await cached.CommitAsync(limit.Token).ConfigureAwait(false); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    { throw new IOException("ExpertCache.Unsafe"); }
+                }
+                result = result with { StandardOutput = FilterCacheTrace(result.StandardOutputText, cached.DirectoryPath),
+                    StandardError = FilterCacheTrace(result.StandardErrorText, cached.DirectoryPath) };
+            }
             var written = Directory.EnumerateFileSystemEntries(workspace).Take(32).Select(Path.GetFileName).OfType<string>().ToArray();
             var report = plan.WritesReport && result.IsSuccess
                 ? await ReadReportAsync(Path.Combine(workspace, YtDlpExpertPolicy.ReportName), limit.Token).ConfigureAwait(false) : null;
@@ -89,6 +117,14 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    private static string[] FilterCacheTrace(string text, string directory) =>
+        [.. text.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r'))
+            .Where(line => !line.StartsWith("[debug]", StringComparison.Ordinal) &&
+            !line.Contains("Writing cache", StringComparison.OrdinalIgnoreCase) &&
+            !line.Contains("Cache retrieval", StringComparison.OrdinalIgnoreCase) &&
+            !line.Contains(directory, StringComparison.OrdinalIgnoreCase) &&
+            !line.Contains("expert-cache-work", StringComparison.OrdinalIgnoreCase))];
 
     internal async Task ExportAsync(string destination, ExpertUtilityResult result, CancellationToken token)
     {

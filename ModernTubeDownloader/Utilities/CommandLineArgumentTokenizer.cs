@@ -31,6 +31,7 @@ public static class CommandLineArgumentTokenizer
         "--write-info-json", "--embed-info-json", "--no-clean-info-json",
         // The local Expert preview owns portable shortcut paths and their publication.
         "--write-webloc-link", "--write-desktop-link",
+        "--cache-dir", "--rm-cache-dir",
         "--update", "--update-to", "-U"
     };
 

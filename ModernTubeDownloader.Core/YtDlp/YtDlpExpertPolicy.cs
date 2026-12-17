@@ -3,7 +3,10 @@ using ModernTubeDownloader.Models;
 namespace ModernTubeDownloader.Core.YtDlp;
 
 public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyList<string> Preview,
-    bool WritesReport = false, bool HasSource = false);
+    bool WritesReport = false, bool HasSource = false, bool CacheDisabledByCommand = false)
+{
+    public bool UsesPrivateCache(bool optedIn) => optedIn && HasSource && !CacheDisabledByCommand;
+}
 
 public static class YtDlpExpertPolicy
 {
@@ -47,6 +50,7 @@ public static class YtDlpExpertPolicy
         var sourceAction = false;
         var writesReport = false;
         var formatListing = false;
+        var cacheDisabled = false;
         var compatibility = false;
         string? source = null;
         for (var index = 0; index < tokens.Count; index++)
@@ -72,7 +76,11 @@ public static class YtDlpExpertPolicy
             if (sourceOptions.Contains(option.Name)) sourceAction = true;
             if (option.Name == "--list-formats") formatListing = true;
             if (option.Arity == 0 && parts.Length == 2) throw new ArgumentException("Expert.Invalid");
-            if (option.Name == "--no-cache-dir") continue; // Already part of the local policy.
+            if (option.Name == "--no-cache-dir")
+            {
+                cacheDisabled = true;
+                continue; // The local adapter owns the one effective switch.
+            }
             if (option.Name == "--print-to-file")
             {
                 if (writesReport || parts.Length != 1 || index + 2 >= tokens.Count ||
@@ -104,7 +112,7 @@ public static class YtDlpExpertPolicy
             argv.AddRange(["--", source]);
             tokensForPreview.AddRange(["--", "<media URL>"]);
         }
-        return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null);
+        return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled);
 
         void SetSource(string address)
         {

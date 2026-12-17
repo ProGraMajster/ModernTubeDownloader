@@ -23,6 +23,8 @@ internal sealed class YtDlpExpertForm : Form
     private readonly Button import = new(), recheck = new(), forget = new();
     private readonly Button mkv = new() { AccessibleAutomationId = "ExpertMkvMetadata" };
     private readonly Button videoMetadata = new() { AccessibleAutomationId = "ExpertVideoMetadata" };
+    private readonly Button cache = new() { AccessibleAutomationId = "ExpertCacheSettings" };
+    private readonly Label cacheMode = AppUi.Muted();
     private readonly Button paneSize = new() { AccessibleAutomationId = "ExpertConsoleLayout" };
     private readonly CheckBox deno = new() { AccessibleAutomationId = "ExpertManagedDeno" };
     private string[] versions = [];
@@ -41,8 +43,8 @@ internal sealed class YtDlpExpertForm : Form
         expert = new(services.Paths, services.Tools);
         Text = "yt-dlp Expert CLI";
         AccessibilityObject.AutomationId = "ExpertCliWindow";
-        Size = new(1000, 822);
-        MinimumSize = new(660, 692);
+        Size = new(1000, 862);
+        MinimumSize = new(660, 732);
         StartPosition = FormStartPosition.CenterScreen;
         AppBranding.Apply(this);
         ExperienceVisual.ApplyWindow(this);
@@ -73,6 +75,9 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(paneSize, "Expert.ConsoleLayout");
         LabelButton(mkv, "Mkv.Title");
         LabelButton(videoMetadata, "ExpertVideo.Open");
+        LabelButton(cache, "ExpertCache.Title");
+        cacheMode.Multiline = true;
+        preview.AccessibleAutomationId = "ExpertPreview";
         deno.Text = T("Expert.ManagedDeno");
         deno.AccessibleName = deno.Text;
         AppUi.BindForeground(deno);
@@ -82,6 +87,7 @@ internal sealed class YtDlpExpertForm : Form
         add.AccessibleAutomationId = "ExpertInsert";
         command.TextChanged += (_, _) => { config = null; Review(); };
         deno.CheckedChanged += (_, _) => Review();
+        runtime.SelectedIndexChanged += (_, _) => Review();
         search.TextChanged += (_, _) => Filter();
         search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; InsertSelected(); } };
         browse.Click += async (_, _) =>
@@ -108,6 +114,7 @@ internal sealed class YtDlpExpertForm : Form
             using var form = new ExpertVideoMetadataForm(expert, services.Localization);
             await form.ShowDialog(this);
         };
+        cache.Click += async (_, _) => await OpenCacheAsync();
         import.Click += async (_, _) =>
         {
             var picker = new OpenFileDialog { Title = T("Expert.ImportConfig") };
@@ -134,7 +141,7 @@ internal sealed class YtDlpExpertForm : Form
         };
         Closed += (_, _) => { closed = true; active?.Cancel(); };
         surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add, command, preview, run, cancel, export,
-            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata]);
+            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -188,6 +195,14 @@ internal sealed class YtDlpExpertForm : Form
             var plan = config?.Command ?? (configPath is null ? YtDlpExpertService.Prepare(command.Text) :
                 throw new ArgumentException("Expert.ConfigReviewNeeded"));
             var argv = plan.Preview.ToList();
+            var enabled = plan.UsesPrivateCache(services.Settings.Current.ExpertCacheEnabled);
+            cacheMode.Text = T(enabled ? "ExpertCache.EffectiveOn" : "ExpertCache.EffectiveOff");
+            if (enabled)
+            {
+                var index = argv.IndexOf("--no-cache-dir");
+                argv.RemoveAt(index);
+                argv.InsertRange(index, ["--cache-dir", "<expert-session>"]);
+            }
             if (deno.Checked && plan.HasSource) argv.InsertRange(argv.Count - 2, ["--js-runtimes", "deno:<managed>"]);
             var sources = config is null ? "" : "\n" + string.Join('\n', config.Files.Select(file => $"{file.Name} · SHA-256 {file.Sha256}"));
             preview.Text = "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
@@ -196,6 +211,7 @@ internal sealed class YtDlpExpertForm : Form
         }
         catch (ArgumentException error)
         {
+            cacheMode.Text = "";
             preview.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.Invalid");
             run.Enabled = false;
         }
@@ -203,9 +219,31 @@ internal sealed class YtDlpExpertForm : Form
         export.Enabled = active is null && latest is not null;
         browse.Enabled = active is null;
         mkv.Enabled = videoMetadata.Enabled = active is null && !reviewing;
+        cache.Enabled = active is null && !reviewing && runtime.SelectedIndex >= 0;
         foreach (var control in new Control[] { command, import, deno, add }) control.Enabled = active is null && !reviewing;
         add.Enabled &= catalog.Items.Count > 0;
         recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
+    }
+
+    private async Task OpenCacheAsync()
+    {
+        if (active is not null || reviewing || runtime.SelectedIndex < 0) return;
+        var version = versions[runtime.SelectedIndex];
+        reviewing = true;
+        Review();
+        try
+        {
+            var scope = await expert.CacheScopeAsync(version, CancellationToken.None);
+            if (closed) return;
+            using var form = new ExpertCacheForm(expert.Cache, scope, services.Localization, services.Settings.Current.ExpertCacheEnabled);
+            await form.ShowDialog(this);
+            if (closed || services.Settings.Current.ExpertCacheEnabled == form.CacheEnabled) return;
+            services.Settings.Current.ExpertCacheEnabled = form.CacheEnabled;
+            await services.Settings.SaveAsync();
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or InvalidDataException)
+        { if (!closed) facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "ExpertCache.Unsafe"); }
+        finally { reviewing = false; if (!closed) Review(); }
     }
 
     private void SetVersions(string[] approved)
@@ -246,8 +284,8 @@ internal sealed class YtDlpExpertForm : Form
         try
         {
             var result = config is { } reviewed
-                ? await expert.RunAsync(reviewed, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked)
-                : await expert.RunAsync(command.Text, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked);
+                ? await expert.RunAsync(reviewed, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked, services.Settings.Current.ExpertCacheEnabled)
+                : await expert.RunAsync(command.Text, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked, services.Settings.Current.ExpertCacheEnabled);
             if (closed) return;
             latest = result;
             stdout.Text = result.Process.StandardOutputText;
@@ -265,7 +303,9 @@ internal sealed class YtDlpExpertForm : Form
             if (!closed)
             {
                 if (error is InvalidOperationException && error.Message == "Expert.ConfigChanged") config = null;
-                facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ? error.Message : "Expert.Failed");
+                facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ||
+                    error.Message.StartsWith("ExpertCache.", StringComparison.Ordinal) ? error.Message :
+                    error.Message == "Storage.LowSpace" ? "ExpertCache.LowSpace" : "Expert.Failed");
             }
         }
         finally { active = null; if (!closed) Review(); }
@@ -308,7 +348,7 @@ internal sealed class YtDlpExpertForm : Form
     private void Arrange()
     {
         var width = Math.Max(620, surface.ClientSize.Width);
-        var height = Math.Max(582, surface.ClientSize.Height);
+        var height = Math.Max(622, surface.ClientSize.Height);
         var pane = (width - 48) / 2;
         var consoleWidth = width - 46;
         var outputWidth = layoutMode switch { 1 => consoleWidth * 3 / 5, 2 => consoleWidth * 2 / 5, _ => consoleWidth / 2 };
@@ -324,22 +364,24 @@ internal sealed class YtDlpExpertForm : Form
         deno.SetBounds(379, 91, width - 395, 32);
         videoMetadata.SetBounds(16, 132, 238, 32);
         mkv.SetBounds(264, 132, 202, 32);
-        search.SetBounds(16, 174, pane - 92, 32);
+        cache.SetBounds(16, 173, 238, 32);
+        cacheMode.SetBounds(264, 173, width - 280, 38);
+        search.SetBounds(16, 214, pane - 92, 32);
         var catalogLeft = pane - 66;
-        catalog.SetBounds(catalogLeft, 174, width - 159 - catalogLeft, 32);
-        add.SetBounds(width - 147, 174, 131, 32);
-        command.SetBounds(16, 216, width - 32, 52);
-        preview.SetBounds(16, 277, width - 32, 70);
-        run.SetBounds(16, 357, 87, 35);
-        cancel.SetBounds(113, 357, 95, 35);
-        export.SetBounds(218, 357, 170, 35);
-        consoleSearch.SetBounds(398, 357, width - 520, 35);
-        find.SetBounds(width - 112, 357, 96, 35);
-        paneSize.SetBounds(width - 147, 397, 131, 30);
-        outputHeading.SetBounds(16, 401, outputWidth, 24);
-        errorHeading.SetBounds(split, 401, Math.Max(36, errorWidth - 131), 24);
-        stdout.SetBounds(16, 432, outputWidth, height - 497);
-        stderr.SetBounds(split, 432, errorWidth, height - 497);
+        catalog.SetBounds(catalogLeft, 214, width - 159 - catalogLeft, 32);
+        add.SetBounds(width - 147, 214, 131, 32);
+        command.SetBounds(16, 256, width - 32, 52);
+        preview.SetBounds(16, 317, width - 32, 70);
+        run.SetBounds(16, 397, 87, 35);
+        cancel.SetBounds(113, 397, 95, 35);
+        export.SetBounds(218, 397, 170, 35);
+        consoleSearch.SetBounds(398, 397, width - 520, 35);
+        find.SetBounds(width - 112, 397, 96, 35);
+        paneSize.SetBounds(width - 147, 437, 131, 30);
+        outputHeading.SetBounds(16, 441, outputWidth, 24);
+        errorHeading.SetBounds(split, 441, Math.Max(36, errorWidth - 131), 24);
+        stdout.SetBounds(16, 472, outputWidth, height - 537);
+        stderr.SetBounds(split, 472, errorWidth, height - 537);
         facts.SetBounds(16, height - 56, width - 32, 52);
     }
 

@@ -45,17 +45,17 @@ internal static class ToolCleanupFile
         MarkForDeletion(handle);
     }
 
-    private static SafeFileHandle Open(string path, bool directory)
+    internal static SafeFileHandle Open(string path, bool directory, bool deleteAccess = true, FileShare share = FileShare.Read)
     {
         if (OrganizerPathSafety.CheckAncestors(path, directory) is null) throw new FileNotFoundException();
         // Deny shared writes and deletion. Delete the verified handle rather than
         // resolving the path again after hashing or validating its ancestors.
-        var handle = CreateFileW(path, DeleteAccess | ReadAttributes | (directory ? 0u : ReadAccess),
-            FileShare.Read, IntPtr.Zero, OpenExisting, OpenReparsePoint | (directory ? BackupSemantics : 0), IntPtr.Zero);
+        var handle = CreateFileW(path, (deleteAccess ? DeleteAccess : 0u) | ReadAttributes | (directory ? 0u : ReadAccess),
+            share, IntPtr.Zero, OpenExisting, OpenReparsePoint | (directory ? BackupSemantics : 0), IntPtr.Zero);
         try
         {
             if (handle.IsInvalid) throw NativeError();
-            if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfo, out var attributes, 8)) throw NativeError();
+            if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfo, out AttributeTag attributes, 8)) throw NativeError();
             if ((attributes.Attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0 ||
                 attributes.Attributes.HasFlag(FileAttributes.Directory) != directory)
                 throw new InvalidDataException("Unsafe managed tool entry.");
@@ -73,7 +73,10 @@ internal static class ToolCleanupFile
         }
     }
 
-    private static void MarkForDeletion(SafeFileHandle handle)
+    internal static bool HasSingleLink(SafeFileHandle handle) =>
+        GetFileInformationByHandleEx(handle, 1, out FileStandard info, (uint)Marshal.SizeOf<FileStandard>()) && info.Links == 1;
+
+    internal static void MarkForDeletion(SafeFileHandle handle)
     {
         byte delete = 1;
         if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref delete, 1)) throw NativeError();
@@ -89,6 +92,14 @@ internal static class ToolCleanupFile
         internal uint Tag;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileStandard
+    {
+        internal long Allocated, Length;
+        internal uint Links;
+        internal byte DeletePending, Directory;
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
@@ -96,6 +107,10 @@ internal static class ToolCleanupFile
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, out AttributeTag information, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, out FileStandard information, uint size);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint size, uint flags);

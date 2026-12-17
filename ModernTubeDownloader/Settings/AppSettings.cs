@@ -78,6 +78,7 @@ public sealed class AppSettings : IJsonOnDeserializing, IJsonOnDeserialized
     public bool UseCustomYtDlp { get; set; }
     public bool AutoCleanManagedTools { get; set; } = true;
     public string? CustomYtDlpPath { get; set; }
+    public bool ExpertCacheEnabled { get; set; }
     public bool UseCustomFfmpeg { get; set; }
     public string? CustomFfmpegPath { get; set; }
     public string? CustomFfprobePath { get; set; }
