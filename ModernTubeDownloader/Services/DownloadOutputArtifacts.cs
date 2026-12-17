@@ -101,18 +101,10 @@ internal static partial class DownloadOutputArtifacts
     }
 
     internal static string PublicJson(DownloadQueueItem item, VideoMetadata? metadata, PublicComments? comments = null) =>
-        JsonSerializer.Serialize(new PublicVideoJson(PublicText(item.VideoId), PublicText(item.Title),
+        JsonSerializer.Serialize(new PublicVideoMetadata(PublicText(item.VideoId), PublicText(item.Title),
             PublicText(metadata?.Uploader), PublicText(item.Channel), PublicText(metadata?.UploadDate),
             item.DurationSeconds is { } duration && double.IsFinite(duration) ? duration : null,
             PublicText(item.PlaylistTitle), item.PlaylistIndex, CanonicalSource(item.SourceUrl), comments), JsonDefaults.Options);
-
-    private sealed record PublicVideoJson(string? Id, string? Title, string? Uploader, string? Channel,
-        [property: System.Text.Json.Serialization.JsonPropertyName("upload_date")] string? UploadDate, double? Duration,
-        [property: System.Text.Json.Serialization.JsonPropertyName("playlist_title")] string? PlaylistTitle,
-        [property: System.Text.Json.Serialization.JsonPropertyName("playlist_index")] int? PlaylistIndex,
-        [property: System.Text.Json.Serialization.JsonPropertyName("webpage_url")] string? WebpageUrl,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        PublicComments? Comments);
 
     internal static string? PublicText(string? value)
     {

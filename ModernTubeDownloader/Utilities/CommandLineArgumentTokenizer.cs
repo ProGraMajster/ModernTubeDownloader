@@ -29,6 +29,8 @@ public static class CommandLineArgumentTokenizer
         "--js-runtimes", "--no-js-runtimes", "--extractor-args", "--batch-file", "-a",
         // Upstream info-json writers bypass our recursive credential redaction.
         "--write-info-json", "--embed-info-json", "--no-clean-info-json",
+        // The local Expert preview owns portable shortcut paths and their publication.
+        "--write-webloc-link", "--write-desktop-link",
         "--update", "--update-to", "-U"
     };
 

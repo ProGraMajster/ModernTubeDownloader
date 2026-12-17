@@ -192,15 +192,7 @@ internal sealed partial class YtDlpExpertService
         stream.TryGetProperty("tags", out var tags) ? String(tags, name) : null;
     private static string? String(JsonElement node, string key) => node.ValueKind == JsonValueKind.Object &&
         node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-    private static double? Number(JsonElement node, string key) => node.ValueKind == JsonValueKind.Object &&
-        node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;
     private static string SanitizeMkvMetadata(JsonElement root) =>
-        DownloadOutputArtifacts.PublicJson(new DownloadQueueItem
-        {
-            VideoId = String(root, "id") ?? "", Title = String(root, "title") ?? "",
-            Channel = String(root, "channel") ?? "", DurationSeconds = Number(root, "duration"),
-            SourceUrl = String(root, "webpage_url") ?? "", PlaylistTitle = String(root, "playlist_title"),
-            PlaylistIndex = Number(root, "playlist_index") is >= 1 and <= 50000 and { } index && Math.Truncate(index) == index ? (int)index : null
-        }, new VideoMetadata { Uploader = String(root, "uploader"), UploadDate = String(root, "upload_date") });
+        JsonSerializer.Serialize(PublicVideoMetadata.FromJson(root,
+            DownloadOutputArtifacts.CanonicalSource(String(root, "webpage_url") ?? "")), JsonDefaults.Options);
 }

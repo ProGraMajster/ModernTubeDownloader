@@ -22,6 +22,7 @@ internal sealed class YtDlpExpertForm : Form
     private readonly Button browse = new(), add = new(), run = new(), cancel = new(), export = new(), find = new();
     private readonly Button import = new(), recheck = new(), forget = new();
     private readonly Button mkv = new() { AccessibleAutomationId = "ExpertMkvMetadata" };
+    private readonly Button videoMetadata = new() { AccessibleAutomationId = "ExpertVideoMetadata" };
     private readonly Button paneSize = new() { AccessibleAutomationId = "ExpertConsoleLayout" };
     private readonly CheckBox deno = new() { AccessibleAutomationId = "ExpertManagedDeno" };
     private string[] versions = [];
@@ -34,14 +35,14 @@ internal sealed class YtDlpExpertForm : Form
     private int layoutMode;
     private bool closed;
 
-    internal YtDlpExpertForm(AppServices services)
+    internal YtDlpExpertForm(AppServices services, Func<YtDlpExpertService, Task>? showVideoMetadata = null)
     {
         this.services = services;
         expert = new(services.Paths, services.Tools);
         Text = "yt-dlp Expert CLI";
         AccessibilityObject.AutomationId = "ExpertCliWindow";
-        Size = new(1000, 780);
-        MinimumSize = new(660, 650);
+        Size = new(1000, 822);
+        MinimumSize = new(660, 692);
         StartPosition = FormStartPosition.CenterScreen;
         AppBranding.Apply(this);
         ExperienceVisual.ApplyWindow(this);
@@ -71,6 +72,7 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(forget, "Expert.ClearConfig");
         LabelButton(paneSize, "Expert.ConsoleLayout");
         LabelButton(mkv, "Mkv.Title");
+        LabelButton(videoMetadata, "ExpertVideo.Open");
         deno.Text = T("Expert.ManagedDeno");
         deno.AccessibleName = deno.Text;
         AppUi.BindForeground(deno);
@@ -100,6 +102,12 @@ internal sealed class YtDlpExpertForm : Form
             using var form = new MkvMetadataForm(expert, services.Localization);
             await form.ShowDialog(this);
         };
+        videoMetadata.Click += async (_, _) =>
+        {
+            if (showVideoMetadata is not null) { await showVideoMetadata(expert); return; }
+            using var form = new ExpertVideoMetadataForm(expert, services.Localization);
+            await form.ShowDialog(this);
+        };
         import.Click += async (_, _) =>
         {
             var picker = new OpenFileDialog { Title = T("Expert.ImportConfig") };
@@ -126,7 +134,7 @@ internal sealed class YtDlpExpertForm : Form
         };
         Closed += (_, _) => { closed = true; active?.Cancel(); };
         surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add, command, preview, run, cancel, export,
-            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv]);
+            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -194,7 +202,7 @@ internal sealed class YtDlpExpertForm : Form
         cancel.Enabled = active is not null;
         export.Enabled = active is null && latest is not null;
         browse.Enabled = active is null;
-        mkv.Enabled = active is null && !reviewing;
+        mkv.Enabled = videoMetadata.Enabled = active is null && !reviewing;
         foreach (var control in new Control[] { command, import, deno, add }) control.Enabled = active is null && !reviewing;
         add.Enabled &= catalog.Items.Count > 0;
         recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
@@ -300,7 +308,7 @@ internal sealed class YtDlpExpertForm : Form
     private void Arrange()
     {
         var width = Math.Max(620, surface.ClientSize.Width);
-        var height = Math.Max(540, surface.ClientSize.Height);
+        var height = Math.Max(582, surface.ClientSize.Height);
         var pane = (width - 48) / 2;
         var consoleWidth = width - 46;
         var outputWidth = layoutMode switch { 1 => consoleWidth * 3 / 5, 2 => consoleWidth * 2 / 5, _ => consoleWidth / 2 };
@@ -309,28 +317,29 @@ internal sealed class YtDlpExpertForm : Form
         explanation.SetBounds(16, 8, width - 32, 35);
         runtime.SetBounds(16, 50, 140, 32);
         browse.SetBounds(166, 50, 150, 32);
-        mkv.SetBounds(width - 218, 50, 202, 32);
-        workingDirectory.SetBounds(324, 52, Math.Max(0, mkv.Left - 332), 26);
+        workingDirectory.SetBounds(324, 52, width - 340, 26);
         import.SetBounds(16, 91, 135, 32);
         recheck.SetBounds(159, 91, 104, 32);
         forget.SetBounds(271, 91, 98, 32);
         deno.SetBounds(379, 91, width - 395, 32);
-        search.SetBounds(16, 132, pane - 92, 32);
+        videoMetadata.SetBounds(16, 132, 238, 32);
+        mkv.SetBounds(264, 132, 202, 32);
+        search.SetBounds(16, 174, pane - 92, 32);
         var catalogLeft = pane - 66;
-        catalog.SetBounds(catalogLeft, 132, width - 159 - catalogLeft, 32);
-        add.SetBounds(width - 147, 132, 131, 32);
-        command.SetBounds(16, 174, width - 32, 52);
-        preview.SetBounds(16, 235, width - 32, 70);
-        run.SetBounds(16, 315, 87, 35);
-        cancel.SetBounds(113, 315, 95, 35);
-        export.SetBounds(218, 315, 170, 35);
-        consoleSearch.SetBounds(398, 315, width - 520, 35);
-        find.SetBounds(width - 112, 315, 96, 35);
-        paneSize.SetBounds(width - 147, 355, 131, 30);
-        outputHeading.SetBounds(16, 359, outputWidth, 24);
-        errorHeading.SetBounds(split, 359, Math.Max(36, errorWidth - 131), 24);
-        stdout.SetBounds(16, 390, outputWidth, height - 455);
-        stderr.SetBounds(split, 390, errorWidth, height - 455);
+        catalog.SetBounds(catalogLeft, 174, width - 159 - catalogLeft, 32);
+        add.SetBounds(width - 147, 174, 131, 32);
+        command.SetBounds(16, 216, width - 32, 52);
+        preview.SetBounds(16, 277, width - 32, 70);
+        run.SetBounds(16, 357, 87, 35);
+        cancel.SetBounds(113, 357, 95, 35);
+        export.SetBounds(218, 357, 170, 35);
+        consoleSearch.SetBounds(398, 357, width - 520, 35);
+        find.SetBounds(width - 112, 357, 96, 35);
+        paneSize.SetBounds(width - 147, 397, 131, 30);
+        outputHeading.SetBounds(16, 401, outputWidth, 24);
+        errorHeading.SetBounds(split, 401, Math.Max(36, errorWidth - 131), 24);
+        stdout.SetBounds(16, 432, outputWidth, height - 497);
+        stderr.SetBounds(split, 432, errorWidth, height - 497);
         facts.SetBounds(16, height - 56, width - 32, 52);
     }
 

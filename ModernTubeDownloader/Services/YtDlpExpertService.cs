@@ -6,7 +6,7 @@ using System.Text;
 
 namespace ModernTubeDownloader.Services;
 
-internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools)
+internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null)
 {
     private readonly AsyncProcessRunner processes = new(new NullAppLogger());
 
