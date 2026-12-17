@@ -6,7 +6,7 @@ The utility policy resolves exact spellings and aliases through the same pinned 
 
 The initial utility families cover help, version, format/subtitle/thumbnail lists, extractor list/descriptions, the runtime's impersonation target list and TV-provider list. Scoped source modes include simulation, JSON, safe print fields, format checks and presentation switches. The results panel exposes the native exit status. Backend availability and source restrictions still affect actual results.
 
-Workspace options remain read-only utilities. The results area reports unexpected file names for inspection and the app preserves such files. Raw text can be written to a new file through an explicit export. File-producing native commands require their own destination and publication contracts.
+The results area reports unexpected session file names for inspection and the app preserves such files. Raw text can be written to a new file through an explicit export. File-producing native commands require their own destination and publication contracts. The Expert cache is a separate profile facility with bound runtime identity and local review. [Stage 3M report](STAGE-3M-REPORT.md)
 
 Both reviewed builds returned native results for help, version, format listing, extractor listing/descriptions, impersonation target listing and TV-provider listing. The same loopback fixture exercised JSON, a bounded one-format availability check, cancellation of an active request and explicit raw export. Queue and History stayed empty throughout.
 

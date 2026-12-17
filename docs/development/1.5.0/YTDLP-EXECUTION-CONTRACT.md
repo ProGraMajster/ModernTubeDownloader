@@ -21,6 +21,8 @@ Windows Stage 3A layers the media intent into the existing VOD context. The same
 
 Stage 3K adds an explicit single-video Windows Downloads choice for managed M4A preparation. In this branch the existing complete HTTP(S) MP4 selector runs in a fresh attempt, with mandatory `--no-overwrites` and a later `--no-continue`. The process returns the original MP4, followed by local FFmpeg stream copy under app control. The editor passes typed rebuild or verified reuse to the queue. The runner receives neither native post-overwrite flag. `--no-force-overwrites` remains pending because its related-file replacement conflicts with the guarded Windows route. Native Expert utility execution retains its separate admission and persistence rules. [Stage 3K qualification](STAGE-3K-QUALIFICATION.md)
 
+Stage 3M resolves the Expert utility cache inside its local adapter. A supported source invocation receives either one `--no-cache-dir` or one fixed `--cache-dir` bound to a temporary Expert workspace. The exact tool digest selects the verified data partition. The option never enters a VOD snapshot, preset, Remote request or LIVE contract. [Stage 3M qualification](STAGE-3M-QUALIFICATION.md)
+
 For Stage 3B, the native primary marker remains singular. Declared Windows producers add verified subtitle, thumbnail, metadata, chapter and companion results in the owned workspace. Required artifacts must pass verification and publication. Optional missing artifacts carry a warning. Finalization writes per-file checkpoints, then updates canonical History and queue state. [Result contract](MULTI-ARTIFACT-CONTRACT.md) · [Recovery](ARTIFACT-PUBLICATION-AND-RECOVERY.md)
 
 ## Adding a typed family

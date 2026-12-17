@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 45,
-    "managed-partial": 39,
+    "inventoried": 43,
+    "managed-partial": 41,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 33
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 39,
-    "pending": 28,
+    "partial managed equivalent": 41,
+    "pending": 26,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -53,12 +53,13 @@
     "3I.3": 2,
     "3J": 1,
     "3K": 2,
-    "3L": 3
+    "3L": 3,
+    "3M": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 28,
+  "pendingImplementation": 26,
   "pendingByRoute": {
-    "Local": 22,
+    "Local": 20,
     "Scoped": 4,
     "Typed": 2
   },
@@ -4344,20 +4345,23 @@
         "--cache-dir"
       ],
       "parserArgument": "1 × string `DIR` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Native cache has a separate owner and directory. Confirm local path scope and examine behavior with a populated disposable cache. Shared parser setting with `--no-cache-dir`.",
       "requiredTest": "L2 bounded local paths and deletion review",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3M",
+      "values": "Explicit local Expert opt-in gives a reviewed single-source analysis an app-owned cache session populated from verified entries for the exact executable.",
+      "context": "Local Windows yt-dlp Expert CLI in Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12",
+      "evidence": [
+        "STAGE-3M-REPORT.md",
+        "STAGE-3M-QUALIFICATION.md"
+      ],
+      "limits": "Profile and exact executable SHA-256 partition. Only reviewed anonymous SoundCloud SDK identifiers and bounded YouTube signature index arrays are eligible. No arbitrary cache paths, source refresh guarantee, or shared global cache."
     },
     "--no-cache-dir": {
       "spellings": [
@@ -4372,35 +4376,39 @@
       "requiredTest": "L2 bounded local paths and deletion review",
       "status": "expert-local-integration",
       "stage": "3D.4",
+      "values": "Default for Expert. An explicit command or flattened config value disables cache use even when the private cache is enabled in the dialog.",
       "context": "Standalone local Windows utility or single-source simulation",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 exact bytes",
-      "values": "Exact aliases, allowed print fields, console behavior and local utility cache policy",
       "evidence": [
         "EXPERT-CLI-ARCHITECTURE.md",
-        "EXPERT-CLI-SECURITY.md"
+        "EXPERT-CLI-SECURITY.md",
+        "STAGE-3M-QUALIFICATION.md"
       ],
-      "limits": "Allowlist and argv integration. Source-specific listing and individual presentation effects require independent qualification."
+      "limits": "Disabling does not change retained verified entries. It never uses the global cache."
     },
     "--rm-cache-dir": {
       "spellings": [
         "--rm-cache-dir"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Native directory deletion is distinct from MTD tool or thumbnail maintenance. Requires isolated app-owned CLI cache.",
       "requiredTest": "L2 bounded local paths and deletion review",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3M",
+      "values": "Preview and remove individually verified Expert cache files after separate local confirmation. Report confirmed removals and changed, unavailable, or skipped entries.",
+      "context": "Local Windows yt-dlp Expert cache dialog for the selected exact runtime",
+      "platform": "Windows",
+      "runtime": "Managed Windows handle-based deletion. Native option separately compared on both reviewed x64 releases.",
+      "evidence": [
+        "STAGE-3M-REPORT.md",
+        "STAGE-3M-QUALIFICATION.md"
+      ],
+      "limits": "Only immutable reviewed manifest entries. A cross-process lease fences execution and removal. No raw yt-dlp deletion, recursive deletion, or global cache maintenance."
     },
     "--write-thumbnail": {
       "spellings": [

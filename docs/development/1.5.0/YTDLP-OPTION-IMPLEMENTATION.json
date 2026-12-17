@@ -8,6 +8,39 @@
   ],
   "implementation": [
     {
+      "groups": "--cache-dir",
+      "status": "managed-partial",
+      "stage": "3M",
+      "values": "Explicit local Expert opt-in gives a reviewed single-source analysis an app-owned cache session populated from verified entries for the exact executable.",
+      "context": "Local Windows yt-dlp Expert CLI in Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12",
+      "evidence": ["STAGE-3M-REPORT.md", "STAGE-3M-QUALIFICATION.md"],
+      "limits": "Profile and exact executable SHA-256 partition. Only reviewed anonymous SoundCloud SDK identifiers and bounded YouTube signature index arrays are eligible. No arbitrary cache paths, source refresh guarantee, or shared global cache."
+    },
+    {
+      "groups": "--rm-cache-dir",
+      "status": "managed-partial",
+      "stage": "3M",
+      "values": "Preview and remove individually verified Expert cache files after separate local confirmation. Report confirmed removals and changed, unavailable, or skipped entries.",
+      "context": "Local Windows yt-dlp Expert cache dialog for the selected exact runtime",
+      "platform": "Windows",
+      "runtime": "Managed Windows handle-based deletion. Native option separately compared on both reviewed x64 releases.",
+      "evidence": ["STAGE-3M-REPORT.md", "STAGE-3M-QUALIFICATION.md"],
+      "limits": "Only immutable reviewed manifest entries. A cross-process lease fences execution and removal. No raw yt-dlp deletion, recursive deletion, or global cache maintenance."
+    },
+    {
+      "groups": "--no-cache-dir",
+      "status": "expert-local-integration",
+      "stage": "3D.4",
+      "values": "Default for Expert. An explicit command or flattened config value disables cache use even when the private cache is enabled in the dialog.",
+      "context": "Standalone local Windows utility or single-source simulation",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 exact bytes",
+      "evidence": ["EXPERT-CLI-ARCHITECTURE.md", "EXPERT-CLI-SECURITY.md", "STAGE-3M-QUALIFICATION.md"],
+      "limits": "Disabling does not change retained verified entries. It never uses the global cache."
+    },
+    {
       "groups": "--load-info-json",
       "status": "managed-partial",
       "stage": "3L",
@@ -206,7 +239,7 @@
       "limits": "Representative local source. Listing an optional backend does not activate that backend. All-format request and latency qualification across larger catalogs is pending."
     },
     {
-      "groups": "--list-subs --list-thumbnails --simulate --print --dump-json --quiet --no-quiet --no-warnings --verbose --no-progress --color --no-cache-dir",
+      "groups": "--list-subs --list-thumbnails --simulate --print --dump-json --quiet --no-quiet --no-warnings --verbose --no-progress --color",
       "status": "expert-local-integration",
       "stage": "3D.4",
       "context": "Standalone local Windows utility or single-source simulation",

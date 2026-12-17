@@ -12,10 +12,14 @@ Choose **.webloc**, **.desktop** or both, choose a local destination, then **Rev
 
 Each shortcut is staged under a private Expert session, copied to a temporary file at the destination, flushed and compared to the encoded bytes before a no-replace rename. The two formats have independent results. After partial success, **Retry missing shortcuts** attempts the failed format at the reviewed path. URL handling is offline even when the input contains stream URLs or thumbnail fields. The operation creates no queue, History or Download Archive record. Windows file creation was qualified separately from opening the file on another platform. [Stage 3L qualification](STAGE-3L-QUALIFICATION.md)
 
+**yt-dlp cache** opens the inventory for the selected reviewed runtime. **Off** preserves the files and supplies `--no-cache-dir`. **Expert cache** allows an eligible single-source analysis to reuse verified entries bound to the exact runtime. The dialog saves the mode as a local profile preference, and the command preview shows the effective policy. If the private store is unavailable, choose **Off** before repeating the command.
+
+**Review cleanup** lists verified entries by their receipt identifiers, logical bytes and state. **Clear Expert cache** confirms the reviewed set. The app verifies the profile and partition identities, the manifest, and each object's identity, link count, size and digest through a held handle. A changed, replaced, unknown or newly created file stays outside that consent. The review stays local and launches no tool. After an interrupted deletion, missing files appear as missing on a fresh review and surviving files require fresh confirmation. [Stage 3M qualification](STAGE-3M-QUALIFICATION.md)
+
 | Other operation | Contract required |
 |---|---|
 | Full native `--load-info-json` execution | Resume or re-extract from a saved native job only under a separate reviewed input and network authorization contract. The local offline preview covers the read-only subset. |
-| `--cache-dir`, `--rm-cache-dir` | Ownership, manifest, collision controls and explicit deletion scope. Native recursive cache removal stays unavailable. |
+| Raw `--cache-dir`, raw `--rm-cache-dir` | The Expert UI owns directory choice and reviewed removal. Native recursive cache removal and arbitrary paths remain fenced. |
 | `--force-write-archive` | Keep archive writes on the queue's verified publication and completion path. |
 | `--write-pages`, `--dump-pages` | A scoped diagnostic capture/redaction contract for responses that may include private tokens, paths, and content. |
 | Opening portable shortcuts | Platform-specific association and launch checks remain separate from Windows artifact writing. |
