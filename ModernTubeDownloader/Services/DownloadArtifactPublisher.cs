@@ -11,7 +11,8 @@ using ModernTubeDownloader.Utilities;
 namespace ModernTubeDownloader.Services;
 
 internal sealed record ArtifactInput(DownloadArtifactKind Kind, string Format, string? Source, bool Required = false,
-    string? Qualifier = null, DownloadArtifactMediaProbe? MediaProbe = null)
+    string? Qualifier = null, DownloadArtifactMediaProbe? MediaProbe = null,
+    string? ExpectedSha256 = null)
 {
     internal string Suffix => Qualifier is null ? Format : $"{Qualifier}.{Format}";
 }
@@ -89,7 +90,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
             var final = Path.Combine(directory, $"{baseName}.{input.Suffix}");
             if (final.Length > 250) throw new InvalidDataException("OutputOptions.UnsafePath");
             var stamp = await InspectAsync(input.Source, token).ConfigureAwait(false);
-            if (stamp.Bytes == 0) throw new InvalidDataException("OutputOptions.InvalidArtifact");
+            if (stamp.Bytes == 0 || input.ExpectedSha256 is { } expected && stamp.Hash != expected)
+                throw new InvalidDataException("OutputOptions.InvalidArtifact");
             PublicationFileIdentity? identity = null;
             if (item.PlaylistJoin is not null && item.PlaylistJoinPrepared is { } ready && input == primary)
             {
@@ -217,6 +219,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
                 await VerifyAsync(entry.Stage, artifact, token, entry.Identity).ConfigureAwait(false);
                 File.Move(entry.Stage, final, overwrite: false);
+                if (journal.Lead == DownloadArtifactKind.PrimaryMedia && artifact.Kind == DownloadArtifactKind.PrimaryMedia)
+                    DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.PrimaryMediaRenamed);
                 if (journal.Lead == DownloadArtifactKind.PrimaryMedia && artifact.Kind == DownloadArtifactKind.Metadata)
                     DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.MetadataSidecarRenamed);
                 DownloadRecoveryCheckpoint.Reach(journal.Lead == DownloadArtifactKind.PrimaryMedia

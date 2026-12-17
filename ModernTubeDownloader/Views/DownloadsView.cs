@@ -983,7 +983,7 @@ internal sealed partial class DownloadsView : UserControl
             }
             var item = DownloadPreparation.PrepareVideo(analyzedMetadata, selected.Value, selectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
-                currentMedia, explicitEnhancements);
+                currentMedia, explicitEnhancements, allowLocalWorkingAudio: true);
             if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text)) return;
             if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
             {
@@ -1165,7 +1165,8 @@ internal sealed partial class DownloadsView : UserControl
             using var form = new AdvancedDownloadOptionsForm(text, services.Settings.Current,
                 previewState == PreviewState.Analyzed ? analyzedMetadata : null,
                 currentSubtitles, currentSponsorBlock,
-                previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia, services.Archives);
+                previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia,
+                services.Archives, allowWorkingAudio: previewState == PreviewState.Analyzed);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif

@@ -35,6 +35,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly ComboBox mediaMode, mediaForce, mediaFree, mediaMerge, mediaRemux, mediaRecode, mediaAudio;
     private readonly TextBox mediaFormat, mediaSort, mediaQuality;
     private readonly ComboBox mediaKeepVideo;
+    private readonly ComboBox? workingAudio;
+    private readonly Label workingAudioPreview = AppUi.Muted();
     private readonly Label mediaPreview;
     private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
     private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat, outputPlaylistMetafiles;
@@ -54,7 +56,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
 
     public AdvancedDownloadOptionsForm(LocalizationService text, AppSettings settings, VideoMetadata? metadata,
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
-        PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null)
+        PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null,
+        bool allowWorkingAudio = false)
     {
         this.text = text;
         this.settings = settings;
@@ -280,6 +283,18 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         commentsPreview.SetBounds(20, commentsTop + 114, 590, 135);
         content.Controls.AddRange([enableJson, commentsPreview]);
         WorkflowControlsBottom = commentsTop + 261;
+        if (allowWorkingAudio)
+        {
+            var top = WorkflowControlsBottom;
+            workflowCategories.Add((top, "MediaOptions.WorkingAudioTitle", false));
+            workingAudio = MediaPicker<YtDlpWorkingAudioMode>("MediaOptions.WorkingAudio", top, defaults.WorkingAudio,
+                Enum.GetValues<YtDlpWorkingAudioMode>(), value => text[$"MediaOptions.WorkingAudio.{value}"]);
+            workingAudio.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
+            workingAudioPreview.Multiline = true;
+            workingAudioPreview.SetBounds(20, top + 64, 590, 150);
+            content.Controls.Add(workingAudioPreview);
+            WorkflowControlsBottom = top + 230;
+        }
         RefreshMediaPreview();
         scroll.Controls.Add(content);
 
@@ -380,6 +395,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             };
             var media = ReadMedia();
             sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, sponsorBlock) ?? new();
+            if (media?.WorkingAudio is not null &&
+                (subtitles.Enabled || sponsorBlock.Mode != SponsorBlockMode.Off || settings.LegacyArguments.IsActive))
+                throw new ArgumentException("MediaOptions.WorkingAudioScope");
             if (media?.KeepVideo is not null) YtDlpPostprocessPolicy.ValidateJob(media, MediaTimeRange.Full, subtitles, sponsorBlock);
             sponsorBlock.ToYtDlpCategories();
             if (media?.Audio is not null && (subtitles.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
@@ -451,7 +469,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             native ? MediaValue<bool>(mediaFree) : null, MediaValue<YtDlpMediaContainer>(mediaMerge),
             MediaValue<YtDlpMediaContainer>(mediaRemux), audio, audio is null ? null : mediaQuality.Text,
             MediaValue<YtDlpMediaContainer>(mediaRecode), ReadOutput(), ReadPostprocess(), ReadWorkflow())
-            { KeepVideo = MediaValue<bool>(mediaKeepVideo) });
+            { KeepVideo = MediaValue<bool>(mediaKeepVideo),
+                WorkingAudio = workingAudio is null ? null : MediaValue<YtDlpWorkingAudioMode>(workingAudio) });
     }
 
     private YtDlpPostprocessIntent? ReadPostprocess()
@@ -493,6 +512,13 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         postSelection.Enabled = MediaValue<bool>(postSplit) == true;
         postTags.Enabled = postMappings.Enabled = postReplacements.Enabled = MediaValue<bool>(postMetadata) == true;
         postSponsorTitle.Enabled = !postDisableSponsor.Checked;
+        if (workingAudio is not null)
+        {
+            workingAudioPreview.Text = text["MediaOptions.WorkingAudioScope"];
+            if (MediaValue<YtDlpWorkingAudioMode>(workingAudio) is { } modeChoice)
+                workingAudioPreview.Text = text[$"MediaOptions.WorkingAudioDetail.{modeChoice}"] + Environment.NewLine +
+                    text["MediaOptions.WorkingAudioPublication"];
+        }
         try
         {
             if (ReadMedia() is not { } intent) { mediaPreview.Text = ""; return; }
@@ -529,7 +555,12 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 outputs += text[perInput ? "Selection.StopThisInput" : "Selection.StopGroup"] + Environment.NewLine;
             mediaPreview.Text = outputs + text["MediaOptions.RuntimeCheck"] + Environment.NewLine + result.Snapshot?.RedactedPreview();
         }
-        catch (ArgumentException error) { mediaPreview.Text = text[error.Message]; }
+        catch (ArgumentException error)
+        {
+            mediaPreview.Text = text[error.Message];
+            if (workingAudio is not null && MediaValue<YtDlpWorkingAudioMode>(workingAudio) is not null)
+                workingAudioPreview.Text = text[error.Message];
+        }
     }
 
     private void UpdateSponsorWarning()

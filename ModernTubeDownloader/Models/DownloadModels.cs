@@ -57,6 +57,8 @@ public sealed class DownloadQueueItem
     public PreparedPlaylistJoin? PlaylistJoinPrepared { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool VerifyForPlaylistJoin { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool LocalWorkingAudioApproved { get; set; }
     public string? ExpectedYoutubeMediaId { get; set; }
     public Guid? PlaylistPublicationId { get; set; }
     public Guid? SelectionScopeId { get; set; }

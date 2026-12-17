@@ -16,7 +16,7 @@ internal sealed class YtDlpJobOptionException(YtDlpJobOptionError reason) : Inva
 
 internal static class YtDlpJobOptions
 {
-    internal const int CurrentSchema = 10;
+    internal const int CurrentSchema = 11;
     internal static JsonElement Capture(SubtitleOptions options, YtDlpConfigurationLevel level,
         LegacyYtDlpConfiguration legacy, YtDlpMediaIntent? media = null, YtDlpConfigurationLevel? mediaLevel = null)
     {
@@ -29,7 +29,7 @@ internal static class YtDlpJobOptions
             if (Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value,
                 frozen.Output is not null || frozen.Postprocess?.EmbedCover == true, frozen.Postprocess is not null, frozen.Workflow))
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
-            snapshot = snapshot with { SchemaVersion = frozen.Output?.Comments is not null ? 10 : frozen.KeepVideo is not null ? 9 : frozen.Output?.ThumbnailFormat is not null ? 8 :
+            snapshot = snapshot with { SchemaVersion = frozen.WorkingAudio is not null ? 11 : frozen.Output?.Comments is not null ? 10 : frozen.KeepVideo is not null ? 9 : frozen.Output?.ThumbnailFormat is not null ? 8 :
                 NeedsStage3DPolicy(frozen) ? 7 : frozen.Workflow is not null ? 6 :
                 frozen.Postprocess is not null ? 5 : frozen.Output is not null ? 4 :
                 frozen.Recode is null && !UsesExpandedContainer(frozen) ? 2 : 3,
@@ -42,6 +42,7 @@ internal static class YtDlpJobOptions
     internal static JsonElement Capture(DownloadQueueItem item, LegacyYtDlpConfiguration legacy)
     {
         ValidateKeepVideoJob(item, item.MediaIntent, legacy.Value);
+        ValidateWorkingAudioJob(item, item.MediaIntent, legacy.Value);
         YtDlpPostprocessPolicy.ValidateJob(item.MediaIntent, item.RequestedRange, item.SubtitleOptions,
             YtDlpPostprocessPolicy.ResolveSponsorBlock(item.MediaIntent, item.SponsorBlockOptions));
         return Capture(item.SubtitleOptions, item.SubtitleProvenance, legacy, item.MediaIntent, item.MediaProvenance);
@@ -89,7 +90,8 @@ internal static class YtDlpJobOptions
                     snapshot.SchemaVersion <= 7 && (snapshot.SchemaVersion == 7) != NeedsStage3DPolicy(media) ||
                     snapshot.SchemaVersion <= 8 && (snapshot.SchemaVersion == 8) != (media.Output?.ThumbnailFormat is not null) ||
                     snapshot.SchemaVersion <= 9 && (snapshot.SchemaVersion == 9) != (media.KeepVideo is not null) ||
-                    (snapshot.SchemaVersion == 10) != (media.Output?.Comments is not null))
+                    snapshot.SchemaVersion <= 10 && (snapshot.SchemaVersion == 10) != (media.Output?.Comments is not null) ||
+                    (snapshot.SchemaVersion == 11) != (media.WorkingAudio is not null))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
                 normalized = normalized with { SchemaVersion = snapshot.SchemaVersion, MediaPolicyId = YtDlpMediaPolicy.Id,
                     MediaProvenance = source, Media = media };
@@ -109,6 +111,15 @@ internal static class YtDlpJobOptions
             throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
 
         return normalized;
+    }
+
+    internal static void ValidateWorkingAudioJob(DownloadQueueItem item, YtDlpMediaIntent? media, string legacyArguments)
+    {
+        if (media?.WorkingAudio is not null && (!item.LocalWorkingAudioApproved || item.PlaylistId is not null ||
+            item.LiveSession is not null || item.VerifyForPlaylistJoin || item.ExpectedYoutubeMediaId is not null ||
+            item.RequestedRange?.Mode == MediaRangeMode.Custom || item.SubtitleOptions.Enabled || item.SponsorBlockOptions.Mode != SponsorBlockMode.Off ||
+            !string.IsNullOrWhiteSpace(legacyArguments)))
+            throw new ArgumentException("MediaOptions.WorkingAudioScope");
     }
 
     internal static void ValidateKeepVideoJob(DownloadQueueItem item, YtDlpMediaIntent? media, string legacyArguments)

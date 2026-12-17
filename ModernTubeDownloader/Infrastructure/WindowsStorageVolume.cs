@@ -70,6 +70,12 @@ internal sealed record PublicationFileIdentity(ulong VolumeSerial, ulong FileIdL
         return SetFileInformationByHandle(handle, 3, data, (uint)data.Length);
     }
 
+    internal static void MarkForDeletion(SafeFileHandle handle)
+    {
+        // FILE_DISPOSITION_INFO contains a single BOOLEAN.
+        SetFileInformationByHandle(handle, 4, [1], 1);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct FileId
     {

@@ -163,6 +163,7 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
             throw new InvalidDataException("Preset.Invalid");
         options.Subtitles?.Validate();
         options.SponsorBlock?.ToYtDlpCategories();
-        _ = YtDlpMediaPolicy.Freeze(options.Media);
+        if (YtDlpMediaPolicy.Freeze(options.Media)?.WorkingAudio is not null)
+            throw new InvalidDataException("Preset.Invalid");
     }
 }

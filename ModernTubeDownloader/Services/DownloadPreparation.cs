@@ -8,7 +8,8 @@ internal static class DownloadPreparation
     internal static DownloadQueueItem PrepareVideo(VideoMetadata metadata, QualityPreset quality,
         PreferredVideoContainer container, MediaTimeRange? range = null, SubtitleOptions? subtitles = null,
         SponsorBlockOptions? sponsorBlock = null, EffectiveDownloadPreset? preset = null,
-        YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false)
+        YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false,
+        bool allowLocalWorkingAudio = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         if (effectiveMedia?.Workflow?.Selection is { } selectionPolicy &&
@@ -27,6 +28,11 @@ internal static class DownloadPreparation
         preset?.ApplyOutput(item);
         if (hasExplicitMedia) item.MediaIntent = effectiveMedia;
         if (hasExplicitMedia) item.MediaProvenance = YtDlpConfigurationLevel.Job;
+        if (effectiveMedia?.WorkingAudio is not null)
+        {
+            item.LocalWorkingAudioApproved = allowLocalWorkingAudio && hasExplicitMedia;
+            YtDlpJobOptions.ValidateWorkingAudioJob(item, effectiveMedia, "");
+        }
         return item;
     }
 

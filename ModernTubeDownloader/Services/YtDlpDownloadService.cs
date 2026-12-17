@@ -87,7 +87,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
         if (!string.IsNullOrWhiteSpace(mergeOutputFormat))
             suffix.AddRange(["--merge-output-format", mergeOutputFormat]);
         if (media?.Intent.Recode is not null) suffix.Add("--keep-video");
-        var keepVideo = media?.Intent.KeepVideo == true;
+        var keepVideo = media?.Intent.KeepVideo == true && media.Intent.WorkingAudio is null;
         if (keepVideo) suffix.AddRange(["--print", $"before_dl:{OriginalPrefix}%(_filename)j"]);
         if (media?.Intent.Postprocess?.EmbedCover == true) suffix.AddRange(["-o", "thumbnail:source.%(ext)s"]);
         if (formatId is not null) suffix.AddRange(["-f", formatId]);

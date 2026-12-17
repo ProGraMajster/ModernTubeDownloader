@@ -165,7 +165,7 @@ public sealed partial class DownloadQueueService
             QueueBatchAction.Remove => QueueBatchSkip.None,
             QueueBatchAction.Retry => CanRetry(item) ? QueueBatchSkip.None : QueueBatchSkip.State,
             _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
-            QueueBatchAction.ApplyPreset when item.PlaylistJoin is not null || item.VerifyForPlaylistJoin => QueueBatchSkip.State,
+            QueueBatchAction.ApplyPreset when item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved => QueueBatchSkip.State,
             QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
             QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,
             QueueBatchAction.Schedule when item.LiveSession is not null => QueueBatchSkip.State,

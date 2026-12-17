@@ -34,6 +34,7 @@ public sealed class DownloadJobExecutor(
     private readonly IQueuePersistence queuePersistence = queuePersistence ?? new QueuePersistenceService(paths, logger);
     private readonly PlaylistMetadataPublication playlistPublications = new(paths, storage);
     private readonly LocalVideoComments comments = new(readComments ?? ytDlpRunner.ReadLocalCommentsAsync);
+    private readonly WorkingAudioPreparation workingAudio = new(paths, ffmpeg, storage);
     internal PlaylistJoinService? PlaylistJoin { get; set; }
 
     internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
@@ -94,6 +95,7 @@ public sealed class DownloadJobExecutor(
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
         YtDlpJobOptions.ValidateKeepVideoJob(item, savedMedia, legacy.Value);
+        YtDlpJobOptions.ValidateWorkingAudioJob(item, savedMedia, legacy.Value);
         var transfer = savedMedia?.Workflow?.Transfer;
         var network = savedMedia?.Workflow?.Network;
         var media = savedMedia is not null && transfer is null && network is null && savedMedia.Workflow?.Streams is null &&
@@ -169,11 +171,18 @@ public sealed class DownloadJobExecutor(
             try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(rawMetadata, JsonDefaults.Options); }
             catch (JsonException) { /* Unknown size is advisory, not a reason to reject a valid queued item. */ }
         }
+        var proposedSession = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
+        var audioReceipt = media?.WorkingAudio is not null
+            ? await workingAudio.ReadAsync(item, proposedSession, cancellationToken).ConfigureAwait(false) : null;
         DownloadArchiveReceipt? archiveReceipt = null;
         if (archiveIntent is not null)
         {
-            preflightMetadata ??= await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
-            var identity = YtDlpArchivePolicy.Identify(preflightMetadata) ?? throw new InvalidDataException("Archive.IdentityUnknown");
+            var identity = audioReceipt?.ArchiveIdentity;
+            if (identity is null)
+            {
+                preflightMetadata ??= await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
+                identity = YtDlpArchivePolicy.Identify(preflightMetadata) ?? throw new InvalidDataException("Archive.IdentityUnknown");
+            }
             archiveReceipt = new(archiveIntent.Name, identity, item.Id);
         }
         using var claimedArchive = archiveReceipt is null ? null : await archives.ClaimAsync(archiveReceipt.Name, archiveReceipt.Identity,
@@ -210,7 +219,7 @@ public sealed class DownloadJobExecutor(
             formatKey += "|" + JsonSerializer.Serialize(new { item.SourceUrl, item.VideoId, item.YtDlpOptionSnapshot, item.RequestedRange },
                 JsonDefaults.Options);
         var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..32];
-        var sessionRoot = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
+        var sessionRoot = audioReceipt?.Session ?? proposedSession;
         var attemptDirectory = Path.Combine(sessionRoot, $"attempt-{item.AttemptCount:D2}-{Guid.NewGuid():N}");
         var verifiedSource = media is null ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, media, requestedRange,
             subtitleOptions, sponsorBlock, legacy.Value);
@@ -225,10 +234,31 @@ public sealed class DownloadJobExecutor(
         string? audioFile = null;
         ArtifactInput? originalVideo = null;
         var completionWarnings = new List<string>();
+        WorkingAudioPreparation.Prepared? preparedAudio = null;
         try
         {
             storage?.ThrowIfBlocked();
-            if (media is not null)
+            if (audioReceipt is not null && media?.WorkingAudio is { } audioMode)
+            {
+                preparedAudio = await workingAudio.PrepareAsync(audioReceipt, attemptDirectory, audioMode, archiveReceipt?.Identity, DownloadOriginalAsync,
+                    key => update(row => { row.Status = DownloadStatus.Merging; row.StatusMessageKey = key; }, true),
+                    cancellationToken).ConfigureAwait(false);
+                videoFile = preparedAudio.AudioPath;
+                originalVideo = preparedAudio.Original;
+                container = "m4a";
+
+                async Task<string> DownloadOriginalAsync(CancellationToken token)
+                {
+                    update(row => { row.Status = DownloadStatus.DownloadingVideo; row.StatusMessageKey = "Queue.Detail.DownloadingVideo"; }, true);
+                    var request = new YtDlpMediaInvocation(YtDlpMediaPolicy.WorkingAudioInput(media),
+                        optionSnapshot!.MediaProvenance!.Value, null, null);
+                    var result = await downloader.DownloadMediaAsync(item.SourceUrl, request, Path.Combine(attemptDirectory, "managed"),
+                        CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading media"),
+                        token, requestedRange, sponsorBlock, legacy.Value).ConfigureAwait(false);
+                    return result.Primary;
+                }
+            }
+            else if (media is not null)
             {
                 var extracting = media.Audio is not null;
                 var status = extracting ? DownloadStatus.DownloadingAudio : DownloadStatus.DownloadingVideo;
@@ -457,21 +487,27 @@ public sealed class DownloadJobExecutor(
                 var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
                     ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 if (!finalProbe.HasVideo && !finalProbe.HasAudio) throw new InvalidDataException("OutputOptions.InvalidArtifact");
-                var name = typedOutput is null ? $"{baseName}.{container}" :
-                    YtDlpOutputPolicy.Render(typedOutput, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
+                var namePolicy = typedOutput ?? (preparedAudio is null ? null : new YtDlpOutputIntent());
+                var name = namePolicy is null ? $"{baseName}.{container}" :
+                    YtDlpOutputPolicy.Render(namePolicy, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
                 var commentResult = typedOutput?.Comments == true && item.PlaylistId is null && !partial
                     ? await comments.FetchAsync(item, cancellationToken).ConfigureAwait(false) : null;
                 var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput ?? new(),
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
                     cancellationToken, commentResult).ConfigureAwait(false);
+                if (preparedAudio is not null)
+                    inputs = [.. inputs.Select(input => input.Kind == DownloadArtifactKind.PrimaryMedia
+                        ? input with { ExpectedSha256 = preparedAudio.AudioSha256 } : input)];
                 if (originalVideo is { Source: { } source })
                 {
                     storage?.Preflight(outputDirectory, checked(new FileInfo(source).Length + new FileInfo(preparedFile).Length));
                     inputs = [.. inputs, originalVideo];
                 }
-                if (typedOutput?.PreserveMtime == true) File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(sourceForName));
-                artifacts = await publisher.PublishAsync(item, attemptDirectory, outputDirectory, name, [.. inputs, .. chapterFiles],
+                if (typedOutput?.PreserveMtime == true)
+                    File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(preparedAudio?.Original.Source ?? sourceForName));
+                artifacts = await publisher.PublishAsync(item, preparedAudio is null ? attemptDirectory : sessionRoot, outputDirectory,
+                    name, [.. inputs, .. chapterFiles],
                     typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt, partial).ConfigureAwait(false);
                 finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
                 DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArtifactsPublished);
@@ -559,7 +595,10 @@ public sealed class DownloadJobExecutor(
             if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && transfer?.KeepFragments != true && storage?.State.IsBlocked != true &&
                 !(typedOutput?.Comments == true && artifacts?.Any(a => a.Kind == DownloadArtifactKind.Metadata &&
                     a.State == DownloadArtifactState.OptionalMissing) == true))
+            {
                 TryDeleteAttemptDirectory(attemptDirectory);
+                if (preparedAudio is not null) await workingAudio.CleanPublishedAsync(preparedAudio).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception error)

@@ -8,6 +8,7 @@ namespace ModernTubeDownloader.Core.YtDlp;
 
 public enum YtDlpFormatMode { Mtd, FormatId, Native }
 public enum YtDlpAudioFormat { Best, Mp3, M4a, Aac, Opus, Flac, Wav, Vorbis, Alac }
+public enum YtDlpWorkingAudioMode { Rebuild, ReuseVerified }
 public enum YtDlpMediaContainer { Mp4, Mkv, Webm, Mov, Avi, Flv }
 
 public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd, string? Format = null,
@@ -18,11 +19,14 @@ public sealed record YtDlpMediaIntent(YtDlpFormatMode Mode = YtDlpFormatMode.Mtd
 {
     public static YtDlpMediaIntent Default { get; } = new();
     public bool? KeepVideo { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public YtDlpWorkingAudioMode? WorkingAudio { get; init; }
 }
 
 public static partial class YtDlpMediaPolicy
 {
     public const string Id = "mtd-windows-media-v1";
+    private const string CompleteMp4 = "b[ext=mp4][protocol=https]/b[ext=mp4][protocol=http]";
     public static YtDlpOptionCatalog Catalog => YtDlpOptionCatalog.ReviewedLegacy;
     private static readonly ImmutableHashSet<YtDlpOperation> contexts = [YtDlpOperation.Vod];
     private static readonly ImmutableDictionary<string, YtDlpOptionPolicy> options =
@@ -125,6 +129,12 @@ public static partial class YtDlpMediaPolicy
             intent.Mode != YtDlpFormatMode.Native || format != "b" || normalized.Postprocess is not null ||
             normalized.Workflow is { Transfer: not null } or { Streams: not null } or { ScopedMedia: not null }))
             throw new ArgumentException("MediaOptions.KeepVideoScope");
+        if (intent.WorkingAudio is not null && (!Defined(intent.WorkingAudio) || intent.KeepVideo != true ||
+            quality is not null || sorting is not null || intent.ForceSort is not null || intent.PreferFree is not null ||
+            normalized.Workflow is { } workflow && workflow != new YtDlpWorkflowIntent(Archive: workflow.Archive) ||
+            intent.Output is { } audioOutput && (audioOutput.Thumbnail == true || audioOutput.AllThumbnails ||
+                audioOutput.PlaylistMetafiles == true || audioOutput.Comments == true)))
+            throw new ArgumentException("MediaOptions.WorkingAudioScope");
         if (normalized.Workflow?.Streams is { Multiple: true } topology)
         {
             if (intent.Mode != YtDlpFormatMode.Native || format is null || intent.Merge != YtDlpMediaContainer.Mkv ||
@@ -148,6 +158,7 @@ public static partial class YtDlpMediaPolicy
         YtDlpRuntimeIdentity runtime, YtDlpToolRequirement available, string? mtdFormat)
     {
         intent = Freeze(intent) ?? throw new ArgumentException("MediaOptions.InvalidChoice");
+        if (intent.WorkingAudio is not null) intent = WorkingAudioInput(intent);
         var input = ImmutableArray.CreateBuilder<YtDlpOptionInput>();
         var selector = intent.Mode switch
         {
@@ -155,7 +166,7 @@ public static partial class YtDlpMediaPolicy
             // Bare tokens such as mp4 and best are interpreted as native selectors.
             YtDlpFormatMode.FormatId => $"b*[format_id={intent.Format}]",
             // Both choices select one complete HTTP(S) MP4 containing video and audio.
-            _ => intent.KeepVideo is null ? intent.Format : "b[ext=mp4][protocol=https]/b[ext=mp4][protocol=http]"
+            _ => intent.KeepVideo is null ? intent.Format : CompleteMp4
         };
         if (selector is not null) input.Add(Text("--format", selector));
         if (intent.Workflow?.Streams is { } topology)
@@ -179,7 +190,7 @@ public static partial class YtDlpMediaPolicy
         if (intent.Merge is { } merge) input.Add(Text("--merge-output-format", Name(merge)));
         if (intent.Remux is { } remux) input.Add(Text("--remux-video", Name(remux)));
         if (intent.Recode is { } recode) input.Add(Text("--recode-video", Name(recode)));
-        if (intent.Audio is { } audio)
+        if (intent.Audio is { } audio && intent.WorkingAudio is null)
         {
             input.Add(Toggle("--extract-audio"));
             input.Add(Text("--audio-format", Name(audio)));
@@ -242,6 +253,12 @@ public static partial class YtDlpMediaPolicy
             if (choice is { } enabled) input.Add(Toggle(enabled ? positive : negative));
         }
     }
+
+    public static YtDlpMediaIntent WorkingAudioInput(YtDlpMediaIntent intent) => intent with
+    {
+        Output = new("source.%(ext)s", PreserveMtime: intent.Output?.PreserveMtime == true),
+        Workflow = null
+    };
 
     public static string Name<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
     private static bool Defined<T>(T? value) where T : struct, Enum => value is null || Enum.IsDefined(value.Value);
