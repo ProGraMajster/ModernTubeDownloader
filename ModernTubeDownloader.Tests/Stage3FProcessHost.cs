@@ -41,8 +41,11 @@ internal static class Stage3FProcessHost
             var token = timeout.Token;
             var request = JsonSerializer.Deserialize<Request>(await File.ReadAllTextAsync(Path.Combine(directory, "fixture.json"), token))!;
             using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+            var packagingTrace = Path.Combine(directory, "packaging-checkpoints.txt");
+            var tracePackaging = File.Exists(packagingTrace);
             void RecordCheckpoints(DownloadRecoveryPoint point)
             {
+                if (tracePackaging) File.AppendAllLines(packagingTrace, [point.ToString()]);
                 if (point == DownloadRecoveryPoint.PlaylistJoinStarted)
                     File.AppendAllLines(Path.Combine(directory, "join-starts.txt"), [Environment.ProcessId.ToString()]);
                 if (point == DownloadRecoveryPoint.HistorySaved &&
