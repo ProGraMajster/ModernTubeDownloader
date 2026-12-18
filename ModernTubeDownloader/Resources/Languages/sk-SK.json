@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Neznáme rozlíšenie a kodeky. Vyberte Auto a Originál.",
+  "Quality.original": "Originál • neznáme rozlíšenie",
+  "MediaOptions.OriginalConstraints": "Dostupný je jeden priamy súbor MP4 s neznámymi rozmermi a kodekmi. Vyberte automatický režim alebo presné ID mp4 bez spájania prúdov a volieb zachovania originálu.",
+  "MediaOptions.OriginalChanged": "Priame video alebo jeho formát sa zmenil. Znova analyzujte zdroj.",
   "MediaOptions.Expected": "Očakávaný výstup",
   "MediaOptions.CodecPreference": "Ak chýbajú preferované kodeky, môžu sa vybrať iné stopy.",
   "MediaOptions.Verified": "Overený výstup",

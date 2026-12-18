@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Resolución y códecs desconocidos. Elige Auto y Original.",
+  "Quality.original": "Original • resolución desconocida",
+  "MediaOptions.OriginalConstraints": "Solo hay un MP4 directo de dimensiones y códecs desconocidos. Elige la selección automática o el ID exacto mp4 sin combinar flujos ni usar opciones de conservación del original.",
+  "MediaOptions.OriginalChanged": "El vídeo directo o su formato ha cambiado. Vuelve a analizar la fuente.",
   "MediaOptions.Expected": "Salida prevista",
   "MediaOptions.CodecPreference": "Si faltan los códecs preferidos, se pueden elegir otras pistas.",
   "MediaOptions.Verified": "Salida verificada",

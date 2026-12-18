@@ -80,6 +80,17 @@ public static class CommandLineArgumentTokenizer
         return allow;
     }
 
+    internal static bool UsesMatchFilters(string? commandLine)
+    {
+        var active = false;
+        Parse(commandLine, (option, _) =>
+        {
+            if (option == "--match-filters") active = true;
+            if (option == "--no-match-filters") active = false;
+        });
+        return active;
+    }
+
     internal static bool UsesMediaOptions(string? commandLine, bool ownsOutput = false, bool ownsPostprocess = false, YtDlpWorkflowIntent? workflow = null)
     {
         var collision = false;

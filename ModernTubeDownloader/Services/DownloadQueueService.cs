@@ -778,7 +778,7 @@ public sealed partial class DownloadQueueService
         item.AttemptCount = 0;
         item.MaximumAttempts = 0;
         item.RetryDelaySeconds = 0;
-        item.SelectedFormats = null;
+        if (item.QualityPresetId != QualityPreset.Original.Id) item.SelectedFormats = null;
         item.ProgressPercent = 0;
         item.DownloadedBytes = null;
         item.TotalBytes = null;

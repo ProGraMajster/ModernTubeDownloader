@@ -216,6 +216,7 @@ internal sealed partial class DownloadsView : UserControl
         rangeHint = AppUi.Muted();
         rangeHint.AccessibleAutomationId = "VideoRangeKeyframeHint";
         addButton = new DashboardButton { Enabled = false, AccessibleAutomationId = "AddToQueueButton" };
+        quality.SelectedIndexChanged += (_, _) => UpdateQualityAction();
         detailsButton = new DashboardButton { Enabled = false, AccessibleAutomationId = "DetailsButton" };
         advancedButton = new DashboardButton { Enabled = false, AccessibleAutomationId = "AdvancedOptionsButton" };
         AppUi.Primary(addButton);
@@ -511,10 +512,11 @@ internal sealed partial class DownloadsView : UserControl
 
     private void UrlChanged(object? sender, EventArgs e)
     {
-        if (SearchMode && sender is not null)
+        if (sender is not null)
         {
             analyzeCancellation?.Cancel();
-            if (previewState is PreviewState.PlaylistAnalyzed or PreviewState.Analyzing) ClearAnalyzedPreview();
+            if (previewState is PreviewState.Analyzed or PreviewState.PlaylistAnalyzed or PreviewState.Analyzing)
+                ClearAnalyzedPreview();
         }
         analyzeButton.Enabled = SearchMode ? SearchPending || LocalVodSearch.TryPhrase(urlInput.Text, out _) :
             YtDlpMetadataService.TryValidateSourceUrl(urlInput.Text, out _, out _);
@@ -712,9 +714,10 @@ internal sealed partial class DownloadsView : UserControl
             }
             else
             {
-                analyzedMetadata = await services.Metadata.AnalyzeLocalAsync(sourceUrl, cancellationToken);
+                var response = await services.Metadata.AnalyzeLocalAsync(sourceUrl, cancellationToken);
                 if (disposed || !ReferenceEquals(analyzeCancellation, currentAnalysis) || cancellationToken.IsCancellationRequested)
                     return;
+                analyzedMetadata = response;
                 var availability = MediaAvailabilityPolicy.Classify(analyzedMetadata);
                 if (availability is MediaAvailabilityKind.ActiveLive or MediaAvailabilityKind.Upcoming)
                 {
@@ -729,6 +732,7 @@ internal sealed partial class DownloadsView : UserControl
                     feedback.Text = availability == MediaAvailabilityKind.Ready
                         ? text.Get("Downloads.FormatsFound", analyzedMetadata.Formats.Count)
                         : text[DownloadFailureClassifier.Classify(new MediaAvailabilityException(availability)).UserMessageKey];
+                    UpdateQualityAction();
                 }
             }
         }
@@ -797,7 +801,7 @@ internal sealed partial class DownloadsView : UserControl
         feedback.Visible = analyzed || state == PreviewState.Failed;
         quality.Enabled = hasOptions && quality.Items.Count > 0;
         container.Enabled = hasOptions && container.Items.Count > 0;
-        addButton.Enabled = quality.Enabled;
+        addButton.Enabled = quality.Enabled && quality.SelectedItem is not null;
         detailsButton.Enabled = analyzedMetadata is not null;
         advancedButton.Enabled = analyzedMetadata is not null;
         addButton.Text = text["Downloads.AddToQueue"];
@@ -887,11 +891,22 @@ internal sealed partial class DownloadsView : UserControl
         var currentPresetId = selectedPresetId ?? (quality.SelectedItem as LocalizedOption<QualityPreset>)?.Value.Id
             ?? services.Settings.Current.DefaultQualityPresetId;
         quality.Items.Clear();
-        foreach (var preset in FormatSelector.GetAvailablePresets(metadata, SelectedContainer()))
+        foreach (var preset in FormatSelector.GetAvailablePresets(metadata, SelectedContainer(), allowDirectOriginal: true))
             quality.Items.Add(new LocalizedOption<QualityPreset>(preset, text[$"Quality.{preset.Id}"]));
-        SelectQuality(currentPresetId);
+        // A saved audio choice or height limit needs an explicit change to Original.
+        if (quality.Items.Count == 1 && quality.Items[0] is LocalizedOption<QualityPreset> only &&
+            only.Value == QualityPreset.Original && currentPresetId is not ("best" or "original"))
+            quality.SelectedIndex = -1;
+        else SelectQuality(currentPresetId);
         quality.Enabled = quality.Items.Count > 0;
-        addButton.Enabled = quality.Enabled;
+        UpdateQualityAction();
+    }
+
+    private void UpdateQualityAction()
+    {
+        addButton.Enabled = quality.Enabled && quality.SelectedItem is not null;
+        if (analyzedMetadata is { } source && FormatSelector.OffersOriginal(source, PreferredVideoContainer.Auto))
+            feedback.Text = addButton.Enabled ? text.Get("Downloads.FormatsFound", source.Formats.Count) : text["Downloads.OriginalHint"];
     }
 
     private void PopulateContainers(PreferredVideoContainer selected)
@@ -986,7 +1001,9 @@ internal sealed partial class DownloadsView : UserControl
             var item = DownloadPreparation.PrepareVideo(analyzedMetadata, selected.Value, selectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
                 currentMedia, explicitEnhancements, allowLocalWorkingAudio: true);
-            if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text)) return;
+            var approved = analyzedMetadata;
+            if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text) ||
+                !ReferenceEquals(approved, analyzedMetadata)) return;
             if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
             {
                 feedback.Text = text["Downloads.AlreadyQueued"];
@@ -1552,7 +1569,12 @@ internal sealed partial class DownloadsView : UserControl
                 explicitEnhancements ? currentSponsorBlock : null, explicitMedia: currentMedia, hasExplicitMedia: explicitEnhancements);
             if (metadata is not null)
             {
-                var available = FormatSelector.GetAvailablePresets(metadata, preset.Container);
+                var available = FormatSelector.GetAvailablePresets(metadata, preset.Container, allowDirectOriginal: true);
+                if (available is [var only] && only == QualityPreset.Original && preset.Quality.Id is not ("best" or "original"))
+                {
+                    SetFeedback(text["MediaOptions.OriginalConstraints"]);
+                    return;
+                }
                 var effectiveQuality = available.FirstOrDefault(value => value.Id == preset.Quality.Id) ?? available.FirstOrDefault();
                 if (effectiveQuality is null) { SetFeedback(text["Preset.Invalid"]); return; }
                 preset = preset with { Quality = effectiveQuality };

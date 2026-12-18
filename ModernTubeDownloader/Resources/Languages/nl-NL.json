@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Resolutie en codecs onbekend. Kies Auto en Origineel.",
+  "Quality.original": "Origineel • resolutie onbekend",
+  "MediaOptions.OriginalConstraints": "Er is één directe MP4 met onbekende afmetingen en codecs. Kies automatische selectie of de exacte ID mp4 zonder streams te combineren of bewaaropties voor het origineel te gebruiken.",
+  "MediaOptions.OriginalChanged": "De directe video of de indeling is gewijzigd. Analyseer de bron opnieuw.",
   "MediaOptions.Expected": "Verwachte uitvoer",
   "MediaOptions.CodecPreference": "Als de gewenste codecs ontbreken, kunnen andere streams worden gekozen.",
   "MediaOptions.Verified": "Geverifieerde uitvoer",

@@ -70,9 +70,22 @@ internal static class DownloadPreparation
         PreferredVideoContainer container, YtDlpMediaIntent? media)
     {
         MediaAvailabilityPolicy.EnsureDownloadable(metadata);
-        if (metadata.RawJson.Length > 0 && metadata.Formats.Count == 0 && string.IsNullOrWhiteSpace(metadata.MediaUrl))
+        if (metadata.RawJson.Length > 0 && metadata.Formats.Count == 0)
             throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
+        if (quality == QualityPreset.Original)
+        {
+            var original = FormatSelector.Select(metadata, quality, container);
+            ValidateOriginalOptions(media, original.VideoFormatId!);
+            return original;
+        }
         return media is { Mode: not YtDlpFormatMode.Mtd }
             ? new FormatSelection(null, null, "", null, false, false) : FormatSelector.Select(metadata, quality, container);
+    }
+
+    internal static void ValidateOriginalOptions(YtDlpMediaIntent? media, string id)
+    {
+        if (media is { Mode: YtDlpFormatMode.FormatId } && media.Format != id ||
+            media?.Workflow?.Streams?.Multiple == true || media?.KeepVideo is not null)
+            throw new ArgumentException("MediaOptions.OriginalConstraints");
     }
 }

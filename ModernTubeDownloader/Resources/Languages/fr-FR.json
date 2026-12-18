@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Résolution et codecs inconnus. Sélectionnez Auto et Original.",
+  "Quality.original": "Original • résolution inconnue",
+  "MediaOptions.OriginalConstraints": "Un seul MP4 direct est disponible. Dimensions et codecs inconnus. Choisissez la sélection automatique ou l’ID exact mp4 sans combiner de flux ni utiliser les options de conservation de l’original.",
+  "MediaOptions.OriginalChanged": "La vidéo directe ou son format a changé. Relancez l’analyse de la source.",
   "MediaOptions.Expected": "Sortie prévue",
   "MediaOptions.CodecPreference": "Si les codecs préférés sont absents, d’autres pistes peuvent être sélectionnées.",
   "MediaOptions.Verified": "Sortie vérifiée",

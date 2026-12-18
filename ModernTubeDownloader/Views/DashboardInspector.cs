@@ -167,8 +167,10 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         }
         if (changed)
         {
-            quality.Items.Clear(); foreach (var preset in QualityPreset.All) quality.Items.Add(new Localization.LocalizedOption<QualityPreset>(preset, t["Quality." + preset.Id]));
-            quality.SelectedIndex = Array.FindIndex(QualityPreset.All.ToArray(), p => p.Id == item.QualityPresetId);
+            IReadOnlyList<QualityPreset> choices = item.QualityPresetId == QualityPreset.Original.Id
+                ? [QualityPreset.Original] : QualityPreset.All;
+            quality.Items.Clear(); foreach (var preset in choices) quality.Items.Add(new Localization.LocalizedOption<QualityPreset>(preset, t["Quality." + preset.Id]));
+            quality.SelectedIndex = Array.FindIndex(choices.ToArray(), p => p.Id == item.QualityPresetId);
             container.Items.Clear(); foreach (var value in Enum.GetValues<PreferredVideoContainer>()) container.Items.Add(new Localization.LocalizedOption<PreferredVideoContainer>(value, t["Container." + value]));
             container.SelectedIndex = (int)item.PreferredVideoContainer;
             range.SetRange(item.RequestedRange); subtitles = item.SubtitleOptions.Copy(); sponsors = item.SponsorBlockOptions.Copy();

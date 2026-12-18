@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Services;
@@ -30,6 +31,14 @@ public static class FormatSelector
         ArgumentNullException.ThrowIfNull(preset);
         if (!allowActiveLive)
             MediaAvailabilityPolicy.EnsureDownloadable(metadata);
+
+        if (preset == QualityPreset.Original)
+        {
+            if (allowActiveLive || !OffersOriginal(metadata, preferredContainer))
+                throw new InvalidOperationException("The selected direct video is unavailable.");
+            var source = metadata.Formats[0];
+            return new FormatSelection(source.Id, null, source.Extension, null, false, false) { RequiresStreamProbe = true };
+        }
 
         if (preset.AudioOnly)
         {
@@ -78,8 +87,11 @@ public static class FormatSelector
     public static IReadOnlyList<QualityPreset> GetAvailablePresets(
         VideoMetadata metadata,
         PreferredVideoContainer preferredContainer = PreferredVideoContainer.Auto,
-        bool allowActiveLive = false)
+        bool allowActiveLive = false,
+        bool allowDirectOriginal = false)
     {
+        if (allowDirectOriginal && !allowActiveLive && OffersOriginal(metadata, preferredContainer))
+            return [QualityPreset.Original];
         var maximumHeight = metadata.Formats
             .Where(format => (format.HasVideo && IsVideoCompatible(format, preferredContainer)) ||
                 (!allowActiveLive && (preferredContainer is PreferredVideoContainer.Auto or PreferredVideoContainer.Mkv) &&
@@ -98,6 +110,32 @@ public static class FormatSelector
     {
         try { _ = SelectCore(metadata, preset, preferredContainer, allowActiveLive); return true; }
         catch (InvalidOperationException) { return false; }
+    }
+
+    // GenericIE emits this shape for a direct MP4. Missing codecs are provisional.
+    // An explicit "none", a redirect or an embedded player cannot establish this identity.
+    public static bool OffersOriginal(VideoMetadata metadata, PreferredVideoContainer container)
+    {
+        if (container is not (PreferredVideoContainer.Auto or PreferredVideoContainer.Mkv) ||
+            MediaAvailabilityPolicy.Classify(metadata) != MediaAvailabilityKind.Ready ||
+            metadata is not { MediaType: "video", ExtractorKey: "Generic", Extractor: "generic",
+                Formats: [{ Id: "mp4", Extension: "mp4", Height: null, Width: null,
+                    VideoCodec: null, AudioCodec: null, Protocol: "http" or "https" } format] } ||
+            string.IsNullOrWhiteSpace(metadata.Id) || !metadata.AdditionalData.TryGetValue("direct", out var direct) ||
+            direct.ValueKind != JsonValueKind.True ||
+            !Uri.TryCreate(metadata.WebpageUrl, UriKind.Absolute, out var address) || address.Scheme != format.Protocol ||
+            string.IsNullOrEmpty(address.Host) || address.UserInfo.Length != 0 ||
+            metadata.WebpageUrl != metadata.OriginalUrl || metadata.WebpageUrl != metadata.MediaUrl)
+            return false;
+        return Clear(metadata.AdditionalData, "_has_drm") && Clear(metadata.AdditionalData, "has_drm") &&
+            Clear(format.AdditionalData, "has_drm") && Field(format, "url") == metadata.WebpageUrl &&
+            Field(format, "video_ext") == "mp4";
+
+        static bool Clear(Dictionary<string, JsonElement> fields, string key) =>
+            !fields.TryGetValue(key, out var value) || value.ValueKind is JsonValueKind.False or JsonValueKind.Null;
+        static string? Field(MediaFormat format, string key) =>
+            format.AdditionalData.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() : null;
     }
 
     private static bool IsOpaqueDirectVideo(MediaFormat format) =>

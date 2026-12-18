@@ -41,6 +41,8 @@ internal static class YtDlpJobOptions
 
     internal static JsonElement Capture(DownloadQueueItem item, LegacyYtDlpConfiguration legacy)
     {
+        if (item.QualityPresetId == QualityPreset.Original.Id && Utilities.CommandLineArgumentTokenizer.UsesMatchFilters(legacy.Value))
+            throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
         ValidateKeepVideoJob(item, item.MediaIntent, legacy.Value);
         ValidateWorkingAudioJob(item, item.MediaIntent, legacy.Value);
         YtDlpPostprocessPolicy.ValidateJob(item.MediaIntent, item.RequestedRange, item.SubtitleOptions,

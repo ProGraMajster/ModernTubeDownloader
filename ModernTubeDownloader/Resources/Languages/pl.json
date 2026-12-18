@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Brak wymiarów i kodeków. Wybierz Auto i Oryginał.",
+  "Quality.original": "Oryginał • rozdzielczość nieznana",
+  "MediaOptions.OriginalConstraints": "Dostępny jest jeden bezpośredni MP4 o nieznanych wymiarach i kodekach. Wybierz tryb automatyczny lub dokładny identyfikator mp4, bez łączenia strumieni i opcji zachowania oryginału.",
+  "MediaOptions.OriginalChanged": "Zmieniło się bezpośrednie źródło filmu lub jego format. Ponownie przeanalizuj adres.",
   "MediaOptions.Expected": "Przewidywany wynik",
   "MediaOptions.CodecPreference": "Jeśli preferowane kodeki są niedostępne, mogą zostać wybrane inne strumienie.",
   "MediaOptions.Verified": "Zweryfikowany wynik",

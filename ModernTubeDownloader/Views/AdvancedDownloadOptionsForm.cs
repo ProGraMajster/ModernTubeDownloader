@@ -372,6 +372,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
 
     private (SubtitleOptions, SponsorBlockOptions) ValidateOptions(YtDlpMediaIntent? media)
     {
+        if (outputMetadataPreview is { } preview && FormatSelector.OffersOriginal(preview, selectedContainer))
+            DownloadPreparation.ValidateOriginalOptions(media, preview.Formats[0].Id);
         var languages = Enumerable.Range(0, subtitleLanguages.Items.Count)
             .Where(subtitleLanguages.GetItemChecked)
             .Select(index => (subtitleLanguages.Items[index] as LocalizedOption<string>)?.Value ?? string.Empty)

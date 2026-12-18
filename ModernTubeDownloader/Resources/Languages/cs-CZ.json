@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Neznámé rozlišení a kodeky. Vyberte Auto a Originál.",
+  "Quality.original": "Originál • neznámé rozlišení",
+  "MediaOptions.OriginalConstraints": "Je dostupný jediný přímý soubor MP4 s neznámými rozměry a kodeky. Zvolte automatický výběr nebo přesné ID mp4 bez kombinování proudů a voleb pro zachování originálu.",
+  "MediaOptions.OriginalChanged": "Přímé video nebo jeho formát se změnil. Analyzujte zdroj znovu.",
   "MediaOptions.Expected": "Očekávaný výstup",
   "MediaOptions.CodecPreference": "Pokud upřednostňované kodeky chybí, mohou být vybrány jiné stopy.",
   "MediaOptions.Verified": "Ověřený výstup",

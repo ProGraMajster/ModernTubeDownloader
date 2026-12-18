@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Ismeretlen felbontás és kodekek. Válassza az Auto és Eredeti lehetőséget.",
+  "Quality.original": "Eredeti • ismeretlen felbontás",
+  "MediaOptions.OriginalConstraints": "Egy közvetlen MP4 érhető el ismeretlen mérettel és kodekekkel. Válasszon automatikus módot vagy pontos mp4 azonosítót, adatfolyamok egyesítése és az eredeti fájl megtartási beállításai nélkül.",
+  "MediaOptions.OriginalChanged": "Megváltozott a közvetlen videó vagy a formátuma. Elemezze újra a forrást.",
   "MediaOptions.Expected": "Várható kimenet",
   "MediaOptions.CodecPreference": "Ha a kívánt kodekek hiányoznak, más sávok is kiválaszthatók.",
   "MediaOptions.Verified": "Ellenőrzött kimenet",

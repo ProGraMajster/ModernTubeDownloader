@@ -64,6 +64,9 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         try { metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl, metadataOnly == true); }
         catch (InvalidDataException) when (metadataOnly is not null)
         { throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete); }
+        if (metadataOnly is not null && metadata.WebpageUrl != normalizedUrl &&
+            FormatSelector.OffersOriginal(metadata, PreferredVideoContainer.Auto))
+            throw new InvalidDataException("MediaOptions.OriginalChanged");
         logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Match, DiagnosticOutcome.Completed,
             ParentOperationId: ProcessLogContext.ParentOperationId, Counts: new(Items: metadata.Formats.Count)));
         return metadata;

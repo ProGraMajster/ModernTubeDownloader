@@ -56,6 +56,17 @@ internal static class MediaPackaging
         return suffix;
     }
 
+    internal static void VerifyDirectVideo(string path, MediaProbeResult? probe, string container, CancellationToken token)
+    {
+        if (probe is not { HasVideo: true, HasAudio: true, HasProbeErrors: false, DurationSeconds: > 0,
+                VideoCodec.Length: > 0, AudioCodecs.Count: > 0 } || !double.IsFinite(probe.DurationSeconds.Value) ||
+            probe.AudioCodecs.Any(string.IsNullOrWhiteSpace) ||
+            !Path.GetExtension(path).Equals("." + container, StringComparison.OrdinalIgnoreCase) ||
+            (container == "mp4" ? !probe.FormatName.Split(',').Contains("mp4") || !IsMp4(path, token)
+                : container != "mkv" || !probe.FormatName.Split(',').Contains("matroska")))
+            throw new InvalidDataException(Invalid);
+    }
+
     // Validate top-level sizes without loading media data. FFprobe verifies the track tables.
     private static bool IsMp4(string path, CancellationToken token)
     {

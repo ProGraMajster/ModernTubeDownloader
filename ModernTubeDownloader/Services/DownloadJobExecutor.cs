@@ -67,12 +67,13 @@ public sealed class DownloadJobExecutor(
             return;
         }
         var publisher = new DownloadArtifactPublisher(paths, storage);
+        var directOriginal = item.QualityPresetId == QualityPreset.Original.Id;
         var saved = item.YtDlpOptionSnapshot ?? default;
         var mediaJournal = saved.ValueKind == JsonValueKind.Object &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
             schema.TryGetInt32(out var version) && (version is >= 4 and <= YtDlpJobOptions.CurrentSchema ||
                 version is 2 or 3 && MediaPackaging.Applies(YtDlpJobOptions.MediaForEditing(item)));
-        if ((mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin) &&
+        if ((directOriginal || mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin) &&
             await publisher.ResumeAsync(item, cancellationToken, mediaJournal &&
                 saved.TryGetProperty("media", out var mediaSnapshot) && mediaSnapshot.ValueKind == JsonValueKind.Object &&
                 mediaSnapshot.TryGetProperty("keepVideo", out var originalChoice) && originalChoice.ValueKind == JsonValueKind.True)
@@ -128,7 +129,7 @@ public sealed class DownloadJobExecutor(
         if (media?.Audio is not null && (subtitleOptions.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
             throw new InvalidOperationException("MediaOptions.AudioConflict");
         // A transient stream URL may have expired. Resolve formats again on every retry.
-        var selection = media is { Mode: not YtDlpFormatMode.Mtd }
+        var selection = !directOriginal && media is { Mode: not YtDlpFormatMode.Mtd }
             ? new FormatSelection(null, null, "", null, false, false)
             : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
@@ -155,7 +156,8 @@ public sealed class DownloadJobExecutor(
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
                     string.Equals(metadata.LiveStatus, "is_live", StringComparison.OrdinalIgnoreCase)) is { } rangeError)
                 throw new ArgumentException(rangeError, nameof(item));
-            selection = FormatSelector.Select(metadata, QualityPreset.Find(item.QualityPresetId), item.PreferredVideoContainer);
+            selection = directOriginal ? RequireApprovedOriginal(item, metadata) :
+                FormatSelector.Select(metadata, QualityPreset.Find(item.QualityPresetId), item.PreferredVideoContainer);
             update(queueItem =>
             {
                 queueItem.SelectedFormats = selection;
@@ -167,12 +169,19 @@ public sealed class DownloadJobExecutor(
                 queueItem.RawMetadataJson = metadata.RawJson;
             }, true);
         }
-        else if (preflightMetadata is null && !string.IsNullOrWhiteSpace(rawMetadata))
+        else
         {
-            // Reuse already analyzed metadata; never start another metadata process just for a size hint.
-            try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(rawMetadata, JsonDefaults.Options); }
-            catch (JsonException) { /* Unknown size is advisory, not a reason to reject a valid queued item. */ }
+            if (preflightMetadata is null && !string.IsNullOrWhiteSpace(rawMetadata))
+            {
+                // Reuse already analyzed metadata. Only a pinned original requires this evidence.
+                try { preflightMetadata = JsonSerializer.Deserialize<VideoMetadata>(rawMetadata, JsonDefaults.Options); }
+                catch (JsonException) { /* Missing evidence is handled below. */ }
+            }
+            if (directOriginal) selection = RequireApprovedOriginal(item, preflightMetadata);
         }
+        if (directOriginal)
+            DownloadPreparation.ValidateOriginalOptions(media, selection.VideoFormatId!);
+        var videoSelector = directOriginal ? YtDlpMediaPolicy.ExactFormatSelector(selection.VideoFormatId!) : selection.VideoFormatId;
         var proposedSession = Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N"));
         var audioReceipt = media?.WorkingAudio is not null
             ? await workingAudio.ReadAsync(item, proposedSession, cancellationToken).ConfigureAwait(false) : null;
@@ -223,7 +232,7 @@ public sealed class DownloadJobExecutor(
         var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..32];
         var sessionRoot = audioReceipt?.Session ?? proposedSession;
         var attemptDirectory = Path.Combine(sessionRoot, $"attempt-{item.AttemptCount:D2}-{Guid.NewGuid():N}");
-        var verifiedSource = media is null ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, media, requestedRange,
+        var verifiedSource = media is null || directOriginal ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, media, requestedRange,
             subtitleOptions, sponsorBlock, legacy.Value);
         logger.Info($"VOD workspace QueueItemId={item.Id} JobSessionId={item.JobSessionId} " +
             $"VerifiedHttp={verifiedSource is not null} FormatKey={formatHash} Attempt={item.AttemptCount}");
@@ -270,7 +279,7 @@ public sealed class DownloadJobExecutor(
                     queueItem.Status = status;
                     queueItem.StatusMessageKey = extracting ? "Queue.Detail.DownloadingAudio" : "Queue.Detail.DownloadingVideo";
                 }, true);
-                var mtdFormat = media.Mode != YtDlpFormatMode.Mtd ? null : extracting && selection.AudioFormatId is not null
+                var mtdFormat = media.Mode != YtDlpFormatMode.Mtd ? null : directOriginal ? videoSelector : extracting && selection.AudioFormatId is not null
                     ? selection.AudioFormatId : string.Join('+', selection.FormatIds);
                 if (mtdFormat == "") throw new InvalidDataException("MediaOptions.InvalidFormat");
                 var workspace = Path.Combine(attemptDirectory, "managed");
@@ -288,7 +297,7 @@ public sealed class DownloadJobExecutor(
                     ? new YtDlpDownloadedMedia(await new VerifiedHttpTransfer(storage).DownloadAsync(verifiedSource,
                         Path.Combine(sessionRoot, $"origin-{formatHash}"), attemptDirectory, progress, cancellationToken).ConfigureAwait(false))
                     : await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace, progress,
-                        cancellationToken, requestedRange, sponsorBlock, legacy.Value).ConfigureAwait(false);
+                        cancellationToken, requestedRange, sponsorBlock, legacy.Value, directOriginal).ConfigureAwait(false);
                 videoFile = downloaded.Primary;
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
                 if (container == "aac" && media.Audio == YtDlpAudioFormat.M4a)
@@ -303,7 +312,8 @@ public sealed class DownloadJobExecutor(
                     if (probe is not { HasVideo: true, HasAudio: true, DurationSeconds: > 0, VideoCodec.Length: > 0 } ||
                         !probe.FormatName.Split(',').Contains("mp4") || probe.AudioCodecs.Count == 0)
                         throw new InvalidDataException("MediaOptions.KeepVideoMissing");
-                    originalVideo = new(DownloadArtifactKind.AdditionalMedia, "mp4", original, Required: true, Qualifier: "original",
+                    if (directOriginal) MediaPackaging.VerifyDirectVideo(original, probe, "mp4", cancellationToken);
+                    else originalVideo = new(DownloadArtifactKind.AdditionalMedia, "mp4", original, Required: true, Qualifier: "original",
                         MediaProbe: new(probe.FormatName, probe.VideoCodec, probe.AudioCodecs[0], probe.DurationSeconds.Value));
                 }
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
@@ -316,13 +326,13 @@ public sealed class DownloadJobExecutor(
                     queueItem.StatusMessageKey = "Queue.Detail.DownloadingVideo";
                 }, true);
                 var format = selection.AudioOnly ? selection.AudioFormatId! : selection.RequiresMerge
-                    ? $"{selection.VideoFormatId}+{selection.AudioFormatId}" : selection.VideoFormatId!;
+                    ? $"{selection.VideoFormatId}+{selection.AudioFormatId}" : videoSelector!;
                 storage?.ThrowIfBlocked();
                 videoFile = await downloader.DownloadFormatAsync(item.SourceUrl, format,
                     Path.Combine(attemptDirectory, "combined"),
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
                     cancellationToken, requestedRange, sponsorBlock,
-                    selection.RequiresMerge ? container : null, legacyArguments: legacy.Value).ConfigureAwait(false);
+                    selection.RequiresMerge ? container : null, legacyArguments: legacy.Value, directOriginal: directOriginal).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
             else if (!selection.AudioOnly)
@@ -336,10 +346,10 @@ public sealed class DownloadJobExecutor(
                 storage?.ThrowIfBlocked();
                 videoFile = await downloader.DownloadFormatAsync(
                     item.SourceUrl,
-                    selection.VideoFormatId!,
+                    videoSelector!,
                     Path.Combine(attemptDirectory, "video"),
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
-                    cancellationToken, requestedRange, legacyArguments: legacy.Value).ConfigureAwait(false);
+                    cancellationToken, requestedRange, legacyArguments: legacy.Value, directOriginal: directOriginal).ConfigureAwait(false);
                 update(queueItem => queueItem.TemporaryFiles.Add(videoFile), true);
             }
 
@@ -367,7 +377,8 @@ public sealed class DownloadJobExecutor(
             var sourceForName = videoFile ?? audioFile ?? throw new InvalidOperationException("No downloaded source file is available.");
             if (media is null && selection.RequiresStreamProbe)
             {
-                var probe = await ffmpeg.TryProbeMediaAsync(sourceForName, cancellationToken).ConfigureAwait(false);
+                var probe = await ffmpeg.TryProbeMediaAsync(sourceForName, cancellationToken, localArtifact: directOriginal).ConfigureAwait(false);
+                if (directOriginal) MediaPackaging.VerifyDirectVideo(sourceForName, probe, "mp4", cancellationToken);
                 if (probe is null || !probe.HasVideo || !probe.HasAudio || probe.DurationSeconds is not > 0 ||
                     string.IsNullOrWhiteSpace(probe.FormatName))
                     throw new InvalidOperationException("No downloadable audio/video format could be verified in the downloaded direct media file.");
@@ -405,7 +416,7 @@ public sealed class DownloadJobExecutor(
                 preparedFile = wrappedAudio ?? sourceForName;
             }
 
-            if (media is null && selection.RequiresStreamProbe && preparedFile != sourceForName)
+            if (!directOriginal && media is null && selection.RequiresStreamProbe && preparedFile != sourceForName)
             {
                 var preparedProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken).ConfigureAwait(false);
                 if (preparedProbe is null || !preparedProbe.HasVideo || !preparedProbe.HasAudio ||
@@ -486,7 +497,7 @@ public sealed class DownloadJobExecutor(
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var verifyPackage = MediaPackaging.Applies(media);
-            var usesJournal = (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
+            var usesJournal = directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
                 item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
@@ -498,14 +509,22 @@ public sealed class DownloadJobExecutor(
                 if (typedOutput?.PreserveMtime == true)
                     File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(preparedAudio?.Original.Source ?? sourceForName));
                 // Keep the probed bytes stable through planning, hashing and publication.
-                using var packageLease = verifyPackage ? File.OpenRead(preparedFile) : null;
+                using var packageLease = verifyPackage || directOriginal ? File.OpenRead(preparedFile) : null;
                 var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
                     ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 if (!finalProbe.HasVideo && !finalProbe.HasAudio) throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 DownloadArtifactMediaProbe? facts = null;
-                if (verifyPackage)
+                if (directOriginal)
                 {
-                    container = MediaPackaging.Resolve(preparedFile, media!, finalProbe, cancellationToken);
+                    if (media?.Audio is null && (media?.Remux ?? media?.Recode) is null)
+                        MediaPackaging.VerifyDirectVideo(preparedFile, finalProbe, container, cancellationToken);
+                    else if (finalProbe.HasProbeErrors || finalProbe.DurationSeconds is not > 0 ||
+                             (media?.Audio is null ? !finalProbe.HasVideo || !finalProbe.HasAudio : finalProbe.HasVideo || !finalProbe.HasAudio))
+                        throw new InvalidDataException(MediaPackaging.Invalid);
+                }
+                if (verifyPackage || directOriginal)
+                {
+                    if (verifyPackage) container = MediaPackaging.Resolve(preparedFile, media!, finalProbe, cancellationToken);
                     var packaging = container switch { "aac" => "ADTS", "m4a" => "M4A (MP4)", _ => container.ToUpperInvariant() };
                     facts = new(packaging, finalProbe.VideoCodec ?? "",
                         string.Join(", ", finalProbe.AudioCodecs), finalProbe.DurationSeconds!.Value);
@@ -713,6 +732,15 @@ public sealed class DownloadJobExecutor(
             queueItem.ErrorMessage = null;
         }, true);
 
+    }
+
+    private static FormatSelection RequireApprovedOriginal(DownloadQueueItem item, VideoMetadata? metadata)
+    {
+        if (metadata is null || metadata.Id != item.VideoId || metadata.WebpageUrl != item.SourceUrl ||
+            !FormatSelector.OffersOriginal(metadata, item.PreferredVideoContainer) ||
+            item.SelectedFormats != FormatSelector.Select(metadata, QualityPreset.Original, item.PreferredVideoContainer))
+            throw new InvalidDataException("MediaOptions.OriginalChanged");
+        return item.SelectedFormats!;
     }
 
     private async Task<string> VerifyTypedMediaAsync(string path, YtDlpMediaIntent intent, CancellationToken token)

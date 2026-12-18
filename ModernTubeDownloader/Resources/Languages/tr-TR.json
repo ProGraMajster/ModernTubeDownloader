@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "Çözünürlük ve kodekler bilinmiyor. Otomatik ve Orijinal seçeneklerini seçin.",
+  "Quality.original": "Orijinal • çözünürlük bilinmiyor",
+  "MediaOptions.OriginalConstraints": "Boyutları ve kodekleri bilinmeyen tek bir doğrudan MP4 var. Akış birleştirme ve orijinali saklama seçeneklerini kullanmadan otomatik seçimi veya tam mp4 kimliğini seçin.",
+  "MediaOptions.OriginalChanged": "Doğrudan video veya biçimi değişti. Kaynağı yeniden analiz edin.",
   "MediaOptions.Expected": "Beklenen çıktı",
   "MediaOptions.CodecPreference": "Tercih edilen kodekler yoksa başka akışlar seçilebilir.",
   "MediaOptions.Verified": "Doğrulanmış çıktı",

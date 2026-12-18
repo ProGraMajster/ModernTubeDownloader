@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "解像度とコーデックが不明です。自動とオリジナルを選んでください。",
+  "Quality.original": "オリジナル • 解像度不明",
+  "MediaOptions.OriginalConstraints": "直接取得できる MP4 は 1 件だけです。解像度とコーデックは不明です。ストリームの結合や元ファイルの保持設定を使わず、自動選択か正確な ID mp4 を選んでください。",
+  "MediaOptions.OriginalChanged": "動画の直接リンクまたは形式が変わりました。もう一度解析してください。",
   "MediaOptions.Expected": "予想される出力",
   "MediaOptions.CodecPreference": "優先コーデックがない場合は別のストリームが選択されることがあります。",
   "MediaOptions.Verified": "検証済みの出力",

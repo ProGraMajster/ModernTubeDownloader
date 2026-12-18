@@ -154,6 +154,10 @@ public static partial class YtDlpMediaPolicy
         return normalized == YtDlpMediaIntent.Default ? null : normalized;
     }
 
+    public static string ExactFormatSelector(string id) =>
+        id.Length is > 0 and <= 80 && FormatId().IsMatch(id)
+            ? $"b*[format_id={id}]" : throw new ArgumentException("MediaOptions.InvalidFormat");
+
     public static YtDlpOptionResolution Resolve(YtDlpMediaIntent intent, YtDlpConfigurationLevel level,
         YtDlpRuntimeIdentity runtime, YtDlpToolRequirement available, string? mtdFormat)
     {
@@ -164,7 +168,7 @@ public static partial class YtDlpMediaPolicy
         {
             YtDlpFormatMode.Mtd => mtdFormat,
             // Bare tokens such as mp4 and best are interpreted as native selectors.
-            YtDlpFormatMode.FormatId => $"b*[format_id={intent.Format}]",
+            YtDlpFormatMode.FormatId => ExactFormatSelector(intent.Format!),
             // Both choices select one complete HTTP(S) MP4 containing video and audio.
             _ => intent.KeepVideo is null ? intent.Format : CompleteMp4
         };

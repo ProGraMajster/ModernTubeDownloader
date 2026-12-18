@@ -1,4 +1,8 @@
 {
+  "Downloads.OriginalHint": "分辨率和编解码器未知。请选择自动和原始文件。",
+  "Quality.original": "原始文件 • 分辨率未知",
+  "MediaOptions.OriginalConstraints": "仅有一个直连 MP4，尺寸和编解码器未知。请选择自动模式或精确 ID mp4，不要组合流或使用保留原始文件的选项。",
+  "MediaOptions.OriginalChanged": "直连视频或其格式已更改。请重新分析来源。",
   "MediaOptions.Expected": "预计输出",
   "MediaOptions.CodecPreference": "如果首选编解码器不可用，可能会选择其他媒体流。",
   "MediaOptions.Verified": "已验证的输出",

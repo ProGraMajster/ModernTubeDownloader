@@ -14,7 +14,10 @@ public sealed record QualityPreset(string Id, string DisplayName, int? MaximumHe
         new("audio", "Audio only", AudioOnly: true)
     ];
 
-    public static QualityPreset Find(string? id) =>
+    // Contextual selection. It cannot be a general preference, playlist quality or remote request.
+    public static readonly QualityPreset Original = new("original", "Original • resolution unknown");
+
+    public static QualityPreset Find(string? id) => id == Original.Id ? Original :
         All.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? All[0];
 
     public override string ToString() => DisplayName;
