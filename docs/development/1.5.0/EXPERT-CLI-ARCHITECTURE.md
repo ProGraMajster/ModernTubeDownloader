@@ -11,3 +11,9 @@ The results area reports unexpected session file names for inspection and the ap
 Both reviewed builds returned native results for help, version, format listing, extractor listing/descriptions, impersonation target listing and TV-provider listing. The same loopback fixture exercised JSON, a bounded one-format availability check, cancellation of an active request and explicit raw export. Queue and History stayed empty throughout.
 
 To inspect a source, enter `-F -- https://example.invalid/video` with the actual media URL. The preview hides that URL. Sources that require a JavaScript challenge runtime can report native extraction errors in this local utility profile. Managed VOD retains its independently leased Deno path.
+
+## Built-in presets
+
+Search for `-t`, `--preset-alias` or a preset name and insert the selected pair. Entering a pair without a source in the editor shows the reviewed expansion offline. Add one HTTP(S) URL to enable Run. The preview labels each occurrence by order and source and distinguishes overridden, analysis and download fields. The final redacted argument line is the actual analysis projection. Run prints the selected `format_id`. The workspace has no FFmpeg discovery, so for video the analysis uses the ordinary merger-capable VOD selector `bv*+ba/b` explicitly. A simulated ID makes no promise of successful merging or a saved container.
+
+The Windows single-video editor consumes the same reviewed data through a separate typed projection. No console command or config enters Downloads. [Design and limits](STAGE-3N-REPORT.md)

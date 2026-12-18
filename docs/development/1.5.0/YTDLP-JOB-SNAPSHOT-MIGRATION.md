@@ -30,3 +30,5 @@ Settings uses the existing guarded tokenizer with an observer that sees canonica
 All subtitle aliases are owned by managed subtitle controls. The hidden compatibility flag `--all-subs` is blocked as well. If a local profile already contains a blocked value, keep the original text for review and reject its invocation using the existing guard. Web Remote keeps its typed request schema. It does not accept or return legacy argument strings.
 
 [Resolver and context ownership](YTDLP-OPTION-ENGINE.md) · [Compatibility decisions](YTDLP-RUNTIME-COMPATIBILITY.md)
+
+Stage 3N needs no schema bump. Applying a built-in choice produces ordinary job-level media and network fields. Media-only values can use schema 2. Archive or network options use schema 6 unless other selected fields require a later schema. No built-in name, CLI or config is serialized for replay. A replacement runtime must satisfy the saved typed policies. Schema 11 working audio and QueueMetadata storage keep their existing readers and ownership. [Restart tests](STAGE-3N-QUALIFICATION.md)

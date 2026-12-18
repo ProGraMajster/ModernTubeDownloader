@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 10,
-    "inventoried": 43,
-    "managed-partial": 41,
+    "inventoried": 42,
+    "managed-partial": 42,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 33
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 41,
-    "pending": 26,
+    "partial managed equivalent": 42,
+    "pending": 25,
     "qualified scoped Expert": 8,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -54,12 +54,13 @@
     "3J": 1,
     "3K": 2,
     "3L": 3,
-    "3M": 2
+    "3M": 2,
+    "3N": 1
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 26,
+  "pendingImplementation": 25,
   "pendingByRoute": {
-    "Local": 20,
+    "Local": 19,
     "Scoped": 4,
     "Typed": 2
   },
@@ -409,7 +410,7 @@
       "evidence": [
         "EXPERT-CLI-CONFIG-AND-EFFECTS.md"
       ],
-      "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
+      "limits": "The app emits only flattened argv. Native loading and dynamic substitution stay unavailable. Stage 3N permits fixed two-token targets from the reviewed built-in preset catalog."
     },
     "--plugin-dirs": {
       "spellings": [
@@ -776,7 +777,7 @@
       "evidence": [
         "EXPERT-CLI-CONFIG-AND-EFFECTS.md"
       ],
-      "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
+      "limits": "The app emits only flattened argv. Native loading and dynamic substitution stay unavailable. Stage 3N permits fixed two-token targets from the reviewed built-in preset catalog."
     },
     "--preset-alias": {
       "spellings": [
@@ -784,20 +785,23 @@
         "--preset-alias"
       ],
       "parserArgument": "1 × str `PRESET` · expand in argument order",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "One of five versioned parser presets. Expands in order, and later arguments can supersede inherited fields.",
       "requiredTest": "L2 config effects and ordered expansion",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3N",
+      "values": "mp3, aac, mp4, mkv and sleep. Ordered app-side expansion, single-source format_id simulation and reviewed values in the single-video editor.",
+      "context": "Local Windows Expert and analyzed single VOD in Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12. Existing media and network policies govern typed retries.",
+      "evidence": [
+        "STAGE-3N-REPORT.md",
+        "STAGE-3N-QUALIFICATION.md"
+      ],
+      "limits": "Expert projects selection and extraction pacing only. No raw aliases in jobs. VOD requires representable fields and compatible tools. No general native command import or custom preset definitions."
     },
     "--proxy": {
       "spellings": [

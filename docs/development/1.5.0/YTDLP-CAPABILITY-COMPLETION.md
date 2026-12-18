@@ -4,6 +4,7 @@ The [implementation overlay](YTDLP-OPTION-IMPLEMENTATION.json) and [generated pe
 
 | Group | Upstream contract and remaining work |
 |---|---|
+| `-t`, `--preset-alias` | [Stage 3N](STAGE-3N-REPORT.md) counts one partial group. All five names have offline effect review. Expert runs a single-source format simulation with extraction pacing. Local VOD projects compatible fields into the existing media and network policies. Conversion, merge and transfer delays run only in download contexts. [Measured effects](STAGE-3N-QUALIFICATION.md) |
 | `--default-search` | Stage 3H provides a managed equivalent for explicit local Windows Downloads and marked Batch rows. A fixed `ytsearch10:` prefix, bounded response parsing, and explicit approval freeze verified YouTube video identities. Native automatic search, arbitrary prefixes, and other providers remain outside this route. |
 | `--break-per-input`, `--no-break-per-input` | Stage 3G supports explicitly approved two-playlist groups with durable order, a per-input or group stop, and planned numbering. Native autonumber and arbitrary multi-URL traversal remain outside this route. |
 | `--write-playlist-metafiles`, `--no-write-playlist-metafiles` | Stage 3G publishes one journal-owned set for an approved playlist when the corresponding JSON, description or thumbnail writer is active. Item writers retain their separate settings. |

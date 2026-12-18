@@ -8,6 +8,17 @@
   ],
   "implementation": [
     {
+      "groups": "--preset-alias",
+      "status": "managed-partial",
+      "stage": "3N",
+      "values": "mp3, aac, mp4, mkv and sleep. Ordered app-side expansion, single-source format_id simulation and reviewed values in the single-video editor.",
+      "context": "Local Windows Expert and analyzed single VOD in Classic or Modern Dashboard",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12. Existing media and network policies govern typed retries.",
+      "evidence": ["STAGE-3N-REPORT.md", "STAGE-3N-QUALIFICATION.md"],
+      "limits": "Expert projects selection and extraction pacing only. No raw aliases in jobs. VOD requires representable fields and compatible tools. No general native command import or custom preset definitions."
+    },
+    {
       "groups": "--cache-dir",
       "status": "managed-partial",
       "stage": "3M",
@@ -203,7 +214,7 @@
       "platform": "Windows",
       "runtime": "App-side planner for exact reviewed Windows x64 yt-dlp",
       "evidence": ["EXPERT-CLI-CONFIG-AND-EFFECTS.md"],
-      "limits": "The app emits only flattened argv. Native loading, dynamic alias substitution and upstream preset expansion stay unavailable."
+      "limits": "The app emits only flattened argv. Native loading and dynamic substitution stay unavailable. Stage 3N permits fixed two-token targets from the reviewed built-in preset catalog."
     },
     {
       "groups": "--compat-options",

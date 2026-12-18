@@ -30,3 +30,5 @@ For Stage 3B, the native primary marker remains singular. Declared Windows produ
 Review the option grammar and dependencies, including alias and repeat behavior. Give each context explicit ownership, tool roles and expected results. Compare legacy and typed argv and qualify outputs under the exact runtime. Keep semantic facts, app policies, platform support and qualification evidence separate. [Stage 2B engine](YTDLP-OPTION-ENGINE.md) · [First typed slice](YTDLP-FIRST-TYPED-SLICE.md)
 
 [Core execution types](../../../ModernTubeDownloader.Core/YtDlp/YtDlpEffectiveOptions.cs) · [Windows runner](../../../ModernTubeDownloader/Services/YtDlpProcessRunner.cs) · [Platform adapters](PLATFORM-ADAPTER-CONTRACTS.md)
+
+Stage 3N keeps `-t` and `--preset-alias` outside native process argv. The local utility emits fixed, reviewed selection and request pacing fields plus simulation and format ID output. Downloads supplies typed media and workflow values to the existing invocation composer. Its runtime evidence, FFmpeg checks, job object, file verification and publication journal remain authoritative. [Windows 3N qualification](STAGE-3N-QUALIFICATION.md)

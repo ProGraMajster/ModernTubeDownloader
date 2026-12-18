@@ -11,3 +11,5 @@ Audio extraction is an explicit opt-in in the shared Advanced Download Options f
 An explicit quality value is `0` through `10` for reviewed VBR mappings, or `16K` through `1024K` for target bitrate where supported. Opus takes the bitrate route. FLAC, WAV and ALAC exclude this lossy quality setting. Settings apply to a conversion path; a copied stream keeps its original encoding. Stage 3A rejects simultaneous video remux/merge, subtitle embedding and SponsorBlock on this audio path. Subtitle sidecars remain available using the separate Stage 2B policy where the source exposes matching tracks.
 
 [Pinned audio implementation](https://github.com/yt-dlp/yt-dlp/blob/8e2116f51251506f0f041f089695a375b528ed4b/yt_dlp/postprocessor/ffmpeg.py) · [Media qualification](YTDLP-MEDIA-QUALIFICATION.md)
+
+The local `mp3` and `aac` presets apply both the ordered audio selector and extraction target. No new named preset is created. The combined MP4 fallback produced raw AAC under a .m4a name, while the preferred separate AAC and Opus fallback produced a MOV-family container. [Measured outputs](STAGE-3N-QUALIFICATION.md)

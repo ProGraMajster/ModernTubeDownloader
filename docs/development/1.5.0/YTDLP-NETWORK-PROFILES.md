@@ -14,3 +14,5 @@ The Advanced Options and preset editors share one bounded network intent in snap
 `--geo-verification-proxy` and `--xff` remain inventoried. They need a separately reviewed routing contract and controlled source fixtures. The typed profile keeps existing TLS verification. The local HTTP fixtures cover the proxy and direct paths listed in [qualification](STAGE-3C-QUALIFICATION.md). HTTPS proxy, SOCKS and IPv6 transport require independent fixture results.
 
 Stage 3D supplements that evidence with real SOCKS5 address, SOCKS5h hostname and direct IPv6 loopback paths on both stable Windows x64 runtimes. HTTPS proxy with a dedicated test trust root and late interface removal remain open. [Stage 3D qualification](STAGE-3D-QUALIFICATION.md)
+
+The built-in `sleep` choice supplies 0.75 seconds between extraction requests, 10–20 seconds before a media transfer and 5 seconds before subtitle transfer. The latter is relevant only when subtitles are actually requested. Expert simulation emits only the extraction delay. These values do not set the queue's inter-job timer. [Server timestamps and cancellation](STAGE-3N-QUALIFICATION.md)
