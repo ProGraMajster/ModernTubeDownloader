@@ -16,9 +16,11 @@ internal sealed class YtDlpJobOptionException(YtDlpJobOptionError reason) : Inva
 
 internal static class YtDlpJobOptions
 {
-    internal const int CurrentSchema = 11;
+    internal const int CurrentSchema = 12;
+    private static readonly JsonSerializerOptions SnapshotOptions = new(JsonDefaults.Options) { AllowDuplicateProperties = false };
     internal static JsonElement Capture(SubtitleOptions options, YtDlpConfigurationLevel level,
-        LegacyYtDlpConfiguration legacy, YtDlpMediaIntent? media = null, YtDlpConfigurationLevel? mediaLevel = null)
+        LegacyYtDlpConfiguration legacy, YtDlpMediaIntent? media = null, YtDlpConfigurationLevel? mediaLevel = null,
+        DownloadQueueItem? target = null)
     {
         var snapshot = YtDlpSubtitlePolicy.Capture(options, level, legacy.Revision, legacy.IsActive);
         if (YtDlpMediaPolicy.Freeze(media) is { } frozen)
@@ -29,7 +31,12 @@ internal static class YtDlpJobOptions
             if (Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy.Value,
                 frozen.Output is not null || frozen.Postprocess?.EmbedCover == true, frozen.Postprocess is not null, frozen.Workflow))
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.MediaConflict);
-            snapshot = snapshot with { SchemaVersion = frozen.WorkingAudio is not null ? 11 : frozen.Output?.Comments is not null ? 10 : frozen.KeepVideo is not null ? 9 : frozen.Output?.ThumbnailFormat is not null ? 8 :
+            var customComments = frozen.Output?.CommentOptions is not null;
+            if (customComments && (target is null || !LocalVideoComments.CanApplyOptions(target)))
+                throw new ArgumentException("CommentOptions.Scope");
+            snapshot = snapshot with { CommentVideoId = customComments ? target!.VideoId : null,
+                SchemaVersion = customComments ? 12 : frozen.WorkingAudio is not null ? 11 :
+                frozen.Output?.Comments is not null ? 10 : frozen.KeepVideo is not null ? 9 : frozen.Output?.ThumbnailFormat is not null ? 8 :
                 NeedsStage3DPolicy(frozen) ? 7 : frozen.Workflow is not null ? 6 :
                 frozen.Postprocess is not null ? 5 : frozen.Output is not null ? 4 :
                 frozen.Recode is null && !UsesExpandedContainer(frozen) ? 2 : 3,
@@ -47,7 +54,7 @@ internal static class YtDlpJobOptions
         ValidateWorkingAudioJob(item, item.MediaIntent, legacy.Value);
         YtDlpPostprocessPolicy.ValidateJob(item.MediaIntent, item.RequestedRange, item.SubtitleOptions,
             YtDlpPostprocessPolicy.ResolveSponsorBlock(item.MediaIntent, item.SponsorBlockOptions));
-        return Capture(item.SubtitleOptions, item.SubtitleProvenance, legacy, item.MediaIntent, item.MediaProvenance);
+        return Capture(item.SubtitleOptions, item.SubtitleProvenance, legacy, item.MediaIntent, item.MediaProvenance, item);
     }
 
     internal static YtDlpMediaIntent? MediaForEditing(DownloadQueueItem item)
@@ -65,13 +72,15 @@ internal static class YtDlpJobOptions
     {
         if (item.YtDlpOptionSnapshot is not { } json) return null;
         YtDlpJobSnapshot? snapshot;
-        try { snapshot = json.Deserialize<YtDlpJobSnapshot>(JsonDefaults.Options); }
+        try { snapshot = json.Deserialize<YtDlpJobSnapshot>(SnapshotOptions); }
         catch (JsonException) { throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported); }
 
         if (snapshot is not { SchemaVersion: >= 1 and <= CurrentSchema, PolicyId: YtDlpSubtitlePolicy.Id,
                 PairedHostId: null, Context: YtDlpOperation.Subtitles, Subtitles: { } intent } ||
             snapshot.Catalog != YtDlpSubtitlePolicy.Catalog.Identity || !Enum.IsDefined(snapshot.SubtitleProvenance) ||
-            intent.Languages.IsDefault || snapshot.ExpectedArtifacts.IsDefault)
+            intent.Languages.IsDefault || snapshot.ExpectedArtifacts.IsDefault ||
+            (snapshot.SchemaVersion == 12) != (snapshot.CommentVideoId is not null) ||
+            snapshot.SchemaVersion == 12 && (snapshot.CommentVideoId != item.VideoId || !LocalVideoComments.CanApplyOptions(item)))
             throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
 
         YtDlpJobSnapshot normalized;
@@ -93,10 +102,11 @@ internal static class YtDlpJobOptions
                     snapshot.SchemaVersion <= 8 && (snapshot.SchemaVersion == 8) != (media.Output?.ThumbnailFormat is not null) ||
                     snapshot.SchemaVersion <= 9 && (snapshot.SchemaVersion == 9) != (media.KeepVideo is not null) ||
                     snapshot.SchemaVersion <= 10 && (snapshot.SchemaVersion == 10) != (media.Output?.Comments is not null) ||
-                    (snapshot.SchemaVersion == 11) != (media.WorkingAudio is not null))
+                    (snapshot.SchemaVersion == 11) != (media.WorkingAudio is not null) ||
+                    (snapshot.SchemaVersion == 12) != (media.Output?.CommentOptions is not null))
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
                 normalized = normalized with { SchemaVersion = snapshot.SchemaVersion, MediaPolicyId = YtDlpMediaPolicy.Id,
-                    MediaProvenance = source, Media = media };
+                    MediaProvenance = source, Media = media, CommentVideoId = snapshot.CommentVideoId };
             }
             else if (snapshot.Media is not null || snapshot.MediaPolicyId is not null || snapshot.MediaProvenance is not null)
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);

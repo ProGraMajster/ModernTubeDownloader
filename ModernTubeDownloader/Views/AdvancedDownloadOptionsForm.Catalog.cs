@@ -221,7 +221,10 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["OutputOptions.ThumbnailFormat"] = "--convert-thumbnails",
         ["OutputOptions.PlaylistMetafiles"] = "--write-playlist-metafiles --no-write-playlist-metafiles",
         ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters",
-        ["Comments.Write"] = "--write-comments --get-comments --no-write-comments --no-get-comments"
+        ["Comments.Write"] = "--write-comments --get-comments --no-write-comments --no-get-comments",
+        ["CommentOptions.Order"] = "--extractor-args youtube comment_sort",
+        ["CommentOptions.Total"] = "--extractor-args youtube max_comments",
+        ["CommentOptions.Replies"] = "--extractor-args youtube max_comments"
     };
 
     private sealed record CatalogRow(Control Control, int Top);

@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Kért sorrend",
+  "CommentOptions.Default": "A szolgáltató alapértelmezése",
+  "CommentOptions.Top": "Legnépszerűbb",
+  "CommentOptions.New": "Legújabb elöl",
+  "CommentOptions.Total": "Összes bejegyzés a válaszokkal (1–100)",
+  "CommentOptions.Replies": "Válaszok szálanként (0–5, 0 kikapcsolja)",
+  "CommentOptions.Summary": "Kért sorrend · {0}. A szolgáltató eltérhet ettől. Szálanként legfeljebb {1} válasz számít bele a {2} bejegyzésbe.",
+  "CommentOptions.Invalid": "Adjon meg 1–100 bejegyzést és szálanként 0–5 választ.",
+  "CommentOptions.Scope": "Válasszon nyilvános YouTube-videót, vagy jelölje ki a köteg sorait.",
   "Downloads.OriginalHint": "Ismeretlen felbontás és kodekek. Válassza az Auto és Eredeti lehetőséget.",
   "Quality.original": "Eredeti • ismeretlen felbontás",
   "MediaOptions.OriginalConstraints": "Egy közvetlen MP4 érhető el ismeretlen mérettel és kodekekkel. Válasszon automatikus módot vagy pontos mp4 azonosítót, adatfolyamok egyesítése és az eredeti fájl megtartási beállításai nélkül.",

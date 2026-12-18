@@ -561,6 +561,8 @@ public sealed partial class BatchImportService : IDisposable
         BatchImportEntry[] entries;
         lock (session.Sync)
         {
+            if (preparedPreset?.Media?.Output?.CommentOptions is not null && (selected is null || session.AutomaticRequested))
+                throw new InvalidOperationException("CommentOptions.Scope");
             entries = session.Entries.Where(entry => !entry.Removed && !entry.AdmissionPending && entry.QueueItemId is null && entry.Status == BatchEntryStatus.Ready && (selected is null || selected.Contains(entry.Id))).Select(entry => entry.Copy()).ToArray();
             foreach (var entry in entries) session.ById[entry.Id].Status = BatchEntryStatus.Validating;
         }

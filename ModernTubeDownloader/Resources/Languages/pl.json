@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Żądana kolejność",
+  "CommentOptions.Default": "Domyślna kolejność serwisu",
+  "CommentOptions.Top": "Najpopularniejsze",
+  "CommentOptions.New": "Najnowsze",
+  "CommentOptions.Total": "Łączny limit wpisów z odpowiedziami (1–100)",
+  "CommentOptions.Replies": "Odpowiedzi na wątek (0–5, 0 wyłącza odpowiedzi)",
+  "CommentOptions.Summary": "Wybrano „{0}”. Serwis może zmienić kolejność. Do {1} odpowiedzi na wątek wlicza się do limitu {2} wpisów.",
+  "CommentOptions.Invalid": "Podaj od 1 do 100 wpisów i od 0 do 5 odpowiedzi na wątek.",
+  "CommentOptions.Scope": "Wybierz publiczny film YouTube lub jawnie zaznacz wiersze importu wsadowego.",
   "Downloads.OriginalHint": "Brak wymiarów i kodeków. Wybierz Auto i Oryginał.",
   "Quality.original": "Oryginał • rozdzielczość nieznana",
   "MediaOptions.OriginalConstraints": "Dostępny jest jeden bezpośredni MP4 o nieznanych wymiarach i kodekach. Wybierz tryb automatyczny lub dokładny identyfikator mp4, bez łączenia strumieni i opcji zachowania oryginału.",

@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Orden solicitado",
+  "CommentOptions.Default": "Predeterminado del servicio",
+  "CommentOptions.Top": "Más populares",
+  "CommentOptions.New": "Más recientes",
+  "CommentOptions.Total": "Total con respuestas (1–100)",
+  "CommentOptions.Replies": "Respuestas por hilo (0–5, 0 las desactiva)",
+  "CommentOptions.Summary": "Orden solicitado · {0}. El servicio puede cambiarlo. Hasta {1} respuestas por hilo cuentan para el límite de {2}.",
+  "CommentOptions.Invalid": "Indica entre 1 y 100 entradas y entre 0 y 5 respuestas por hilo.",
+  "CommentOptions.Scope": "Elige un vídeo público de YouTube o selecciona filas del lote de forma explícita.",
   "Downloads.OriginalHint": "Resolución y códecs desconocidos. Elige Auto y Original.",
   "Quality.original": "Original • resolución desconocida",
   "MediaOptions.OriginalConstraints": "Solo hay un MP4 directo de dimensiones y códecs desconocidos. Elige la selección automática o el ID exacto mp4 sin combinar flujos ni usar opciones de conservación del original.",

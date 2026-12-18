@@ -116,6 +116,8 @@ public sealed partial class BatchImportService
         var selected = sessions.DistinctBy(value => value.Id).ToArray();
         lock (sync)
         {
+            if (selected.Any(session => session.PreparedPreset?.Media?.Output?.CommentOptions is not null))
+                throw new InvalidOperationException("CommentOptions.Scope");
             if (!automatic.IsCompleted)
             {
                 if (automaticSelection.SequenceEqual(selected.Select(value => value.Id)) ||

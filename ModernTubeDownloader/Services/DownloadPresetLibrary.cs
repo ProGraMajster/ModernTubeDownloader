@@ -16,6 +16,7 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
     private static readonly JsonSerializerOptions ReadOptions = new(JsonDefaults.Options)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
         MaxDepth = 12
     };
 

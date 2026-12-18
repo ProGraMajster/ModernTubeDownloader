@@ -180,9 +180,7 @@ internal sealed class NamedDownloadPresetsForm : Form
             if (media.Output?.Comments is { } comments)
             {
                 lines.Add($"{text["Comments.Write"]} · {Flag(comments)}");
-                if (comments) lines.Add(text.Get("Comments.Preview",
-                    YtDlpOutputPolicy.Render(media.Output, new Dictionary<string, string?>(), "json"),
-                    LocalVideoComments.MaximumComments, LocalVideoComments.MaximumBytes / (1024 * 1024)));
+                if (comments) lines.Add(AdvancedDownloadOptionsForm.CommentPreview(text, media.Output, null));
             }
             if (media.Workflow?.Selection?.BreakPerInput is { } perInput)
                 lines.Add(text[perInput ? "Selection.StopThisInput" : "Selection.StopGroup"]);

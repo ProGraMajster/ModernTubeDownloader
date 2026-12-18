@@ -4,7 +4,12 @@ using ModernTubeDownloader.Services;
 
 namespace ModernTubeDownloader.Infrastructure;
 
-public sealed partial class AsyncProcessRunner(IAppLogger logger)
+internal interface IProcessRunner
+{
+    Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken);
+}
+
+public sealed partial class AsyncProcessRunner(IAppLogger logger) : IProcessRunner
 {
     public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
     {

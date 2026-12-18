@@ -41,6 +41,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private readonly TextBox outputTemplate, outputPlaceholder, outputLength;
     private readonly ComboBox outputDescription, outputMetadata, outputThumbnail, outputThumbnailFormat, outputPlaylistMetafiles;
     private readonly ComboBox outputComments;
+    private readonly ComboBox commentOrder;
+    private readonly TextBox commentTotal;
+    private readonly ComboBox commentReplies;
     private readonly Label commentsPreview = AppUi.Muted();
     private readonly CheckBox outputEnabled, outputRestrict, outputMtime, outputShortcut, outputAllThumbnails;
     private readonly Label outputPreview;
@@ -279,10 +282,20 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             outputMetadata.SelectedIndex = 1;
             RefreshMediaPreview();
         };
+        var limits = output.CommentOptions ?? YtDlpCommentOptions.Defaults;
+        commentOrder = MediaPicker<YtDlpCommentOrder>("CommentOptions.Order", commentsTop + 112, limits.Order,
+            Enum.GetValues<YtDlpCommentOrder>(), order => text[$"CommentOptions.{order}"], optional: false);
+        commentTotal = MediaInput("CommentOptions.Total", commentsTop + 174, limits.Total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        commentReplies = MediaPicker<int>("CommentOptions.Replies", commentsTop + 236, limits.RepliesPerThread,
+            Enumerable.Range(0, YtDlpCommentOptions.MaximumReplies + 1),
+            count => count.ToString(System.Globalization.CultureInfo.InvariantCulture), optional: false);
+        commentOrder.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
+        commentTotal.TextChanged += (_, _) => RefreshMediaPreview();
+        commentReplies.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         commentsPreview.Multiline = true;
-        commentsPreview.SetBounds(20, commentsTop + 114, 590, 135);
+        commentsPreview.SetBounds(20, commentsTop + 302, 590, 188);
         content.Controls.AddRange([enableJson, commentsPreview]);
-        WorkflowControlsBottom = commentsTop + 261;
+        WorkflowControlsBottom = commentsTop + 502;
         if (allowWorkingAudio)
         {
             var top = WorkflowControlsBottom;
@@ -418,6 +431,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         try
         {
             var media = ReadMedia();
+            if (media?.Output?.CommentOptions is not null && outputMetadataPreview is { } video &&
+                !LocalVideoComments.IsPublicVideo(video, video.Id))
+                throw new ArgumentException("CommentOptions.Scope");
             var (subtitles, sponsorBlock) = ValidateOptions(media);
             Subtitles = subtitles;
             SponsorBlock = sponsorBlock;
@@ -431,7 +447,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("Comments.", StringComparison.Ordinal)
+                error.Message.StartsWith("Comments.", StringComparison.Ordinal) || error.Message.StartsWith("CommentOptions.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -492,6 +508,14 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             Value(postTags), Value(postMappings), Value(postReplacements), postDisableSponsor.Checked, Value(postSponsorTitle)));
     }
 
+    internal static string CommentPreview(LocalizationService text, YtDlpOutputIntent output, VideoMetadata? metadata)
+    {
+        var options = output.CommentOptions ?? YtDlpCommentOptions.Defaults;
+        return text.Get("Comments.Preview", YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(metadata), "json"),
+            options.Total, LocalVideoComments.MaximumBytes / (1024 * 1024)) + Environment.NewLine +
+            text.Get("CommentOptions.Summary", text[$"CommentOptions.{options.Order}"], options.RepliesPerThread, options.Total);
+    }
+
     private YtDlpOutputIntent? ReadOutput()
     {
         var comments = MediaValue<bool>(outputComments);
@@ -503,7 +527,18 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             outputMtime.Checked, MediaValue<bool>(outputDescription), MediaValue<bool>(outputMetadata), MediaValue<bool>(outputThumbnail),
             outputShortcut.Checked, outputAllThumbnails.Checked,
             outputThumbnailFormat.Enabled ? MediaValue<YtDlpThumbnailFormat>(outputThumbnailFormat) : null,
-            MediaValue<bool>(outputPlaylistMetafiles)) { Comments = comments });
+            MediaValue<bool>(outputPlaylistMetafiles)) { Comments = comments, CommentOptions = comments == true ? ReadCommentOptions() : null });
+    }
+
+    private YtDlpCommentOptions? ReadCommentOptions()
+    {
+        if (!int.TryParse(commentTotal.Text, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var total) ||
+            MediaValue<YtDlpCommentOrder>(commentOrder) is not { } order || MediaValue<int>(commentReplies) is not { } replies)
+            throw new ArgumentException("CommentOptions.Invalid");
+        var value = new YtDlpCommentOptions(order, total, replies);
+        value.Validate();
+        return value == YtDlpCommentOptions.Defaults ? null : value;
     }
 
     private void RefreshMediaPreview()
@@ -517,6 +552,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             outputMetadata, outputThumbnail, outputMtime, outputRestrict, outputShortcut, outputAllThumbnails, outputPlaylistMetafiles }) control.Enabled = outputEnabled.Checked;
         outputThumbnailFormat.Enabled = outputEnabled.Checked && (outputAllThumbnails.Checked || MediaValue<bool>(outputThumbnail) == true);
         outputPreview.Text = fields;
+        commentOrder.Enabled = commentTotal.Enabled = commentReplies.Enabled = MediaValue<bool>(outputComments) == true;
         commentsPreview.Text = text[MediaValue<bool>(outputComments) == true &&
             (!outputEnabled.Checked || MediaValue<bool>(outputMetadata) != true) ? "Comments.RequiresJson" : "Comments.Scope"];
         postSelection.Enabled = MediaValue<bool>(postSplit) == true;
@@ -547,9 +583,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 if (intent.Audio == YtDlpAudioFormat.Aac)
                     outputPreview.Text += " / " + YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), "aac");
                 if (output.Comments == true)
-                    commentsPreview.Text = text.Get("Comments.Preview",
-                        YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), "json"),
-                        LocalVideoComments.MaximumComments, LocalVideoComments.MaximumBytes / (1024 * 1024)) +
+                    commentsPreview.Text = CommentPreview(text, output, outputMetadataPreview) +
                         Environment.NewLine + text["Comments.Scope"];
             }
             var runtime = new YtDlpRuntimeIdentity(YtDlpSubtitlePolicy.Version, "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256);
@@ -572,6 +606,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         catch (ArgumentException error)
         {
             mediaPreview.Text = text[error.Message];
+            if (error.Message == "CommentOptions.Invalid") commentsPreview.Text = mediaPreview.Text;
             if (workingAudio is not null && MediaValue<YtDlpWorkingAudioMode>(workingAudio) is not null)
                 workingAudioPreview.Text = text[error.Message];
         }

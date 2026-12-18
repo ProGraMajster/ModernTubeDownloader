@@ -171,6 +171,7 @@ public sealed partial class DownloadQueueService
             QueueBatchAction.Schedule when item.LiveSession is not null => QueueBatchSkip.State,
             QueueBatchAction.Schedule when item.ScheduledStart == scheduledStart => QueueBatchSkip.NoChange,
             QueueBatchAction.ApplyPreset when preset is null || item.LiveSession is not null ||
+                preset.Media?.Output?.CommentOptions is not null && !LocalVideoComments.CanApplyOptions(item) ||
                 item.AttemptCount > 0 || item.StartedAt is not null || item.TemporaryFiles.Count > 0 ||
                 DownloadOptionCompatibilityValidator.Check(item.RequestedRange, preset.Subtitles, preset.SponsorBlock, preset.Container) != DownloadOptionIssue.None
                 => QueueBatchSkip.State,

@@ -62,7 +62,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
                 var after = plan.ForVideo(before);
                 var (subs, sponsor) = ValidateOptions(after);
                 YtDlpPostprocessPolicy.ValidateJob(after, Models.MediaTimeRange.Full, subs, sponsor);
-                _ = YtDlpJobOptions.Capture(subs, YtDlpConfigurationLevel.Job, settings.LegacyArguments, after);
+                _ = YtDlpJobOptions.Capture(subs, YtDlpConfigurationLevel.Job, settings.LegacyArguments, after,
+                    target: outputMetadataPreview is { } video ? new Models.DownloadQueueItem { VideoId = video.Id, SourceUrl = video.WebpageUrl } : null);
                 var candidate = new PresetReview(name, plan.Release.Sha256, before, after);
                 if (picker.SelectedItem as string != name || apply && approval != candidate)
                     throw new ArgumentException("Expert.PresetChanged");

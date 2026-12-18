@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "请求的排序方式",
+  "CommentOptions.Default": "服务默认顺序",
+  "CommentOptions.Top": "最热门",
+  "CommentOptions.New": "最新发布",
+  "CommentOptions.Total": "总条数（含回复，1–100）",
+  "CommentOptions.Replies": "每个主题的回复数（0–5，0 表示关闭）",
+  "CommentOptions.Summary": "请求顺序 · {0}。服务可能会更改顺序。每个主题最多 {1} 条回复，计入总上限 {2} 条。",
+  "CommentOptions.Invalid": "请输入 1–100 条记录，每个主题 0–5 条回复。",
+  "CommentOptions.Scope": "请选择公开的 YouTube 视频或明确勾选批处理行。",
   "Downloads.OriginalHint": "分辨率和编解码器未知。请选择自动和原始文件。",
   "Quality.original": "原始文件 • 分辨率未知",
   "MediaOptions.OriginalConstraints": "仅有一个直连 MP4，尺寸和编解码器未知。请选择自动模式或精确 ID mp4，不要组合流或使用保留原始文件的选项。",

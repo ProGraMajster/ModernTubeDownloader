@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Požadované pořadí",
+  "CommentOptions.Default": "Výchozí pořadí služby",
+  "CommentOptions.Top": "Nejlepší komentáře",
+  "CommentOptions.New": "Nejnovější",
+  "CommentOptions.Total": "Celkem včetně odpovědí (1–100)",
+  "CommentOptions.Replies": "Odpovědi na vlákno (0–5, 0 vypne odpovědi)",
+  "CommentOptions.Summary": "Požadované pořadí · {0}. Služba je může změnit. Do limitu {2} se počítá až {1} odpovědí na vlákno.",
+  "CommentOptions.Invalid": "Zadejte 1–100 položek a 0–5 odpovědí na vlákno.",
+  "CommentOptions.Scope": "Vyberte veřejné video YouTube nebo výslovně označte řádky dávky.",
   "Downloads.OriginalHint": "Neznámé rozlišení a kodeky. Vyberte Auto a Originál.",
   "Quality.original": "Originál • neznámé rozlišení",
   "MediaOptions.OriginalConstraints": "Je dostupný jediný přímý soubor MP4 s neznámými rozměry a kodeky. Zvolte automatický výběr nebo přesné ID mp4 bez kombinování proudů a voleb pro zachování originálu.",

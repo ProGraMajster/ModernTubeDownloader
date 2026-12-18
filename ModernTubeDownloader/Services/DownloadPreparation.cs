@@ -12,6 +12,8 @@ internal static class DownloadPreparation
         bool allowLocalWorkingAudio = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        if (effectiveMedia?.Output?.CommentOptions is not null && !LocalVideoComments.IsPublicVideo(metadata, metadata.Id))
+            throw new ArgumentException("CommentOptions.Scope");
         if (effectiveMedia?.Workflow?.Selection is { } selectionPolicy &&
             YtDlpSelectionPolicy.EvaluateVideo(metadata, selectionPolicy) is var verdict && verdict != SelectionDisposition.Accepted)
             throw new ArgumentException("Selection." + verdict);
@@ -44,7 +46,7 @@ internal static class DownloadPreparation
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         if (effectiveMedia?.KeepVideo is not null) throw new ArgumentException("MediaOptions.KeepVideoScope");
-        if (!selection.IsSearch && effectiveMedia?.Output?.Comments == true)
+        if ((!selection.IsSearch && effectiveMedia?.Output?.Comments == true) || effectiveMedia?.Output?.CommentOptions is not null)
             throw new ArgumentException("Comments.SingleVideo");
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);

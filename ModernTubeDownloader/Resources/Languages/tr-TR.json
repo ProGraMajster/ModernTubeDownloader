@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "İstenen sıralama",
+  "CommentOptions.Default": "Hizmetin varsayılanı",
+  "CommentOptions.Top": "En popüler",
+  "CommentOptions.New": "En yeni",
+  "CommentOptions.Total": "Yanıtlar dahil toplam (1–100)",
+  "CommentOptions.Replies": "Konu başına yanıt (0–5, 0 kapatır)",
+  "CommentOptions.Summary": "İstenen sıra · {0}. Hizmet sırayı değiştirebilir. Konu başına en fazla {1} yanıt, toplam {2} sınırına dahildir.",
+  "CommentOptions.Invalid": "1–100 kayıt ve konu başına 0–5 yanıt girin.",
+  "CommentOptions.Scope": "Herkese açık bir YouTube videosu seçin veya toplu işlem satırlarını açıkça işaretleyin.",
   "Downloads.OriginalHint": "Çözünürlük ve kodekler bilinmiyor. Otomatik ve Orijinal seçeneklerini seçin.",
   "Quality.original": "Orijinal • çözünürlük bilinmiyor",
   "MediaOptions.OriginalConstraints": "Boyutları ve kodekleri bilinmeyen tek bir doğrudan MP4 var. Akış birleştirme ve orijinali saklama seçeneklerini kullanmadan otomatik seçimi veya tam mp4 kimliğini seçin.",

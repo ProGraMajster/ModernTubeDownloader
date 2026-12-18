@@ -318,7 +318,8 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             var formats = DownloadPreparation.SelectFormats(metadata, q.Value, c.Value, mediaIntent);
             ModernTubeDownloader.Core.YtDlp.YtDlpPostprocessPolicy.ValidateJob(mediaIntent, requested, subtitles, effectiveSponsor);
             var snapshot = YtDlpJobOptions.Capture(subtitles,
-                ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments, mediaIntent);
+                ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments, mediaIntent,
+                target: services.Queue.Find(id));
             var destination = mediaIntent?.Output is not null
                 ? DownloadOutputPolicy.NormalizeDirectory(services.Queue.Find(id)?.OutputDirectory ?? services.Settings.Current.FinalOutputDirectory)
                 : null;

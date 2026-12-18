@@ -28,6 +28,8 @@ public sealed record YtDlpJobSnapshot(int SchemaVersion, string PolicyId, YtDlpC
     public YtDlpMediaIntent? Media { get; init; }
     public YtDlpConfigurationLevel? MediaProvenance { get; init; }
     public string? MediaPolicyId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CommentVideoId { get; init; }
 }
 
 public static class YtDlpSubtitlePolicy

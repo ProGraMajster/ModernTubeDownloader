@@ -1016,7 +1016,8 @@ internal sealed partial class DownloadsView : UserControl
         catch (Exception ex)
         {
             services.Logger.Error("Adding a queue item failed.", ex);
-            feedback.Text = text[DownloadFailureClassifier.Classify(ex).UserMessageKey];
+            feedback.Text = text[ex is ArgumentException { Message: "CommentOptions.Scope" }
+                ? ex.Message : DownloadFailureClassifier.Classify(ex).UserMessageKey];
         }
     }
 

@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Requested order",
+  "CommentOptions.Default": "Provider default",
+  "CommentOptions.Top": "Top comments",
+  "CommentOptions.New": "Newest first",
+  "CommentOptions.Total": "Total entries including replies (1–100)",
+  "CommentOptions.Replies": "Replies per thread (0–5, 0 disables replies)",
+  "CommentOptions.Summary": "Requested order · {0}. The provider may vary it. Up to {1} replies per thread count toward the total of {2}.",
+  "CommentOptions.Invalid": "Enter 1–100 entries and 0–5 replies per thread.",
+  "CommentOptions.Scope": "Choose a public YouTube video or explicitly select Batch rows.",
   "Downloads.OriginalHint": "Unknown resolution and codecs. Select Auto and Original.",
   "Quality.original": "Original • resolution unknown",
   "MediaOptions.OriginalConstraints": "Only one direct MP4 is available. Its dimensions and codecs are unknown. Choose automatic selection or the exact ID mp4, without stream combinations or original-file options.",

@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Ordine richiesto",
+  "CommentOptions.Default": "Predefinito del servizio",
+  "CommentOptions.Top": "Più popolari",
+  "CommentOptions.New": "Più recenti",
+  "CommentOptions.Total": "Totale incluse le risposte (1–100)",
+  "CommentOptions.Replies": "Risposte per discussione (0–5, 0 le disattiva)",
+  "CommentOptions.Summary": "Ordine richiesto · {0}. Il servizio può modificarlo. Il limite di {2} include fino a {1} risposte per discussione.",
+  "CommentOptions.Invalid": "Indica 1–100 voci e 0–5 risposte per discussione.",
+  "CommentOptions.Scope": "Scegli un video pubblico di YouTube o seleziona esplicitamente le righe del gruppo.",
   "Downloads.OriginalHint": "Risoluzione e codec sconosciuti. Scegli Auto e Originale.",
   "Quality.original": "Originale • risoluzione sconosciuta",
   "MediaOptions.OriginalConstraints": "È disponibile un solo MP4 diretto con dimensioni e codec sconosciuti. Scegli la selezione automatica o l’ID esatto mp4 senza combinare flussi né usare le opzioni di conservazione dell’originale.",

@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Gewünschte Reihenfolge",
+  "CommentOptions.Default": "Standard des Anbieters",
+  "CommentOptions.Top": "Top-Kommentare",
+  "CommentOptions.New": "Neueste zuerst",
+  "CommentOptions.Total": "Gesamtzahl inklusive Antworten (1–100)",
+  "CommentOptions.Replies": "Antworten pro Thread (0–5, 0 deaktiviert Antworten)",
+  "CommentOptions.Summary": "Gewünscht · {0}. Der Anbieter kann davon abweichen. Bis zu {1} Antworten pro Thread zählen zum Gesamtlimit von {2}.",
+  "CommentOptions.Invalid": "Geben Sie 1–100 Einträge und 0–5 Antworten pro Thread an.",
+  "CommentOptions.Scope": "Wählen Sie ein öffentliches YouTube-Video oder markieren Sie einzelne Zeilen im Stapel.",
   "Downloads.OriginalHint": "Auflösung und Codecs unbekannt. Auto und Original wählen.",
   "Quality.original": "Original • Auflösung unbekannt",
   "MediaOptions.OriginalConstraints": "Eine direkte MP4-Datei ist verfügbar. Auflösung und Codecs sind unbekannt. Wählen Sie Automatisch oder die genaue ID mp4 ohne Streamkombinationen oder Optionen zur Aufbewahrung des Originals.",

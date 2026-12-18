@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Gewenste volgorde",
+  "CommentOptions.Default": "Standaard van de dienst",
+  "CommentOptions.Top": "Populairste",
+  "CommentOptions.New": "Nieuwste eerst",
+  "CommentOptions.Total": "Totaal inclusief antwoorden (1–100)",
+  "CommentOptions.Replies": "Antwoorden per gesprek (0–5, 0 schakelt ze uit)",
+  "CommentOptions.Summary": "Gevraagd · {0}. De dienst kan dit wijzigen. Maximaal {1} antwoorden per gesprek tellen mee voor het totaal van {2}.",
+  "CommentOptions.Invalid": "Kies 1–100 berichten en 0–5 antwoorden per gesprek.",
+  "CommentOptions.Scope": "Kies een openbare YouTube-video of selecteer de rijen van de batch expliciet.",
   "Downloads.OriginalHint": "Resolutie en codecs onbekend. Kies Auto en Origineel.",
   "Quality.original": "Origineel • resolutie onbekend",
   "MediaOptions.OriginalConstraints": "Er is één directe MP4 met onbekende afmetingen en codecs. Kies automatische selectie of de exacte ID mp4 zonder streams te combineren of bewaaropties voor het origineel te gebruiken.",

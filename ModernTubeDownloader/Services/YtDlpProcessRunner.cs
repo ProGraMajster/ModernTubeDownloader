@@ -14,14 +14,17 @@ public sealed class YtDlpProcessRunner(
     YtDlpAuthenticationProvider? authentication = null)
 {
     private readonly YtDlpRuntimeVerifier runtimeVerifier = new(processRunner);
+    internal IProcessRunner Invocations { get; init; } = processRunner;
 
-    internal async Task<ProcessRunResult?> ReadLocalCommentsAsync(string url, CancellationToken token)
+    internal async Task<ProcessRunResult?> ReadLocalCommentsAsync(LocalCommentRequest request, CancellationToken token)
     {
+        if (!LocalVodSearch.IsYoutubeUrl(request.Source, request.VideoId)) throw new ArgumentException("CommentOptions.Scope");
+        var args = LocalVideoComments.Arguments(request.Source, request.Options);
         await using var executable = await toolManager.AcquireReviewedYtDlpAsync(
             YtDlpMediaPolicy.Id, runtimeVerifier, token).ConfigureAwait(false);
         if (executable?.RuntimeEvidence is not { Identity: { } identity } ||
             !YtDlpReviewedReleases.Allows(identity, YtDlpMediaPolicy.Id)) return null;
-        return await processRunner.RunAsync(new ProcessRunRequest(executable.ExecutablePath, LocalVideoComments.Arguments(url))
+        return await Invocations.RunAsync(new ProcessRunRequest(executable.ExecutablePath, args)
         {
             CaptureCharactersPerStream = LocalVideoComments.CaptureLimit,
             StopOnCaptureLimit = true
@@ -36,7 +39,7 @@ public sealed class YtDlpProcessRunner(
         try
         {
             await using var executable = await AcquireAsync(ExternalToolKind.YtDlp, false, limit.Token).ConfigureAwait(false);
-            var result = await processRunner.RunAsync(new ProcessRunRequest(executable.ExecutablePath,
+            var result = await Invocations.RunAsync(new ProcessRunRequest(executable.ExecutablePath,
                 ["--ignore-config", "--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes",
                  "--no-cache-dir", "--flat-playlist", "--skip-download", "--dump-single-json",
                  "--encoding", "utf-8", "--socket-timeout", "6", "--retries", "0", "--extractor-retries", "0",
@@ -308,7 +311,7 @@ public sealed class YtDlpProcessRunner(
         Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken,
         AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix = null)
     {
-        var result = await processRunner.RunAsync(
+        var result = await Invocations.RunAsync(
             new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine, StandardErrorLine: standardErrorLine)
             {
                 OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,

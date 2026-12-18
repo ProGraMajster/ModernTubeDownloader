@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "Požadované poradie",
+  "CommentOptions.Default": "Predvolené poradie služby",
+  "CommentOptions.Top": "Najpopulárnejšie",
+  "CommentOptions.New": "Najnovšie",
+  "CommentOptions.Total": "Spolu vrátane odpovedí (1–100)",
+  "CommentOptions.Replies": "Odpovede na vlákno (0–5, 0 ich vypne)",
+  "CommentOptions.Summary": "Požadované poradie · {0}. Služba ho môže zmeniť. Do limitu {2} sa počíta najviac {1} odpovedí na vlákno.",
+  "CommentOptions.Invalid": "Zadajte 1–100 položiek a 0–5 odpovedí na vlákno.",
+  "CommentOptions.Scope": "Vyberte verejné video YouTube alebo výslovne označte riadky dávky.",
   "Downloads.OriginalHint": "Neznáme rozlíšenie a kodeky. Vyberte Auto a Originál.",
   "Quality.original": "Originál • neznáme rozlíšenie",
   "MediaOptions.OriginalConstraints": "Dostupný je jeden priamy súbor MP4 s neznámymi rozmermi a kodekmi. Vyberte automatický režim alebo presné ID mp4 bez spájania prúdov a volieb zachovania originálu.",

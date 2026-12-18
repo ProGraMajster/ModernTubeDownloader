@@ -89,7 +89,7 @@ public sealed class AppServices : IDisposable
         IToolReleaseSource? releaseSource, IToolBinaryValidator? toolValidator,
         ModernFormsNext.Notifications.ISystemNotificationService? notifications, bool deferWorkStart, string experienceVersion,
         FileAppLogger? startupLogger = null, Guid? startupOperation = null, Action<StartupPhase>? report = null,
-        IQueueStorageProbe? storageProbe = null)
+        IQueueStorageProbe? storageProbe = null, IProcessRunner? ytDlpInvocations = null)
     {
         using var createTiming = PerformanceDiagnostics.Measure("services.create");
         var startup = System.Diagnostics.Stopwatch.StartNew();
@@ -119,7 +119,8 @@ public sealed class AppServices : IDisposable
             startupOperation: startupOperation, runtimeProfileClient: httpClient);
         ModernTubeDownloader.Authentication.CookieJarLease.CleanupAbandoned(Path.Combine(paths.AuthenticationDirectory, "tmp"));
         var authentication = new YtDlpAuthenticationProvider(paths, settings);
-        var ytDlpRunner = new YtDlpProcessRunner(processRunner, tools, logger, authentication);
+        var ytDlpRunner = new YtDlpProcessRunner(processRunner, tools, logger, authentication)
+            { Invocations = ytDlpInvocations ?? processRunner };
         var metadata = new YtDlpMetadataService(ytDlpRunner, settings, logger);
         report?.Invoke(StartupPhase.LoadData);
         var history = new HistoryService(paths, logger);

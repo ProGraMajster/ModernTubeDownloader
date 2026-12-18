@@ -65,7 +65,13 @@ internal sealed partial class BatchImportView : UserControl
         Add("Organize", () => OrganizeRequested?.Invoke(this, EventArgs.Empty));
         Add("Analyze", () => _ = RunAsync(AnalyzeAsync)); Add("Pause", () => _ = RunAsync(async () => { if (this.session is { } s) await services.Batch.SetPausedAsync(s, !s.Paused); }));
         Add("Cancel", () => { if (busy) operationCancellation?.Cancel(); else _ = RunAsync(services.Batch.CancelAsync); });
-        Add("Add", () => _ = RunAsync(async () => { if (this.session is { } s) await AddReadyWithGuidanceAsync(s, ActionSelection(s)); }));
+        Add("Add", () => _ = RunAsync(async () =>
+        {
+            if (this.session is not { } current) return;
+            if (current.PreparedPreset?.Media?.Output?.CommentOptions is not null && selection.Count == 0)
+                throw new InvalidOperationException("CommentOptions.Scope");
+            await AddReadyWithGuidanceAsync(current, ActionSelection(current));
+        }));
         Add("NamedPreset", () => _ = RunAsync(ShowBatchPresetAsync));
         Add("Export", () => _ = RunAsync(ExportAsync)); Add("SelectPage", () => { if (this.session is { } s) foreach (var entry in CurrentPage(s).Entries) selection.Add(entry.Id); signature = ""; Render(); });
         Add("ClearSelection", () => { selection.Clear(); signature = ""; Render(); });
@@ -135,6 +141,7 @@ internal sealed partial class BatchImportView : UserControl
             if (!disposed && showError)
             {
                 lastErrorKey = ex is BatchJsonFormatException ? "Batch.Error.JsonFormat" :
+                    ex is InvalidOperationException { Message: "CommentOptions.Scope" } ? ex.Message :
                     ex is InvalidDataException && (ex.Message.StartsWith("Batch.", StringComparison.Ordinal) ||
                         ex.Message is "Preset.Invalid" or "Preset.Changed" || ex.InnerException is Services.DownloadOptionException)
                         ? ex.Message : "Batch.Error.Analysis";

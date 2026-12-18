@@ -33,18 +33,19 @@ public sealed class DownloadJobExecutor(
     private readonly DownloadArchiveService archives = new(paths);
     private readonly IQueuePersistence queuePersistence = queuePersistence ?? new QueuePersistenceService(paths, logger);
     private readonly PlaylistMetadataPublication playlistPublications = new(paths, storage);
-    private readonly LocalVideoComments comments = new(readComments ?? ytDlpRunner.ReadLocalCommentsAsync);
+    private readonly LocalVideoComments comments = new((request, token) => readComments is not null && request.Options is null
+        ? readComments(request.Source, token) : ytDlpRunner.ReadLocalCommentsAsync(request, token));
     private readonly WorkingAudioPreparation workingAudio = new(paths, ffmpeg, storage);
     internal PlaylistJoinService? PlaylistJoin { get; set; }
 
     internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
     {
-        if (item.Status != DownloadStatus.Completed || YtDlpJobOptions.MediaForEditing(item)?.Output?.Comments != true)
+        if (item.Status != DownloadStatus.Completed || YtDlpJobOptions.Read(item, settings.Current.LegacyArguments)?.Media?.Output?.Comments != true)
             throw new InvalidOperationException("Comments.RetryUnavailable");
         var publisher = new DownloadArtifactPublisher(paths, storage);
         var artifacts = await publisher.RetryMetadataAsync(item, async (path, cancellation) =>
         {
-            var result = await comments.FetchAsync(item, cancellation).ConfigureAwait(false);
+            var result = await comments.FetchAsync(item, cancellation, settings.Current.LegacyArguments).ConfigureAwait(false);
             if (LocalVideoComments.RequiresRetry(result)) throw new IOException("Comments.ExportFailed");
             await AtomicJsonFile.WriteRawJsonAsync(path, DownloadOutputArtifacts.PublicJson(item, null, result), cancellation)
                 .ConfigureAwait(false);
@@ -133,11 +134,13 @@ public sealed class DownloadJobExecutor(
             ? new FormatSelection(null, null, "", null, false, false)
             : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
-        if (item.ExpectedYoutubeMediaId is { } expectedYoutubeId)
+        if ((item.ExpectedYoutubeMediaId ?? (typedOutput?.CommentOptions is not null ? item.VideoId : null)) is { } expectedYoutubeId)
         {
             preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             LocalVodSearch.RequireYoutubeIdentity(expectedYoutubeId, item.SourceUrl, preflightMetadata);
             MediaAvailabilityPolicy.EnsureDownloadable(preflightMetadata);
+            if (typedOutput?.CommentOptions is not null && !LocalVideoComments.IsPublicVideo(preflightMetadata, expectedYoutubeId))
+                throw new InvalidDataException("CommentOptions.Scope");
         }
         if (item.VerifyForPlaylistJoin)
         {
@@ -533,7 +536,7 @@ public sealed class DownloadJobExecutor(
                 var name = namePolicy is null ? $"{baseName}.{container}" :
                     YtDlpOutputPolicy.Render(namePolicy, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
                 var commentResult = typedOutput?.Comments == true && item.PlaylistId is null && !partial
-                    ? await comments.FetchAsync(item, cancellationToken).ConfigureAwait(false) : null;
+                    ? await comments.FetchAsync(item, cancellationToken, legacy).ConfigureAwait(false) : null;
                 var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput ?? new(),
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],

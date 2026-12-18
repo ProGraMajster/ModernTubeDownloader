@@ -1,4 +1,13 @@
 {
+  "CommentOptions.Order": "希望する順序",
+  "CommentOptions.Default": "サービスの既定値",
+  "CommentOptions.Top": "評価の高い順",
+  "CommentOptions.New": "新しい順",
+  "CommentOptions.Total": "返信を含む合計件数（1～100）",
+  "CommentOptions.Replies": "スレッドごとの返信数（0～5、0 で無効）",
+  "CommentOptions.Summary": "希望順 · {0}。サービスにより順序が変わる場合があります。合計 {2} 件には各スレッドの返信最大 {1} 件を含みます。",
+  "CommentOptions.Invalid": "合計 1～100 件、返信は各スレッド 0～5 件で指定してください。",
+  "CommentOptions.Scope": "YouTube の公開動画を選ぶか、バッチの対象行を明示的に選択してください。",
   "Downloads.OriginalHint": "解像度とコーデックが不明です。自動とオリジナルを選んでください。",
   "Quality.original": "オリジナル • 解像度不明",
   "MediaOptions.OriginalConstraints": "直接取得できる MP4 は 1 件だけです。解像度とコーデックは不明です。ストリームの結合や元ファイルの保持設定を使わず、自動選択か正確な ID mp4 を選んでください。",

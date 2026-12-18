@@ -1,9 +1,28 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
 
 namespace ModernTubeDownloader.Core.YtDlp;
 
 public enum YtDlpThumbnailFormat { Png, Webp }
+
+public enum YtDlpCommentOrder { Default, Top, New }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+[JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record YtDlpCommentOptions([property: JsonRequired] YtDlpCommentOrder Order,
+    [property: JsonRequired] int Total, [property: JsonRequired] int RepliesPerThread)
+{
+    public const int MaximumTotal = 100;
+    public const int MaximumReplies = 5;
+    public static YtDlpCommentOptions Defaults { get; } = new(YtDlpCommentOrder.Default, MaximumTotal, MaximumReplies);
+
+    public void Validate()
+    {
+        if (!Enum.IsDefined(Order) || Total is < 1 or > MaximumTotal || RepliesPerThread is < 0 or > MaximumReplies)
+            throw new ArgumentException("CommentOptions.Invalid");
+    }
+}
 
 public sealed record YtDlpOutputIntent(string Template = "%(title)s [%(id)s].%(ext)s", string Placeholder = "NA",
     bool RestrictNames = false, int SegmentLength = 100, bool PreserveMtime = false,
@@ -12,6 +31,8 @@ public sealed record YtDlpOutputIntent(string Template = "%(title)s [%(id)s].%(e
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Comments { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public YtDlpCommentOptions? CommentOptions { get; init; }
 
     public string ThumbnailExtension() => ThumbnailFormat switch
     {
@@ -43,6 +64,11 @@ public static partial class YtDlpOutputPolicy
     {
         if (intent.Comments == true && intent.Metadata != true)
             throw new ArgumentException("Comments.RequiresJson");
+        if (intent.CommentOptions is { } options)
+        {
+            if (intent.Comments != true) throw new ArgumentException("CommentOptions.Invalid");
+            options.Validate();
+        }
         if (intent.ThumbnailFormat is { } format && (!Enum.IsDefined(format) || !intent.AllThumbnails && intent.Thumbnail != true))
             throw new ArgumentException("OutputOptions.ThumbnailFormatRequiresOutput");
         if (intent.Template is null || intent.Template.Length is 0 or > 240 ||
