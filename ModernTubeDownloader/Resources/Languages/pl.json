@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Przewidywany wynik",
+  "MediaOptions.CodecPreference": "Jeśli preferowane kodeki są niedostępne, mogą zostać wybrane inne strumienie.",
+  "MediaOptions.Verified": "Zweryfikowany wynik",
+  "MediaOptions.M4aRequired": "M4A wymaga prawidłowego kontenera audio MP4. Bezstratne przepakowanie było niedostępne lub nie przeszło weryfikacji. Zachowano plik roboczy.",
   "Expert.PresetTitle": "Presety yt-dlp",
   "Expert.PresetAnalysis": "Analiza",
   "Expert.PresetSave": "Pobieranie",

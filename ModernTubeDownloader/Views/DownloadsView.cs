@@ -1644,6 +1644,16 @@ internal sealed partial class DownloadsView : UserControl
         }
     }
 
+    internal static string CompletedMediaDetails(DownloadQueueItem item, LocalizationService text)
+    {
+        if (item.Status != DownloadStatus.Completed || item.FinalFile is not { Length: > 0 } path) return "";
+        var primary = item.Artifacts?.FirstOrDefault(a => a.Kind == DownloadArtifactKind.PrimaryMedia &&
+            a.State == DownloadArtifactState.Published && string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (primary?.MediaProbe is not { } probe) return path;
+        var values = new[] { text["MediaOptions.Verified"], probe.Container, probe.VideoCodec, probe.AudioCodec };
+        return string.Join(" · ", values.Where(value => !string.IsNullOrWhiteSpace(value))) + Environment.NewLine + path;
+    }
+
     private async Task ShowQueueDetailsAsync(Guid itemId)
     {
         var item = services.Queue.Find(itemId);
@@ -1672,6 +1682,8 @@ internal sealed partial class DownloadsView : UserControl
         if (item.FailureTechnicalSummary is { Length: > 0 } technical)
             detail += $"\n\n{text["Error.Details"]}\n{technical}";
         var title = text.Get("Queue.DetailsTitle", item.Title);
+        if (CompletedMediaDetails(item, text) is { Length: > 0 } mediaDetails)
+            detail += "\n\n" + mediaDetails;
         var message = text.Get("Queue.DetailsBody", status, detail);
         var record = item.Status == DownloadStatus.Completed ? services.History.Find(item.Id) : null;
         if (record is not null && MediaVerificationService.Eligible(record) &&

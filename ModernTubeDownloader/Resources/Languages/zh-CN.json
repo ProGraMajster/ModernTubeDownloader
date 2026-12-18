@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "预计输出",
+  "MediaOptions.CodecPreference": "如果首选编解码器不可用，可能会选择其他媒体流。",
+  "MediaOptions.Verified": "已验证的输出",
+  "MediaOptions.M4aRequired": "M4A 需要有效的 MP4 音频容器。无法无损重新封装或验证失败。工作文件已保留。",
   "Expert.PresetTitle": "yt-dlp 预设",
   "Expert.PresetAnalysis": "分析",
   "Expert.PresetSave": "下载",

@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Voraussichtliche Ausgabe",
+  "MediaOptions.CodecPreference": "Falls bevorzugte Codecs fehlen, können andere Spuren gewählt werden.",
+  "MediaOptions.Verified": "Geprüfte Ausgabe",
+  "MediaOptions.M4aRequired": "M4A erfordert einen geprüften MP4-Audiocontainer. Verlustfreies Umpacken war nicht möglich oder die Prüfung ist fehlgeschlagen. Die Arbeitsdatei bleibt erhalten.",
   "Expert.PresetTitle": "yt-dlp-Vorgaben",
   "Expert.PresetAnalysis": "Analyse",
   "Expert.PresetSave": "Download",

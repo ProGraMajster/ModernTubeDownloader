@@ -10,6 +10,7 @@ public sealed record MediaProbeResult(double? DurationSeconds, bool HasVideo, bo
     double? StartTimeSeconds = null)
 {
     internal IReadOnlyList<string> AudioCodecs { get; init; } = [];
+    internal bool HasProbeErrors { get; init; }
     internal IReadOnlyList<MediaStreamDescriptor> Topology { get; init; } = [];
     internal string? Width { get; init; }
     internal string? Height { get; init; }
@@ -228,6 +229,7 @@ public sealed partial class FfmpegService(
                 .FirstOrDefault(value => Text(value, "codec_type") == "video" && (!localArtifact || !IsAttachedPicture(value))) : default;
             return new MediaProbeResult(duration, streams.Contains("video"), streams.Contains("audio"), formatName, start)
             {
+                HasProbeErrors = !string.IsNullOrWhiteSpace(result.StandardErrorText),
                 Topology = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()
                     .Where(value => !localArtifact || !IsAttachedPicture(value)).Select(ReadStream).ToArray() : [],
                 AudioCodecs = values.ValueKind == JsonValueKind.Array ? values.EnumerateArray()

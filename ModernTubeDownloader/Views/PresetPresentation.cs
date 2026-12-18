@@ -5,6 +5,25 @@ namespace ModernTubeDownloader.Views;
 
 internal static class PresetPresentation
 {
+    internal static string Forecast(YtDlpMediaIntent intent, LocalizationService text)
+    {
+        var format = intent.Audio switch
+        {
+            YtDlpAudioFormat.Aac => "AAC · ADTS (.aac) / MP4 (.m4a)",
+            YtDlpAudioFormat.M4a => "AAC · MP4 (.m4a)",
+            _ => (intent.Remux ?? intent.Recode) switch
+            {
+                YtDlpMediaContainer.Mp4 => "MP4",
+                YtDlpMediaContainer.Mkv => "MKV",
+                _ => null
+            }
+        };
+        if (format is null) return "";
+        var preference = intent.SortProgram?.Contains(YtDlpBuiltInPresets.Mp4Sort, StringComparison.Ordinal) == true
+            ? " · " + text["MediaOptions.CodecPreference"] : "";
+        return $"{text["MediaOptions.Expected"]} · {format}{preference}";
+    }
+
     internal static string Describe(YtDlpPresetPlan plan, LocalizationService text)
     {
         var lines = new List<string> { $"yt-dlp {plan.Release.Version} · SHA-256 {plan.Release.Sha256}" };
@@ -33,7 +52,9 @@ internal static class PresetPresentation
         Change("--sleep-interval", a?.SleepDownload, b?.SleepDownload);
         Change("--max-sleep-interval", a?.MaxSleepDownload, b?.MaxSleepDownload);
         Change("--sleep-subtitles", a?.SleepSubtitles, b?.SleepSubtitles);
-        return lines.Count == 0 ? text["Advanced.NoChanges"] : string.Join('\n', lines);
+        if (lines.Count == 0) lines.Add(text["Advanced.NoChanges"]);
+        if (Forecast(after, text) is { Length: > 0 } forecast) lines.Insert(0, forecast);
+        return string.Join('\n', lines);
 
         void Change(string key, object? from, object? to)
         {

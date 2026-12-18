@@ -70,7 +70,8 @@ public sealed class DownloadJobExecutor(
         var saved = item.YtDlpOptionSnapshot ?? default;
         var mediaJournal = saved.ValueKind == JsonValueKind.Object &&
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
-            schema.TryGetInt32(out var version) && version is >= 4 and <= YtDlpJobOptions.CurrentSchema;
+            schema.TryGetInt32(out var version) && (version is >= 4 and <= YtDlpJobOptions.CurrentSchema ||
+                version is 2 or 3 && MediaPackaging.Applies(YtDlpJobOptions.MediaForEditing(item)));
         if ((mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin) &&
             await publisher.ResumeAsync(item, cancellationToken, mediaJournal &&
                 saved.TryGetProperty("media", out var mediaSnapshot) && mediaSnapshot.ValueKind == JsonValueKind.Object &&
@@ -80,7 +81,8 @@ public sealed class DownloadJobExecutor(
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                 .Select(artifact => $"could not save {artifact.Kind}").ToList();
-            var recoveredDuration = await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);
+            var recoveredDuration = primary.MediaProbe?.DurationSeconds ??
+                await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);
             var recoveredArchive = await publisher.ReadCompletedArchiveReceiptAsync(item, cancellationToken).ConfigureAwait(false);
             using var archiveClaim = recoveredArchive is null ? null : await archives.ClaimAsync(recoveredArchive.Name,
                 recoveredArchive.Identity, cancellationToken).ConfigureAwait(false);
@@ -232,6 +234,7 @@ public sealed class DownloadJobExecutor(
 
         string? videoFile = null;
         string? audioFile = null;
+        string? wrappedAudio = null;
         ArtifactInput? originalVideo = null;
         var completionWarnings = new List<string>();
         WorkingAudioPreparation.Prepared? preparedAudio = null;
@@ -288,6 +291,12 @@ public sealed class DownloadJobExecutor(
                         cancellationToken, requestedRange, sponsorBlock, legacy.Value).ConfigureAwait(false);
                 videoFile = downloaded.Primary;
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
+                if (container == "aac" && media.Audio == YtDlpAudioFormat.M4a)
+                {
+                    storage?.Preflight(attemptDirectory, new FileInfo(videoFile).Length);
+                    wrappedAudio = await ffmpeg.WrapAdtsAsync(videoFile, attemptDirectory, media, cancellationToken).ConfigureAwait(false);
+                    container = "m4a";
+                }
                 if (downloaded.OriginalVideo is { } original)
                 {
                     var probe = await ffmpeg.TryProbeMediaAsync(original, cancellationToken, localArtifact: true).ConfigureAwait(false);
@@ -393,7 +402,7 @@ public sealed class DownloadJobExecutor(
             }
             else
             {
-                preparedFile = sourceForName;
+                preparedFile = wrappedAudio ?? sourceForName;
             }
 
             if (media is null && selection.RequiresStreamProbe && preparedFile != sourceForName)
@@ -476,7 +485,9 @@ public sealed class DownloadJobExecutor(
                 (subtitleOptions.KeepFiles || !subtitlesEmbedded);
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
-            var usesJournal = item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
+            var verifyPackage = MediaPackaging.Applies(media);
+            var usesJournal = (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
+                item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
                 partial && optionSnapshot is { SchemaVersion: >= 6 and <= YtDlpJobOptions.CurrentSchema };
@@ -484,9 +495,21 @@ public sealed class DownloadJobExecutor(
             string finalPath;
             if (usesJournal)
             {
+                if (typedOutput?.PreserveMtime == true)
+                    File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(preparedAudio?.Original.Source ?? sourceForName));
+                // Keep the probed bytes stable through planning, hashing and publication.
+                using var packageLease = verifyPackage ? File.OpenRead(preparedFile) : null;
                 var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
                     ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 if (!finalProbe.HasVideo && !finalProbe.HasAudio) throw new InvalidDataException("OutputOptions.InvalidArtifact");
+                DownloadArtifactMediaProbe? facts = null;
+                if (verifyPackage)
+                {
+                    container = MediaPackaging.Resolve(preparedFile, media!, finalProbe, cancellationToken);
+                    var packaging = container switch { "aac" => "ADTS", "m4a" => "M4A (MP4)", _ => container.ToUpperInvariant() };
+                    facts = new(packaging, finalProbe.VideoCodec ?? "",
+                        string.Join(", ", finalProbe.AudioCodecs), finalProbe.DurationSeconds!.Value);
+                }
                 var namePolicy = typedOutput ?? (preparedAudio is null ? null : new YtDlpOutputIntent());
                 var name = namePolicy is null ? $"{baseName}.{container}" :
                     YtDlpOutputPolicy.Render(namePolicy, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
@@ -496,16 +519,14 @@ public sealed class DownloadJobExecutor(
                     item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
                     cancellationToken, commentResult).ConfigureAwait(false);
-                if (preparedAudio is not null)
+                if (facts is not null || preparedAudio is not null)
                     inputs = [.. inputs.Select(input => input.Kind == DownloadArtifactKind.PrimaryMedia
-                        ? input with { ExpectedSha256 = preparedAudio.AudioSha256 } : input)];
+                        ? input with { Format = container, MediaProbe = facts, ExpectedSha256 = preparedAudio?.AudioSha256 } : input)];
                 if (originalVideo is { Source: { } source })
                 {
                     storage?.Preflight(outputDirectory, checked(new FileInfo(source).Length + new FileInfo(preparedFile).Length));
                     inputs = [.. inputs, originalVideo];
                 }
-                if (typedOutput?.PreserveMtime == true)
-                    File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(preparedAudio?.Original.Source ?? sourceForName));
                 artifacts = await publisher.PublishAsync(item, preparedAudio is null ? attemptDirectory : sessionRoot, outputDirectory,
                     name, [.. inputs, .. chapterFiles],
                     typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt, partial).ConfigureAwait(false);
@@ -560,7 +581,8 @@ public sealed class DownloadJobExecutor(
                     }
                 }
             }
-            var finalDuration = await ffmpeg.TryProbeDurationAsync(finalPath).ConfigureAwait(false);
+            var finalDuration = artifacts?.Single(a => a.Kind == DownloadArtifactKind.PrimaryMedia).MediaProbe?.DurationSeconds ??
+                await ffmpeg.TryProbeDurationAsync(finalPath).ConfigureAwait(false);
             if (requestedRange.Mode == MediaRangeMode.Custom)
             {
                 logger.Event(new(DiagnosticModule.Downloads, DiagnosticStage.Validate, DiagnosticOutcome.Completed, OperationId: item.Id,
@@ -714,8 +736,6 @@ public sealed class DownloadJobExecutor(
         }
         if (intent.Recode is not null && !probe.HasVideo)
             throw new InvalidDataException("MediaOptions.InvalidArtifact");
-        if (intent.Audio is { } audio && !MatchesAudioFormat(audio, extension, probe))
-            throw new InvalidDataException("MediaOptions.InvalidArtifact");
         if (intent.Workflow?.Streams?.Multiple == true)
         {
             var (video, audioCount) = YtDlpStreamIntent.Expected(intent.Format!);
@@ -724,6 +744,10 @@ public sealed class DownloadJobExecutor(
                 probe.Topology.Count(stream => stream.Kind == MediaStreamKind.Audio) != audioCount)
                 throw new InvalidDataException("MediaOptions.StreamTopology");
         }
+        if (MediaPackaging.Applies(intent))
+            return MediaPackaging.Resolve(path, intent, probe, token, allowRawInput: true);
+        if (intent.Audio is { } audio && !MatchesAudioFormat(audio, extension, probe))
+            throw new InvalidDataException("MediaOptions.InvalidArtifact");
         return extension;
     }
 
@@ -732,15 +756,13 @@ public sealed class DownloadJobExecutor(
         if (audio == YtDlpAudioFormat.Best) return true;
         var (suffix, demuxers) = audio switch
         {
-            YtDlpAudioFormat.Aac => ("m4a", new[] { "mov", "aac" }),
-            YtDlpAudioFormat.M4a or YtDlpAudioFormat.Alac => ("m4a", ["mov"]),
+            YtDlpAudioFormat.Alac => ("m4a", new[] { "mov" }),
             YtDlpAudioFormat.Vorbis => ("ogg", ["ogg"]),
             YtDlpAudioFormat.Opus => ("opus", ["ogg"]),
             _ => (YtDlpMediaPolicy.Name(audio), [YtDlpMediaPolicy.Name(audio)])
         };
         var codec = audio switch
         {
-            YtDlpAudioFormat.M4a => "aac",
             YtDlpAudioFormat.Wav => "pcm_s16le",
             _ => YtDlpMediaPolicy.Name(audio)
         };

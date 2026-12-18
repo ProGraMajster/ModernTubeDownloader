@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Risultato previsto",
+  "MediaOptions.CodecPreference": "Se i codec preferiti non sono disponibili, è possibile scegliere altre tracce.",
+  "MediaOptions.Verified": "Risultato verificato",
+  "MediaOptions.M4aRequired": "M4A richiede un contenitore audio MP4 valido. Il cambio di contenitore senza perdita non era disponibile o la verifica non è riuscita. Il file di lavoro è stato conservato.",
   "Expert.PresetTitle": "Preimpostazioni yt-dlp",
   "Expert.PresetAnalysis": "Analisi",
   "Expert.PresetSave": "Download",

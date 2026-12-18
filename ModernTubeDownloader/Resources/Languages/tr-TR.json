@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Beklenen çıktı",
+  "MediaOptions.CodecPreference": "Tercih edilen kodekler yoksa başka akışlar seçilebilir.",
+  "MediaOptions.Verified": "Doğrulanmış çıktı",
+  "MediaOptions.M4aRequired": "M4A için geçerli bir MP4 ses kapsayıcısı gerekir. Kayıpsız yeniden paketleme yapılamadı veya doğrulama başarısız oldu. Çalışma dosyası korundu.",
   "Expert.PresetTitle": "yt-dlp ön ayarları",
   "Expert.PresetAnalysis": "Analiz",
   "Expert.PresetSave": "İndirme",

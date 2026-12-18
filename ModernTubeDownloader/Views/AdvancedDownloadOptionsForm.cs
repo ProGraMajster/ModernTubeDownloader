@@ -542,6 +542,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 };
                 outputPreview.Text = fields + Environment.NewLine + text["OutputOptions.Preview"] + " " +
                     YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), extension);
+                if (intent.Audio == YtDlpAudioFormat.Aac)
+                    outputPreview.Text += " / " + YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), "aac");
                 if (output.Comments == true)
                     commentsPreview.Text = text.Get("Comments.Preview",
                         YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), "json"),
@@ -561,6 +563,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 outputs += text["OutputOptions.PlaylistMetafiles"] + " · " + text[playlistFiles ? "Preset.Enabled" : "Preset.Disabled"] + Environment.NewLine;
             if (intent.Workflow?.Selection?.BreakPerInput is { } perInput)
                 outputs += text[perInput ? "Selection.StopThisInput" : "Selection.StopGroup"] + Environment.NewLine;
+            if (PresetPresentation.Forecast(intent, text) is { Length: > 0 } forecast)
+                outputs = forecast + Environment.NewLine + outputs;
             mediaPreview.Text = outputs + text["MediaOptions.RuntimeCheck"] + Environment.NewLine + result.Snapshot?.RedactedPreview();
         }
         catch (ArgumentException error)

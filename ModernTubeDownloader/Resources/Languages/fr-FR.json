@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Sortie prévue",
+  "MediaOptions.CodecPreference": "Si les codecs préférés sont absents, d’autres pistes peuvent être sélectionnées.",
+  "MediaOptions.Verified": "Sortie vérifiée",
+  "MediaOptions.M4aRequired": "M4A exige un conteneur audio MP4 valide. Le remuxage sans perte était indisponible ou la vérification a échoué. Le fichier de travail a été conservé.",
   "Expert.PresetTitle": "Préréglages yt-dlp",
   "Expert.PresetAnalysis": "Analyse",
   "Expert.PresetSave": "Téléchargement",

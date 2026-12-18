@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Očakávaný výstup",
+  "MediaOptions.CodecPreference": "Ak chýbajú preferované kodeky, môžu sa vybrať iné stopy.",
+  "MediaOptions.Verified": "Overený výstup",
+  "MediaOptions.M4aRequired": "M4A vyžaduje platný zvukový kontajner MP4. Bezstratové prebalenie nebolo dostupné alebo neprešlo overením. Pracovný súbor sa zachoval.",
   "Expert.PresetTitle": "Predvoľby yt-dlp",
   "Expert.PresetAnalysis": "Analýza",
   "Expert.PresetSave": "Sťahovanie",

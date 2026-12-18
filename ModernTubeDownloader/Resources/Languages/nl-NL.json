@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Verwachte uitvoer",
+  "MediaOptions.CodecPreference": "Als de gewenste codecs ontbreken, kunnen andere streams worden gekozen.",
+  "MediaOptions.Verified": "Geverifieerde uitvoer",
+  "MediaOptions.M4aRequired": "M4A vereist een geldige MP4-audiocontainer. Verliesvrij herverpakken was niet mogelijk of de verificatie is mislukt. Het werkbestand is bewaard.",
   "Expert.PresetTitle": "yt-dlp-voorinstellingen",
   "Expert.PresetAnalysis": "Analyse",
   "Expert.PresetSave": "Download",

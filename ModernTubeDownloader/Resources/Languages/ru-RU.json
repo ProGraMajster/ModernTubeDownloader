@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Ожидаемый результат",
+  "MediaOptions.CodecPreference": "Если предпочтительные кодеки недоступны, могут быть выбраны другие потоки.",
+  "MediaOptions.Verified": "Проверенный результат",
+  "MediaOptions.M4aRequired": "Для M4A нужен корректный аудиоконтейнер MP4. Перепаковка без потерь недоступна или проверка не пройдена. Рабочий файл сохранён.",
   "Expert.PresetTitle": "Пресеты yt-dlp",
   "Expert.PresetAnalysis": "Анализ",
   "Expert.PresetSave": "Загрузка",

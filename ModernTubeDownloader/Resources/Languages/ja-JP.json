@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "予想される出力",
+  "MediaOptions.CodecPreference": "優先コーデックがない場合は別のストリームが選択されることがあります。",
+  "MediaOptions.Verified": "検証済みの出力",
+  "MediaOptions.M4aRequired": "M4A には有効な MP4 音声コンテナが必要です。無劣化での再格納ができないか、検証に失敗しました。作業ファイルは保持されています。",
   "Expert.PresetTitle": "yt-dlp プリセット",
   "Expert.PresetAnalysis": "解析",
   "Expert.PresetSave": "ダウンロード",

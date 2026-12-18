@@ -1,4 +1,8 @@
 {
+  "MediaOptions.Expected": "Várható kimenet",
+  "MediaOptions.CodecPreference": "Ha a kívánt kodekek hiányoznak, más sávok is kiválaszthatók.",
+  "MediaOptions.Verified": "Ellenőrzött kimenet",
+  "MediaOptions.M4aRequired": "Az M4A ellenőrzött MP4 hangkonténert igényel. A veszteségmentes átcsomagolás nem volt lehetséges, vagy az ellenőrzés sikertelen volt. A munkafájl megmaradt.",
   "Expert.PresetTitle": "yt-dlp beállítások",
   "Expert.PresetAnalysis": "Elemzés",
   "Expert.PresetSave": "Letöltés",
