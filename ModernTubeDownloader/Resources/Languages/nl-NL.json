@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp-voorinstellingen",
+  "Expert.PresetAnalysis": "Analyse",
+  "Expert.PresetSave": "Download",
+  "Expert.PresetReplaced": "Overschreven",
+  "Expert.PresetName": "Kies mp3, aac, mp4, mkv of sleep.",
+  "Expert.PresetAction": "Simuleer één URL zonder lijsten, bestandsuitvoer of formaatcontrole.",
+  "Expert.PresetSimulation": "De simulatie toont format_id. Alleen de wachttijd tussen verzoeken geldt. Opslaan en omzetten vereisen een download en FFmpeg.",
+  "Expert.PresetScope": "Controleer de wijzigingen voor deze video, pas ze toe en bevestig in de editor. Omzetten en samenvoegen vereisen FFmpeg.",
+  "Expert.PresetChanged": "Instellingen of hulpmiddel gewijzigd. Controleer opnieuw.",
   "ExpertCache.Title": "yt-dlp-cache",
   "ExpertCache.Scope": "yt-dlp {0} · Privécache van Expert voor deze build. Uitschakelen bewaart de bestanden.",
   "ExpertCache.Disabled": "Uit",

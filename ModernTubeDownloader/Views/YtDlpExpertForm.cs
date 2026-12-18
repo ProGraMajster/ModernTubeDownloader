@@ -84,10 +84,12 @@ internal sealed class YtDlpExpertForm : Form
         AppUi.BindBackground(deno);
         AppUi.Primary(run);
         run.AccessibleAutomationId = "ExpertRun";
+        cancel.AccessibleAutomationId = "ExpertCancel";
+        runtime.AccessibleAutomationId = "ExpertRuntime";
         add.AccessibleAutomationId = "ExpertInsert";
         command.TextChanged += (_, _) => { config = null; Review(); };
         deno.CheckedChanged += (_, _) => Review();
-        runtime.SelectedIndexChanged += (_, _) => Review();
+        runtime.SelectedIndexChanged += (_, _) => { config = null; Review(); };
         search.TextChanged += (_, _) => Filter();
         search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; InsertSelected(); } };
         browse.Click += async (_, _) =>
@@ -153,18 +155,26 @@ internal sealed class YtDlpExpertForm : Form
     {
         var term = search.Text.Trim();
         catalog.Items.Clear();
+        foreach (var name in YtDlpBuiltInPresets.Names)
+        {
+            var entry = new PresetItem(name);
+            if (term.Length > 0 && entry.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)) catalog.Items.Add(entry);
+        }
         foreach (var option in YtDlpExpertPolicy.Supported.Where(definition =>
                      definition.Spellings.Any(spelling => spelling.Contains(term, StringComparison.OrdinalIgnoreCase)))
                      .OrderBy(item => item.Name, StringComparer.Ordinal))
             catalog.Items.Add(new CatalogItem(option));
+        if (term.Length == 0)
+            foreach (var name in YtDlpBuiltInPresets.Names) catalog.Items.Add(new PresetItem(name));
         if (catalog.Items.Count > 0) catalog.SelectedIndex = 0;
         add.Enabled = active is null && !reviewing && catalog.Items.Count > 0;
     }
 
     private void InsertSelected()
     {
-        if (active is not null || reviewing || catalog.SelectedItem is not CatalogItem item) return;
-        var option = item.Definition.Name + (item.Definition.Name switch
+        if (active is not null || reviewing || catalog.SelectedItem is null) return;
+        var name = (catalog.SelectedItem as CatalogItem)?.Definition.Name;
+        var option = catalog.SelectedItem is PresetItem preset ? "-t " + preset.Name : name + (name switch
         {
             "--print" => " title",
             "--print-to-file" => " title " + YtDlpExpertPolicy.ReportName,
@@ -172,7 +182,11 @@ internal sealed class YtDlpExpertForm : Form
             "--color" => " never",
             _ => ""
         });
-        if (command.Text == "--help") command.Text = option;
+        if (command.Text == "--help")
+        {
+            command.Text = option;
+            command.SelectionStart = command.SelectionEnd = option.Length;
+        }
         else
         {
             var input = command.Text;
@@ -192,7 +206,7 @@ internal sealed class YtDlpExpertForm : Form
     {
         try
         {
-            var plan = config?.Command ?? (configPath is null ? YtDlpExpertService.Prepare(command.Text) :
+            var plan = config?.Command ?? (configPath is null ? YtDlpExpertService.Prepare(command.Text, SelectedVersion, previewOnly: true) :
                 throw new ArgumentException("Expert.ConfigReviewNeeded"));
             var argv = plan.Preview.ToList();
             var enabled = plan.UsesPrivateCache(services.Settings.Current.ExpertCacheEnabled);
@@ -205,9 +219,11 @@ internal sealed class YtDlpExpertForm : Form
             }
             if (deno.Checked && plan.HasSource) argv.InsertRange(argv.Count - 2, ["--js-runtimes", "deno:<managed>"]);
             var sources = config is null ? "" : "\n" + string.Join('\n', config.Files.Select(file => $"{file.Name} · SHA-256 {file.Sha256}"));
-            preview.Text = "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
+            var effects = plan.Presets is { } presets ? PresetPresentation.Describe(presets, services.Localization) +
+                "\n" + T("Expert.PresetSimulation") + (plan.HasSource ? "" : "\n" + T("Expert.Source")) + "\n" : "";
+            preview.Text = effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
             workingDirectory.Text = plan.WritesReport || deno.Checked && plan.HasSource ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
-            run.Enabled = active is null && !reviewing && versions.Length > 0;
+            run.Enabled = active is null && !reviewing && SelectedVersion is not null && (plan.Presets is null || plan.HasSource);
         }
         catch (ArgumentException error)
         {
@@ -220,7 +236,7 @@ internal sealed class YtDlpExpertForm : Form
         browse.Enabled = active is null;
         mkv.Enabled = videoMetadata.Enabled = active is null && !reviewing;
         cache.Enabled = active is null && !reviewing && runtime.SelectedIndex >= 0;
-        foreach (var control in new Control[] { command, import, deno, add }) control.Enabled = active is null && !reviewing;
+        foreach (var control in new Control[] { command, runtime, import, deno, add }) control.Enabled = active is null && !reviewing;
         add.Enabled &= catalog.Items.Count > 0;
         recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
     }
@@ -262,7 +278,7 @@ internal sealed class YtDlpExpertForm : Form
         Review();
         try
         {
-            config = await YtDlpExpertConfiguration.PrepareAsync(path, command.Text, CancellationToken.None);
+            config = await YtDlpExpertConfiguration.PrepareAsync(path, command.Text, CancellationToken.None, SelectedVersion);
             if (!closed) facts.Text = "";
         }
         catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
@@ -383,6 +399,13 @@ internal sealed class YtDlpExpertForm : Form
         stdout.SetBounds(16, 472, outputWidth, height - 537);
         stderr.SetBounds(split, 472, errorWidth, height - 537);
         facts.SetBounds(16, height - 56, width - 32, 52);
+    }
+
+    private string? SelectedVersion => versions.ElementAtOrDefault(runtime.SelectedIndex);
+
+    private sealed record PresetItem(string Name)
+    {
+        public override string ToString() => $"-t / --preset-alias {Name}";
     }
 
     private sealed record CatalogItem(YtDlpOptionDefinition Definition)

@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp ön ayarları",
+  "Expert.PresetAnalysis": "Analiz",
+  "Expert.PresetSave": "İndirme",
+  "Expert.PresetReplaced": "Geçersiz kılındı",
+  "Expert.PresetName": "mp3, aac, mp4, mkv veya sleep seçin.",
+  "Expert.PresetAction": "Simülasyon için tek URL girin. Listeleme, dosya yazma ve biçim kontrolünü kaldırın.",
+  "Expert.PresetSimulation": "Simülasyon format_id değerini gösterir. Yalnızca istekler arası bekleme uygulanır. Kaydetme ve dönüştürme için indirme ve FFmpeg gerekir.",
+  "Expert.PresetScope": "Bu videonun değişikliklerini inceleyip uygulayın ve düzenleyicide onaylayın. Dönüştürme ve birleştirme için FFmpeg gerekir.",
+  "Expert.PresetChanged": "Ayarlar veya araç değişti. Tekrar inceleyin.",
   "ExpertCache.Title": "yt-dlp önbelleği",
   "ExpertCache.Scope": "yt-dlp {0} · Bu derlemenin özel Expert önbelleği. Kapatmak dosyaları korur.",
   "ExpertCache.Disabled": "Kapalı",

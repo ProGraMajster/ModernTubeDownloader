@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp 프리셋",
+  "Expert.PresetAnalysis": "분석",
+  "Expert.PresetSave": "다운로드",
+  "Expert.PresetReplaced": "덮어씀",
+  "Expert.PresetName": "mp3, aac, mp4, mkv 또는 sleep을 선택하세요.",
+  "Expert.PresetAction": "URL 하나만 입력하고 목록, 파일 출력, 형식 검사를 해제하세요.",
+  "Expert.PresetSimulation": "시뮬레이션은 format_id를 표시합니다. 요청 간격만 적용됩니다. 저장과 변환에는 다운로드와 FFmpeg가 필요합니다.",
+  "Expert.PresetScope": "이 동영상의 변경 사항을 검토하고 적용한 뒤 편집기에서 확인하세요. 변환과 병합에는 FFmpeg가 필요합니다.",
+  "Expert.PresetChanged": "설정이나 도구가 변경되었습니다. 다시 검토하세요.",
   "ExpertCache.Title": "yt-dlp 캐시",
   "ExpertCache.Scope": "yt-dlp {0} · 이 빌드 전용 Expert 캐시입니다. 꺼도 파일이 남습니다.",
   "ExpertCache.Disabled": "끄기",

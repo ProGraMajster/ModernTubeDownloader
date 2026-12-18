@@ -3,7 +3,7 @@ using ModernTubeDownloader.Models;
 namespace ModernTubeDownloader.Core.YtDlp;
 
 public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyList<string> Preview,
-    bool WritesReport = false, bool HasSource = false, bool CacheDisabledByCommand = false)
+    bool WritesReport = false, bool HasSource = false, bool CacheDisabledByCommand = false, YtDlpPresetPlan? Presets = null)
 {
     public bool UsesPrivateCache(bool optedIn) => optedIn && HasSource && !CacheDisabledByCommand;
 }
@@ -40,7 +40,8 @@ public static class YtDlpExpertPolicy
     public static IEnumerable<YtDlpOptionDefinition> Supported => YtDlpOptionCatalog.ReviewedLegacy.Options
         .Where(option => standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name));
 
-    public static YtDlpExpertPlan Resolve(IReadOnlyList<string> tokens)
+    public static YtDlpExpertPlan Resolve(IReadOnlyList<string> tokens, string? version = null,
+        IReadOnlyList<string>? origins = null, bool previewOnly = false)
     {
         if (tokens.Count is < 1 or > 48 || tokens.Any(token => token.Length > 2048 || token.Any(char.IsControl)))
             throw new ArgumentException("Expert.Invalid");
@@ -52,6 +53,13 @@ public static class YtDlpExpertPolicy
         var formatListing = false;
         var cacheDisabled = false;
         var compatibility = false;
+        var changes = new List<YtDlpPresetChange>();
+        var expansions = 0;
+        var order = 0;
+        var expandedCount = tokens.Count;
+        var incompatibleAction = false;
+        var printsFormat = false;
+        YtDlpPresetPlan? presets = null;
         string? source = null;
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -69,9 +77,32 @@ public static class YtDlpExpertPolicy
                 break;
             }
             var parts = token.Split('=', 2);
-            if (YtDlpOptionCatalog.ReviewedLegacy.FindExact(parts[0]) is not { } option ||
-                !(standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name)))
+            if (YtDlpOptionCatalog.ReviewedLegacy.FindExact(parts[0]) is not { } option)
                 throw new ArgumentException("Expert.Blocked");
+            if (option.Name is "--preset-alias" or "--merge-output-format" or "--remux-video" or "--format-sort")
+            {
+                var origin = origins?[index] ?? "CLI";
+                var argument = parts.Length == 2 ? parts[1] : ++index < tokens.Count ? tokens[index] : null;
+                if (string.IsNullOrEmpty(argument) || argument == "--") throw new ArgumentException("Expert.Value");
+                if (option.Name == "--preset-alias")
+                {
+                    if (++expansions > 8) throw new ArgumentException("Expert.Invalid");
+                    var fields = YtDlpBuiltInPresets.Expand(argument, origin, ++order);
+                    expandedCount += fields.Sum(f => f.Value is null ? 1 : 2) - (parts.Length == 2 ? 1 : 2);
+                    if (expandedCount > 48) throw new ArgumentException("Expert.Invalid");
+                    changes.AddRange(fields);
+                }
+                else
+                {
+                    if (option.Name == "--format-sort" ? argument is not ("res" or YtDlpBuiltInPresets.Mp4Sort)
+                        : argument is not ("mp4" or "mkv")) throw new ArgumentException("Expert.Value");
+                    changes.Add(new(option.Name, argument, origin, null, ++order));
+                }
+                continue;
+            }
+            if (!(standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name)))
+                throw new ArgumentException("Expert.Blocked");
+            if (sourceOptions.Contains(option.Name) && option.Name is not ("--simulate" or "--print")) incompatibleAction = true;
             if (standalone.Contains(option.Name)) commands++;
             if (sourceOptions.Contains(option.Name)) sourceAction = true;
             if (option.Name == "--list-formats") formatListing = true;
@@ -102,17 +133,42 @@ public static class YtDlpExpertPolicy
                 option.Name == "--color" && value is not ("never" or "auto" or "stdout:never" or "stderr:never"))
                 throw new ArgumentException("Expert.Value");
             if (option.Name == "--compat-options") compatibility = true;
+            if (option.Name == "--print" && value is "format_id" or "%(format_id)s") printsFormat = true;
             argv.Add(value);
             tokensForPreview.Add(value);
         }
-        if ((source is null ? commands != 1 || sourceAction : commands != 0 || !sourceAction) || compatibility && !formatListing)
+        if (changes.Count > 0)
+        {
+            if (expansions == 0) throw new ArgumentException("Expert.Blocked");
+            if (commands != 0 || incompatibleAction || compatibility) throw new ArgumentException("Expert.PresetAction");
+            presets = new(YtDlpBuiltInPresets.Reviewed(version), [.. changes]);
+            sourceAction = true;
+            // Only project reviewed analysis fields. The empty FFmpeg directory would otherwise
+            // switch native selection to the best combined stream even when a merger is planned.
+            foreach (var field in changes.Where(presets.Effective).Where(c => c.Analysis))
+            {
+                if (field.Option is not ("--format" or "--format-sort" or "--sleep-requests") ||
+                    field.Value is null || field.Value.StartsWith('-')) throw new ArgumentException("Expert.Blocked");
+                Add(field.Option, field.Value);
+            }
+            if (!changes.Any(c => c.Option == "--format")) Add("--format", YtDlpBuiltInPresets.VideoSelector);
+            if (!printsFormat) Add("--print", "format_id");
+        }
+        if ((source is null ? !(previewOnly && presets is not null) && (commands != 1 || sourceAction)
+            : commands != 0 || !sourceAction) || compatibility && !formatListing)
             throw new ArgumentException("Expert.Source");
         if (source is not null)
         {
             argv.AddRange(["--", source]);
             tokensForPreview.AddRange(["--", "<media URL>"]);
         }
-        return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled);
+        return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled, presets);
+
+        void Add(string name, string value)
+        {
+            argv.AddRange([name, value]);
+            tokensForPreview.AddRange([name, value]);
+        }
 
         void SetSource(string address)
         {

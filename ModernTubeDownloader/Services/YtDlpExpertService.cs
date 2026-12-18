@@ -6,26 +6,27 @@ using System.Text;
 
 namespace ModernTubeDownloader.Services;
 
-internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null)
+internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null,
+    TimeProvider? clock = null)
 {
     private readonly AsyncProcessRunner processes = new(new NullAppLogger());
     internal ExpertCache Cache { get; } = new(paths);
 
-    internal static YtDlpExpertPlan Prepare(string command)
+    internal static YtDlpExpertPlan Prepare(string command, string? version = null, bool previewOnly = false)
     {
         if (command.Length > 8192) throw new ArgumentException("Expert.Invalid");
-        return YtDlpExpertPolicy.Resolve(CommandLineArgumentTokenizer.Tokenize(command));
+        return YtDlpExpertPolicy.Resolve(CommandLineArgumentTokenizer.Tokenize(command), version, previewOnly: previewOnly);
     }
 
     internal async Task<ExpertUtilityResult> RunAsync(string command, string version, string? approvedFolder,
         CancellationToken token, bool enableDeno = false, bool enableCache = false) =>
-        await RunVerifiedAsync(Prepare(command), version, approvedFolder, enableDeno, enableCache, token).ConfigureAwait(false);
+        await RunVerifiedAsync(Prepare(command, version), version, approvedFolder, enableDeno, enableCache, token).ConfigureAwait(false);
 
     internal async Task<ExpertUtilityResult> RunAsync(YtDlpExpertConfiguration config, string version, string? approvedFolder,
         CancellationToken token, bool enableDeno = false, bool enableCache = false)
     {
         await config.VerifyAsync(token).ConfigureAwait(false);
-        return await RunVerifiedAsync(config.Command, version, approvedFolder, enableDeno, enableCache, token).ConfigureAwait(false);
+        return await RunVerifiedAsync(config.Command, version, approvedFolder, enableDeno, enableCache, token, config).ConfigureAwait(false);
     }
 
     internal async Task<string[]> VersionsAsync(CancellationToken token) =>
@@ -47,11 +48,14 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
     }
 
     private async Task<ExpertUtilityResult> RunVerifiedAsync(YtDlpExpertPlan plan, string version, string? approvedFolder,
-        bool enableDeno, bool enableCache, CancellationToken token)
+        bool enableDeno, bool enableCache, CancellationToken token, YtDlpExpertConfiguration? config = null)
     {
         var release = await SelectReleaseAsync(version, token).ConfigureAwait(false);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(45));
+        if (plan.Presets is { } reviewed && (reviewed.Release.Version != version ||
+            !StringComparer.OrdinalIgnoreCase.Equals(reviewed.Release.Sha256, release.Sha256)))
+            throw new InvalidOperationException("Expert.RuntimeUnavailable");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45), clock ?? TimeProvider.System);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
         string? workspace = null;
         try
         {
@@ -75,6 +79,7 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             var arguments = plan.Arguments.ToList();
             cached?.Configure(arguments);
             if (deno is not null) arguments.InsertRange(arguments.Count - 2, ["--js-runtimes", $"deno:{deno.ExecutablePath}"]);
+            if (config is not null) await config.VerifyAsync(limit.Token).ConfigureAwait(false);
             var result = await processes.RunAsync(new ProcessRunRequest(lease.ExecutablePath,
                 ["--ffmpeg-location", workspace, .. arguments])
             {

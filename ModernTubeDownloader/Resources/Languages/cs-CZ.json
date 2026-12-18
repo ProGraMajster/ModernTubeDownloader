@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "Předvolby yt-dlp",
+  "Expert.PresetAnalysis": "Analýza",
+  "Expert.PresetSave": "Stahování",
+  "Expert.PresetReplaced": "Přepsáno",
+  "Expert.PresetName": "Vyberte mp3, aac, mp4, mkv nebo sleep.",
+  "Expert.PresetAction": "Pro simulaci zadejte jednu adresu bez výpisu, zápisu a kontroly formátů.",
+  "Expert.PresetSimulation": "Simulace zobrazí format_id. Platí jen prodleva mezi požadavky. Uložení a převod vyžadují stažení a FFmpeg.",
+  "Expert.PresetScope": "Zkontrolujte změny pro toto video, použijte je a potvrďte editor. Převod a sloučení vyžadují FFmpeg.",
+  "Expert.PresetChanged": "Nastavení nebo nástroj se změnily. Zopakujte kontrolu.",
   "ExpertCache.Title": "Mezipaměť yt-dlp",
   "ExpertCache.Scope": "yt-dlp {0} · Soukromá mezipaměť Expert této sestavy. Vypnutí zachová soubory.",
   "ExpertCache.Disabled": "Vypnuto",

@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp 预设",
+  "Expert.PresetAnalysis": "分析",
+  "Expert.PresetSave": "下载",
+  "Expert.PresetReplaced": "已覆盖",
+  "Expert.PresetName": "请选择 mp3、aac、mp4、mkv 或 sleep。",
+  "Expert.PresetAction": "模拟时只输入一个网址，移除列表、文件写入和格式检查。",
+  "Expert.PresetSimulation": "模拟显示 format_id，仅应用请求间隔。保存和转换需要下载和 FFmpeg。",
+  "Expert.PresetScope": "检查此视频的更改，应用后在编辑器中确认。转换和合并需要 FFmpeg。",
+  "Expert.PresetChanged": "设置或工具已更改，请重新检查。",
   "ExpertCache.Title": "yt-dlp 缓存",
   "ExpertCache.Scope": "yt-dlp {0} · 此构建的 Expert 私有缓存。关闭后会保留文件。",
   "ExpertCache.Disabled": "关闭",

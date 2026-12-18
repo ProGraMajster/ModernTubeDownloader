@@ -22,19 +22,21 @@ internal sealed class YtDlpExpertConfiguration
     internal YtDlpExpertPlan Command { get; }
     internal IReadOnlyList<ConfigurationFile> Files { get; }
 
-    internal static async Task<YtDlpExpertConfiguration> PrepareAsync(string file, string command, CancellationToken token)
+    internal static async Task<YtDlpExpertConfiguration> PrepareAsync(string file, string command, CancellationToken token,
+        string? version = null)
     {
         if (command.Length > FileLimit) throw new ArgumentException("Expert.Invalid");
         var entry = OrganizerPathSafety.LocalPath(file);
         var root = OrganizerPathSafety.DirectoryPath(Path.GetDirectoryName(entry)!, mustExist: true, allowRoot: true);
         var files = new List<ConfigurationFile>();
         var scopes = new HashSet<string>(OrganizerPathSafety.Comparer);
-        var aliases = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var aliases = new Dictionary<string, (IReadOnlyList<string> Tokens, string File)>(StringComparer.Ordinal);
         var output = new List<string>();
+        var origins = new List<string>();
         await ReadConfigAsync(entry, 1).ConfigureAwait(false);
         foreach (var argument in CommandLineArgumentTokenizer.Tokenize(command))
-            Append(argument, 0);
-        return new(YtDlpExpertPolicy.Resolve(output), files.AsReadOnly());
+            Append(argument, 0, "CLI");
+        return new(YtDlpExpertPolicy.Resolve(output, version, origins), files.AsReadOnly());
 
         async Task ReadConfigAsync(string path, int depth)
         {
@@ -42,7 +44,8 @@ internal sealed class YtDlpExpertConfiguration
                 !OrganizerPathSafety.IsWithin(path, root) || !Path.GetExtension(path).Equals(".conf", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Expert.ConfigScope");
             var bytes = await ReadBytesAsync(path, token).ConfigureAwait(false);
-            files.Add(new(path, Path.GetRelativePath(root, path), Sha256(bytes)));
+            var origin = Path.GetRelativePath(root, path);
+            files.Add(new(path, origin, Sha256(bytes)));
             // MTD permits whole-line comments and simple quoted values. It never gives
             // upstream a config path or tries to emulate its full shell lexer.
             string content;
@@ -58,6 +61,7 @@ internal sealed class YtDlpExpertConfiguration
                     if (index + 2 != tokens.Count) throw new ArgumentException("Expert.Source");
                     output.Add(argument);
                     output.Add(tokens[index + 1]);
+                    origins.AddRange([origin, origin]);
                     break;
                 }
                 if (argument == "--config-locations" || argument.StartsWith("--config-locations=", StringComparison.Ordinal))
@@ -75,33 +79,35 @@ internal sealed class YtDlpExpertConfiguration
                     if (index + 2 >= tokens.Count || aliases.Count >= 12) throw new ArgumentException("Expert.ConfigScope");
                     var name = tokens[++index];
                     var expansion = CommandLineArgumentTokenizer.Tokenize(tokens[++index]);
+                    var fixedPreset = expansion is ["-t" or "--preset-alias", var preset] &&
+                        YtDlpBuiltInPresets.Names.Contains(preset);
+                    var fixedFlag = expansion.Count == 1 && (YtDlpExpertPolicy.Supported.Any(option => option.Arity == 0 &&
+                        option.Spellings.Contains(expansion[0], StringComparer.Ordinal)) || aliases.ContainsKey(expansion[0]));
                     if (!name.StartsWith("--mtd-", StringComparison.Ordinal) || name.Length is < 7 or > 40 ||
                         !name[6..].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') ||
-                        expansion.Count != 1 || !YtDlpExpertPolicy.Supported.Any(option => option.Arity == 0 &&
-                            option.Spellings.Contains(expansion[0], StringComparer.Ordinal)) && !aliases.ContainsKey(expansion[0]) ||
-                        !aliases.TryAdd(name, expansion))
+                        !(fixedPreset || fixedFlag) || !aliases.TryAdd(name, (expansion, origin)))
                         throw new ArgumentException("Expert.ConfigScope");
                 }
                 else
                 {
-                    Append(argument, 0);
+                    Append(argument, 0, origin);
                     var parts = argument.Split('=', 2);
                     if (YtDlpOptionCatalog.ReviewedLegacy.FindExact(parts[0]) is not { } option) continue;
                     var values = Math.Max(0, option.Arity - (parts.Length - 1));
                     if (index + values >= tokens.Count || output.Count + values > 48) throw new ArgumentException("Expert.Invalid");
-                    for (var value = 0; value < values; value++) output.Add(tokens[++index]);
+                    for (var value = 0; value < values; value++) { output.Add(tokens[++index]); origins.Add(origin); }
                 }
             }
         }
 
-        void Append(string argument, int depth)
+        void Append(string argument, int depth, string origin)
         {
             if (depth > MaxDepth || output.Count >= 48) throw new ArgumentException("Expert.ConfigScope");
             if (aliases.TryGetValue(argument, out var expanded))
             {
-                foreach (var token in expanded) Append(token, depth + 1);
+                foreach (var token in expanded.Tokens) Append(token, depth + 1, $"{origin} → {expanded.File} {argument}");
             }
-            else output.Add(argument);
+            else { output.Add(argument); origins.Add(origin); }
         }
     }
 

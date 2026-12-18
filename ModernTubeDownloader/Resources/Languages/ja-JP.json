@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp プリセット",
+  "Expert.PresetAnalysis": "解析",
+  "Expert.PresetSave": "ダウンロード",
+  "Expert.PresetReplaced": "上書き済み",
+  "Expert.PresetName": "mp3、aac、mp4、mkv、sleep から選択してください。",
+  "Expert.PresetAction": "URL を 1 つ指定し、一覧、ファイル出力、形式チェックを解除してください。",
+  "Expert.PresetSimulation": "シミュレーションでは format_id を表示し、リクエスト間隔のみ適用します。保存と変換にはダウンロードと FFmpeg が必要です。",
+  "Expert.PresetScope": "この動画の変更を確認して適用し、エディターで確定してください。変換と結合には FFmpeg が必要です。",
+  "Expert.PresetChanged": "設定またはツールが変更されました。再確認してください。",
   "ExpertCache.Title": "yt-dlp キャッシュ",
   "ExpertCache.Scope": "yt-dlp {0} · このビルド専用の Expert キャッシュです。無効にしてもファイルは残ります。",
   "ExpertCache.Disabled": "無効",

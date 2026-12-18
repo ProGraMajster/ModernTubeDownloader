@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp presets",
+  "Expert.PresetAnalysis": "Analysis",
+  "Expert.PresetSave": "Download",
+  "Expert.PresetReplaced": "Overridden",
+  "Expert.PresetName": "Use mp3, aac, mp4, mkv or sleep.",
+  "Expert.PresetAction": "Use one URL for simulation. Remove listings, file output and format checks.",
+  "Expert.PresetSimulation": "Simulation shows format_id. Only request delays apply. Saving and conversion require a download and FFmpeg.",
+  "Expert.PresetScope": "Review changes for this video. Apply here, then confirm the editor. Conversion and merging require FFmpeg.",
+  "Expert.PresetChanged": "Settings or tool changed. Review again.",
   "ExpertCache.Title": "yt-dlp cache",
   "ExpertCache.Scope": "yt-dlp {0} · Only this build’s private Expert cache. Turning it off keeps the files.",
   "ExpertCache.Disabled": "Off",

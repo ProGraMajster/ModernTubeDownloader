@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "yt-dlp beállítások",
+  "Expert.PresetAnalysis": "Elemzés",
+  "Expert.PresetSave": "Letöltés",
+  "Expert.PresetReplaced": "Felülírva",
+  "Expert.PresetName": "Válasszon egyet az mp3, aac, mp4, mkv vagy sleep közül.",
+  "Expert.PresetAction": "Egy URL-t adjon meg lista, fájlírás és formátumellenőrzés nélkül.",
+  "Expert.PresetSimulation": "A szimuláció a format_id értékét mutatja. Csak a kérések közötti késleltetés érvényes. A mentéshez és konverzióhoz letöltés és FFmpeg kell.",
+  "Expert.PresetScope": "Ellenőrizze és alkalmazza a videó módosításait, majd hagyja jóvá a szerkesztőben. A konverzióhoz és egyesítéshez FFmpeg kell.",
+  "Expert.PresetChanged": "A beállítások vagy az eszköz megváltozott. Ellenőrizze újra.",
   "ExpertCache.Title": "yt-dlp gyorsítótár",
   "ExpertCache.Scope": "yt-dlp {0} · A kiadás saját Expert-gyorsítótára. A kikapcsolás megőrzi a fájlokat.",
   "ExpertCache.Disabled": "Kikapcsolva",

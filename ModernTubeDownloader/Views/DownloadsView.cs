@@ -1166,7 +1166,8 @@ internal sealed partial class DownloadsView : UserControl
                 previewState == PreviewState.Analyzed ? analyzedMetadata : null,
                 currentSubtitles, currentSponsorBlock,
                 previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia,
-                services.Archives, allowWorkingAudio: previewState == PreviewState.Analyzed);
+                services.Archives, allowWorkingAudio: previewState == PreviewState.Analyzed,
+                presetTools: previewState == PreviewState.Analyzed ? services.Tools : null);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif

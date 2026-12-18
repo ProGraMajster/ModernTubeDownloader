@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "Presety yt-dlp",
+  "Expert.PresetAnalysis": "Analiza",
+  "Expert.PresetSave": "Pobieranie",
+  "Expert.PresetReplaced": "Nadpisano",
+  "Expert.PresetName": "Wybierz mp3, aac, mp4, mkv lub sleep.",
+  "Expert.PresetAction": "Podaj jeden adres do symulacji. Usuń listy, zapis pliku i sprawdzanie formatów.",
+  "Expert.PresetSimulation": "Symulacja pokazuje format_id. Działa tylko odstęp między żądaniami. Zapis i konwersja wymagają pobrania i FFmpeg.",
+  "Expert.PresetScope": "Sprawdź zmiany dla tego filmu. Zastosuj je tutaj i zatwierdź edytor. Konwersja i scalanie wymagają FFmpeg.",
+  "Expert.PresetChanged": "Zmieniono ustawienia lub narzędzie. Sprawdź ponownie.",
   "ExpertCache.Title": "Pamięć podręczna yt-dlp",
   "ExpertCache.Scope": "yt-dlp {0} · Prywatna pamięć Expert tej kompilacji. Wyłączenie zachowuje pliki.",
   "ExpertCache.Disabled": "Wyłączona",

@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "Predefinições do yt-dlp",
+  "Expert.PresetAnalysis": "Análise",
+  "Expert.PresetSave": "Download",
+  "Expert.PresetReplaced": "Substituído",
+  "Expert.PresetName": "Escolha mp3, aac, mp4, mkv ou sleep.",
+  "Expert.PresetAction": "Simule uma URL sem listas, gravação nem verificação de formatos.",
+  "Expert.PresetSimulation": "A simulação mostra format_id. Só vale a pausa entre solicitações. Salvar e converter exige download e FFmpeg.",
+  "Expert.PresetScope": "Revise as alterações deste vídeo, aplique e confirme no editor. Converter e mesclar exige FFmpeg.",
+  "Expert.PresetChanged": "As configurações ou a ferramenta mudaram. Revise novamente.",
   "ExpertCache.Title": "Cache do yt-dlp",
   "ExpertCache.Scope": "yt-dlp {0} · Cache privado do Expert desta compilação. Desativar mantém os arquivos.",
   "ExpertCache.Disabled": "Desativado",

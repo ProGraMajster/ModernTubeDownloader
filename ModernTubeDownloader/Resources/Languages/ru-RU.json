@@ -1,4 +1,13 @@
 {
+  "Expert.PresetTitle": "Пресеты yt-dlp",
+  "Expert.PresetAnalysis": "Анализ",
+  "Expert.PresetSave": "Загрузка",
+  "Expert.PresetReplaced": "Заменено",
+  "Expert.PresetName": "Выберите mp3, aac, mp4, mkv или sleep.",
+  "Expert.PresetAction": "Укажите один URL без списков, записи файлов и проверки форматов.",
+  "Expert.PresetSimulation": "Симуляция показывает format_id. Действует только пауза между запросами. Для записи и конвертации нужны загрузка и FFmpeg.",
+  "Expert.PresetScope": "Проверьте изменения для этого видео, примените их и подтвердите в редакторе. Для конвертации и объединения нужен FFmpeg.",
+  "Expert.PresetChanged": "Настройки или инструмент изменились. Проверьте ещё раз.",
   "ExpertCache.Title": "Кэш yt-dlp",
   "ExpertCache.Scope": "yt-dlp {0} · Закрытый кэш Expert для этой сборки. Отключение сохраняет файлы.",
   "ExpertCache.Disabled": "Выключен",

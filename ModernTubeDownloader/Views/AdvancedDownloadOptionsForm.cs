@@ -57,7 +57,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     public AdvancedDownloadOptionsForm(LocalizationService text, AppSettings settings, VideoMetadata? metadata,
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
         PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null,
-        bool allowWorkingAudio = false)
+        bool allowWorkingAudio = false, ToolManager? presetTools = null)
     {
         this.text = text;
         this.settings = settings;
@@ -295,6 +295,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             content.Controls.Add(workingAudioPreview);
             WorkflowControlsBottom = top + 230;
         }
+        if (presetTools is not null && metadata is { MetadataOnly: false, IsLive: not true, LiveStatus: not ("is_live" or "is_upcoming"),
+            MediaType: null or "video" }) InitializePresets(presetTools);
         RefreshMediaPreview();
         scroll.Controls.Add(content);
 
@@ -368,47 +370,53 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         accept.SetBounds(width - 132, root.ClientSize.Height - 60, 116, 40);
     }
 
+    private (SubtitleOptions, SponsorBlockOptions) ValidateOptions(YtDlpMediaIntent? media)
+    {
+        var languages = Enumerable.Range(0, subtitleLanguages.Items.Count)
+            .Where(subtitleLanguages.GetItemChecked)
+            .Select(index => (subtitleLanguages.Items[index] as LocalizedOption<string>)?.Value ?? string.Empty)
+            .Concat(extraLanguages.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var subtitles = new SubtitleOptions
+        {
+            Enabled = subtitleEnabled.Checked,
+            Source = (subtitleSource.SelectedItem as LocalizedOption<SubtitleSource>)?.Value ?? SubtitleSource.Manual,
+            Languages = languages,
+            Format = (subtitleFormat.SelectedItem as LocalizedOption<SubtitleFormat>)?.Value ?? SubtitleFormat.Auto,
+            Embed = subtitleEmbed.Checked,
+            KeepFiles = subtitleKeep.Checked
+        };
+        subtitles.Validate();
+        var selectedMode = (sponsorMode.SelectedItem as LocalizedOption<SponsorBlockMode?>)?.Value;
+        var sponsorBlock = selectedMode is null ? settings.SponsorBlockDefaults.Copy() : new SponsorBlockOptions
+        {
+            Mode = selectedMode.Value,
+            Categories = sponsorCategories.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
+        };
+
+        sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, sponsorBlock) ?? new();
+        if (media?.WorkingAudio is not null &&
+            (subtitles.Enabled || sponsorBlock.Mode != SponsorBlockMode.Off || settings.LegacyArguments.IsActive))
+            throw new ArgumentException("MediaOptions.WorkingAudioScope");
+        if (media?.KeepVideo is not null) YtDlpPostprocessPolicy.ValidateJob(media, MediaTimeRange.Full, subtitles, sponsorBlock);
+        sponsorBlock.ToYtDlpCategories();
+        if (media?.Audio is not null && (subtitles.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
+            throw new ArgumentException("MediaOptions.AudioConflict");
+        var issue = DownloadOptionCompatibilityValidator.Check(MediaTimeRange.Full, subtitles,
+            sponsorBlock, selectedContainer);
+        if (issue != DownloadOptionIssue.None)
+        {
+            throw new ArgumentException(DownloadOptionCompatibilityValidator.MessageKey(issue));
+        }
+        return (subtitles, sponsorBlock);
+    }
+
     private void Apply()
     {
         try
         {
-            var languages = Enumerable.Range(0, subtitleLanguages.Items.Count)
-                .Where(subtitleLanguages.GetItemChecked)
-                .Select(index => (subtitleLanguages.Items[index] as LocalizedOption<string>)?.Value ?? string.Empty)
-                .Concat(extraLanguages.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var subtitles = new SubtitleOptions
-            {
-                Enabled = subtitleEnabled.Checked,
-                Source = (subtitleSource.SelectedItem as LocalizedOption<SubtitleSource>)?.Value ?? SubtitleSource.Manual,
-                Languages = languages,
-                Format = (subtitleFormat.SelectedItem as LocalizedOption<SubtitleFormat>)?.Value ?? SubtitleFormat.Auto,
-                Embed = subtitleEmbed.Checked,
-                KeepFiles = subtitleKeep.Checked
-            };
-            subtitles.Validate();
-            var selectedMode = (sponsorMode.SelectedItem as LocalizedOption<SponsorBlockMode?>)?.Value;
-            var sponsorBlock = selectedMode is null ? settings.SponsorBlockDefaults.Copy() : new SponsorBlockOptions
-            {
-                Mode = selectedMode.Value,
-                Categories = sponsorCategories.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
-            };
             var media = ReadMedia();
-            sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, sponsorBlock) ?? new();
-            if (media?.WorkingAudio is not null &&
-                (subtitles.Enabled || sponsorBlock.Mode != SponsorBlockMode.Off || settings.LegacyArguments.IsActive))
-                throw new ArgumentException("MediaOptions.WorkingAudioScope");
-            if (media?.KeepVideo is not null) YtDlpPostprocessPolicy.ValidateJob(media, MediaTimeRange.Full, subtitles, sponsorBlock);
-            sponsorBlock.ToYtDlpCategories();
-            if (media?.Audio is not null && (subtitles.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
-                throw new ArgumentException("MediaOptions.AudioConflict");
-            var issue = DownloadOptionCompatibilityValidator.Check(MediaTimeRange.Full, subtitles,
-                sponsorBlock, selectedContainer);
-            if (issue != DownloadOptionIssue.None)
-            {
-                feedback.Text = text[DownloadOptionCompatibilityValidator.MessageKey(issue)];
-                return;
-            }
+            var (subtitles, sponsorBlock) = ValidateOptions(media);
             Subtitles = subtitles;
             SponsorBlock = sponsorBlock;
             Media = media;
@@ -417,7 +425,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         }
         catch (ArgumentException error)
         {
-            feedback.Text = text[error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
+            feedback.Text = text[error.Message.StartsWith("Advanced.", StringComparison.Ordinal) || error.Message.StartsWith("MediaOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal) ||
