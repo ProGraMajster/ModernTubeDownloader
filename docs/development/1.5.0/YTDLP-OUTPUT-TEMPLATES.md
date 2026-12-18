@@ -4,6 +4,8 @@ Advanced Download Options and named presets use a bounded, MTD-rendered subset o
 
 Absolute paths, traversal, formatting modifiers, unreviewed fields, device namespaces and literal Windows-invalid characters are rejected. Values are sanitized and Unicode-normalized separately from template syntax, so a title cannot introduce directories or an alternate data stream. Windows naming rules are always enforced. ASCII mode and a per-segment character limit are explicit settings. A collision uses a numbered name unless the current policy is Fail. Typed publication never uses the global overwrite setting.
 
+Windows 3N.1 shows both predicted AAC paths in the editor. The verified packaging determines `%(ext)s` and the primary artifact suffix before checking names or persisting a plan. The default name keeps the private basename and uses the same verified suffix. ADTS uses `.aac` and AAC inside MP4 uses `.m4a`. All declared companions share the selected basename. With both extensions occupied and the second JSON name taken, Rename selected `Zażółć (3).aac` and `Zażółć (3).json`. Fail preserved every occupied name. [Qualification](STAGE-3N1-QUALIFICATION.md)
+
 | yt-dlp capability | Windows route |
 | --- | --- |
 | `-o`, `-P`, `--output-na-placeholder` | MTD renders relative final names and grants the existing destination. The native process still receives an app-owned work directory and constant template. |

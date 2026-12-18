@@ -1,5 +1,7 @@
 # Windows VOD multi-artifact contract
 
+Windows 3N.1 records the primary public suffix in `Format` and the observed packaging, codecs and duration in the existing optional `MediaProbe` for AAC, M4A and typed MP4/MKV remux or recode targets. A private filename can have a different suffix. Completed job details use the published primary matching the queue path. Older rows continue to expose their saved path and opening History starts no catalog-wide probe. [Packaging report](STAGE-3N1-REPORT.md)
+
 The portable artifact model carries its job and artifact identity, kind, expected format, required flag, verification/publication state, final path, length and SHA-256. The Windows journal retains workspace, original staging path and destination grant. Queue and History still use the same job ID and primary filename. History and queue rows can also carry the verified artifact results. Legacy consumers continue to see the primary result and recognizable companion filenames.
 
 The primary media is required and FFprobe-verified. Subtitle, safe JSON, description, thumbnail and shortcut sidecars are optional. Missing sidecars carry an explicit `OptionalMissing` state and a completion warning. A required file must be present, verified and published before completion. Unrelated files in a workspace are never treated as declared artifacts. The contract can represent additional media, audio tracks, chapter clips and intermediates. Each extra producer still needs its own path, validation and recovery policy.

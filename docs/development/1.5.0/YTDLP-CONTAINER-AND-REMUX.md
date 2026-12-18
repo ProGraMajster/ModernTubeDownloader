@@ -1,5 +1,13 @@
 # Stage 3A containers and remux
 
+## Windows 3N.1 verified containers
+
+The MP4 preset sorts toward H.264 and AAC. A VP9 and Opus pair can still win when preferred streams are unavailable. The reviewed merged selection requires a video and an audio track. MP4 verification checks the probe, stream types and codecs, positive duration, a compatible file type and bounded movie and media boxes. The two reviewed Windows builds produced MP4 with VP9 and Opus by stream copy. Completed job details show the actual container and codecs. The independent playlist join retains its stricter codec rules.
+
+Applying MKV after MP4 keeps the earlier sort and changes the merge and remux targets. Applying MP4 last sets both targets to MP4 and includes the sort. MKV alone leaves selection to the normal order. [Results after queue reopen](STAGE-3N1-QUALIFICATION.md)
+
+## Existing operations
+
 The local Expert **MKV metadata** route accepts an existing MKV and writes a new MKV. It preserves tracks, chapters, dispositions and the existing attachments through stream copy. It can add exactly one sanitized `mtd-metadata.json` attachment, or copy the input unchanged. The reviewed route requires both FFmpeg and FFprobe. MP4 and other input containers stay outside this operation. [Expert file operations](EXPERT-CLI-FILE-OPERATIONS.md)
 
 The typed Windows VOD route offers one merge container and one optional remux target from MP4, MKV, WebM and MOV. A merge applies to a selection with separate streams. Remux requests a container while retaining encoded streams. These are separate ordered yt-dlp operations, and neither field implicitly enables video recoding. One final marker identifies the artifact after native postprocessing. Windows verifies containment in the attempt workspace, size, recognizable media and the requested output shape before publication.

@@ -32,3 +32,5 @@ All subtitle aliases are owned by managed subtitle controls. The hidden compatib
 [Resolver and context ownership](YTDLP-OPTION-ENGINE.md) · [Compatibility decisions](YTDLP-RUNTIME-COMPATIBILITY.md)
 
 Stage 3N needs no schema bump. Applying a built-in choice produces ordinary job-level media and network fields. Media-only values can use schema 2. Archive or network options use schema 6 unless other selected fields require a later schema. No built-in name, CLI or config is serialized for replay. A replacement runtime must satisfy the saved typed policies. Schema 11 working audio and QueueMetadata storage keep their existing readers and ownership. [Restart tests](STAGE-3N-QUALIFICATION.md)
+
+Windows 3N.1 applies the packaging decision to the typed target only when preparing a new publication. The schema, existing paths and historical records stay unchanged. Eligible schema 2 and 3 jobs now also check for a committed publication before starting a transfer. Existing schema 11 retry choices still validate the working audio and original MP4 receipts. [Compatibility evidence](STAGE-3N1-QUALIFICATION.md)

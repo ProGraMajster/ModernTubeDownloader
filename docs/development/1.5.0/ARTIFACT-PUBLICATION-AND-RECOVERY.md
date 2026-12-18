@@ -1,5 +1,9 @@
 # Artifact publication and recovery
 
+Windows 3N.1 checks an existing journal before media work, including eligible schema 2 and 3 typed audio and container jobs with default naming. For a new plan the final private file stays open for shared reads during probe, naming and publication. Its verified packaging sets both the template extension and the primary artifact format. This distinction matters when yt-dlp returns an ADTS stream under a private `.m4a` name. The public suffix then becomes `.aac`.
+
+The job and session still own the durable plan. Replay keeps its exact path, size and digest even for historical ADTS with a committed `.m4a` path. A changed file of identical length fails verification. Completed primaries can supply the saved probe duration on replay. Old results without probe details retain the existing duration check. [Process termination and recovery](STAGE-3N1-QUALIFICATION.md)
+
 The Windows VOD publisher holds the destination directory chain and rejects reparse points, unsafe names and network volumes. It serializes name resolution within the application, checks case-insensitive collisions across the output group and uses non-overwriting file renames. A concurrent external writer wins its own filename. The publisher preserves that file and fails or awaits recovery for the affected artifact.
 
 1. Verify and hash sources in the attempt workspace, then write the publication journal under the existing profile. The journal binds the queue ID and job session to an exact set of source and destination paths.
