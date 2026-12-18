@@ -8,6 +8,17 @@
   ],
   "implementation": [
     {
+      "groups": "--extractor-args",
+      "status": "managed-partial",
+      "stage": "3O",
+      "values": "One YouTube mapping for comment_sort (omitted, top or new) and max_comments (1–100 total, 0–5 replies per thread, depth 1 or 2).",
+      "context": "Local Windows public YouTube VOD and explicitly approved Batch rows using a named preset. Dedicated optional video JSON probe only.",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled YouTube page replay and verified publication.",
+      "evidence": ["STAGE-3O-REPORT.md", "STAGE-3O-QUALIFICATION.md"],
+      "limits": "The provider controls order. MTD caps exported rows and replies independently, with a 1 MiB section budget. No free-form mappings, other keys, clients, credentials, Remote, LIVE or automatic Batch."
+    },
+    {
       "groups": "--preset-alias",
       "status": "managed-partial",
       "stage": "3N",
