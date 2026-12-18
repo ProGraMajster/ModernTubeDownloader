@@ -27,16 +27,20 @@ public sealed partial class ExperiencePresentationTests
 {
     private static string MediaRoot => Environment.GetEnvironmentVariable("MTD_STAGE3N_SERVER")!;
     private static string Origin => File.ReadAllText(Path.Combine(MediaRoot, "origin.txt"));
-    private static string[] Requests(string key)
+    private static string[] Requests(string key, string log = "server.jsonl")
     {
-        var path = Path.Combine(MediaRoot, "server.jsonl");
-        return File.Exists(path) ? File.ReadLines(path).Where(line => line.Contains(key, StringComparison.Ordinal)).ToArray() : [];
+        var path = Path.Combine(MediaRoot, log);
+        if (!File.Exists(path)) return [];
+        using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        var records = new List<string>();
+        while (reader.ReadLine() is { } line)
+            if (line.EndsWith(']') && line.Contains(key, StringComparison.Ordinal)) records.Add(line);
+        return records.ToArray();
     }
 
     private static bool PageSent(string key)
     {
-        var path = Path.Combine(MediaRoot, "sent.jsonl");
-        return File.Exists(path) && File.ReadLines(path).Any(line => line.Contains(key, StringComparison.Ordinal));
+        return Requests(key, "sent.jsonl").Length != 0;
     }
 
     private static async Task<AppPaths> PresetProfileAsync(string name, CancellationToken token)

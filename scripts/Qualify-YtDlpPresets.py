@@ -81,6 +81,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         name = self.path.rsplit("/", 1)[-1]
+        if args.serve and name in ("redirect.mp4", "missing.mp4"):
+            status = 302 if name == "redirect.mp4" else 404
+            with lock, (root / "status.jsonl").open("a") as log:
+                print(json.dumps([self.path, status]), file=log)
+            self.send_response(status)
+            if status == 302:
+                self.send_header("Location", "clip.mp4")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if name not in files:
             return self.send_error(404)
         with lock:
@@ -98,9 +108,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             mime = "text/html"
         self.send_header("Content-Type", mime or mimetypes.guess_type(name)[0] or "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
+        try:
+            self.end_headers()
+        except ConnectionError:
+            if name == "slow.mp4":
+                return
+            raise
         if self.command == "GET":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except ConnectionError:
+                if name == "slow.mp4":
+                    return
+                raise
             if name == "timing.html":
                 self.wfile.flush()
                 with lock, (root / "sent.jsonl").open("a") as log:

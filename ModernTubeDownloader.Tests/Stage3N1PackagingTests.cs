@@ -7,7 +7,6 @@ using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
-using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
 using static ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests;
 using Path = System.IO.Path;
@@ -40,25 +39,40 @@ public sealed partial class ExperiencePresentationTests
     public Task PackagingFromMainWindow(bool modern, string name, string file, string choice, string selected,
         string extension, string codecs) => CheckPackageAsync(name, file, choice, selected, extension, codecs, modern);
 
-    private static void AddFromShell(AppServices app, bool modern, string url, string choice)
+    private static void AddFromShell(AppServices app, bool modern, string url, string choice, bool archive = false)
     {
-        app.Appearance.Profile.InterfaceMode = modern ? AppInterfaceMode.ModernDashboard : AppInterfaceMode.Classic;
-        app.Localization.SetLanguage(modern ? "pl" : "en");
         using var host = ModernFormsTestHost.Create();
-        var owner = new MainForm(app, classicUi: !modern, backgroundActivation: true);
-        var shell = host.Show(owner, 1410, 960);
-        var view = Assert.Single(Descendants(owner.Controls.Owner).OfType<DownloadsView>());
-        view.ShowAdvancedOptions = (form, _) => host.ShowDialog(form, shell, new TestViewport(690, 690)).DialogCompletion!;
-        Ui(host, () => Find<TextBox>(view, "DownloadUrlInput").Text = url);
-        Assert.True(Find<Button>(view, "AnalyzeButton").Enabled);
-        // The dashboard arrow opens a menu. Its Video chip invokes the same AnalyzeAsync action directly.
-        Click(host, view, modern ? "DashboardChipVideo" : "AnalyzeButton");
+        var view = OpenLocalDownloads(app, modern, host);
+        StartLocalAnalysis(host, view, modern, url);
         WaitForTool(host, () => Find<Button>(view, "AddToQueueButton").Enabled);
         Click(host, view, "AdvancedOptionsButton");
         TestWindowHost? Dialog() => host.Windows.FirstOrDefault(w => !w.IsClosed && w.FormRoot is AdvancedDownloadOptionsForm);
         Pump(host, () => Dialog() is not null);
         var modal = Dialog()!;
         var root = Root(Assert.IsType<AdvancedDownloadOptionsForm>(modal.FormRoot));
+        if (archive)
+        {
+            Ui(host, () => Find<TextBox>(root, "AdvancedOptionSearch").Text = "--download-archive");
+            Click(host, root, "AdvancedOptionFind");
+            Ui(host, () => Find<ComboBox>(root, "Archive.Mode").SelectedIndex = (int)DownloadArchiveMode.DownloadAgain);
+            Ui(host, () => Find<TextBox>(root, "Archive.Name").Text = "fixture");
+        }
+        if (choice == "manual-m4a")
+        {
+            Ui(host, () => Find<TextBox>(root, "AdvancedOptionSearch").Text = "--audio-format");
+            Click(host, root, "AdvancedOptionFind");
+            Ui(host, () => Find<ComboBox>(root, "MediaOptions.Audio").SelectedIndex = 1 + (int)YtDlpAudioFormat.M4a);
+        }
+        else if (choice != "original") ApplyBuiltIn(app, host, root, choice);
+        Click(host, root, "AdvancedOptionsApply");
+        Pump(host, () => modal.IsClosed);
+        Assert.Empty(app.Queue.Snapshot());
+        Click(host, view, "AddToQueueButton");
+        Pump(host, () => app.Queue.Snapshot().Count == 1);
+    }
+
+    private static void ApplyBuiltIn(AppServices app, ModernFormsTestHost host, Control root, string choice)
+    {
         Ui(host, () => Find<TextBox>(root, "AdvancedOptionSearch").Text = "--preset-alias");
         Click(host, root, "AdvancedOptionFind");
         Ui(host, () => Find<ComboBox>(root, "BuiltInPreset").SelectedIndex = YtDlpBuiltInPresets.Names.IndexOf(choice));
@@ -71,11 +85,6 @@ public sealed partial class ExperiencePresentationTests
         Click(host, root, "BuiltInConfirm");
         Pump(host, () => Find<Button>(root, "BuiltInReview").Enabled);
         Assert.StartsWith($"✓ {choice}", Find<TextBox>(root, "BuiltInDiff").Text);
-        Click(host, root, "AdvancedOptionsApply");
-        Pump(host, () => modal.IsClosed);
-        Assert.Empty(app.Queue.Snapshot());
-        Click(host, view, "AddToQueueButton");
-        Pump(host, () => app.Queue.Snapshot().Count == 1);
     }
 
     private static void AdmitPackage(AppServices app, string file, string url, string choice, bool defaultName = false)
