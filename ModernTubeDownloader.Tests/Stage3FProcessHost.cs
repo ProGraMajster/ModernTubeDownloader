@@ -62,7 +62,8 @@ internal static class Stage3FProcessHost
 
             var profile = AppPaths.Create(Path.Combine(directory, "profile"));
             using var http = new HttpClient(new NoNetwork());
-            using var services = AppServices.Create(profile, http, deferWorkStart: true);
+            using var services = Stage3OReplay.Exists(directory) ? new Stage3OReplay(directory).Open(profile, http)
+                : AppServices.Create(profile, http, deferWorkStart: true);
             await services.Tools.Initialization.WaitAsync(token);
             var original = services.Queue.Find(request.Job) ?? throw new InvalidDataException("Fixture job is missing.");
             var before = original.Status;

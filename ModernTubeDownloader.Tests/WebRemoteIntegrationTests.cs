@@ -128,6 +128,12 @@ public sealed class WebRemoteIntegrationTests
             var intent = new YtDlpMediaIntent(YtDlpFormatMode.Native, "b[height<=720]/b", "+res", Remux: YtDlpMediaContainer.Mkv);
             var preset = await services.DownloadPresets.SaveAsync(null, "Synthetic videos", new("480", PreferredVideoContainer.Mkv,
                 StoreMetadata: true, IncludeThumbnail: false, Directory: directory, Media: intent));
+            var local = await services.DownloadPresets.SaveAsync(null, "Desktop comments",
+                new(Media: new(Output: new(Metadata: true) { Comments = true, CommentOptions = new(YtDlpCommentOrder.Top, 25, 2) })));
+            using (var blocked = await client.PostAsJsonAsync("/api/queue/add", new
+                   { url = "https://www.youtube.com/watch?v=mtd3o000001", presetId = local.Id, rangeMode = "full" }))
+                Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+            Assert.Empty(services.Queue.Snapshot());
             using (var list = JsonDocument.Parse(await client.GetStringAsync("/api/queue/presets")))
             {
                 var row = Assert.Single(list.RootElement.EnumerateArray());
