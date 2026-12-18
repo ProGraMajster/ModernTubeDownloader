@@ -15,6 +15,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("root", type=Path)
 parser.add_argument("--serve", action="store_true")
 parser.add_argument("--audio-only", action="store_true", help="Run the extra AAC priority and combined-source fallback cases")
+parser.add_argument("--packaging", action="store_true", help="Compare the ten Windows 3N.1 packaging cases")
 args = parser.parse_args()
 root = args.root.resolve()
 root.mkdir()
@@ -64,6 +65,9 @@ manifest = (root / "mix.mpd").read_text()
     '<AdaptationSet mimeType="audio/mp4"><Representation id="preferred" bandwidth="55000" codecs="aac">'
     '<BaseURL>aac.m4a</BaseURL></Representation></AdaptationSet></Period>'))
 (root / "en.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:00.900\nFixture\n")
+# The generic direct extractor does not report dimensions or codecs for a bare URL.
+(root / "combined.html").write_text('<html><title>Clip</title><video><source src="clip.mp4" '
+                                    'width="160" height="90" type="video/mp4"></video></html>')
 (root / "timing.html").write_text('<html><title>Timing</title><video><source src="split.mpd" type="application/dash+xml">'
                                   '<source src="clip.mp4" type="video/mp4"><track kind="subtitles" srclang="en" src="en.vtt"></video></html>')
 files = {p.name: p.read_bytes() for p in root.iterdir()}
@@ -135,19 +139,27 @@ def qualify(tool):
     extra = [("priority", "aac", "priority.mpd"), ("combined-mp3", "mp3", "clip.mp4"),
              ("combined-aac", "aac", "clip.mp4")]
     variants = extra if args.audio_only else variants + extra
+    if args.packaging:
+        variants = [("combined", "aac", "clip.mp4"), ("manual", "manual-aac", "clip.mp4"),
+                    ("container", "manual-m4a", "clip.mp4"), ("track", "aac", "split.mpd"),
+                    ("convert", "aac", "fallback.mpd"), ("fallback", "mp4", "fallback.mpd"),
+                    ("mp4", "mp4", "mix.mpd"), ("mkv", "mkv", "mix.mpd"),
+                    ("forward", "mp4 mkv", "mix.mpd"), ("reverse", "mkv mp4", "mix.mpd")]
     for case, preset, page in variants:
-        for syntax in ("short", "long", "explicit"):
+        for syntax in (("native",) if args.packaging else ("short", "long", "explicit")):
             key = case + "-" + syntax
             dest = folder / key
             dest.mkdir()
             prefix = f"/{version}/{key}/"
             options = []
             for part in preset.split():
-                if part in ("res", "remux"):
+                if part.startswith("manual-"):
+                    options.extend(["-f", "b", "-x", "--audio-format", part.split("-")[1]])
+                elif part in ("res", "remux"):
                     options.extend(["-S", "res"] if part == "res" else ["--remux-video", "mkv"])
                 else:
                     options.extend(cases[part].split() if syntax == "explicit" else
-                                   ["-t" if syntax == "short" else "--preset-alias", part])
+                                   ["-t" if syntax in ("short", "native") else "--preset-alias", part])
             if case == "sleep":
                 options.extend(["--write-subs", "-f", "b"])
             if case == "paced":
@@ -159,7 +171,8 @@ def qualify(tool):
             requests = [(url[len(prefix):], stamp) for url, stamp in events if url.startswith(prefix)]
             record = dict(code=proc.returncode, selected=proc.stdout.strip(), requests=requests,
                           trace=[line for line in proc.stderr.splitlines() if any(s in line for s in
-                                 ("ERROR", "Sleeping", "Sort order", "Sort order given", "Formats sorted", "Remux", "ExtractAudio"))],
+                                 ("ERROR", "Sleeping", "Sort order", "Sort order given", "Formats sorted", "Remux", "ExtractAudio",
+                                  "ffmpeg command line"))],
                           output={f.name: inspect(f) for f in dest.glob("result.*") if f.suffix != ".vtt" and not proc.returncode})
             matrix[key] = record
             (folder / "matrix.json").write_text(json.dumps(matrix, indent=2))
@@ -168,7 +181,7 @@ def qualify(tool):
         def shape(entry):
             return (entry["selected"], [name for name, _ in entry["requests"]],
                     [(name, item["streams"], item["format"]) for name, item in entry["output"].items()])
-        for syntax in ("short", "long"):
+        for syntax in (() if args.packaging else ("short", "long")):
             if shape(matrix[case + "-" + syntax]) != shape(record):
                 raise ValueError(f"{version} {case} {syntax} differs from explicit expansion")
         print(version, case, record["selected"], requests, flush=True)

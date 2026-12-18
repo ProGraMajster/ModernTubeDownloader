@@ -15,6 +15,8 @@ namespace ModernTubeDownloader.Views;
 
 internal sealed partial class DownloadsView : UserControl
 {
+    internal Func<AdvancedDownloadOptionsForm, Form, Task<DialogResult>> ShowAdvancedOptions { get; set; } =
+        (dialog, owner) => dialog.ShowDialog(owner);
 #if DEBUG
     internal Func<Form, IDisposable?>? RegisterDetailsForAutomation { get; set; }
     internal Func<Form, IDisposable?>? RegisterAdvancedForAutomation { get; set; }
@@ -1171,7 +1173,7 @@ internal sealed partial class DownloadsView : UserControl
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif
-            if (await form.ShowDialog(owner) != DialogResult.OK) return;
+            if (await ShowAdvancedOptions(form, owner) != DialogResult.OK) return;
             currentSubtitles = form.Subtitles;
             currentSubtitleLevel = YtDlpConfigurationLevel.Job;
             currentSponsorBlock = form.SponsorBlock;
