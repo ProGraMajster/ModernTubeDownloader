@@ -85,20 +85,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_error(404)
         with lock:
             event = [self.path, round(time.monotonic(), 4)]
+            changed = name == "switch.mp4" and any(path == self.path for path, _ in events)
             events.append(event)
             with (root / "server.jsonl").open("a") as log:
                 print(json.dumps(event), file=log)
+        if name == "slow.mp4":
+            time.sleep(2)
+        body = files["combined.html" if changed else name]
         self.send_response(200)
         mime = {"mpd": "application/dash+xml", "m4a": "audio/mp4"}.get(name.split(".")[-1])
+        if changed:
+            mime = "text/html"
         self.send_header("Content-Type", mime or mimetypes.guess_type(name)[0] or "application/octet-stream")
-        self.send_header("Content-Length", str(len(files[name])))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if self.command == "GET":
-            self.wfile.write(files[name])
+            self.wfile.write(body)
             if name == "timing.html":
                 self.wfile.flush()
                 with lock, (root / "sent.jsonl").open("a") as log:
                     print(json.dumps([self.path, time.monotonic()]), file=log)
+        with lock, (root / "bytes.jsonl").open("a") as log:
+            print(json.dumps([self.path, self.command, len(body) if self.command == "GET" else 0]), file=log)
 
     do_HEAD = do_GET
 
@@ -192,6 +200,10 @@ origin = f"http://127.0.0.1:{server.server_port}"
 threading.Thread(target=server.serve_forever, daemon=True).start()
 (root / "originals.json").write_text(json.dumps({name: inspect(root / name) for name in files
                                                 if name.endswith((".mp4", ".mp3", ".webm", ".m4a"))}, indent=2))
+if args.serve:
+    files.update({"slow.mp4": files["clip.mp4"], "broken.mp4": files["clip.mp4"][:2048],
+                  "error.mp4": b"<html><title>Error</title></html>", "sound.mp4": files["aac.m4a"],
+                  "switch.mp4": files["clip.mp4"]})
 (root / "origin.txt").write_text(origin)
 if args.serve:
     deadline = time.monotonic() + 1800
