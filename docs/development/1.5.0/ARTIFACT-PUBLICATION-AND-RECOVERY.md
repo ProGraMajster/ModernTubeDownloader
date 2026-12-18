@@ -1,5 +1,7 @@
 # Artifact publication and recovery
 
+Windows 3N.2 applies the journal to the contextual Original quality even without a typed output template or archive. The private direct MP4 must pass local container and stream checks before completion. Extracting audio also verifies the retained working video. The public primary carries its own verified facts. [Direct-source qualification](STAGE-3N2-QUALIFICATION.md)
+
 Windows 3N.1 checks an existing journal before media work, including eligible schema 2 and 3 typed audio and container jobs with default naming. For a new plan the final private file stays open for shared reads during probe, naming and publication. Its verified packaging sets both the template extension and the primary artifact format. This distinction matters when yt-dlp returns an ADTS stream under a private `.m4a` name. The public suffix then becomes `.aac`.
 
 The job and session still own the durable plan. Replay keeps its exact path, size and digest even for historical ADTS with a committed `.m4a` path. A changed file of identical length fails verification. Completed primaries can supply the saved probe duration on replay. Old results without probe details retain the existing duration check. [Process termination and recovery](STAGE-3N1-QUALIFICATION.md)

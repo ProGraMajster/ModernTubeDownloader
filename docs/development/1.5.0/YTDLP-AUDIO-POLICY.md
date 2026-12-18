@@ -1,5 +1,7 @@
 # Windows typed audio extraction
 
+For the provisional **Original • resolution unknown** source, extraction keeps the working MP4 inside the private attempt so the app can verify video and audio locally before publication. Only the requested primary result is published. This can temporarily require space for both files. The AAC preset retains its ordered selector and manual M4A retains its container requirement. [Direct MP4 controls and verification](STAGE-3N2-QUALIFICATION.md)
+
 Audio extraction is an explicit opt-in in the shared Advanced Download Options form. The reviewed policy emits `--extract-audio`, `--audio-format` and optional `--audio-quality`. It supports the pinned parser's single target values. Conditional conversion mappings are future work.
 
 | Target | Expected FFmpeg route |
