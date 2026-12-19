@@ -39,6 +39,7 @@ internal sealed class Stage3PReplay(string home, string origin) : IProcessRunner
         Assert.Equal(ExpertSkipList.Report, args[args.IndexOf("--download-archive") + 1]);
         Assert.Contains("--force-write-archive", args);
         Assert.Contains("--simulate", args);
+        Assert.DoesNotContain(args, x => x.StartsWith("--sponsorblock-", StringComparison.Ordinal));
         Assert.Contains("--no-write-comments", args);
         Assert.DoesNotContain(args, x => x is "--write-comments" or "--extractor-args" or "--js-runtimes" or "--cookies");
         Assert.True(request.StopOnCaptureLimit);

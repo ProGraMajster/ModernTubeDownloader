@@ -51,6 +51,9 @@ internal sealed class Stage3OReplay(string home) : IProcessRunner
     public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
     {
         var args = request.Arguments.ToList();
+        Assert.DoesNotContain(args, x => x.StartsWith("--sponsorblock-", StringComparison.Ordinal));
+        if (File.Exists(Path.Combine(home, "sponsor-test")))
+            File.AppendAllLines(Path.Combine(home, "invocations.txt"), [args.Contains("--no-simulate") ? "download" : "analyze"]);
         var comments = args.Contains("--write-comments");
         if (!comments) Assert.DoesNotContain("--extractor-args", args);
         if (args.Contains("--flat-playlist") && !Sources.Contains(args[^1]))

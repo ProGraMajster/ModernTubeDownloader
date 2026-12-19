@@ -66,6 +66,8 @@ internal static class Stage3FProcessHost
             using var http = new HttpClient(new NoNetwork());
             using var services = Stage3OReplay.Exists(directory) ? new Stage3OReplay(directory).Open(profile, http)
                 : AppServices.Create(profile, http, deferWorkStart: true);
+            if (File.Exists(Path.Combine(directory, "sponsor-test")))
+                services.VODExecutor.SponsorApi = new(() => new Stage3QRecoveryTests.ChildHandler(directory));
             await services.Tools.Initialization.WaitAsync(token);
             var original = services.Queue.Find(request.Job) ?? throw new InvalidDataException("Fixture job is missing.");
             var before = original.Status;
