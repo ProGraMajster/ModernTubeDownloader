@@ -2325,7 +2325,7 @@
   "OutputOptions.AllThumbnails": "Zapisz dostępne miniatury (do 32 plików)",
   "OutputOptions.ThumbnailFormat": "Format miniatury (domyślnie JPEG)",
   "OutputOptions.ThumbnailFormatRequiresOutput": "Włącz zapisywanie miniatur przed wybraniem PNG lub WebP.",
-  "OutputOptions.Fields": "Pola szablonu (użyj %(pole)s)",
+  "OutputOptions.Fields": "Pola szablonu (użyj składni %(field)s)",
   "OutputOptions.Preview": "Przewidywana ścieżka względna. Istniejące nazwy mogą wymagać dodania numeru.",
   "OutputOptions.InvalidTemplate": "Użyj względnego szablonu z obsługiwanymi polami i końcówką .%(ext)s. Sprawdź wartość zastępczą i długość segmentu.",
   "OutputOptions.InvalidArtifact": "Nie można zweryfikować wymaganego wyniku. Pliki odzyskiwania zostały zachowane.",

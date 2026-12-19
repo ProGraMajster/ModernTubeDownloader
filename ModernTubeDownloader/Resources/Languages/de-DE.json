@@ -347,7 +347,7 @@
   "Batch.Error.Schema": "Ungültiges Schema der JSON-Zeile.",
   "Batch.Error.RecordSize": "Ein Datensatz überschreitet die sichere Größenbegrenzung.",
   "Batch.Examples": "Unterstützte Formate",
-  "Batch.Examples.Help": "JSON akzeptiert ein URL-Array, ein Objekt-Array, ein einzelnes Objekt mit url-Zeichenfolge oder ein Objekt mit urls-/items-Array. Andere Felder im umgebenden Objekt werden nicht unterstützt. TXT: eine URL pro Zeile. CSV: url,quality,container,start,end.",
+  "Batch.Examples.Help": "JSON akzeptiert ein URL-Array, ein Objekt-Array, ein einzelnes Objekt mit url-Zeichenfolge oder ein Objekt mit einem Array unter urls/items. Andere Felder im umgebenden Objekt werden nicht unterstützt. TXT: eine URL pro Zeile. CSV: url,quality,container,start,end.",
   "Batch.Error.JsonFormat": "Nicht unterstütztes JSON-Dateiformat. Unter „Unterstützte Formate“ finden Sie Beispiele für URL-Arrays, url-Objekte und urls/items.",
   "Storage.DiskFull": "Kein Speicherplatz. ModernTubeDownloader hat die Warteschlange pausiert, da keine Daten geschrieben werden können. Geben Sie Speicher frei und setzen Sie die Warteschlange fort.",
   "Storage.LowSpace": "Nicht genügend freier Speicher für den geschätzten Vorgang und die Reserve. Geben Sie Speicher frei oder ändern Sie Ausgabe-/temporären Ordner und setzen Sie die Warteschlange fort.",

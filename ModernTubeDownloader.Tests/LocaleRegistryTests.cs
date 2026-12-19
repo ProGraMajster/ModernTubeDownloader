@@ -90,6 +90,10 @@ public sealed class LocaleResourceTests
             Assert.Contains("%(name)s", raw["PostOptions.SponsorChapterName"]);
             Assert.Contains("%(field)s", raw["OutputOptions.Fields"]);
             Assert.Contains(".%(ext)s", raw["OutputOptions.InvalidTemplate"]);
+            Assert.Contains("--classic-ui", raw["Dashboard.HelpBody"]);
+            Assert.Contains("url,quality,container,start,end", raw["Batch.Examples.Help"]);
+            Assert.Contains("urls/items", raw["Batch.Examples.Help"]);
+            Assert.Contains("urls/items", raw["Batch.Error.JsonFormat"]);
         }
     }
 
