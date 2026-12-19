@@ -6,7 +6,7 @@ internal enum DownloadRecoveryPoint
     HistorySaved, ArchiveSaved, HttpPrefixSaved, HttpBeyondPrefix,
     MetadataWriteStarted, MetadataReady, MetadataCommitted, PlaylistMetadataRenamed, MetadataSidecarRenamed, PlaylistJoinStarted,
     PlaylistJoinVerified, ArtifactAdopted, WorkingAudioSourceSaved, WorkingAudioStarted, WorkingAudioVerified, PrimaryMediaRenamed,
-    ExpertArchivePreparing, ExpertArchivePublishing
+    ExpertArchivePreparing, ExpertArchivePublishing, IntervalEncodingStarted, SponsorChaptersStarted
 }
 
 // The integration host installs the observer in its own process. Production has no command-line or configuration switch.

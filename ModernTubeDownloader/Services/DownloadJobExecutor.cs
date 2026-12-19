@@ -41,7 +41,7 @@ public sealed class DownloadJobExecutor(
 
     internal static string? PublishedSponsorStatus(DownloadQueueItem item, DownloadArtifact primary) =>
         item.LocalSponsor is not null && primary.MediaProbe?.SponsorResult is
-            "SponsorServer.Marked" or "SponsorServer.Removed" or "SponsorServer.Empty" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable"
+            "SponsorServer.Marked" or "SponsorServer.Removed" or "SponsorServer.Empty" or "SponsorCut.Kept404" or "SponsorCut.KeptTimeout" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable"
             ? primary.MediaProbe.SponsorResult : null;
 
     internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
@@ -90,7 +90,7 @@ public sealed class DownloadJobExecutor(
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                 .Select(artifact => $"could not save {artifact.Kind}").ToList();
             var resultKey = PublishedSponsorStatus(item, primary);
-            if (resultKey is "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable") recoveredWarnings.Add(resultKey);
+            if (resultKey is "SponsorCut.Kept404" or "SponsorCut.KeptTimeout" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable") recoveredWarnings.Add(resultKey);
             var recoveredDuration = primary.MediaProbe?.DurationSeconds ??
                 await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);
             var recoveredArchive = await publisher.ReadCompletedArchiveReceiptAsync(item, cancellationToken).ConfigureAwait(false);
@@ -111,6 +111,14 @@ public sealed class DownloadJobExecutor(
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
         var savedMedia = optionSnapshot?.Media;
+        var approval = item.SponsorApproval;
+        async Task<SponsorServer> RecheckAsync()
+        {
+            if (approval is null || item.SponsorApproval != approval) throw new InvalidDataException("SponsorServer.Changed");
+            approval.Verify(item, savedMedia, settings.Current.LegacyArguments.Value);
+            return await new SponsorServers(paths).ResolveAsync(approval, cancellationToken).ConfigureAwait(false);
+        }
+        if (approval is not null) await RecheckAsync().ConfigureAwait(false);
         YtDlpJobOptions.ValidateKeepVideoJob(item, savedMedia, legacy.Value);
         YtDlpJobOptions.ValidateWorkingAudioJob(item, savedMedia, legacy.Value);
         var transfer = savedMedia?.Workflow?.Transfer;
@@ -148,13 +156,14 @@ public sealed class DownloadJobExecutor(
             ? new FormatSelection(null, null, "", null, false, false)
             : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
-        if ((item.ExpectedYoutubeMediaId ?? (typedOutput?.CommentOptions is not null || item.LocalSponsor is not null ? item.VideoId : null)) is { } expectedYoutubeId)
+        if ((item.ExpectedYoutubeMediaId ?? (typedOutput?.CommentOptions is not null || approval is not null ? item.VideoId : null)) is { } expectedYoutubeId)
         {
             preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             LocalVodSearch.RequireYoutubeIdentity(expectedYoutubeId, item.SourceUrl, preflightMetadata);
             MediaAvailabilityPolicy.EnsureDownloadable(preflightMetadata);
-            if ((typedOutput?.CommentOptions is not null || item.LocalSponsor is not null) && !LocalVideoComments.IsPublicVideo(preflightMetadata, expectedYoutubeId))
-                throw new InvalidDataException(item.LocalSponsor is null ? "CommentOptions.Scope" : "SponsorServer.Scope");
+            if ((typedOutput?.CommentOptions is not null || approval is not null) && !LocalVideoComments.IsPublicVideo(preflightMetadata, expectedYoutubeId))
+                throw new InvalidDataException(approval is null ? "CommentOptions.Scope" : "SponsorServer.Scope");
+            if (item.LocalSponsor?.Processor == SponsorProcessor.Isolated) SponsorSelection.RequireSource(preflightMetadata);
         }
         if (item.VerifyForPlaylistJoin)
         {
@@ -227,9 +236,9 @@ public sealed class DownloadJobExecutor(
             return;
         }
         using var localSource = item.LocalSponsor is null ? null : new SponsorSource(proposedSession, item);
-        if (item.LocalSponsor is { } choice)
+        if (item.LocalSponsor is not null)
         {
-            var profile = await new SponsorServers(paths).ResolveAsync(choice, cancellationToken).ConfigureAwait(false);
+            var profile = await RecheckAsync().ConfigureAwait(false);
             SponsorServer.CheckRoute(profile.Origin, network);
             await ffmpeg.RequireSponsorToolsAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -315,6 +324,9 @@ public sealed class DownloadJobExecutor(
                         Continue = false, HttpRetries = 0, FragmentRetries = 0, HttpChunkBytes = null
                     } }
                 };
+                if (item.LocalSponsor is not null)
+                    invocationIntent = invocationIntent with { Postprocess = new(DisableSponsorBlock: true) };
+                if (item.NativeSponsorCut is not null) await RecheckAsync().ConfigureAwait(false);
                 var request = new YtDlpMediaInvocation(invocationIntent, optionSnapshot!.MediaProvenance!.Value, mtdFormat,
                     transfer is not null ? workspace : null);
                 var progress = CreateDownloadProgress(update, status, "Downloading media");
@@ -501,20 +513,27 @@ public sealed class DownloadJobExecutor(
                     .ConfigureAwait(false);
                 preparedFile = await localSource!.RetainAsync(preparedFile, cancellationToken).ConfigureAwait(false);
                 using var input = File.OpenRead(preparedFile);
-                var server = await new SponsorServers(paths).ResolveAsync(grant, cancellationToken).ConfigureAwait(false);
+                var server = await RecheckAsync().ConfigureAwait(false);
                 SponsorInterval[] segments;
                 try
                 {
                     segments = await SponsorApi.ReadAsync(server, grant, item.VideoId, duration, network, cancellationToken).ConfigureAwait(false);
                     sponsorStatus = "SponsorServer.Empty";
                 }
-                catch (Exception error) when (grant.KeepFull && error.Message is "SponsorServer.Invalid" or "SponsorServer.Unavailable")
+                catch (Exception error) when (grant.KeepFull && error.Message is "SponsorServer.Invalid" or "SponsorServer.Unavailable" or "SponsorCut.Bad404" or "SponsorCut.Timeout")
                 {
                     segments = [];
-                    sponsorStatus = error.Message == "SponsorServer.Invalid" ? "SponsorServer.KeptInvalid" : "SponsorServer.KeptUnavailable";
+                    sponsorStatus = error.Message switch
+                    {
+                        "SponsorServer.Invalid" => "SponsorServer.KeptInvalid",
+                        "SponsorCut.Bad404" => "SponsorCut.Kept404",
+                        "SponsorCut.Timeout" => "SponsorCut.KeptTimeout",
+                        _ => "SponsorServer.KeptUnavailable"
+                    };
                     completionWarnings.Add(sponsorStatus);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                await RecheckAsync().ConfigureAwait(false);
                 if (segments.Length != 0)
                 {
                     storage?.Preflight(attemptDirectory, input.Length);
@@ -559,6 +578,7 @@ public sealed class DownloadJobExecutor(
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var verifyPackage = MediaPackaging.Applies(media);
+            if (approval is not null) await RecheckAsync().ConfigureAwait(false);
             var usesJournal = item.LocalSponsor is not null || directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
                 item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||

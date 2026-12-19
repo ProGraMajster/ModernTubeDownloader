@@ -89,6 +89,9 @@ public sealed class DownloadQueueItem
     internal YtDlpConfigurationLevel MediaProvenance { get; set; } = YtDlpConfigurationLevel.Job;
     [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     internal Services.SponsorGrant? LocalSponsor { get; set; }
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal Services.SponsorGrant? NativeSponsorCut { get; set; }
+    internal Services.SponsorGrant? SponsorApproval => LocalSponsor ?? NativeSponsorCut;
     public SponsorBlockOptions SponsorBlockOptions { get; set; } = new();
     public FormatSelection? SelectedFormats { get; set; }
     public double ProgressPercent { get; set; }

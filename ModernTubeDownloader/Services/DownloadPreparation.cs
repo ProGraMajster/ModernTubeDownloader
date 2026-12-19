@@ -24,7 +24,7 @@ internal static class DownloadPreparation
         {
             if (!hasExplicitMedia || quality == QualityPreset.Original) throw new ArgumentException("SponsorServer.Scope");
             effectiveMedia = localSponsor.Plan(metadata, container, range, subtitles, approved, effectiveMedia);
-            sponsorBlock = new();
+            if (localSponsor.Processor != SponsorProcessor.NativeKeyframes) sponsorBlock = new();
         }
         else localSponsor = null;
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
@@ -39,7 +39,12 @@ internal static class DownloadPreparation
         preset?.ApplyOutput(item);
         if (hasExplicitMedia) item.MediaIntent = effectiveMedia;
         if (hasExplicitMedia) item.MediaProvenance = YtDlpConfigurationLevel.Job;
-        if (localSponsor is not null) item.LocalSponsor = SponsorGrant.Create(item, localSponsor, approved!, title);
+        if (localSponsor is not null)
+        {
+            var grant = SponsorGrant.Create(item, localSponsor, approved!, title);
+            if (localSponsor.Processor == SponsorProcessor.NativeKeyframes) item.NativeSponsorCut = grant;
+            else item.LocalSponsor = grant;
+        }
         if (effectiveMedia?.WorkingAudio is not null)
         {
             item.LocalWorkingAudioApproved = allowLocalWorkingAudio && hasExplicitMedia;

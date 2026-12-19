@@ -78,13 +78,18 @@ internal sealed class SponsorApi
             }
             if (size > MaximumBytes) throw Invalid();
             limit.Token.ThrowIfCancellationRequested();
-            return Parse(buffer.AsMemory(0, size), id, categories, duration, response.StatusCode == HttpStatusCode.NotFound);
+            try { return Parse(buffer.AsMemory(0, size), id, categories, duration, response.StatusCode == HttpStatusCode.NotFound); }
+            catch (InvalidDataException) when (grant.Processor == SponsorProcessor.Isolated && response.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new InvalidDataException("SponsorCut.Bad404");
+            }
         }
-        catch (InvalidDataException) { throw Invalid(); }
+        catch (InvalidDataException e) when (e.Message != "SponsorCut.Bad404") { throw Invalid(); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
             token.ThrowIfCancellationRequested();
-            throw new IOException("SponsorServer.Unavailable");
+            throw new IOException(grant.Processor == SponsorProcessor.Isolated && limit.IsCancellationRequested
+                ? "SponsorCut.Timeout" : "SponsorServer.Unavailable");
         }
     }
 

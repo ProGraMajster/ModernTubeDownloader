@@ -64,6 +64,7 @@ public sealed partial class FfmpegService
                 cursor = segment.End;
             }
             if (duration > cursor) chapters.Add(new() { StartTime = cursor, EndTime = duration, Title = "Video" });
+            DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.SponsorChaptersStarted);
             result = await ApplyAdvancedAsync(source, workspace, new() { Chapters = chapters }, item,
                 new(EmbedChapters: true), token).ConfigureAwait(false);
         }

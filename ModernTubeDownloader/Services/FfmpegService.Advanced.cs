@@ -57,6 +57,7 @@ public sealed partial class FfmpegService
             "-format_whitelist", AllowedDemuxers, "-i", source, "-filter_complex", filters.ToString(), "-map", "[v]" };
         if (audio) args.AddRange(["-map", "[a]", "-c:a", "aac"]);
         args.AddRange(["-map_chapters", "-1", "-map_metadata", "-1", "-c:v", "libx264", "-preset", "veryfast"]);
+        DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.IntervalEncodingStarted);
         await ExecuteAdvancedAsync(lease, args, output, token).ConfigureAwait(false);
         var verified = await AdvancedProbeAsync(lease, output, token).ConfigureAwait(false);
         var actual = Time(verified.GetProperty("format"), "duration");
