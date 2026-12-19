@@ -15,7 +15,7 @@
       "context": "Single public YouTube VOD in local Windows Downloads through Classic or Modern Dashboard.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled replay, two HTTPS services and decoded FFmpeg output checks.",
-      "evidence": ["STAGE-3Q-REPORT.md", "STAGE-3Q-QUALIFICATION.md"],
+      "evidence": ["STAGE-3Q-REPORT.md", "STAGE-3Q-QUALIFICATION.md", "STAGE-3Q1-REPORT.md", "STAGE-3Q1-QUALIFICATION.md"],
       "limits": "Complete H.264 and AAC MP4 up to two hours. At most eight matching skip rows. No arbitrary paths, private or proxied services, remote callers, portable presets, Expert or raw endpoint arguments."
     },
     {
@@ -639,7 +639,7 @@
       "evidence": [
         "YTDLP-ADVANCED-POSTPROCESSING.md"
       ],
-      "limits": "Uses the existing approved SponsorBlock endpoint; no live service fixture."
+      "limits": "Native Mark requires MKV and excludes explicit source headers. Native Remove accuracy remains unverified. Controlled services only."
     },
     {
       "groups": "--playlist-items --playlist-random --max-downloads",
