@@ -36,6 +36,7 @@ public sealed class DownloadJobExecutor(
     private readonly LocalVideoComments comments = new((request, token) => readComments is not null && request.Options is null
         ? readComments(request.Source, token) : ytDlpRunner.ReadLocalCommentsAsync(request, token));
     private readonly WorkingAudioPreparation workingAudio = new(paths, ffmpeg, storage);
+    internal SponsorApi SponsorApi { get; set; } = new();
     internal PlaylistJoinService? PlaylistJoin { get; set; }
 
     internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
@@ -83,6 +84,10 @@ public sealed class DownloadJobExecutor(
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                 .Select(artifact => $"could not save {artifact.Kind}").ToList();
+            var resultKey = item.LocalSponsor is not null && primary.MediaProbe?.SponsorResult is
+                "SponsorServer.Marked" or "SponsorServer.Removed" or "SponsorServer.Empty" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable"
+                ? primary.MediaProbe.SponsorResult : null;
+            if (resultKey is "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable") recoveredWarnings.Add(resultKey);
             var recoveredDuration = primary.MediaProbe?.DurationSeconds ??
                 await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);
             var recoveredArchive = await publisher.ReadCompletedArchiveReceiptAsync(item, cancellationToken).ConfigureAwait(false);
@@ -90,7 +95,12 @@ public sealed class DownloadJobExecutor(
                 recoveredArchive.Identity, cancellationToken).ConfigureAwait(false);
             await RecordCompletionAsync(item, update, primary.Path!, recoveredDuration, item.RequestedRange ?? MediaTimeRange.Full,
                 recoveredWarnings, resumed, recoveredArchive,
-                await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false), replay: true).ConfigureAwait(false);
+                await publisher.IsPartialPublicationAsync(item, cancellationToken).ConfigureAwait(false), replay: true, sponsorStatus: resultKey).ConfigureAwait(false);
+            if (item.LocalSponsor is not null && !settings.Current.KeepTemporaryFilesAfterSuccessfulMerge)
+            {
+                var source = new SponsorSource(Path.Combine(settings.Current.TemporaryDirectory, "sessions", item.JobSessionId.ToString("N")), item);
+                await source.CleanRecoveredAsync().ConfigureAwait(false);
+            }
             return;
         }
         var rawMetadata = YtDlpMetadataReader.ExcludeComments(
@@ -134,13 +144,13 @@ public sealed class DownloadJobExecutor(
             ? new FormatSelection(null, null, "", null, false, false)
             : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
-        if ((item.ExpectedYoutubeMediaId ?? (typedOutput?.CommentOptions is not null ? item.VideoId : null)) is { } expectedYoutubeId)
+        if ((item.ExpectedYoutubeMediaId ?? (typedOutput?.CommentOptions is not null || item.LocalSponsor is not null ? item.VideoId : null)) is { } expectedYoutubeId)
         {
             preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
             LocalVodSearch.RequireYoutubeIdentity(expectedYoutubeId, item.SourceUrl, preflightMetadata);
             MediaAvailabilityPolicy.EnsureDownloadable(preflightMetadata);
-            if (typedOutput?.CommentOptions is not null && !LocalVideoComments.IsPublicVideo(preflightMetadata, expectedYoutubeId))
-                throw new InvalidDataException("CommentOptions.Scope");
+            if ((typedOutput?.CommentOptions is not null || item.LocalSponsor is not null) && !LocalVideoComments.IsPublicVideo(preflightMetadata, expectedYoutubeId))
+                throw new InvalidDataException(item.LocalSponsor is null ? "CommentOptions.Scope" : "SponsorServer.Scope");
         }
         if (item.VerifyForPlaylistJoin)
         {
@@ -212,6 +222,14 @@ public sealed class DownloadJobExecutor(
             }, true);
             return;
         }
+        using var localSource = item.LocalSponsor is null ? null : new SponsorSource(proposedSession, item);
+        if (item.LocalSponsor is { } choice)
+        {
+            var profile = await new SponsorServers(paths).ResolveAsync(choice, cancellationToken).ConfigureAwait(false);
+            SponsorServer.CheckRoute(profile.Origin, network);
+            await ffmpeg.RequireSponsorToolsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        string? sponsorStatus = null;
         using var transferSpace = storage?.OpenReservation();
         if (preflightMetadata is not null)
         {
@@ -296,7 +314,8 @@ public sealed class DownloadJobExecutor(
                 var request = new YtDlpMediaInvocation(invocationIntent, optionSnapshot!.MediaProvenance!.Value, mtdFormat,
                     transfer is not null ? workspace : null);
                 var progress = CreateDownloadProgress(update, status, "Downloading media");
-                var downloaded = verifiedSource is not null
+                var retained = localSource is null ? null : await localSource.FindAsync(cancellationToken).ConfigureAwait(false);
+                var downloaded = retained is not null ? new YtDlpDownloadedMedia(retained) : verifiedSource is not null
                     ? new YtDlpDownloadedMedia(await new VerifiedHttpTransfer(storage).DownloadAsync(verifiedSource,
                         Path.Combine(sessionRoot, $"origin-{formatHash}"), attemptDirectory, progress, cancellationToken).ConfigureAwait(false))
                     : await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace, progress,
@@ -465,6 +484,36 @@ public sealed class DownloadJobExecutor(
                 }
             }
 
+            if (item.LocalSponsor is { } grant)
+            {
+                update(row => { row.Status = DownloadStatus.Merging; row.StatusMessageKey = "Settings.SponsorBlock"; }, true);
+                var duration = await ffmpeg.VerifySponsorMediaAsync(preparedFile, preflightMetadata?.DurationSeconds, null, cancellationToken)
+                    .ConfigureAwait(false);
+                preparedFile = await localSource!.RetainAsync(preparedFile, cancellationToken).ConfigureAwait(false);
+                using var input = File.OpenRead(preparedFile);
+                var server = await new SponsorServers(paths).ResolveAsync(grant, cancellationToken).ConfigureAwait(false);
+                SponsorInterval[] segments;
+                try
+                {
+                    segments = await SponsorApi.ReadAsync(server, grant, item.VideoId, duration, network, cancellationToken).ConfigureAwait(false);
+                    sponsorStatus = "SponsorServer.Empty";
+                }
+                catch (Exception error) when (grant.KeepFull && error.Message is "SponsorServer.Invalid" or "SponsorServer.Unavailable")
+                {
+                    segments = [];
+                    sponsorStatus = error.Message == "SponsorServer.Invalid" ? "SponsorServer.KeptInvalid" : "SponsorServer.KeptUnavailable";
+                    completionWarnings.Add(sponsorStatus);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (segments.Length != 0)
+                {
+                    storage?.Preflight(attemptDirectory, input.Length);
+                    preparedFile = await ffmpeg.ApplySponsorAsync(preparedFile, attemptDirectory, item, duration, segments, cancellationToken)
+                        .ConfigureAwait(false);
+                    sponsorStatus = grant.Mode == SponsorBlockMode.Mark ? "SponsorServer.Marked" : "SponsorServer.Removed";
+                }
+            }
+
             IReadOnlyList<ArtifactInput> chapterFiles = [];
             if (media?.Postprocess is { } advanced)
             {
@@ -500,7 +549,7 @@ public sealed class DownloadJobExecutor(
             if (media?.Workflow?.Streams?.Multiple == true && preparedFile != sourceForName)
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var verifyPackage = MediaPackaging.Applies(media);
-            var usesJournal = directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
+            var usesJournal = item.LocalSponsor is not null || directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
                 item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
@@ -512,7 +561,7 @@ public sealed class DownloadJobExecutor(
                 if (typedOutput?.PreserveMtime == true)
                     File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(preparedAudio?.Original.Source ?? sourceForName));
                 // Keep the probed bytes stable through planning, hashing and publication.
-                using var packageLease = verifyPackage || directOriginal ? File.OpenRead(preparedFile) : null;
+                using var packageLease = verifyPackage || directOriginal || localSource is not null ? File.OpenRead(preparedFile) : null;
                 var finalProbe = await ffmpeg.TryProbeMediaAsync(preparedFile, cancellationToken, localArtifact: true).ConfigureAwait(false)
                     ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 if (!finalProbe.HasVideo && !finalProbe.HasAudio) throw new InvalidDataException("OutputOptions.InvalidArtifact");
@@ -525,14 +574,14 @@ public sealed class DownloadJobExecutor(
                              (media?.Audio is null ? !finalProbe.HasVideo || !finalProbe.HasAudio : finalProbe.HasVideo || !finalProbe.HasAudio))
                         throw new InvalidDataException(MediaPackaging.Invalid);
                 }
-                if (verifyPackage || directOriginal)
+                if (verifyPackage || directOriginal || localSource is not null)
                 {
                     if (verifyPackage) container = MediaPackaging.Resolve(preparedFile, media!, finalProbe, cancellationToken);
                     var packaging = container switch { "aac" => "ADTS", "m4a" => "M4A (MP4)", _ => container.ToUpperInvariant() };
                     facts = new(packaging, finalProbe.VideoCodec ?? "",
-                        string.Join(", ", finalProbe.AudioCodecs), finalProbe.DurationSeconds!.Value);
+                        string.Join(", ", finalProbe.AudioCodecs), finalProbe.DurationSeconds!.Value) { SponsorResult = sponsorStatus };
                 }
-                var namePolicy = typedOutput ?? (preparedAudio is null ? null : new YtDlpOutputIntent());
+                var namePolicy = typedOutput ?? (preparedAudio is null && localSource is null ? null : new YtDlpOutputIntent());
                 var name = namePolicy is null ? $"{baseName}.{container}" :
                     YtDlpOutputPolicy.Render(namePolicy, DownloadOutputArtifacts.Fields(preflightMetadata, item, finalProbe), container);
                 var commentResult = typedOutput?.Comments == true && item.PlaylistId is null && !partial
@@ -549,7 +598,7 @@ public sealed class DownloadJobExecutor(
                     storage?.Preflight(outputDirectory, checked(new FileInfo(source).Length + new FileInfo(preparedFile).Length));
                     inputs = [.. inputs, originalVideo];
                 }
-                artifacts = await publisher.PublishAsync(item, preparedAudio is null ? attemptDirectory : sessionRoot, outputDirectory,
+                artifacts = await publisher.PublishAsync(item, preparedAudio is null && localSource is null ? attemptDirectory : sessionRoot, outputDirectory,
                     name, [.. inputs, .. chapterFiles],
                     typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt, partial).ConfigureAwait(false);
                 finalPath = artifacts.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia).Path!;
@@ -633,7 +682,7 @@ public sealed class DownloadJobExecutor(
                 error => storage?.Report(error), metadataAlreadyOwned: usesJournal, rawMetadata).ConfigureAwait(false);
             completionWarnings.AddRange(postProcessing.Warnings);
 
-            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt, partial)
+            await RecordCompletionAsync(item, update, finalPath, finalDuration, requestedRange, completionWarnings, artifacts, archiveReceipt, partial, sponsorStatus: sponsorStatus)
                 .ConfigureAwait(false);
 
             if (!settings.Current.KeepTemporaryFilesAfterSuccessfulMerge && transfer?.KeepFragments != true && storage?.State.IsBlocked != true &&
@@ -641,6 +690,7 @@ public sealed class DownloadJobExecutor(
                     a.State == DownloadArtifactState.OptionalMissing) == true))
             {
                 TryDeleteAttemptDirectory(attemptDirectory);
+                if (localSource is not null) await localSource.CleanAsync().ConfigureAwait(false);
                 if (preparedAudio is not null) await workingAudio.CleanPublishedAsync(preparedAudio).ConfigureAwait(false);
             }
         }
@@ -659,7 +709,7 @@ public sealed class DownloadJobExecutor(
 
     private async Task RecordCompletionAsync(DownloadQueueItem item, Action<Action<DownloadQueueItem>, bool> update,
         string finalPath, double? finalDuration, MediaTimeRange requestedRange, List<string> completionWarnings,
-        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt, bool partial, bool replay = false)
+        DownloadArtifact[]? artifacts, DownloadArchiveReceipt? archiveReceipt, bool partial, bool replay = false, string? sponsorStatus = null)
     {
         if (!partial && item.PlaylistPublicationId is { } playlistId)
             await playlistPublications.PublishAsync(playlistId, CancellationToken.None).ConfigureAwait(false);
@@ -724,7 +774,7 @@ public sealed class DownloadJobExecutor(
             queueItem.StatusMessage = partial ? "Potentially incomplete: missing fragments were allowed" :
                 completionWarnings.Count == 0 ? "Completed" : $"Completed ({string.Join(", ", completionWarnings)})";
             queueItem.StatusMessageKey = partial ? "Transfer.PotentiallyIncomplete" : commentExportMissing ? "Comments.ExportFailed" :
-                completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings";
+                sponsorStatus ?? (completionWarnings.Count == 0 ? "Queue.Detail.Completed" : "Queue.Detail.CompletedWarnings");
             queueItem.HasPostProcessingWarnings = completionWarnings.Count != 0;
             queueItem.ProgressPercent = 100;
             queueItem.FinalFile = finalPath;
