@@ -60,7 +60,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     public AdvancedDownloadOptionsForm(LocalizationService text, AppSettings settings, VideoMetadata? metadata,
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
         PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null,
-        bool allowWorkingAudio = false, ToolManager? presetTools = null)
+        bool allowWorkingAudio = false, ToolManager? presetTools = null,
+        SponsorServers? sponsorServers = null, SponsorSelection? initialServer = null)
     {
         this.text = text;
         this.settings = settings;
@@ -137,7 +138,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         sponsorLabel.Text = text["Advanced.SponsorMode"];
         sponsorLabel.SetBounds(20, 556, 170, 22);
         sponsorMode = Combo(578, "AdvancedSponsorBlockMode");
-        sponsorMode.Items.Add(new LocalizedOption<SponsorBlockMode?>(null, text["Advanced.UseDefaults"]));
+        sponsorMode.Items.Add(new LocalizedOption<SponsorBlockMode?>(null,
+            text["Advanced.UseDefaults"] + " · " + text[$"SponsorBlockMode.{settings.SponsorBlockDefaults.Mode}"]));
         foreach (var mode in Enum.GetValues<SponsorBlockMode>())
             sponsorMode.Items.Add(new LocalizedOption<SponsorBlockMode?>((SponsorBlockMode?)mode, text[$"SponsorBlockMode.{mode}"]));
         var sponsorMatchesDefaults = initialSponsorBlock.Mode == settings.SponsorBlockDefaults.Mode &&
@@ -267,7 +269,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             picker.SelectedIndexChanged += (_, _) => RefreshMediaPreview();
         foreach (var field in new[] { postSelection, postRemove, postTags, postMappings, postReplacements, postSponsorTitle })
             field.TextChanged += (_, _) => RefreshMediaPreview();
-        postDisableSponsor.CheckedChanged += (_, _) => RefreshMediaPreview();
+        postDisableSponsor.CheckedChanged += (_, _) => { UpdateSponsorWarning(); RefreshMediaPreview(); };
         InitializeWorkflowControls(defaults.Workflow);
         var commentsTop = WorkflowControlsBottom + 8;
         workflowCategories.Add((commentsTop, "Comments.Title", false));
@@ -327,6 +329,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         AppUi.Secondary(cancel);
         accept.Click += (_, _) => Apply();
         cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+        if (sponsorServers is not null && metadata is not null && LocalVideoComments.IsPublicVideo(metadata, metadata.Id))
+            InitializeServers(sponsorServers, initialServer);
         InitializeCatalog();
         root.Controls.AddRange([catalogMode, categoryPicker, optionSearch, findOption, optionContext, changedOnly, resetEdit,
             scroll, feedback, accept, cancel]);
@@ -377,7 +381,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
-                control.Width = control is ComboBox ? Math.Min(290, inner) : inner;
+                control.Width = control is ComboBox && control != serverPicker ? Math.Min(290, inner) : inner;
         feedback.SetBounds(16, root.ClientSize.Height - 59, Math.Max(120, width - 270), 36);
         cancel.SetBounds(width - 244, root.ClientSize.Height - 60, 104, 40);
         accept.SetBounds(width - 132, root.ClientSize.Height - 60, 116, 40);
@@ -417,6 +421,18 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         sponsorBlock.ToYtDlpCategories();
         if (media?.Audio is not null && (subtitles.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
             throw new ArgumentException("MediaOptions.AudioConflict");
+        LocalSponsor = null;
+        if (sponsorBlock.Mode != SponsorBlockMode.Off && serverPicker?.SelectedItem is not SponsorServer &&
+            (profileAddress?.Text.Length > 0 || profileName?.Text.Length > 0)) throw new ArgumentException("SponsorServer.Changed");
+        if (serverPicker?.SelectedItem is SponsorServer server && sponsorBlock.Mode != SponsorBlockMode.Off)
+        {
+            if (settings.LegacyArguments.IsActive || profileAddress!.Text != server.Origin || profileName!.Text != server.Name)
+                throw new ArgumentException("SponsorServer.Changed");
+            var approved = new SponsorSelection(server, consent!.Checked, reencode!.Checked, keepFull!.Checked);
+            approved.Plan(outputMetadataPreview!, selectedContainer, MediaTimeRange.Full, subtitles, sponsorBlock, media);
+            LocalSponsor = approved;
+            return (subtitles, sponsorBlock);
+        }
         var issue = DownloadOptionCompatibilityValidator.Check(MediaTimeRange.Full, subtitles,
             sponsorBlock, selectedContainer);
         if (issue != DownloadOptionIssue.None)
@@ -447,7 +463,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("Comments.", StringComparison.Ordinal) || error.Message.StartsWith("CommentOptions.", StringComparison.Ordinal)
+                error.Message.StartsWith("SponsorServer.", StringComparison.Ordinal) || error.Message.StartsWith("Comments.", StringComparison.Ordinal) || error.Message.StartsWith("CommentOptions.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -505,7 +521,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         string? Value(TextBox field) => string.IsNullOrWhiteSpace(field.Text) ? null : field.Text.Trim();
         return YtDlpPostprocessPolicy.Freeze(new(metadata, MediaValue<bool>(postCover), MediaValue<bool>(postChapters),
             MediaValue<bool>(postSplit), Value(postSelection), Value(postRemove), MediaValue<bool>(postKeyframes),
-            Value(postTags), Value(postMappings), Value(postReplacements), postDisableSponsor.Checked, Value(postSponsorTitle)));
+            Value(postTags), Value(postMappings), Value(postReplacements), postDisableSponsor.Checked, postDisableSponsor.Checked ? null : Value(postSponsorTitle)));
     }
 
     internal static string CommentPreview(LocalizationService text, YtDlpOutputIntent output, VideoMetadata? metadata)
@@ -617,7 +633,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         if (sponsorWarning is null) return;
         var mode = (sponsorMode.SelectedItem as LocalizedOption<SponsorBlockMode?>)?.Value
             ?? settings.SponsorBlockDefaults.Mode;
-        sponsorWarning.Text = mode switch
+        if (postDisableSponsor?.Checked == true) mode = SponsorBlockMode.Off;
+        sponsorWarning.Text = serverPicker?.SelectedItem is SponsorServer ? text[$"SponsorBlockMode.{mode}"] : mode switch
         {
             SponsorBlockMode.Remove => text["SponsorBlock.RemoveExperimentalWarning"],
             SponsorBlockMode.Mark when selectedContainer != PreferredVideoContainer.Mkv => text["Advanced.MarkRequiresMkv"],

@@ -15,6 +15,7 @@ namespace ModernTubeDownloader.Views;
 
 internal sealed partial class DownloadsView : UserControl
 {
+    internal Func<Form, Form, Task<DialogResult>>? ShowDuplicateReview { get; set; }
     internal Func<AdvancedDownloadOptionsForm, Form, Task<DialogResult>> ShowAdvancedOptions { get; set; } =
         (dialog, owner) => dialog.ShowDialog(owner);
 #if DEBUG
@@ -114,6 +115,7 @@ internal sealed partial class DownloadsView : UserControl
     private string? presetBaselineQuality;
     private PreferredVideoContainer presetBaselineContainer;
     private bool explicitEnhancements;
+    private SponsorSelection? currentSponsorSelection;
     private SponsorBlockOptions currentSponsorBlock = new();
     private CancellationTokenSource? analyzeCancellation;
     private Guid? selectedItemId;
@@ -671,6 +673,7 @@ internal sealed partial class DownloadsView : UserControl
         currentSubtitles = services.Settings.Current.SubtitleDefaults.Copy();
         currentSubtitleLevel = YtDlpConfigurationLevel.Global;
         currentMedia = null;
+        currentSponsorSelection = null;
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
         SetPreviewState(PreviewState.Analyzing);
         if (search)
@@ -841,6 +844,7 @@ internal sealed partial class DownloadsView : UserControl
         currentSubtitles = services.Settings.Current.SubtitleDefaults.Copy();
         currentSubtitleLevel = YtDlpConfigurationLevel.Global;
         currentMedia = null;
+        currentSponsorSelection = null;
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
         quality.SelectedIndex = -1;
         quality.Items.Clear();
@@ -969,7 +973,7 @@ internal sealed partial class DownloadsView : UserControl
     {
         if (checkingHistoryDuplicates || disposed) return false;
         checkingHistoryDuplicates = true;
-        try { return await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, acceptText, lifetimeCancellation.Token) && !disposed; }
+        try { return await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, acceptText, lifetimeCancellation.Token, show: ShowDuplicateReview) && !disposed; }
         finally { checkingHistoryDuplicates = false; }
     }
 
@@ -986,7 +990,7 @@ internal sealed partial class DownloadsView : UserControl
                 feedback.Text = text[rangeError!];
                 return;
             }
-            if (services.Queue.ContainsPendingOrActive(analyzedMetadata.Id, selected.Value.Id, SelectedContainer(),
+            if (currentSponsorSelection is null && services.Queue.ContainsPendingOrActive(analyzedMetadata.Id, selected.Value.Id, SelectedContainer(),
                     requestedRange, currentSubtitles, currentSponsorBlock, currentMedia))
             {
                 feedback.Text = text["Downloads.AlreadyQueued"];
@@ -1000,7 +1004,7 @@ internal sealed partial class DownloadsView : UserControl
             }
             var item = DownloadPreparation.PrepareVideo(analyzedMetadata, selected.Value, selectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
-                currentMedia, explicitEnhancements, allowLocalWorkingAudio: true);
+                currentMedia, explicitEnhancements, allowLocalWorkingAudio: true, localSponsor: currentSponsorSelection);
             var approved = analyzedMetadata;
             if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text) ||
                 !ReferenceEquals(approved, analyzedMetadata)) return;
@@ -1009,6 +1013,8 @@ internal sealed partial class DownloadsView : UserControl
                 feedback.Text = text["Downloads.AlreadyQueued"];
                 return;
             }
+            if (currentSponsorSelection is { } granted)
+                currentSponsorSelection = granted with { Consent = false, Reencode = false, KeepFull = false };
             selectedItemId = item.Id;
             feedback.Text = text.Get("Downloads.Added", item.Title);
         }
@@ -1187,7 +1193,9 @@ internal sealed partial class DownloadsView : UserControl
                 currentSubtitles, currentSponsorBlock,
                 previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia,
                 services.Archives, allowWorkingAudio: previewState == PreviewState.Analyzed,
-                presetTools: previewState == PreviewState.Analyzed ? services.Tools : null);
+                presetTools: previewState == PreviewState.Analyzed ? services.Tools : null,
+                sponsorServers: previewState == PreviewState.Analyzed ? new SponsorServers(services.Paths) : null,
+                initialServer: currentSponsorSelection);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif
@@ -1195,10 +1203,13 @@ internal sealed partial class DownloadsView : UserControl
             currentSubtitles = form.Subtitles;
             currentSubtitleLevel = YtDlpConfigurationLevel.Job;
             currentSponsorBlock = form.SponsorBlock;
+            currentSponsorSelection = form.LocalSponsor;
             currentMedia = form.Media;
             explicitEnhancements = true;
             if (previewState == PreviewState.PlaylistAnalyzed) await ApplyPlaylistScopeAsync();
-            if (currentSponsorBlock.Mode == SponsorBlockMode.Remove)
+            if (currentSponsorSelection is { } choice)
+                feedback.Text = text[$"SponsorBlockMode.{currentSponsorBlock.Mode}"] + " · " + choice.Server.Origin;
+            else if (currentSponsorBlock.Mode == SponsorBlockMode.Remove)
                 feedback.Text = text["SponsorBlock.RemoveExperimentalWarning"];
         }
         catch (Exception ex)
@@ -1255,7 +1266,7 @@ internal sealed partial class DownloadsView : UserControl
         var selectedContainer = previewState == PreviewState.PlaylistAnalyzed
             ? playlistPreview.SelectedContainer : SelectedContainer();
         var issue = DownloadOptionCompatibilityValidator.Check(range, currentSubtitles,
-            currentSponsorBlock, selectedContainer);
+            currentSponsorSelection is null ? currentSponsorBlock : new(), selectedContainer);
         if (issue != DownloadOptionIssue.None)
             error = text[DownloadOptionCompatibilityValidator.MessageKey(issue)];
         return error.Length == 0;

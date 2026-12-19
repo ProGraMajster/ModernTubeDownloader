@@ -35,7 +35,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
         categories = anchors.Select((row, index) =>
         {
             var end = index + 1 == anchors.Length ? WorkflowControlsBottom : anchors[index + 1].Start;
-            return new CatalogCategory(row.Key, row.Basic, controls.Where(control => control.Top >= row.Start && control.Top < end)
+            return new CatalogCategory(row.Key, row.Basic, controls.Where(control => serverControls.Contains(control)
+                ? row.Key == "Settings.SponsorBlock" : control.Top >= row.Start && control.Top < end)
                 .OrderBy(control => control.Top).Select(control => new CatalogRow(control, control.Top - row.Start)).ToArray());
         }).Where(category => category.Rows.Length > 0).ToArray();
 
@@ -222,6 +223,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["OutputOptions.PlaylistMetafiles"] = "--write-playlist-metafiles --no-write-playlist-metafiles",
         ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters",
         ["Comments.Write"] = "--write-comments --get-comments --no-write-comments --no-get-comments",
+        ["SponsorServer.Title"] = "--sponsorblock-api",
         ["CommentOptions.Order"] = "--extractor-args youtube comment_sort",
         ["CommentOptions.Total"] = "--extractor-args youtube max_comments",
         ["CommentOptions.Replies"] = "--extractor-args youtube max_comments"

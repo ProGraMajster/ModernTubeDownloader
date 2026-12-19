@@ -6,7 +6,8 @@ namespace ModernTubeDownloader.Views;
 internal static class HistoryDuplicateDialog
 {
     internal static async Task<bool> ConfirmAsync(AppServices services, Form? owner, IEnumerable<string> sources, string acceptText,
-        CancellationToken token, Func<Form, IDisposable?>? registration = null)
+        CancellationToken token, Func<Form, IDisposable?>? registration = null,
+        Func<Form, Form, Task<DialogResult>>? show = null)
     {
         if (owner is null) return true;
         var inputs = sources.Take(HistoryDuplicateGuidance.MaximumSources + 1).ToArray();
@@ -24,6 +25,6 @@ internal static class HistoryDuplicateDialog
         using var form = AppMessageBox.Confirmation(text["History.Title"], string.Join(Environment.NewLine, message),
             acceptText, text["Common.Cancel"], "HistoryDuplicateReview");
         using var owned = registration?.Invoke(form);
-        return await form.ShowDialog(owner) == DialogResult.Yes && !token.IsCancellationRequested;
+        return await (show?.Invoke(form, owner) ?? form.ShowDialog(owner)) == DialogResult.Yes && !token.IsCancellationRequested;
     }
 }
