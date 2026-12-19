@@ -23,6 +23,9 @@ internal static class YtDlpJobOptions
         DownloadQueueItem? target = null)
     {
         target?.LocalSponsor?.Verify(target, media, legacy.Value);
+        if (target is not null)
+            DownloadOptionCompatibilityValidator.CheckNativeSponsor(
+                YtDlpPostprocessPolicy.ResolveSponsorBlock(media, target.SponsorBlockOptions), media, legacy.Value);
         var snapshot = YtDlpSubtitlePolicy.Capture(options, level, legacy.Revision, legacy.IsActive);
         if (YtDlpMediaPolicy.Freeze(media) is { } frozen)
         {

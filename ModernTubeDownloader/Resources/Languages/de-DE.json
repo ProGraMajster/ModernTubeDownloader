@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Mark als Kapitel",
   "SponsorBlockMode.Remove": "Segmente entfernen (experimentell)",
+  "Network.SponsorHeaders": "Der Standarddienst von SponsorBlock würde die Quellheader erhalten. Deaktivieren Sie ihn oder entfernen Sie die eigenen Header.",
   "SponsorBlock.RemoveExperimentalWarning": "Experimentell: Das Entfernen von Stream-Kopien kann zu kleinen Schnitt- oder Zeitstempelfehlern bei Joins führen.",
   "SponsorBlockMode.Off": "Ausgeschaltet",
   "SubtitleSource.Manual": "Beamter",

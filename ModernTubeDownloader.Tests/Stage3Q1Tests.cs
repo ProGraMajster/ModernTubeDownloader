@@ -39,6 +39,23 @@ public sealed class Stage3Q1Tests
     }
 
     [Fact, Trait("Fixture", "Stage3Q1")]
+    public void NativeProcessorCannotReceiveSourceHeaders()
+    {
+        foreach (var legacy in new[] { "--add-header X-Fixture:test", "--add-headers=X-Fixture:test",
+            "--referer https://example.invalid/", "--user-agent synthetic", "--xff default" })
+        {
+            var settings = new Settings.AppSettings { CustomYtDlpArguments = legacy };
+            var job = new DownloadQueueItem { VideoId = Id, SourceUrl = Url, SponsorBlockOptions = new() { Mode = SponsorBlockMode.Remove } };
+            var error = Assert.Throws<ArgumentException>(() => YtDlpJobOptions.Capture(job, settings.LegacyArguments));
+            Assert.Equal("Network.SponsorHeaders", error.Message);
+            Assert.False(DownloadFailureClassifier.Classify(error).Retryable);
+        }
+        var locale = new Localization.LocalizationService("en");
+        foreach (var code in locale.AvailableLanguages)
+            Assert.False(string.IsNullOrWhiteSpace(locale.GetResources(code)["Network.SponsorHeaders"]));
+    }
+
+    [Fact, Trait("Fixture", "Stage3Q1")]
     public async Task PrefixAndErrorPageAreDistinct()
     {
         Assert.All(new[] { Target, Peer }, id => Assert.Equal("5f6b", SponsorGrant.Hash(id)[..4].ToLowerInvariant()));
@@ -92,7 +109,19 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(Url, args[^1]);
             Assert.DoesNotContain("--sponsorblock-api", args);
             Assert.DoesNotContain("--proxy", args);
-            Calls.Enqueue((args.Contains("--no-simulate"), args.Contains("Accept-Language:pl-PL,fr-CA")));
+            var language = args.Contains("Accept-Language:pl-PL,fr-CA");
+            Calls.Enqueue((args.Contains("--no-simulate"), language));
+            if (args.Contains("--skip-download"))
+            {
+                // YouTube extraction is replayed from disk. Mirror the actual analyzer arguments
+                // to a separate local HTTP file to observe source headers on the wire.
+                var mirror = args.ToList();
+                mirror[^1] = origin + (language ? "/profile.mp4" : "/analysis.mp4");
+                mirror.InsertRange(0, ["--proxy", origin]);
+                var probe = await new AsyncProcessRunner(new NullAppLogger()).RunAsync(
+                    request with { Arguments = mirror, WorkingDirectory = home }, token);
+                Assert.True(probe.IsSuccess, probe.StandardErrorText);
+            }
             if (args.Contains("--sponsorblock-mark") || args.Contains("--sponsorblock-remove"))
                 args.InsertRange(0, ["--sponsorblock-api", origin]);
             args.InsertRange(0, ["--load-pages", "--proxy", origin]);
@@ -119,6 +148,7 @@ public sealed partial class ExperiencePresentationTests
         var token = limit.Token;
         var home = CreateFixture(Stage3JQualification.RequireEvidence(), mode.ToString() + start);
         var paths = await MakeProfileAsync(home, token);
+        var analyzer = new ConcurrentQueue<(bool Profile, bool Language, bool Source)>();
         var events = new ConcurrentQueue<(bool Service, bool Language, bool Browser, bool Source)>();
         var builder = WebApplication.CreateSlimBuilder([]);
         builder.Logging.ClearProviders();
@@ -128,9 +158,14 @@ public sealed partial class ExperiencePresentationTests
         {
             var req = context.Request;
             var service = req.Path == "/api/skipSegments/627c";
-            if (!service && req.Path != "/p021.mp4") { context.Response.StatusCode = 403; return; }
-            events.Enqueue((service, req.Headers.AcceptLanguage == "pl-PL,fr-CA", req.Headers.UserAgent.Count > 0,
-                req.Headers.ContainsKey("X-Fixture") || req.Headers.ContainsKey("Cookie") || req.Headers.ContainsKey("Authorization")));
+            var language = req.Headers.AcceptLanguage == "pl-PL,fr-CA";
+            var marker = req.Headers.ContainsKey("X-Fixture");
+            if (req.Path == "/profile.mp4" || req.Path == "/analysis.mp4")
+                analyzer.Enqueue((req.Path == "/profile.mp4", language, marker));
+            else if (service || req.Path == "/p021.mp4")
+                events.Enqueue((service, language, req.Headers.UserAgent.Count > 0,
+                    marker || req.Headers.ContainsKey("Cookie") || req.Headers.ContainsKey("Authorization")));
+            else { context.Response.StatusCode = 403; return; }
             if (service) await context.Response.WriteAsync(Stage3QServers.Body(start == 0 ? 4 : start));
             else
             {
@@ -149,7 +184,7 @@ public sealed partial class ExperiencePresentationTests
         {
             await app.Tools.Initialization.WaitAsync(token);
             app.Settings.Current.PreferredVideoContainer = mode == SponsorBlockMode.Mark ? PreferredVideoContainer.Mkv : PreferredVideoContainer.Mp4;
-            if (start == 0) app.Settings.Current.CustomYtDlpArguments = "--add-headers X-Fixture:synthetic";
+            if (start == 0 && mode == SponsorBlockMode.Off) app.Settings.Current.CustomYtDlpArguments = "--add-headers X-Fixture:synthetic";
             Submit(app, start == 14, mode, Url, start != 0);
             var job = Assert.Single(app.Queue.Snapshot());
             Assert.Null(job.LocalSponsor);
@@ -159,12 +194,25 @@ public sealed partial class ExperiencePresentationTests
             File.WriteAllText(Path.Combine(home, "observed.json"), JsonSerializer.Serialize(new
             {
                 result.FinalFile, result.StatusMessageKey, result.HasPostProcessingWarnings,
+                Analyzer = analyzer.Select(a => new { a.Profile, a.Language, a.Source }),
                 Calls = replay.Calls.Select(c => new { c.Download, c.Language }),
                 Requests = events.Select(e => new { e.Service, e.Language, e.Browser, e.Source })
             }));
-            Assert.NotEmpty(events);
+            Assert.NotEmpty(analyzer);
+            Assert.All(analyzer, a => Assert.Equal(a.Profile, a.Language));
+            Assert.Equal(mode == SponsorBlockMode.Off && start != 0, analyzer.Any(a => a.Language));
+            Assert.Equal(mode == SponsorBlockMode.Off && start == 0, analyzer.Any(a => a.Source));
+            Assert.Contains(events, e => !e.Service);
             Assert.Equal(mode == SponsorBlockMode.Off ? 0 : 1, events.Count(e => e.Service));
-            Assert.All(events, e => Assert.True(e.Language == (start != 0) && e.Browser && e.Source == (start == 0)));
+            Assert.All(events, e =>
+            {
+                Assert.True(e.Browser);
+                Assert.Equal(start != 0 && mode == SponsorBlockMode.Off, e.Language);
+                Assert.Equal(start == 0 && mode == SponsorBlockMode.Off, e.Source);
+            });
+            Assert.Equal(mode == SponsorBlockMode.Remove, result.HasPostProcessingWarnings);
+            if (mode == SponsorBlockMode.Remove) Assert.Equal("SponsorBlock.RemoveExperimentalWarning", result.StatusMessageKey);
+            Assert.Equal(mode == SponsorBlockMode.Mark ? ".mkv" : ".mp4", Path.GetExtension(result.FinalFile));
             Assert.Single(app.History.Snapshot());
         }
         finally { await app.ShutdownAsync(); }
@@ -282,6 +330,15 @@ public sealed partial class ExperiencePresentationTests
             Ui(host, () => Find<ComboBox>(root, "CommentOptions.Replies").SelectedIndex = Top.RepliesPerThread);
         }
         Click(host, root, "AdvancedOptionsApply");
+        if (language && !local && mode != SponsorBlockMode.Off)
+        {
+            Assert.False(modal.IsClosed);
+            Assert.Contains(Descendants(root).OfType<Label>(), label => label.Text == app.Localization["Network.SponsorHeaders"]);
+            Assert.Empty(app.Queue.Snapshot());
+            Show("--add-headers");
+            Ui(host, () => Find<TextBox>(root, "Network.Language").Text = "");
+            Click(host, root, "AdvancedOptionsApply");
+        }
         Pump(host, () => modal.IsClosed);
         Click(host, view, "AddToQueueButton");
         Pump(host, () => app.Queue.Snapshot().Count == 1);

@@ -110,6 +110,7 @@ public sealed class YtDlpDownloadService(YtDlpProcessRunner runner, SettingsServ
             "--no-simulate"
         ]);
         var legacy = legacyArguments ?? settings.Current.CustomYtDlpArguments;
+        DownloadOptionCompatibilityValidator.CheckNativeSponsor(sponsorBlock, media?.Intent, legacy);
         if (media is not null && Utilities.CommandLineArgumentTokenizer.UsesMediaOptions(legacy,
             media.Intent.Output is not null || media.Intent.Postprocess?.EmbedCover == true, media.Intent.Postprocess is not null,
             media.Intent.Workflow))

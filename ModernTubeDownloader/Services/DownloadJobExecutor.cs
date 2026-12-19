@@ -137,6 +137,7 @@ public sealed class DownloadJobExecutor(
         var sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, item.SponsorBlockOptions) ?? new();
         subtitleOptions.Validate();
         sponsorBlock.ToYtDlpCategories();
+        DownloadOptionCompatibilityValidator.CheckNativeSponsor(sponsorBlock, media, legacy.Value);
         DownloadOptionCompatibilityValidator.EnsureSupported(requestedRange, subtitleOptions,
             sponsorBlock, item.PreferredVideoContainer);
         YtDlpPostprocessPolicy.ValidateJob(media, requestedRange, subtitleOptions, sponsorBlock);
@@ -412,7 +413,13 @@ public sealed class DownloadJobExecutor(
             var baseName = Path.GetFileNameWithoutExtension(sourceForName);
 
             string preparedFile;
-            if (media is null && (!combinedDownload && selection.RequiresMerge || FfmpegService.RequiresRemux(selection, item.PreferredVideoContainer)))
+            // A combined format may already contain both tracks, so --merge-output-format alone
+            // cannot guarantee the MKV container selected for native chapter marking.
+            var markedRemux = sponsorBlock.Mode == SponsorBlockMode.Mark &&
+                item.PreferredVideoContainer == PreferredVideoContainer.Mkv &&
+                !Path.GetExtension(sourceForName).Equals(".mkv", StringComparison.OrdinalIgnoreCase);
+            if (markedRemux) container = "mkv";
+            if (markedRemux || media is null && (!combinedDownload && selection.RequiresMerge || FfmpegService.RequiresRemux(selection, item.PreferredVideoContainer)))
             {
                 storage?.ThrowIfBlocked();
                 var allocation = new[] { videoFile, audioFile }.Where(file => file is not null).Sum(file => new FileInfo(file!).Length);
@@ -430,10 +437,10 @@ public sealed class DownloadJobExecutor(
                 var partialFile = Path.Combine(attemptDirectory, $"final.partial.{container}");
                 var mergeProgress = CreateMergeProgress(update);
                 storage?.ThrowIfBlocked();
-                if (selection.RequiresMerge)
+                if (!markedRemux && selection.RequiresMerge)
                     await ffmpeg.MergeAsync(videoFile!, audioFile!, partialFile, RequestedDuration(item.DurationSeconds, requestedRange), mergeProgress, cancellationToken).ConfigureAwait(false);
                 else
-                    await ffmpeg.RemuxAsync(sourceForName, partialFile, RequestedDuration(item.DurationSeconds, requestedRange), mergeProgress, cancellationToken).ConfigureAwait(false);
+                    await ffmpeg.RemuxAsync(sourceForName, partialFile, RequestedDuration(item.DurationSeconds, requestedRange), mergeProgress, cancellationToken, markedRemux).ConfigureAwait(false);
                 preparedFile = partialFile;
             }
             else
@@ -765,6 +772,13 @@ public sealed class DownloadJobExecutor(
         {
             await archives.RecordAsync(archiveReceipt, CancellationToken.None).ConfigureAwait(false);
             DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArchiveSaved);
+        }
+
+        if (item.LocalSponsor is null && item.SponsorBlockOptions.Mode == SponsorBlockMode.Remove &&
+            YtDlpJobOptions.MediaForEditing(item)?.Postprocess?.DisableSponsorBlock != true)
+        {
+            sponsorStatus = "SponsorBlock.RemoveExperimentalWarning";
+            completionWarnings.Add("native SponsorBlock cut accuracy unverified");
         }
 
         // VOD and LIVE share History: terminal observers must see the saved output record.

@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "标记为章节",
   "SponsorBlockMode.Remove": "删除片段( 实验性)",
+  "Network.SponsorHeaders": "默认的 SponsorBlock 服务也会收到发给视频源的请求头。请关闭该服务或移除自定义请求头。",
   "SponsorBlock.RemoveExperimentalWarning": "实验性:流复制除去在加盟时会造成小剪切或时间戳错误.",
   "SponsorBlockMode.Off": "关",
   "SubtitleSource.Manual": "官方",

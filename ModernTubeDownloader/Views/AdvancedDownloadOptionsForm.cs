@@ -433,6 +433,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             LocalSponsor = approved;
             return (subtitles, sponsorBlock);
         }
+        DownloadOptionCompatibilityValidator.CheckNativeSponsor(sponsorBlock, media, settings.LegacyArguments.Value);
         var issue = DownloadOptionCompatibilityValidator.Check(MediaTimeRange.Full, subtitles,
             sponsorBlock, selectedContainer);
         if (issue != DownloadOptionIssue.None)

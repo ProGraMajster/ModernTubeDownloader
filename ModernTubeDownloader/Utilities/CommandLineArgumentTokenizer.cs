@@ -82,6 +82,13 @@ public static class CommandLineArgumentTokenizer
         return allow;
     }
 
+    internal static bool UsesSourceHeaders(string? commandLine)
+    {
+        var found = false;
+        Parse(commandLine, (option, _) => found |= option is "--add-headers" or "--user-agent" or "--referer" or "--xff");
+        return found;
+    }
+
     internal static bool UsesMatchFilters(string? commandLine)
     {
         var active = false;

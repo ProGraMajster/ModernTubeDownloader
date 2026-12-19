@@ -952,6 +952,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Oznacz jako rozdziały",
   "SponsorBlockMode.Remove": "Usuń segmenty (eksperymentalne)",
+  "Network.SponsorHeaders": "Domyślny SponsorBlock otrzymałby nagłówki źródła. Wyłącz go lub usuń własne nagłówki.",
   "SponsorBlock.RemoveExperimentalWarning": "Eksperymentalne: usuwanie bez ponownego kodowania może powodować drobne niedokładności cięcia lub czasu przy łączeniu.",
   "SponsorBlockMode.Off": "Wyłączony",
   "SubtitleSource.Manual": "Oficjalne",

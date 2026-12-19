@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "チャプターとしてマーク",
   "SponsorBlockMode.Remove": "セグメントを削除(実験)",
+  "Network.SponsorHeaders": "既定の SponsorBlock にも取得元用のヘッダーが送信されます。サービスを無効にするか、カスタムヘッダーを削除してください。",
   "SponsorBlock.RemoveExperimentalWarning": "実験的:ストリームコピー除去は、小さなカットやタイムスタンプエラーを結合時に引き起こすことができます。",
   "SponsorBlockMode.Off": "オフ",
   "SubtitleSource.Manual": "公式HP",

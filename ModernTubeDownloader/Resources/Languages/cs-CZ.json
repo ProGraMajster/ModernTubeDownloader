@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Označit jako kapitoly",
   "SponsorBlockMode.Remove": "Odstranit segmenty (experimentální)",
+  "Network.SponsorHeaders": "Výchozí služba SponsorBlock by obdržela hlavičky zdroje. Vypněte ji nebo odeberte vlastní hlavičky.",
   "SponsorBlock.RemoveExperimentalWarning": "Experimentální: odstranění raw-copy může způsobit drobné chyby střihu nebo časové razítko při připojení.",
   "SponsorBlockMode.Off": "Vypnout",
   "SubtitleSource.Manual": "Úřední",

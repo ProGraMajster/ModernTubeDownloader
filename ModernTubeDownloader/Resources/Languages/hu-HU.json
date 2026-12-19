@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Címkékként jelölve",
   "SponsorBlockMode.Remove": "A szegmensek eltávolítása (kísérleti)",
+  "Network.SponsorHeaders": "Az alapértelmezett SponsorBlock szolgáltatás megkapná a forrás fejléceit. Kapcsolja ki a szolgáltatást, vagy törölje az egyéni fejléceket.",
   "SponsorBlock.RemoveExperimentalWarning": "Kísérleti: a stream- copy eltávolítás kis vágási vagy időbélyegzői hibákat okozhat a csatlakozóknál.",
   "SponsorBlockMode.Off": "Ki",
   "SubtitleSource.Manual": "Hivatalos",

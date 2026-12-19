@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Marcar como capítulos",
   "SponsorBlockMode.Remove": "Quitar segmentos (experimental)",
+  "Network.SponsorHeaders": "El servicio predeterminado de SponsorBlock recibiría las cabeceras del origen. Desactívalo o quita las cabeceras personalizadas.",
   "SponsorBlock.RemoveExperimentalWarning": "Experimental: extracción de la copia de corriente puede causar pequeños errores de corte o timetamp en las uniones.",
   "SponsorBlockMode.Off": "Fuera.",
   "SubtitleSource.Manual": "Oficial",

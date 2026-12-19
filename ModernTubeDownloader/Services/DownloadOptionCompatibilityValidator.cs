@@ -4,6 +4,18 @@ namespace ModernTubeDownloader.Services;
 
 public static class DownloadOptionCompatibilityValidator
 {
+    // yt-dlp shares one request director between extraction, download and its native SponsorBlock processor.
+    // Keep source preferences intact. An isolated server requires its own explicit approval.
+    internal static void CheckNativeSponsor(SponsorBlockOptions? sponsor, Core.YtDlp.YtDlpMediaIntent? media, string? legacy)
+    {
+        if (sponsor is null or { Mode: SponsorBlockMode.Off }) return;
+        if (media?.Workflow?.Network?.AcceptLanguage is not null || Utilities.CommandLineArgumentTokenizer.UsesSourceHeaders(legacy))
+            throw new ArgumentException("Network.SponsorHeaders");
+        if (sponsor.Mode == SponsorBlockMode.Mark &&
+            (media?.Recode ?? media?.Remux ?? media?.Merge) is not (null or Core.YtDlp.YtDlpMediaContainer.Mkv))
+            throw new ArgumentException("Advanced.MarkRequiresMkv");
+    }
+
     public static DownloadOptionIssue Check(MediaTimeRange? range, SubtitleOptions? subtitles,
         SponsorBlockOptions? sponsorBlock, PreferredVideoContainer container)
         => DownloadOptionRules.Check(range, subtitles, sponsorBlock, container);

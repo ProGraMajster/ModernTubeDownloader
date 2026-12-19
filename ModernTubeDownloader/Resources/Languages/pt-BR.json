@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": " Marcar como capítulos",
   "SponsorBlockMode.Remove": " Remover segmentos (experimentais)",
+  "Network.SponsorHeaders": "O serviço padrão do SponsorBlock receberia os cabeçalhos da origem. Desative-o ou remova os cabeçalhos personalizados.",
   "SponsorBlock.RemoveExperimentalWarning": " Experimental: remoção de stream-copy pode causar pequenos erros de corte ou timestamp em junções.",
   "SponsorBlockMode.Off": " Desligado",
   "SubtitleSource.Manual": " Oficial",

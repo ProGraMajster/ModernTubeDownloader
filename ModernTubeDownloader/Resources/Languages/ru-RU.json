@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Марк как глава",
   "SponsorBlockMode.Remove": "Удалить сегменты (экспериментальные)",
+  "Network.SponsorHeaders": "Сервис SponsorBlock по умолчанию получит заголовки источника. Отключите его или уберите свои заголовки.",
   "SponsorBlock.RemoveExperimentalWarning": "Экспериментальный: удаление потоковой копии может вызвать небольшие ошибки разреза или метки времени при соединениях.",
   "SponsorBlockMode.Off": "Вперед.",
   "SubtitleSource.Manual": "Официальное",

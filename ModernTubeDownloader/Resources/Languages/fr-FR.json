@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": " Marquer en tant que chapitres",
   "SponsorBlockMode.Remove": " Supprimer les segments (expérimentaux)",
+  "Network.SponsorHeaders": "Le service SponsorBlock par défaut recevrait les en-têtes de la source. Désactivez-le ou retirez les en-têtes personnalisés.",
   "SponsorBlock.RemoveExperimentalWarning": "Expérimental : l'enlèvement de la copie de flux peut causer de petites coupures ou des erreurs d'horodatage lors des jointures.",
   "SponsorBlockMode.Off": " Arrêt",
   "SubtitleSource.Manual": " Fonctionnaires",

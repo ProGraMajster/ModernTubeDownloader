@@ -954,6 +954,7 @@
   "SubtitleFormat.Ass": "ASS",
   "SponsorBlockMode.Mark": "Markeren als hoofdstukken",
   "SponsorBlockMode.Remove": "Partitie verwijderen (experimenteel)",
+  "Network.SponsorHeaders": "De standaarddienst van SponsorBlock zou de bronheaders ontvangen. Schakel de dienst uit of verwijder de aangepaste headers.",
   "SponsorBlock.RemoveExperimentalWarning": " Experimenteel: stream-copy verwijdering kan leiden tot kleine cut of timestamp fouten bij joins.",
   "SponsorBlockMode.Off": " Uit",
   "SubtitleSource.Manual": " Ambtenaren",
