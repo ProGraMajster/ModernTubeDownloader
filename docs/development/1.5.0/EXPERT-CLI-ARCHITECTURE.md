@@ -1,5 +1,13 @@
 # Standalone Expert CLI
 
+## Create skip list
+
+Classic and Modern Dashboard expose this action inside the same command palette utility. The button and all three spellings of `--force-write-archive` open the same dialog. The selected reviewed runtime stays fixed for that dialog. Each **Simulate and add** action evaluates one public YouTube watch or short URL. Metadata requests can reach YouTube. Closing the dialog discards the ordered in-memory selection of up to 20 unique records.
+
+The service owns the simulation, private append target and two metadata projections. The window receives accepted lines and optional display titles. **Export selection** takes only indices into those values. An ordinary simulation still has no archive writer. The exported text can be used by yt-dlp or [imported separately](DOWNLOAD-ARCHIVE-ARCHITECTURE.md). [Stage 3P evidence](STAGE-3P-QUALIFICATION.md)
+
+## General utility
+
 The local desktop command palette opens the Expert CLI. It has an argument editor, reviewed runtime picker, supported-spelling search, explicit Run and Cancel, a redacted effective-argument preview, separate stdout and stderr, console search, exit code, elapsed time and explicit output export.
 
 The utility policy resolves exact spellings and aliases through the same pinned parser catalog as managed downloads. It accepts information commands and scoped simulations for one HTTP/HTTPS media URL. The local adapter selects an exact reviewed Windows binary via ToolManager, creates a per-run workspace and invokes the executable via argv with the existing process-tree owner. Results have an independent lifetime. They do not enter the queue, History, LIVE, archive or normal diagnostic logs.

@@ -16,11 +16,14 @@ Each shortcut is staged under a private Expert session, copied to a temporary fi
 
 **Review cleanup** lists verified entries by their receipt identifiers, logical bytes and state. **Clear Expert cache** confirms the reviewed set. The app verifies the profile and partition identities, the manifest, and each object's identity, link count, size and digest through a held handle. A changed, replaced, unknown or newly created file stays outside that consent. The review stays local and launches no tool. After an interrupted deletion, missing files appear as missing on a fresh review and surviving files require fresh confirmation. [Stage 3M qualification](STAGE-3M-QUALIFICATION.md)
 
+**Create skip list** uses the reviewed runtime to append to a fresh `mtd-skip.txt` under `expert-results`. Only one exact UTF-8 `youtube ID` record with LF or CRLF and no other data passes the 4 KiB check. Each run removes its own single-link report by verified handle and removes only an empty owned directory. Unexpected entries remain in place. The archive is independent of the 32 KiB console report.
+
+Check the rows to include and pick a new local `.txt` outside the profile. The app writes UTF-8 without a BOM and uses CRLF. A fresh same-directory stage is flushed, reopened exclusively, checked for identity, path, link count and exact bytes, then renamed by handle without replacement. An interrupted or untrusted stage has no automatic recovery action. [Stage 3P qualification](STAGE-3P-QUALIFICATION.md)
+
 | Other operation | Contract required |
 |---|---|
 | Full native `--load-info-json` execution | Resume or re-extract from a saved native job only under a separate reviewed input and network authorization contract. The local offline preview covers the read-only subset. |
 | Raw `--cache-dir`, raw `--rm-cache-dir` | The Expert UI owns directory choice and reviewed removal. Native recursive cache removal and arbitrary paths remain fenced. |
-| `--force-write-archive` | Keep archive writes on the queue's verified publication and completion path. |
 | `--write-pages`, `--dump-pages` | A scoped diagnostic capture/redaction contract for responses that may include private tokens, paths, and content. |
 | Opening portable shortcuts | Platform-specific association and launch checks remain separate from Windows artifact writing. |
 | Standalone native media download | A separate admission, media verification and publication contract. The normal queue remains the supported downloader. |

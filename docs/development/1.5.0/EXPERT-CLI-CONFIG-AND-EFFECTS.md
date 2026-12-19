@@ -4,6 +4,7 @@ The desktop utility accepts a separately selected UTF-8 `.conf` file. The editor
 
 | Input | Approved behavior |
 |---|---|
+| `--force-write-archive`, `--force-write-download-archive`, `--force-download-archive` | Search opens **Create skip list**. Direct commands, config entries and aliases cannot set these switches or select or disable an archive. Only **Simulate and add** runs the [private writer](STAGE-3P-REPORT.md). |
 | `--config-locations` | Read a named root `.conf` via the picker. Relative `.conf` includes stay in its directory tree and expand in place. Absolute paths, stdin, directory search, reparse points, parent traversal and duplicate/cyclic includes are rejected. |
 | `--alias` | Four nested resolutions at most. A unique `--mtd-…` name binds to one approved zero-argument flag, a fixed preset pair such as `'-t mp4'`, or a previously defined fixed alias. Variables, placeholders, forward definitions, redefinitions and cycles are rejected. |
 | `-t`, `--preset-alias` | Up to eight expansions in place and 48 tokens after expansion. Both reviewed builds accept mp3, aac, mp4, mkv and sleep. Each field identifies its source, override status and phase. A repeated sort remains ordered. [Stage 3N](STAGE-3N-REPORT.md) |

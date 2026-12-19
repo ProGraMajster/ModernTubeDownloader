@@ -7,8 +7,8 @@
   "byStatus": {
     "baseline-scoped": 32,
     "expert-local-integration": 15,
-    "expert-local-reviewed": 10,
-    "inventoried": 41,
+    "expert-local-reviewed": 11,
+    "inventoried": 40,
     "managed-partial": 43,
     "managed-real-representative": 33,
     "typed-integration": 43,
@@ -19,8 +19,8 @@
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
     "partial managed equivalent": 43,
-    "pending": 24,
-    "qualified scoped Expert": 8,
+    "pending": 23,
+    "qualified scoped Expert": 9,
     "scoped Expert integration": 15,
     "typed integration": 43,
     "typed route with representative effects": 33,
@@ -56,12 +56,13 @@
     "3L": 3,
     "3M": 2,
     "3N": 1,
-    "3O": 1
+    "3O": 1,
+    "3P": 1
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 24,
+  "pendingImplementation": 23,
   "pendingByRoute": {
-    "Local": 19,
+    "Local": 18,
     "Scoped": 3,
     "Typed": 2
   },
@@ -3339,20 +3340,23 @@
         "--force-download-archive"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Requires an archive; native execution can update it during simulation. Keep outside MTD success-only archive semantics.",
       "requiredTest": "L2 and S3 archive side effects",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3P",
+      "values": "A fixed native force-write switch in a private simulation. All three spellings find the same explicit action. Export selected verified lines to a new UTF-8 text file.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard, one public YouTube VOD per simulation.",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled replay and fresh-process skip controls.",
+      "evidence": [
+        "STAGE-3P-REPORT.md",
+        "STAGE-3P-QUALIFICATION.md"
+      ],
+      "limits": "20 unique entries per window. No arbitrary archive paths or raw switches, playlist traversal, authentication or automatic import. Only a separate verified download can grant publication provenance."
     },
     "--newline": {
       "spellings": [

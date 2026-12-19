@@ -8,6 +8,17 @@
   ],
   "implementation": [
     {
+      "groups": "--force-write-archive",
+      "status": "expert-local-reviewed",
+      "stage": "3P",
+      "values": "A fixed native force-write switch in a private simulation. All three spellings find the same explicit action. Export selected verified lines to a new UTF-8 text file.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard, one public YouTube VOD per simulation.",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled replay and fresh-process skip controls.",
+      "evidence": ["STAGE-3P-REPORT.md", "STAGE-3P-QUALIFICATION.md"],
+      "limits": "20 unique entries per window. No arbitrary archive paths or raw switches, playlist traversal, authentication or automatic import. Only a separate verified download can grant publication provenance."
+    },
+    {
       "groups": "--extractor-args",
       "status": "managed-partial",
       "stage": "3O",

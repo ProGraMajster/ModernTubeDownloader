@@ -1,5 +1,7 @@
 # Verified archive publication and recovery
 
+The [Stage 3P skip list](STAGE-3P-QUALIFICATION.md) is outside the publication journal. Its private simulation file and pre-rename export stage have no recovery receipt. After a process cut, reopening never resumes, promotes or imports them. Review orphaned files separately. Only an explicit import of completed text creates imported identities. A failed or cancelled variant leaves the imported identity unchanged.
+
 The executor resolves the extractor and media identity from the admitted metadata and holds a per-archive/per-media claim. A waiting sibling rechecks the archive after acquiring that claim. Other identities and archives stay independent. The existing artifact publisher journals the archive receipt alongside the required file hashes and destination paths before promotion.
 
 1. Verify and publish required artifacts using the Windows publication journal.
