@@ -64,8 +64,7 @@ internal sealed class SponsorApi
         {
             using var client = new HttpClient(create());
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.NotFound) return [];
-            if (response.StatusCode != HttpStatusCode.OK) throw new HttpRequestException();
+            if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NotFound)) throw new HttpRequestException();
             if (response.Content.Headers.ContentEncoding.Count > 0 || response.Content.Headers.ContentLength > MaximumBytes)
                 throw Invalid();
             await using var stream = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
@@ -79,7 +78,7 @@ internal sealed class SponsorApi
             }
             if (size > MaximumBytes) throw Invalid();
             limit.Token.ThrowIfCancellationRequested();
-            return Parse(buffer.AsMemory(0, size), id, categories, duration);
+            return Parse(buffer.AsMemory(0, size), id, categories, duration, response.StatusCode == HttpStatusCode.NotFound);
         }
         catch (InvalidDataException) { throw Invalid(); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
@@ -90,14 +89,18 @@ internal sealed class SponsorApi
     }
 
     private static InvalidDataException Invalid() => new("SponsorServer.Invalid");
-    internal static SponsorInterval[] Parse(ReadOnlyMemory<byte> data, string id, string[] categories, double duration)
+    internal static SponsorInterval[] Parse(ReadOnlyMemory<byte> data, string id, string[] categories, double duration, bool requireEmpty = false)
     {
+        if (data.Length > MaximumBytes || !double.IsFinite(duration) || duration <= 0) throw Invalid();
         try
         {
             using var json = JsonDocument.Parse(data, new() { AllowDuplicateProperties = false, MaxDepth = 10 });
             var root = json.RootElement;
-            if (root.GetArrayLength() > 64 || data.Length > MaximumBytes) throw Invalid();
             if (root.GetArrayLength() == 0) return [];
+            if (requireEmpty || root.GetArrayLength() > 64) throw Invalid();
+            var prefix = SponsorGrant.Hash(id)[..4];
+            var consistentBucket = true;
+            var videos = new HashSet<string>(StringComparer.Ordinal);
             var matches = new HashSet<SponsorInterval>();
             var found = false;
             var count = 0;
@@ -105,26 +108,34 @@ internal sealed class SponsorApi
             {
                 var video = record.GetProperty("videoID").GetString();
                 var segments = record.GetProperty("segments");
-                if (video is not { Length: 11 } || (count += segments.GetArrayLength()) > 128) throw Invalid();
-                if (video != id) continue;
-                if (found || segments.GetArrayLength() > 8) throw Invalid();
-                found = true;
+                if (video is not { Length: 11 } || video.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')) ||
+                    !videos.Add(video) || (count += segments.GetArrayLength()) > 128) throw Invalid();
+                var selected = video == id;
+                if (selected && segments.GetArrayLength() > 8) throw Invalid();
+                found |= selected;
+                // Older mirrors may include unrelated rows alongside a valid exact hit.
+                // Only a coherent prefix bucket can establish absence without that hit.
+                consistentBucket &= SponsorGrant.Hash(video).StartsWith(prefix, StringComparison.Ordinal);
                 foreach (var row in segments.EnumerateArray())
                 {
                     var category = row.GetProperty("category").GetString();
                     var pair = row.GetProperty("segment");
                     var reference = row.GetProperty("videoDuration").GetDouble();
-                    if (row.GetProperty("actionType").GetString() != "skip" || category is null || !categories.Contains(category) ||
-                        !double.IsFinite(reference) || reference <= 0 || Math.Abs(reference - duration) > .5 ||
-                        pair.GetArrayLength() != 2) throw Invalid();
+                    var action = row.GetProperty("actionType").GetString();
+                    if (string.IsNullOrWhiteSpace(category) || string.IsNullOrWhiteSpace(action) ||
+                        !double.IsFinite(reference) || reference <= 0 || pair.GetArrayLength() != 2) throw Invalid();
                     var start = pair[0].GetDouble();
                     var end = pair[1].GetDouble();
-                    if (!(start >= 0 && end <= duration && end - start >= .1)) throw Invalid();
+                    if (!double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end <= start) throw Invalid();
+                    if (!selected) continue;
+                    if (action != "skip" || !categories.Contains(category) || Math.Abs(reference - duration) > .5 ||
+                        end > duration || end - start < .1) throw Invalid();
                     matches.Add(new(start, end, category));
                 }
             }
+            if (!found) return consistentBucket ? [] : throw Invalid();
             var ordered = matches.OrderBy(x => x.Start).ToArray();
-            if (!found || ordered.Zip(ordered.Skip(1)).Any(pair => pair.First.End > pair.Second.Start) ||
+            if (ordered.Zip(ordered.Skip(1)).Any(pair => pair.First.End > pair.Second.Start) ||
                 duration - ordered.Sum(row => row.End - row.Start) < .1) throw Invalid();
             return ordered;
         }

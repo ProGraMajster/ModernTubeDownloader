@@ -39,6 +39,11 @@ public sealed class DownloadJobExecutor(
     internal SponsorApi SponsorApi { get; set; } = new();
     internal PlaylistJoinService? PlaylistJoin { get; set; }
 
+    internal static string? PublishedSponsorStatus(DownloadQueueItem item, DownloadArtifact primary) =>
+        item.LocalSponsor is not null && primary.MediaProbe?.SponsorResult is
+            "SponsorServer.Marked" or "SponsorServer.Removed" or "SponsorServer.Empty" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable"
+            ? primary.MediaProbe.SponsorResult : null;
+
     internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
     {
         if (item.Status != DownloadStatus.Completed || YtDlpJobOptions.Read(item, settings.Current.LegacyArguments)?.Media?.Output?.Comments != true)
@@ -84,9 +89,7 @@ public sealed class DownloadJobExecutor(
             var primary = resumed.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia);
             var recoveredWarnings = resumed.Where(artifact => artifact.State == DownloadArtifactState.OptionalMissing)
                 .Select(artifact => $"could not save {artifact.Kind}").ToList();
-            var resultKey = item.LocalSponsor is not null && primary.MediaProbe?.SponsorResult is
-                "SponsorServer.Marked" or "SponsorServer.Removed" or "SponsorServer.Empty" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable"
-                ? primary.MediaProbe.SponsorResult : null;
+            var resultKey = PublishedSponsorStatus(item, primary);
             if (resultKey is "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable") recoveredWarnings.Add(resultKey);
             var recoveredDuration = primary.MediaProbe?.DurationSeconds ??
                 await ffmpeg.TryProbeDurationAsync(primary.Path!).ConfigureAwait(false);

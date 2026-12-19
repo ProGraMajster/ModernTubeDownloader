@@ -63,7 +63,7 @@ internal sealed class Stage3QServers : IAsyncDisposable
                 switch (Fault)
                 {
                     case "redirect": context.Response.Redirect(B); return;
-                    case "404": context.Response.StatusCode = 404; return;
+                    case "404": context.Response.StatusCode = 404; await context.Response.WriteAsync("[]"); return;
                     case "delay": await Task.Delay(TimeSpan.FromSeconds(15), context.RequestAborted); return;
                     case "zip":
                         context.Response.Headers.ContentEncoding = "gzip";

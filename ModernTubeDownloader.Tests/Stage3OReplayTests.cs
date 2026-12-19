@@ -20,7 +20,7 @@ internal sealed class CommentReplayTheoryAttribute : TheoryAttribute
 }
 
 // Only the test assembly can supply these synthetic pages. The runner still acquires the reviewed executable.
-internal sealed class Stage3OReplay(string home) : IProcessRunner
+internal sealed class Stage3OReplay(string home, bool prefixFixture = false) : IProcessRunner
 {
     private readonly AsyncProcessRunner processes = new(new NullAppLogger());
     private string? attempt;
@@ -40,8 +40,19 @@ internal sealed class Stage3OReplay(string home) : IProcessRunner
     {
         Directory.CreateDirectory(Pages);
         foreach (var path in Directory.GetFiles(Environment.GetEnvironmentVariable("MTD_STAGE3O_PAGES")!, "*.dump"))
-            File.WriteAllText(Path.Combine(Pages, Path.GetFileName(path)),
-                File.ReadAllText(path).Replace("https://example.invalid/video.mp4", origin + "/p021.mp4"));
+        {
+            var name = Path.GetFileName(path);
+            var contents = File.ReadAllText(path).Replace("https://example.invalid/video.mp4", origin + "/p021.mp4");
+            if (prefixFixture)
+            {
+                // Both reviewed builds key the synthetic player response by the request body.
+                name = name.Replace(Id, Stage3Q1Tests.Target)
+                    .Replace("b5c60991fabd96b9bf1d90306a995415", "ce139c3862ca7f46463108ae6f86dd8b")
+                    .Replace("c87084311b4839b6e4caa6742c1d6f4d", "91fb58cc7712eeaa641b201262e08d59");
+                contents = contents.Replace(Id, Stage3Q1Tests.Target);
+            }
+            File.WriteAllText(Path.Combine(Pages, name), contents);
+        }
         File.WriteAllText(Path.Combine(home, "replay-origin.txt"), origin);
     }
 
@@ -68,7 +79,8 @@ internal sealed class Stage3OReplay(string home) : IProcessRunner
             })], [], TimeSpan.Zero);
         }
         var source = args[^1];
-        Assert.Contains(source, Sources);
+        if (prefixFixture) Assert.Equal(Url.Replace(Id, Stage3Q1Tests.Target), source);
+        else Assert.Contains(source, Sources);
         if (comments)
         {
             Assert.Equal(LocalVideoComments.CaptureLimit, request.CaptureCharactersPerStream);

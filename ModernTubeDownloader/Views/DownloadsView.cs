@@ -1661,7 +1661,7 @@ internal sealed partial class DownloadsView : UserControl
         BuildQueueMenu();
     }
 
-    private async Task RetryCommentExportAsync(Guid id)
+    internal async Task RetryCommentExportAsync(Guid id)
     {
         if (services.Queue.Find(id) is not { } item) return;
         try
@@ -1673,7 +1673,8 @@ internal sealed partial class DownloadsView : UserControl
             {
                 current.Artifacts = [.. results];
                 if (!stillMissing && current.StatusMessageKey == "Comments.ExportFailed")
-                    current.StatusMessageKey = "Comments.Exported";
+                    current.StatusMessageKey = DownloadJobExecutor.PublishedSponsorStatus(current,
+                        results.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia)) ?? "Comments.Exported";
             }, persist: true);
             if (!disposed) feedback.Text = text[stillMissing ? "Comments.ExportFailed" : "Comments.Exported"];
         }

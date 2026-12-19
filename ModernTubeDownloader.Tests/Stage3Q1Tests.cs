@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -40,15 +39,45 @@ public sealed class Stage3Q1Tests
     }
 
     [Fact, Trait("Fixture", "Stage3Q1")]
-    public async Task CharacterizePrefixAndErrorPage()
+    public async Task PrefixAndErrorPageAreDistinct()
     {
         Assert.All(new[] { Target, Peer }, id => Assert.Equal("5f6b", SponsorGrant.Hash(id)[..4].ToLowerInvariant()));
         var calls = new ConcurrentQueue<string>();
         Task<SponsorInterval[]> Read(HttpStatusCode code, string content) =>
             new SponsorApi(() => new Reply(code, content, calls)).ReadAsync(Server, Job().LocalSponsor!, Target, 24, null, default);
-        await Assert.ThrowsAsync<InvalidDataException>(() => Read(HttpStatusCode.OK, JsonSerializer.Serialize(new[] { Row(Peer) })));
-        Assert.Empty(await Read(HttpStatusCode.NotFound, "<html>gateway</html>"));
-        Assert.Equal(Enumerable.Repeat("/api/skipSegments/5f6b", 2), calls);
+        Assert.Empty(await Read(HttpStatusCode.OK, JsonSerializer.Serialize(new[] { Row(Peer) })));
+        Assert.Empty(await Read(HttpStatusCode.OK, "[]"));
+        Assert.Empty(await Read(HttpStatusCode.NotFound, " [] "));
+        foreach (var bad in new[] { "<html>gateway</html>", "", "{", JsonSerializer.Serialize(new[] { Row(Peer) }), new string(' ', SponsorApi.MaximumBytes) + "[]" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => Read(HttpStatusCode.NotFound, bad));
+        await Assert.ThrowsAsync<IOException>(() => Read(HttpStatusCode.BadGateway, "[]"));
+        Assert.Equal(Enumerable.Repeat("/api/skipSegments/5f6b", 9), calls);
+    }
+
+    [Fact, Trait("Fixture", "Stage3Q1")]
+    public void WholeBucketIsBoundedButOnlyTheMatchUsesSourceTiming()
+    {
+        SponsorInterval[] Parse(params object[] records) =>
+            SponsorApi.Parse(JsonSerializer.SerializeToUtf8Bytes(records), Target, ["sponsor"], 24);
+        var other = Row(Peer, 1, 900);
+        var own = Row(Target);
+        Assert.Empty(Parse(other));
+        Assert.Empty(Parse(Row(Peer, 128)));
+        Assert.Throws<InvalidDataException>(() => Parse(Row(Peer, 129)));
+        Assert.Equal(new SponsorInterval(4, 8, "sponsor"), Assert.Single(Parse(own, other)));
+        Assert.Equal(Parse(own), Parse(other, own));
+        Assert.Single(Parse(Row(Target, 8), Row(Peer, 120)));
+        Assert.Throws<InvalidDataException>(() => Parse(Row(Target, 9)));
+        object[] Bucket(int count) => [own, .. Enumerable.Range(1, count - 1).Select(i => Row($"x{i:D10}", 0))];
+        Assert.Single(Parse(Bucket(64)));
+        Assert.Throws<InvalidDataException>(() => Parse(Bucket(65)));
+        Assert.Throws<InvalidDataException>(() => Parse(own, other, own));
+        Assert.Throws<InvalidDataException>(() => Parse(Row(Target.ToUpperInvariant())));
+        Assert.Throws<InvalidDataException>(() => Parse(own, Row("bad!0000000")));
+        Assert.Throws<InvalidDataException>(() => Parse(own, new { videoID = Peer, segments = new[] { new { segment = 1 } } }));
+        Assert.Throws<InvalidDataException>(() => Parse(own, Row(Peer, 128)));
+        Assert.Throws<InvalidDataException>(() => Parse(other, Row(Id)));
+        Assert.Throws<InvalidDataException>(() => Parse(Row(Target, 1, 900)));
     }
 }
 
@@ -141,7 +170,80 @@ public sealed partial class ExperiencePresentationTests
         finally { await app.ShutdownAsync(); }
     }
 
-    private static void Submit(AppServices app, bool modern, SponsorBlockMode mode, string url, bool language)
+    [SponsorReplay, Trait("Fixture", "Stage3Q1Real")]
+    [InlineData(false, SponsorBlockMode.Mark)]
+    [InlineData(true, SponsorBlockMode.Mark)]
+    [InlineData(false, SponsorBlockMode.Remove)]
+    [InlineData(true, SponsorBlockMode.Remove)]
+    public async Task ForeignBucketPublishesOnceAndJsonRetryRetainsOutcome(bool modern, SponsorBlockMode mode)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
+        var token = limit.Token;
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), "prefix-" + mode + modern);
+        var paths = await MakeProfileAsync(home, token);
+        var source = Path.Combine(Environment.GetEnvironmentVariable("MTD_STAGE3Q_SOURCE")!, "p021.mp4");
+        var requests = new ConcurrentQueue<(string, string, string)>();
+        await using var server = await StartServer(new() { [21] = source }, requests, token);
+        var replay = new Stage3OReplay(home, prefixFixture: true) { BlockJsonWrite = true };
+        replay.Prepare(server.Urls.Single());
+        await new SponsorServers(paths).SaveAsync("A", Stage3QServers.A, null, token);
+        var calls = new ConcurrentQueue<string>();
+        var body = JsonSerializer.Serialize(new[] { Stage3Q1Tests.Row(Stage3Q1Tests.Peer, 1, 900) });
+        var api = new SponsorApi(() => new Stage3Q1Tests.Reply(HttpStatusCode.OK, body, calls));
+        Guid id;
+        using (var app = replay.Open(paths))
+        {
+            app.VODExecutor.SponsorApi = api;
+            try
+            {
+                await app.Tools.Initialization.WaitAsync(token);
+                app.Settings.Current.PreferredVideoContainer = PreferredVideoContainer.Mp4;
+                Submit(app, modern, mode, Url.Replace(Id, Stage3Q1Tests.Target), true, local: true);
+                var job = Assert.Single(app.Queue.Snapshot());
+                id = job.Id;
+                Assert.Equal(mode, job.LocalSponsor!.Mode);
+                Assert.False(job.LocalSponsor.KeepFull);
+                await Stage3OReplayTests.RunAsync(app, [id], token);
+                Assert.Equal("Comments.ExportFailed", app.Queue.Find(id)!.StatusMessageKey);
+            }
+            finally { await app.ShutdownAsync(); }
+        }
+        replay.RestoreWrites();
+        var transfers = requests.Count;
+        Assert.True(transfers > 0);
+        for (var pass = 0; pass < 3; pass++)
+        {
+            using var app = replay.Open(paths);
+            app.VODExecutor.SponsorApi = api;
+            try
+            {
+                await app.Tools.Initialization.WaitAsync(token);
+                if (pass == 0)
+                {
+                    using var host = ModernFormsTestHost.Create();
+                    var view = OpenLocalDownloads(app, modern, host);
+                    Task? retry = null;
+                    Ui(host, () => retry = view.RetryCommentExportAsync(id));
+                    WaitForTool(host, () => retry!.IsCompleted);
+                    await retry!;
+                }
+                if (pass == 0) await app.Queue.SaveAsync(token);
+                var item = app.Queue.Find(id)!;
+                Assert.Equal("SponsorServer.Empty", item.StatusMessageKey);
+                Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(item.FinalFile!));
+                Stage3OReplay.VerifyFile(Assert.Single(item.Artifacts!.Value, x => x.Kind == DownloadArtifactKind.Metadata).Path!, true);
+                Assert.Equal(id, Assert.Single(app.History.Snapshot()).QueueItemId);
+                Assert.Equal(id, Assert.Single(await app.Archives.SearchAsync("default", "", 20, token)).JobId);
+                Assert.Equal(["/api/skipSegments/5f6b"], calls);
+                Assert.Equal(transfers, requests.Count);
+                Assert.Single(replay.Calls, c => c.StartsWith("media "));
+                Assert.Equal(2, replay.Calls.Count(c => c.StartsWith("comments ")));
+            }
+            finally { await app.ShutdownAsync(); }
+        }
+    }
+
+    private static void Submit(AppServices app, bool modern, SponsorBlockMode mode, string url, bool language, bool local = false)
     {
         using var host = ModernFormsTestHost.Create();
         var view = OpenLocalDownloads(app, modern, host);
@@ -164,6 +266,21 @@ public sealed partial class ExperiencePresentationTests
         Ui(host, () => Find<TextBox>(root, "AdvancedSponsorBlockCategories").Text = "sponsor");
         if (language && mode == SponsorBlockMode.Mark)
             Ui(host, () => Find<TextBox>(root, "PostOptions.SponsorChapterName").Text = "Test %(category)s");
+        if (local)
+        {
+            Ui(host, () => Find<ComboBox>(root, "SponsorServer.Title").SelectedIndex = 1);
+            Ui(host, () => Find<CheckBox>(root, "SponsorServer.Consent").Checked = true);
+            if (mode == SponsorBlockMode.Remove)
+                Ui(host, () => Find<CheckBox>(root, "SponsorServer.Reencode").Checked = true);
+            Show("--download-archive");
+            Ui(host, () => Find<ComboBox>(root, "Archive.Mode").SelectedIndex = (int)DownloadArchiveMode.SkipExisting);
+            Show("--extractor-args");
+            Ui(host, () => Find<ComboBox>(root, "Comments.Write").SelectedIndex = 1);
+            Click(host, root, "CommentsEnableJson");
+            Ui(host, () => Find<TextBox>(root, "CommentOptions.Total").Text = "25");
+            Ui(host, () => Find<ComboBox>(root, "CommentOptions.Order").SelectedIndex = (int)Top.Order);
+            Ui(host, () => Find<ComboBox>(root, "CommentOptions.Replies").SelectedIndex = Top.RepliesPerThread);
+        }
         Click(host, root, "AdvancedOptionsApply");
         Pump(host, () => modal.IsClosed);
         Click(host, view, "AddToQueueButton");
