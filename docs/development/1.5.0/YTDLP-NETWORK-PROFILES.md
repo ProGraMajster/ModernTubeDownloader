@@ -19,7 +19,7 @@ The built-in `sleep` choice supplies 0.75 seconds between extraction requests, 1
 
 ## Windows 3Q SponsorBlock requests
 
-The endpoint is a local profile in `sponsor-servers.json`. Store up to 24 names (1–40 letters, digits, spaces, hyphens or underscores) and canonical HTTPS origins. The store read limit is 64 KiB. No credentials, literal IPs, IDNs, fragments, query, non-root paths or ports other than 443 are accepted. Saving replaces the revision. The approval screen shows the destination before any segment lookup.
+For a custom server, the endpoint is a local profile in `sponsor-servers.json`. Store up to 24 names (1–40 letters, digits, spaces, hyphens or underscores) and canonical HTTPS origins. The store read limit is 64 KiB. No credentials, literal IPs, IDNs, fragments, query, non-root paths or ports other than 443 are accepted. Saving replaces the revision. The approval screen shows the destination before any segment lookup.
 
 `SponsorServer.CheckRoute` checks the job at approval and again at execution. Explicit proxies, source binding, forced IP families and Generic extraction are incompatible. Inherit refuses a detected destination proxy or HTTPS_PROXY / ALL_PROXY. Explicit Direct is a deliberate user choice. The separate transport has no proxy support. It never silently converts a proxied job to Direct. Pacing, headers, source authentication and cookies are not forwarded to the service.
 
@@ -28,3 +28,9 @@ The endpoint is a local profile in `sponsor-servers.json`. Store up to 24 names 
 The 10-second budget includes connection, headers and body. Headers are capped at 16 KiB, decoded body at 256 KiB with one overflow detection byte, JSON depth at 10, records at 64, segments at 128 across the response and 8 for the matching ID before deduplication. No raw address, request or response is needed in diagnostic messages.
 
 [Windows 3Q.1](STAGE-3Q1-REPORT.md) distinguishes a coherent prefix miss from invalid data and validates a 404 body. The separate default yt-dlp processor shares the extractor's global HTTP headers. Explicit Accept-Language or legacy source headers conflict with native Mark and Remove. The editor keeps the settings intact for review. Off can still send source headers. A manually approved profile remains subject to all routing and consent checks above.
+
+## Windows 3Q.3 · The built-in service
+
+The default destination and processing method are separate choices. For a supported source language, set Accept-Language in Network, then choose MTD in SponsorBlock and approve the job. The source refresh and media requests retain the language. The separate SponsorApi handler has the same routing and response limits as a custom origin. No profile name or address entry is needed. Opening the form, switching choices, searching and cancelling do not contact the service.
+
+The native header conflict remains a hard stop, including resolved legacy headers, Referer, User-Agent and XFF. The isolated method does not accept a legacy argument string. An incompatible route must be reviewed explicitly. No automated change of proxy mode or credentials is made. The built-in destination is fixed in code. The local revocation generation contains no URL or editable profile. [Grant lifetime](YTDLP-JOB-SNAPSHOT-MIGRATION.md#schema-14--windows-3q3)

@@ -5400,15 +5400,16 @@
       "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-integration",
       "stage": "3B.3",
-      "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
+      "values": "Explicit native keyframe choice on eligible cuts. New native SponsorBlock forcing requires desktop consent. Accurate MTD removal uses a separate approved trim and concat pass.",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64, controlled SponsorBlock replay",
       "evidence": [
         "YTDLP-ADVANCED-POSTPROCESSING.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "STAGE-3B-QUALIFICATION.md",
+        "STAGE-3Q3-QUALIFICATION.md"
       ],
-      "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
+      "limits": "Forcing keyframes re-encodes before concat. Both native choices exceed the frame and boundary tolerances on the synthetic source."
     },
     "--no-force-keyframes-at-cuts": {
       "spellings": [
@@ -5423,15 +5424,16 @@
       "requiredTest": "F2 probe actual postprocess output",
       "status": "typed-integration",
       "stage": "3B.3",
-      "values": "Positive or negative native keyframe forcing for eligible cuts, explicit software re-encoding consent for managed MP4 removal",
+      "values": "Explicit native keyframe choice on eligible cuts. New native SponsorBlock forcing requires desktop consent. Accurate MTD removal uses a separate approved trim and concat pass.",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64, controlled SponsorBlock replay",
       "evidence": [
         "YTDLP-ADVANCED-POSTPROCESSING.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "STAGE-3B-QUALIFICATION.md",
+        "STAGE-3Q3-QUALIFICATION.md"
       ],
-      "limits": "Native segment quality and SponsorBlock endpoints need separate qualification."
+      "limits": "Forcing keyframes re-encodes before concat. Both native choices exceed the frame and boundary tolerances on the synthetic source."
     },
     "--use-postprocessor": {
       "spellings": [
@@ -5513,11 +5515,12 @@
       "values": "Explicit disable and literal title with category/name tokens",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64, controlled SponsorBlock replay",
       "evidence": [
-        "YTDLP-ADVANCED-POSTPROCESSING.md"
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3Q3-QUALIFICATION.md"
       ],
-      "limits": "Native Mark requires MKV and excludes explicit source headers. Native Remove accuracy remains unverified. Controlled services only."
+      "limits": "Native Mark requires MKV and excludes explicit source headers. Native Remove failed the independent media check. MTD marking uses the isolated MP4 route."
     },
     "--no-sponsorblock": {
       "spellings": [
@@ -5535,11 +5538,12 @@
       "values": "Explicit disable and literal title with category/name tokens",
       "context": "VOD",
       "platform": "Windows",
-      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64, controlled SponsorBlock replay",
       "evidence": [
-        "YTDLP-ADVANCED-POSTPROCESSING.md"
+        "YTDLP-ADVANCED-POSTPROCESSING.md",
+        "STAGE-3Q3-QUALIFICATION.md"
       ],
-      "limits": "Native Mark requires MKV and excludes explicit source headers. Native Remove accuracy remains unverified. Controlled services only."
+      "limits": "Native Mark requires MKV and excludes explicit source headers. Native Remove failed the independent media check. MTD marking uses the isolated MP4 route."
     },
     "--sponsorblock-api": {
       "spellings": [
@@ -5554,7 +5558,7 @@
       "requiredTest": "F3 template endpoint and privacy",
       "status": "managed-partial",
       "stage": "3Q",
-      "values": "One approved public HTTPS origin on port 443 per local profile revision. A separate bounded skip lookup drives verified chapter embedding or explicit re-encoding and removal.",
+      "values": "Choose the built-in HTTPS service or a public HTTPS profile on port 443. One approved isolated lookup drives verified MP4 chapters or accurate removal with explicit re-encoding consent.",
       "context": "Single public YouTube VOD in local Windows Downloads through Classic or Modern Dashboard.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled replay, two HTTPS services and decoded FFmpeg output checks.",
@@ -5562,7 +5566,9 @@
         "STAGE-3Q-REPORT.md",
         "STAGE-3Q-QUALIFICATION.md",
         "STAGE-3Q1-REPORT.md",
-        "STAGE-3Q1-QUALIFICATION.md"
+        "STAGE-3Q1-QUALIFICATION.md",
+        "STAGE-3Q3-REPORT.md",
+        "STAGE-3Q3-QUALIFICATION.md"
       ],
       "limits": "Complete H.264 and AAC MP4 up to two hours. At most eight matching skip rows. No arbitrary paths, private or proxied services, remote callers, portable presets, Expert or raw endpoint arguments."
     },
