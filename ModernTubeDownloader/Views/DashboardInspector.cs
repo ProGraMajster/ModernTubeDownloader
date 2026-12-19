@@ -133,7 +133,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         historyMode = false;
         fields.SingleLineValues = true; // Full values remain in each native tooltip.
         fields.InsetValues = true;
-        var editable = item.Status == DownloadStatus.Queued && item.PlaylistJoin is null && !item.VerifyForPlaylistJoin && !item.LocalWorkingAudioApproved;
+        var editable = item.Status == DownloadStatus.Queued && item.PlaylistJoin is null && !item.VerifyForPlaylistJoin && !item.LocalWorkingAudioApproved && item.SponsorApproval is null;
         var changed = queueId != item.Id || queued != editable;
         var payloadChanged = changed || !ReferenceEquals(shownPayload, item.MetadataContent);
         queueId = item.Id; queued = editable; options.Visible = item.PlaylistJoin is null;
@@ -313,6 +313,12 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         {
             if (!range.TryGetRange(metadata.DurationSeconds, false, out var requested, out var error)) { hint.Text = services.Localization[error!]; return; }
             var effectiveSponsor = ModernTubeDownloader.Core.YtDlp.YtDlpPostprocessPolicy.ResolveSponsorBlock(mediaIntent, sponsors);
+            if (effectiveSponsor?.Mode == SponsorBlockMode.Remove && mediaIntent?.Postprocess?.ForceKeyframes == true)
+            {
+                hint.Text = services.Localization["SponsorServer.ConsentRequired"];
+                return;
+            }
+            DownloadOptionCompatibilityValidator.CheckNativeSponsor(effectiveSponsor, mediaIntent, services.Settings.Current.LegacyArguments.Value);
             var issue = DownloadOptionCompatibilityValidator.Check(requested, subtitles, effectiveSponsor, c.Value);
             if (issue != DownloadOptionIssue.None) { hint.Text = services.Localization[DownloadOptionCompatibilityValidator.MessageKey(issue)]; return; }
             var formats = DownloadPreparation.SelectFormats(metadata, q.Value, c.Value, mediaIntent);
@@ -325,7 +331,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
                 : null;
             services.Queue.Update(id, item =>
             {
-                if (item.Status != DownloadStatus.Queued || item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved)
+                if (item.Status != DownloadStatus.Queued || item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved || item.SponsorApproval is not null)
                     throw new InvalidOperationException("Queue item options are fixed.");
                 item.QualityPresetId = q.Value.Id; item.PreferredVideoContainer = c.Value; item.SelectedFormats = formats;
                 item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = effectiveSponsor?.Copy() ?? new();

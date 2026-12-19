@@ -579,7 +579,7 @@ public sealed class DownloadJobExecutor(
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var verifyPackage = MediaPackaging.Applies(media);
             if (approval is not null) await RecheckAsync().ConfigureAwait(false);
-            var usesJournal = item.LocalSponsor is not null || directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
+            var usesJournal = approval is not null || directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
                 item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
@@ -628,6 +628,7 @@ public sealed class DownloadJobExecutor(
                     storage?.Preflight(outputDirectory, checked(new FileInfo(source).Length + new FileInfo(preparedFile).Length));
                     inputs = [.. inputs, originalVideo];
                 }
+                if (approval is not null) await RecheckAsync().ConfigureAwait(false);
                 artifacts = await publisher.PublishAsync(item, preparedAudio is null && localSource is null ? attemptDirectory : sessionRoot, outputDirectory,
                     name, [.. inputs, .. chapterFiles],
                     typedOutput?.PreserveMtime == true, settings.Current.ConflictBehavior, cancellationToken, archiveReceipt, partial).ConfigureAwait(false);

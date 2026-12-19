@@ -219,6 +219,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["PostOptions.EmbedMetadata"] = "--embed-metadata --no-embed-metadata", ["PostOptions.Split"] = "--split-chapters --no-split-chapters",
         ["Comments.Write"] = "--write-comments --get-comments --no-write-comments --no-get-comments",
         ["SponsorServer.Title"] = "--sponsorblock-api",
+        ["PostOptions.Keyframes"] = "--force-keyframes-at-cuts --no-force-keyframes-at-cuts",
+        ["SponsorCut.Method"] = "--sponsorblock-mark --sponsorblock-remove",
         ["CommentOptions.Order"] = "--extractor-args youtube comment_sort",
         ["CommentOptions.Total"] = "--extractor-args youtube max_comments",
         ["CommentOptions.Replies"] = "--extractor-args youtube max_comments"

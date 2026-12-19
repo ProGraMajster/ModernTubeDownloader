@@ -386,7 +386,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
-                control.Width = control is ComboBox && control != serverPicker ? Math.Min(290, inner) : inner;
+                control.Width = control is ComboBox && control != serverPicker && control != processor ? Math.Min(290, inner) : inner;
         // Recompute from the original category coordinates on each resize. Wrapped captions
         // move their editor and all subsequent rows together, including in the changes-only view.
         if (currentCategory is not null)
@@ -403,6 +403,12 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                     caption.Multiline = true;
                     caption.Height = Math.Max(20, WrappedHeight(caption, caption.Width));
                     extra += caption.Height - 20;
+                }
+                else if (control is Label note && (note == sponsorNotice || note == sponsorWarning))
+                {
+                    var baseline = note == sponsorWarning ? 42 : 210;
+                    note.Height = Math.Max(26, WrappedHeight(note, note.Width));
+                    extra += note.Height - baseline;
                 }
                 top = control.Bottom + 4;
             }
@@ -459,16 +465,31 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         LocalSponsor = null;
         if (sponsorBlock.Mode != SponsorBlockMode.Off && serverPicker?.SelectedItem is not SponsorServer &&
             (profileAddress?.Text.Length > 0 || profileName?.Text.Length > 0)) throw new ArgumentException("SponsorServer.Changed");
-        if (serverPicker?.SelectedItem is SponsorServer server && sponsorBlock.Mode != SponsorBlockMode.Off)
+        if (sponsorBlock.Mode != SponsorBlockMode.Off && (IsIsolated || NativeRecode) && sponsorStore is not null)
         {
-            if (settings.LegacyArguments.IsActive || profileAddress!.Text != server.Origin || profileName!.Text != server.Name)
+            if (settings.LegacyArguments.IsActive) throw new ArgumentException("SponsorCut.Legacy");
+            var server = serverPicker!.SelectedItem as SponsorServer;
+            if (server is not null && (profileAddress!.Text != server.Origin || profileName!.Text != server.Name))
                 throw new ArgumentException("SponsorServer.Changed");
-            var approved = new SponsorSelection(server, consent!.Checked, reencode!.Checked, keepFull!.Checked);
+            if (NativeRecode) DownloadOptionCompatibilityValidator.CheckNativeSponsor(sponsorBlock, media, "");
+            var approved = new SponsorSelection(server ?? new("SponsorBlock", SponsorServer.DefaultOrigin, Guid.NewGuid()),
+                consent!.Checked, reencode!.Checked, keepFull!.Checked,
+                server is not null ? null : IsIsolated ? SponsorProcessor.Isolated : SponsorProcessor.NativeKeyframes);
             approved.Plan(outputMetadataPreview!, selectedContainer, MediaTimeRange.Full, subtitles, sponsorBlock, media);
+            if (server is null)
+            {
+                try
+                {
+                    approved = approved with { Server = sponsorStore.DefaultAsync(true, false, CancellationToken.None).GetAwaiter().GetResult() };
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
+                { throw new ArgumentException("SponsorServer.Changed", ex); }
+            }
             LocalSponsor = approved;
             return (subtitles, sponsorBlock);
         }
         DownloadOptionCompatibilityValidator.CheckNativeSponsor(sponsorBlock, media, settings.LegacyArguments.Value);
+        if (NativeRecode) throw new ArgumentException("SponsorServer.Scope");
         var issue = DownloadOptionCompatibilityValidator.Check(MediaTimeRange.Full, subtitles,
             sponsorBlock, selectedContainer);
         if (issue != DownloadOptionIssue.None)
@@ -499,7 +520,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 error.Message.StartsWith("OutputOptions.", StringComparison.Ordinal) || error.Message.StartsWith("PostOptions.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Selection.", StringComparison.Ordinal) || error.Message.StartsWith("Archive.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Transfer.", StringComparison.Ordinal) || error.Message.StartsWith("Network.", StringComparison.Ordinal) ||
-                error.Message.StartsWith("SponsorServer.", StringComparison.Ordinal) || error.Message.StartsWith("Comments.", StringComparison.Ordinal) || error.Message.StartsWith("CommentOptions.", StringComparison.Ordinal)
+                error.Message.StartsWith("SponsorCut.", StringComparison.Ordinal) || error.Message.StartsWith("SponsorServer.", StringComparison.Ordinal) || error.Message.StartsWith("Comments.", StringComparison.Ordinal) || error.Message.StartsWith("CommentOptions.", StringComparison.Ordinal)
                 ? error.Message : "Settings.InvalidValue"];
         }
     }
@@ -667,10 +688,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     private void UpdateSponsorWarning()
     {
         if (sponsorWarning is null) return;
-        var mode = (sponsorMode.SelectedItem as LocalizedOption<SponsorBlockMode?>)?.Value
-            ?? settings.SponsorBlockDefaults.Mode;
-        if (postDisableSponsor?.Checked == true) mode = SponsorBlockMode.Off;
-        sponsorWarning.Text = serverPicker?.SelectedItem is SponsorServer ? text[$"SponsorBlockMode.{mode}"] : mode switch
+        var mode = CurrentMode;
+        sponsorWarning.Text = IsIsolated && mode != SponsorBlockMode.Off
+            ? text[mode == SponsorBlockMode.Mark ? "SponsorCut.Mark" : "SponsorCut.Exact"] + " · MP4" : mode switch
         {
             SponsorBlockMode.Remove => text["SponsorBlock.RemoveExperimentalWarning"],
             SponsorBlockMode.Mark when selectedContainer != PreferredVideoContainer.Mkv => text["Advanced.MarkRequiresMkv"],

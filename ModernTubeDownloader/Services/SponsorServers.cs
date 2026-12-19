@@ -135,8 +135,9 @@ internal sealed record SponsorSelection(SponsorServer Server, bool Consent, bool
 
     internal static void RequireSource(VideoMetadata metadata)
     {
-        if (metadata.DurationSeconds is not (> 0 and <= 7200) || metadata.Chapters.Count != 0 ||
-            !metadata.Formats.Any(Compatible)) throw new ArgumentException("SponsorCut.Input");
+        if (metadata.DurationSeconds is not (> 0 and <= 7200) || !metadata.Formats.Any(Compatible))
+            throw new ArgumentException("SponsorServer.Scope");
+        if (metadata.Chapters.Count != 0) throw new ArgumentException("SponsorCut.Input");
     }
 
     internal YtDlpMediaIntent Plan(VideoMetadata metadata, PreferredVideoContainer container, MediaTimeRange? range,
@@ -159,6 +160,9 @@ internal sealed record SponsorSelection(SponsorServer Server, bool Consent, bool
                 return media;
             }
             RequireSource(metadata);
+            if (media?.Postprocess?.ForceKeyframes is not null) throw new ArgumentException("PostOptions.KeyframeConflict");
+            if (media?.Mode is not (null or YtDlpFormatMode.Mtd) && (media.Mode != YtDlpFormatMode.Native || media.Format != Format))
+                throw new ArgumentException("SponsorCut.Input");
             if (container is not (PreferredVideoContainer.Auto or PreferredVideoContainer.Mp4))
                 throw new ArgumentException("SponsorCut.Container");
         }
@@ -182,7 +186,7 @@ internal sealed record SponsorSelection(SponsorServer Server, bool Consent, bool
     }
 }
 
-// The persisted native mode stays Off. A schema downgrade can never turn a local choice into a default-service request.
+// Isolated jobs persist native Off. NativeKeyframes authorizes an explicit upstream re-encode.
 internal sealed record SponsorGrant(Guid Revision, string OriginHash, SponsorBlockMode Mode, string Categories,
     string? Title, bool KeepFull, string Proof, SponsorProcessor? Processor = null)
 {

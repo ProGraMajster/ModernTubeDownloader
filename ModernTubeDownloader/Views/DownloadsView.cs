@@ -1008,6 +1008,11 @@ internal sealed partial class DownloadsView : UserControl
             var approved = analyzedMetadata;
             if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text) ||
                 !ReferenceEquals(approved, analyzedMetadata)) return;
+            if (item.SponsorApproval is { } approval)
+            {
+                await new SponsorServers(services.Paths).ResolveAsync(approval, lifetimeCancellation.Token);
+                if (disposed || !ReferenceEquals(approved, analyzedMetadata)) return;
+            }
             if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
             {
                 feedback.Text = text["Downloads.AlreadyQueued"];
@@ -1208,7 +1213,8 @@ internal sealed partial class DownloadsView : UserControl
             explicitEnhancements = true;
             if (previewState == PreviewState.PlaylistAnalyzed) await ApplyPlaylistScopeAsync();
             if (currentSponsorSelection is { } choice)
-                feedback.Text = text[$"SponsorBlockMode.{currentSponsorBlock.Mode}"] + " · " + choice.Server.Origin;
+                feedback.Text = choice.Processor == SponsorProcessor.NativeKeyframes ? text["SponsorBlock.RemoveExperimentalWarning"] :
+                    text[currentSponsorBlock.Mode == SponsorBlockMode.Mark ? "SponsorCut.Mark" : "SponsorCut.Exact"] + " · MP4 · " + choice.Server.Origin;
             else if (currentSponsorBlock.Mode == SponsorBlockMode.Remove)
                 feedback.Text = text["SponsorBlock.RemoveExperimentalWarning"];
         }
@@ -1266,7 +1272,7 @@ internal sealed partial class DownloadsView : UserControl
         var selectedContainer = previewState == PreviewState.PlaylistAnalyzed
             ? playlistPreview.SelectedContainer : SelectedContainer();
         var issue = DownloadOptionCompatibilityValidator.Check(range, currentSubtitles,
-            currentSponsorSelection is null ? currentSponsorBlock : new(), selectedContainer);
+            currentSponsorSelection is null or { Processor: SponsorProcessor.NativeKeyframes } ? currentSponsorBlock : new(), selectedContainer);
         if (issue != DownloadOptionIssue.None)
             error = text[DownloadOptionCompatibilityValidator.MessageKey(issue)];
         return error.Length == 0;
