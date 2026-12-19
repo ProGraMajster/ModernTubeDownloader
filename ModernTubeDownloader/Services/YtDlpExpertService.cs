@@ -7,7 +7,7 @@ using System.Text;
 namespace ModernTubeDownloader.Services;
 
 internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null, IProcessRunner? skipListRunner = null)
 {
     private readonly AsyncProcessRunner processes = new(new NullAppLogger());
     internal ExpertCache Cache { get; } = new(paths);

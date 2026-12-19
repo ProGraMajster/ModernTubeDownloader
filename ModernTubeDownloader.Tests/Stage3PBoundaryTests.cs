@@ -15,9 +15,11 @@ public sealed partial class WorkflowIntegrationTests
     [InlineData("--download-archive external.txt")]
     [InlineData("--no-download-archive")]
     [Trait("Fixture", "Stage3P")]
-    public async Task ArchiveOverridesAreAcceptedOnlyByLegacyTokenizer(string option)
+    [InlineData("--force-write-down")]
+    [InlineData("--download-archive=external.txt")]
+    public async Task ArchiveOverridesCannotEscapeThroughRawOptionsOrConfig(string option)
     {
-        Assert.NotEmpty(CommandLineArgumentTokenizer.ParseSafeYtDlpArguments(option));
+        Assert.Throws<CustomArgumentException>(() => CommandLineArgumentTokenizer.ParseSafeYtDlpArguments(option));
         const string command = "--simulate -- https://www.youtube.com/watch?v=mtd3o000001";
         Assert.Throws<ArgumentException>(() => YtDlpExpertService.Prepare(option + " " + command));
         Directory.CreateDirectory(root);
