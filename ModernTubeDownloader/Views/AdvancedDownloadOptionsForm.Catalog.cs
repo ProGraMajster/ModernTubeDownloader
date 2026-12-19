@@ -103,13 +103,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
         focusedEditor = null;
         resetEdit.Enabled = false;
         content.Controls.Clear();
-        var top = 12;
         foreach (var row in category.Rows.Where(row => (!basic || IsBasicRow(category, row)) && (!changed || IsChanged(row))))
-        {
-            row.Control.Top = changed ? top : row.Top + 12 - (basic && category.Key == "MediaOptions.Title" && row.Top >= 532 ? 372 : 0);
-            top = row.Control.Bottom + 4;
             content.Controls.Add(row.Control);
-        }
         optionContext.Text = content.Controls.Count == 0 ? text["Advanced.NoChanges"] : text[category.Key];
         if (scroll.Parent is not null)
         {

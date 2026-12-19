@@ -316,6 +316,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         scroll.Controls.Add(content);
 
         feedback = AppUi.Muted();
+        feedback.Multiline = true;
         optionSearch = new AppThemeTextBox { Placeholder = text["Advanced.FindOption"], AccessibleAutomationId = "AdvancedOptionSearch" };
         findOption = new Button { Text = text["Advanced.FindNext"], AccessibleAutomationId = "AdvancedOptionFind" };
         AppUi.Input(optionSearch);
@@ -336,6 +337,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             scroll, feedback, accept, cancel]);
         Controls.Add(root);
         root.SizeChanged += (_, _) => LayoutControls();
+        feedback.TextChanged += (_, _) => LayoutControls();
         LayoutControls();
 
         string OptionLabel(bool value) => text[value ? "Preset.Enabled" : "Preset.Disabled"];
@@ -369,12 +371,15 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         var width = Math.Max(540, root.ClientSize.Width);
         catalogMode.SetBounds(16, 8, 174, 36);
         categoryPicker.SetBounds(204, 8, width - 220, 36);
-        optionSearch.SetBounds(16, 52, Math.Max(250, width - 162), 34);
-        findOption.SetBounds(width - 136, 52, 120, 34);
+        var findWidth = Math.Clamp(ButtonWidth(findOption), 120, width - 292);
+        optionSearch.SetBounds(16, 52, width - findWidth - 42, 34);
+        findOption.SetBounds(width - findWidth - 16, 52, findWidth, 34);
         optionContext.SetBounds(16, 133, width - 32, 25);
         changedOnly.SetBounds(16, 91, width - 156, 36);
         resetEdit.SetBounds(width - 131, 92, 115, 34);
-        scroll.SetBounds(0, 160, width, Math.Max(220, root.ClientSize.Height - 234));
+        var footer = root.ClientSize.Height - 60;
+        var messageHeight = string.IsNullOrEmpty(feedback.Text) ? 0 : WrappedHeight(feedback, width - 32) + 8;
+        scroll.SetBounds(0, 160, width, Math.Max(80, footer - 174 - messageHeight));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
             Math.Max(500, scroll.ClientSize.Width - 36),
             content.Controls.Cast<Control>().Select(control => control.Bottom + 18).DefaultIfEmpty(100).Max());
@@ -382,9 +387,39 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
                 control.Width = control is ComboBox && control != serverPicker ? Math.Min(290, inner) : inner;
-        feedback.SetBounds(16, root.ClientSize.Height - 59, Math.Max(120, width - 270), 36);
-        cancel.SetBounds(width - 244, root.ClientSize.Height - 60, 104, 40);
-        accept.SetBounds(width - 132, root.ClientSize.Height - 60, 116, 40);
+        // Recompute from the original category coordinates on each resize. Wrapped captions
+        // move their editor and all subsequent rows together, including in the changes-only view.
+        if (currentCategory is not null)
+        {
+            var extra = 0;
+            var top = 12;
+            foreach (var row in currentCategory.Rows.Where(row => row.Control.Parent == content))
+            {
+                var control = row.Control;
+                var compact = currentBasic && currentCategory.Key == "MediaOptions.Title" && row.Top >= 532;
+                control.Top = showingChanges ? top : row.Top + 12 + extra - (compact ? 372 : 0);
+                if (control is Label caption && catalogFields.ContainsKey(caption))
+                {
+                    caption.Multiline = true;
+                    caption.Height = Math.Max(20, WrappedHeight(caption, caption.Width));
+                    extra += caption.Height - 20;
+                }
+                top = control.Bottom + 4;
+            }
+            content.Height = content.Controls.Cast<Control>().Select(control => control.Bottom + 18).DefaultIfEmpty(100).Max();
+        }
+        feedback.SetBounds(16, footer - messageHeight, width - 32, messageHeight);
+        var applyWidth = Math.Max(116, ButtonWidth(accept));
+        var cancelWidth = Math.Max(104, ButtonWidth(cancel));
+        cancel.SetBounds(width - 24 - applyWidth - cancelWidth, footer, cancelWidth, 40);
+        accept.SetBounds(width - 16 - applyWidth, footer, applyWidth, 40);
+
+        static int WrappedHeight(Label label, int available) => (int)Math.Ceiling(TextMeasurer.MeasureText(
+            label.Text, label.CurrentStyle.GetFont(), label.CurrentStyle.GetFontSize(),
+            new System.Drawing.Size(available, int.MaxValue), AppTypography.TextStyle(label)).Height) + 2;
+        static int ButtonWidth(Button button) => (int)Math.Ceiling(TextMeasurer.MeasureText(
+            button.Text, button.CurrentStyle.GetFont(), button.CurrentStyle.GetFontSize(),
+            new System.Drawing.Size(int.MaxValue, int.MaxValue), AppTypography.TextStyle(button)).Width) + 28;
     }
 
     private (SubtitleOptions, SponsorBlockOptions) ValidateOptions(YtDlpMediaIntent? media)
