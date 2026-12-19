@@ -30,3 +30,9 @@ The current implementation retains journal receipts so a delayed queue checkpoin
 The local comment probe runs after archive checks and a verified primary. Only the sanitized JSON enters the existing sidecar journal. An interrupted metadata rename is reconciled from the journal before invoking any source process. [Two independent reopens](STAGE-3O-QUALIFICATION.md) cover a real process cut and a comment-bearing JSON. They preserve the same bytes and one History and archive entry each.
 
 An optional JSON write failure leaves the main video completed. **Retry JSON export** checks the original publication, verifies the primary, refuses a foreign target, and uses the frozen job choice when it must fetch again. A successful retry updates the same History entry. Repeating it reuses the already published JSON. A changed preset cannot alter the request.
+
+## Windows 3Q SponsorBlock media
+
+The verified MP4 is retained in the job session before the API request. A private current-user protected receipt binds the job, session, approval proof, file identity and SHA-256. A retry rechecks public identity, archive membership and authorization. It reuses the source only when verification succeeds. A missing half of the pair or changed bytes stop reuse. No arbitrary path is taken from the receipt. An interrupted or failed job keeps the source. User-configured retention also applies after success.
+
+Chapter or removal output goes through the normal publisher with a final probe and a bounded SponsorBlock outcome key. The publisher preserves existing destination files, including on an output-name race. On journal recovery the stored probe supplies duration and outcome. The publisher verifies the existing bytes before History and archive completion. A completed media publication never triggers a replacement API request. An optional comment JSON repair stays within the metadata-only retry. [Process termination and recovery evidence](STAGE-3Q-QUALIFICATION.md)

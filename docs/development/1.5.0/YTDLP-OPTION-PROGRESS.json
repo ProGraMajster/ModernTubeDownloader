@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 11,
-    "inventoried": 40,
-    "managed-partial": 43,
+    "inventoried": 39,
+    "managed-partial": 44,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 33
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 43,
-    "pending": 23,
+    "partial managed equivalent": 44,
+    "pending": 22,
     "qualified scoped Expert": 9,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -57,13 +57,14 @@
     "3M": 2,
     "3N": 1,
     "3O": 1,
-    "3P": 1
+    "3P": 1,
+    "3Q": 1
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 23,
+  "pendingImplementation": 22,
   "pendingByRoute": {
     "Local": 18,
-    "Scoped": 3,
+    "Scoped": 2,
     "Typed": 2
   },
   "reviewedExecutables": [
@@ -5545,20 +5546,23 @@
         "--sponsorblock-api"
       ],
       "parserArgument": "1 × string `URL` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "blocked",
       "contract": "Endpoint matters only when marks or removals are enabled. Require typed local endpoint policy and review source-ID disclosure.",
       "requiredTest": "F3 template endpoint and privacy",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3Q",
+      "values": "One approved public HTTPS origin on port 443 per local profile revision. A separate bounded skip lookup drives verified chapter embedding or explicit re-encoding and removal.",
+      "context": "Single public YouTube VOD in local Windows Downloads through Classic or Modern Dashboard.",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled replay, two HTTPS services and decoded FFmpeg output checks.",
+      "evidence": [
+        "STAGE-3Q-REPORT.md",
+        "STAGE-3Q-QUALIFICATION.md"
+      ],
+      "limits": "Complete H.264 and AAC MP4 up to two hours. At most eight matching skip rows. No arbitrary paths, private or proxied services, remote callers, portable presets, Expert or raw endpoint arguments."
     },
     "--extractor-retries": {
       "spellings": [
