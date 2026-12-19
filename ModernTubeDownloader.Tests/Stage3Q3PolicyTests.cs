@@ -63,6 +63,18 @@ public sealed class Stage3Q3PolicyTests
         Assert.Throws<ArgumentException>(() => Approved(choice with { Reencode = false }));
         Assert.Throws<ArgumentException>(() => Approved(choice with { Processor = (SponsorProcessor)94 }));
         Assert.Throws<ArgumentException>(() => Approved(choice with { Server = Server }));
+        foreach (Action<VideoMetadata> change in new Action<VideoMetadata>[] {
+            x => x.DurationSeconds = 7201, x => x.Chapters.Add(new()), x => x.Formats.Clear(),
+            x => x.Availability = "private", x => x.IsLive = true })
+        {
+            var bad = Source();
+            change(bad);
+            Assert.Throws<ArgumentException>(() => choice.Plan(bad, PreferredVideoContainer.Mp4, null, null, Remove, null));
+        }
+        Assert.Throws<ArgumentException>(() => choice.Plan(Source(), PreferredVideoContainer.Mkv, null, null, Remove, null));
+        Assert.Throws<ArgumentException>(() => Approved(choice, new(Workflow: new(Network: new(YtDlpProxyMode.Explicit,
+            "http://proxy.example.com", WithoutCredentials: true)))));
+        Assert.Throws<ArgumentException>(() => Approved(choice, new(Postprocess: new(ForceKeyframes: true))));
         var job = Approved(choice);
         job.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(job, Legacy);
         Assert.Equal(14, YtDlpJobOptions.Read(job, Legacy)!.SchemaVersion);

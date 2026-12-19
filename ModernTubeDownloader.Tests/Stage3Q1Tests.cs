@@ -46,6 +46,9 @@ public sealed class Stage3Q1Tests
         {
             var settings = new Settings.AppSettings { CustomYtDlpArguments = legacy };
             var job = new DownloadQueueItem { VideoId = Id, SourceUrl = Url, SponsorBlockOptions = new() { Mode = SponsorBlockMode.Remove } };
+            var mark = new SponsorBlockOptions { Mode = SponsorBlockMode.Mark };
+            Assert.Equal("Network.SponsorHeaders", Assert.Throws<ArgumentException>(() =>
+                DownloadOptionCompatibilityValidator.CheckNativeSponsor(mark, null, legacy)).Message);
             var error = Assert.Throws<ArgumentException>(() => YtDlpJobOptions.Capture(job, settings.LegacyArguments));
             Assert.Equal("Network.SponsorHeaders", error.Message);
             Assert.False(DownloadFailureClassifier.Classify(error).Retryable);
@@ -100,15 +103,34 @@ public sealed class Stage3Q1Tests
 
 public sealed partial class ExperiencePresentationTests
 {
-    private sealed class NativeReplay(string home, string origin) : IProcessRunner
+    private sealed class NativeReplay(string home, string origin, bool isolated = false, bool? force = null) : IProcessRunner
     {
         internal readonly ConcurrentQueue<(bool Download, bool Language)> Calls = new();
+        internal int NativeEncodes;
+        internal string? Selector;
         public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken token)
         {
             var args = request.Arguments.ToList();
             Assert.Equal(Url, args[^1]);
             Assert.DoesNotContain("--sponsorblock-api", args);
             Assert.DoesNotContain("--proxy", args);
+            if (isolated)
+            {
+                Assert.DoesNotContain(args, a => a.StartsWith("--sponsorblock-", StringComparison.Ordinal));
+                if (args.Contains("--no-simulate"))
+                {
+                    Assert.Contains("--no-sponsorblock", args);
+                    Assert.Contains(SponsorSelection.Format, args);
+                }
+            }
+            if (args.Contains("--no-simulate"))
+            {
+                var index = args.FindIndex(arg => arg is "-f" or "--format");
+                if (index >= 0) Selector = args[index + 1];
+                if (force is not null) args.Insert(0, "--verbose");
+                Assert.Equal(force == true, args.Contains("--force-keyframes-at-cuts"));
+                Assert.Equal(force == false, args.Contains("--no-force-keyframes-at-cuts"));
+            }
             var language = args.Contains("Accept-Language:pl-PL,fr-CA");
             Calls.Enqueue((args.Contains("--no-simulate"), language));
             if (args.Contains("--skip-download"))
@@ -127,6 +149,11 @@ public sealed partial class ExperiencePresentationTests
             args.InsertRange(0, ["--load-pages", "--proxy", origin]);
             var result = await new AsyncProcessRunner(new NullAppLogger()).RunAsync(
                 request with { Arguments = args, WorkingDirectory = Path.Combine(home, "pages") }, token);
+            if (force is not null && args.Contains("--no-simulate"))
+            {
+                NativeEncodes = result.StandardError.Count(line => line.Contains("ffmpeg command line:") && line.Contains("-force_key_frames"));
+                Assert.Equal(force.Value ? 1 : 0, NativeEncodes);
+            }
             Assert.DoesNotContain("Unable to load request", result.StandardErrorText);
             Assert.True(result.IsSuccess, result.StandardErrorText);
             return result;
@@ -142,11 +169,15 @@ public sealed partial class ExperiencePresentationTests
     [InlineData(SponsorBlockMode.Off, 0)]
     [InlineData(SponsorBlockMode.Mark, 0)]
     [InlineData(SponsorBlockMode.Remove, 0)]
-    public async Task DefaultServiceThroughEditor(SponsorBlockMode mode, int start)
+    public Task DefaultServiceThroughEditor(SponsorBlockMode mode, int start) =>
+        RunSponsorEditorAsync(mode, start, start == 14, null, null);
+
+    private static async Task RunSponsorEditorAsync(SponsorBlockMode mode, int start, bool modern, string? scenario, bool? force)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
         var token = limit.Token;
-        var home = CreateFixture(Stage3JQualification.RequireEvidence(), mode.ToString() + start);
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), scenario is null ? mode.ToString() + start : scenario + modern);
+        var isolated = scenario is not null && mode != SponsorBlockMode.Off && force is null;
         var paths = await MakeProfileAsync(home, token);
         var analyzer = new ConcurrentQueue<(bool Profile, bool Language, bool Source)>();
         var events = new ConcurrentQueue<(bool Service, bool Language, bool Browser, bool Source)>();
@@ -178,7 +209,12 @@ public sealed partial class ExperiencePresentationTests
         await server.StartAsync(token);
         var origin = server.Urls.Single();
         new Stage3OReplay(home).Prepare(origin);
-        var replay = new NativeReplay(home, origin);
+        var replay = new NativeReplay(home, origin, isolated, force);
+        if (scenario is not null)
+        {
+            await RunBuiltInAsync(paths, home, replay, analyzer, events, modern, scenario, mode, force, token);
+            return;
+        }
         using var app = AppServices.CreateCore(paths, null, null, null, null, true, AppBranding.Version, ytDlpInvocations: replay);
         try
         {
@@ -223,7 +259,16 @@ public sealed partial class ExperiencePresentationTests
     [InlineData(true, SponsorBlockMode.Mark)]
     [InlineData(false, SponsorBlockMode.Remove)]
     [InlineData(true, SponsorBlockMode.Remove)]
-    public async Task ForeignBucketPublishesOnceAndJsonRetryRetainsOutcome(bool modern, SponsorBlockMode mode)
+    public Task ForeignBucketPublishesOnceAndJsonRetryRetainsOutcome(bool modern, SponsorBlockMode mode) =>
+        VerifyPrefixAsync(modern, mode, false);
+
+    [SponsorReplay, Trait("Fixture", "Stage3Q3Recovery")]
+    [InlineData(true, SponsorBlockMode.Remove)]
+    [InlineData(false, SponsorBlockMode.Mark)]
+    public Task BuiltInPrefixMissIsStillEmptyAfterJsonRepair(bool modern, SponsorBlockMode mode) =>
+        VerifyPrefixAsync(modern, mode, true);
+
+    private static async Task VerifyPrefixAsync(bool modern, SponsorBlockMode mode, bool builtIn)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
         var token = limit.Token;
@@ -234,7 +279,7 @@ public sealed partial class ExperiencePresentationTests
         await using var server = await StartServer(new() { [21] = source }, requests, token);
         var replay = new Stage3OReplay(home, prefixFixture: true) { BlockJsonWrite = true };
         replay.Prepare(server.Urls.Single());
-        await new SponsorServers(paths).SaveAsync("A", Stage3QServers.A, null, token);
+        if (!builtIn) await new SponsorServers(paths).SaveAsync("A", Stage3QServers.A, null, token);
         var calls = new ConcurrentQueue<string>();
         var body = JsonSerializer.Serialize(new[] { Stage3Q1Tests.Row(Stage3Q1Tests.Peer, 1, 900) });
         var api = new SponsorApi(() => new Stage3Q1Tests.Reply(HttpStatusCode.OK, body, calls));
@@ -246,11 +291,12 @@ public sealed partial class ExperiencePresentationTests
             {
                 await app.Tools.Initialization.WaitAsync(token);
                 app.Settings.Current.PreferredVideoContainer = PreferredVideoContainer.Mp4;
-                Submit(app, modern, mode, Url.Replace(Id, Stage3Q1Tests.Target), true, local: true);
+                Submit(app, modern, mode, Url.Replace(Id, Stage3Q1Tests.Target), true, local: true, builtIn: builtIn);
                 var job = Assert.Single(app.Queue.Snapshot());
                 id = job.Id;
                 Assert.Equal(mode, job.LocalSponsor!.Mode);
                 Assert.False(job.LocalSponsor.KeepFull);
+                Assert.Equal(builtIn, job.LocalSponsor.Processor == SponsorProcessor.Isolated);
                 await Stage3OReplayTests.RunAsync(app, [id], token);
                 Assert.Equal("Comments.ExportFailed", app.Queue.Find(id)!.StatusMessageKey);
             }
@@ -291,7 +337,7 @@ public sealed partial class ExperiencePresentationTests
         }
     }
 
-    private static void Submit(AppServices app, bool modern, SponsorBlockMode mode, string url, bool language, bool local = false)
+    private static void Submit(AppServices app, bool modern, SponsorBlockMode mode, string url, bool language, bool local = false, bool builtIn = false, bool? force = null, bool keep = false, bool disable = false)
     {
         using var host = ModernFormsTestHost.Create();
         var view = OpenLocalDownloads(app, modern, host);
@@ -309,14 +355,34 @@ public sealed partial class ExperiencePresentationTests
         }
         Show("--add-headers");
         if (language) Ui(host, () => Find<TextBox>(root, "Network.Language").Text = "pl-PL,fr-CA");
+        if (disable)
+        {
+            Show("--force-keyframes-at-cuts");
+            Ui(host, () => Find<CheckBox>(root, "PostOptionsNoSponsor").Checked = true);
+        }
+        if (force is not null)
+        {
+            Show("--force-keyframes-at-cuts");
+            Ui(host, () => Find<ComboBox>(root, "PostOptions.Keyframes").SelectedIndex = force.Value ? 1 : 2);
+        }
         Show("--sponsorblock-api");
-        Ui(host, () => Find<ComboBox>(root, "AdvancedSponsorBlockMode").SelectedIndex = 1 + (int)mode);
+        Ui(host, () => Find<ComboBox>(root, "AdvancedSponsorBlockMode").SelectedIndex = 1 + (int)(disable ? SponsorBlockMode.Remove : mode));
         Ui(host, () => Find<TextBox>(root, "AdvancedSponsorBlockCategories").Text = "sponsor");
         if (language && mode == SponsorBlockMode.Mark)
             Ui(host, () => Find<TextBox>(root, "PostOptions.SponsorChapterName").Text = "Test %(category)s");
+        if (builtIn && mode != SponsorBlockMode.Off && force != false)
+        {
+            Assert.Equal(0, Find<ComboBox>(root, "SponsorServer.Title").SelectedIndex);
+            if (force is null) Ui(host, () => Find<ComboBox>(root, "SponsorCut.Method").SelectedIndex = 1);
+            Assert.Contains(SponsorServer.DefaultOrigin, Find<Label>(root, "SponsorCut.Notice").Text);
+            Ui(host, () => Find<CheckBox>(root, "SponsorServer.Consent").Checked = true);
+            if (mode == SponsorBlockMode.Remove)
+                Ui(host, () => Find<CheckBox>(root, "SponsorServer.Reencode").Checked = true);
+            if (keep) Ui(host, () => Find<CheckBox>(root, "SponsorServer.Keep").Checked = true);
+        }
         if (local)
         {
-            Ui(host, () => Find<ComboBox>(root, "SponsorServer.Title").SelectedIndex = 1);
+            if (!builtIn) Ui(host, () => Find<ComboBox>(root, "SponsorServer.Title").SelectedIndex = 1);
             Ui(host, () => Find<CheckBox>(root, "SponsorServer.Consent").Checked = true);
             if (mode == SponsorBlockMode.Remove)
                 Ui(host, () => Find<CheckBox>(root, "SponsorServer.Reencode").Checked = true);
@@ -330,7 +396,7 @@ public sealed partial class ExperiencePresentationTests
             Ui(host, () => Find<ComboBox>(root, "CommentOptions.Replies").SelectedIndex = Top.RepliesPerThread);
         }
         Click(host, root, "AdvancedOptionsApply");
-        if (language && !local && mode != SponsorBlockMode.Off)
+        if (language && !local && !builtIn && mode != SponsorBlockMode.Off)
         {
             Assert.False(modal.IsClosed);
             Assert.Contains(Descendants(root).OfType<Label>(), label => label.Text == app.Localization["Network.SponsorHeaders"]);
@@ -339,6 +405,7 @@ public sealed partial class ExperiencePresentationTests
             Ui(host, () => Find<TextBox>(root, "Network.Language").Text = "");
             Click(host, root, "AdvancedOptionsApply");
         }
+        if (builtIn && !modal.IsClosed) Assert.Fail(string.Join(" / ", root.Controls.OfType<Label>().Select(l => l.Text)));
         Pump(host, () => modal.IsClosed);
         Click(host, view, "AddToQueueButton");
         Pump(host, () => app.Queue.Snapshot().Count == 1);

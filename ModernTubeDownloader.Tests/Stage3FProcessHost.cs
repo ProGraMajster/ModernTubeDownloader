@@ -64,7 +64,7 @@ internal static class Stage3FProcessHost
 
             var profile = AppPaths.Create(Path.Combine(directory, "profile"));
             using var http = new HttpClient(new NoNetwork());
-            using var services = Stage3OReplay.Exists(directory) ? new Stage3OReplay(directory).Open(profile, http)
+            using var services = Stage3OReplay.Exists(directory) ? new Stage3OReplay(directory) { BlockJsonWrite = File.Exists(Path.Combine(directory, "sponsor-default")) }.Open(profile, http)
                 : AppServices.Create(profile, http, deferWorkStart: true);
             if (File.Exists(Path.Combine(directory, "sponsor-test")))
                 services.VODExecutor.SponsorApi = new(() => new Stage3QRecoveryTests.ChildHandler(directory));

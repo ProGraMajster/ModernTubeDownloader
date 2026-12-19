@@ -19,8 +19,9 @@ public sealed class Stage3QRecoveryTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            Assert.Equal(A, request.RequestUri!.GetLeftPart(UriPartial.Authority));
-            File.AppendAllLines(Path.Combine(home, "invocations.txt"), ["server A"]);
+            var builtIn = File.Exists(Path.Combine(home, "sponsor-default"));
+            Assert.Equal(builtIn ? SponsorServer.DefaultOrigin : A, request.RequestUri!.GetLeftPart(UriPartial.Authority));
+            File.AppendAllLines(Path.Combine(home, "invocations.txt"), [builtIn ? "built-in" : "server A"]);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Body(4)) });
         }
     }
@@ -36,7 +37,17 @@ public sealed class Stage3QRecoveryTests
     [InlineData("collision")]
     [InlineData("changed")]
     [Trait("Fixture", "Stage3QReal")]
-    public async Task IsolatedFailuresPreserveSourcesAndChoices(string scenario)
+    public Task IsolatedFailuresPreserveSourcesAndChoices(string scenario) => RunFailureAsync(scenario, false);
+
+    [SponsorReplay, Trait("Fixture", "Stage3Q3Recovery")]
+    [InlineData("retry")]
+    [InlineData("collision")]
+    [InlineData("changed")]
+    [InlineData("source")]
+    [InlineData("errors")]
+    public Task DefaultFailuresPreserveSourcesAndChoices(string scenario) => RunFailureAsync(scenario, true);
+
+    private static async Task RunFailureAsync(string scenario, bool builtIn)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
         var token = limit.Token;
@@ -44,13 +55,17 @@ public sealed class Stage3QRecoveryTests
         var paths = await MakeProfileAsync(home, token);
         var requests = new ConcurrentQueue<(string, string, string)>();
         await using var server = await StartServer(Movie, requests, token);
-        await using var api = new Stage3QServers();
+        await using var api = new Stage3QServers { DefaultOnly = builtIn };
         await api.StartAsync(token);
         var replay = new Stage3OReplay(home);
         replay.Prepare(server.Urls.Single());
         var store = new SponsorServers(paths);
-        var local = Choice with { Server = (await store.SaveAsync("A", A, null, token))!, KeepFull = scenario == "fallback" };
-        var job = Job(local, new(Output: new(Template: "%(id)s.%(ext)s")));
+        var local = builtIn
+            ? new SponsorSelection(await store.DefaultAsync(true, false, token), true, true, scenario is "source" or "changed", SponsorProcessor.Isolated)
+            : Choice with { Server = (await store.SaveAsync("A", A, null, token))!, KeepFull = scenario == "fallback" };
+        YtDlpMediaIntent intent = new(Output: new(Template: "%(id)s.%(ext)s"),
+            Workflow: builtIn ? new(Archive: new("fixture", DownloadArchiveMode.SkipExisting)) : null);
+        var job = builtIn ? Stage3Q3PolicyTests.Approved(local, intent) : Job(local, intent);
         var output = Path.Combine(home, "output", Id + ".mp4");
         var work = Directory.CreateDirectory(Path.Combine(home, "work")).FullName;
         if (scenario == "missing")
@@ -67,6 +82,43 @@ public sealed class Stage3QRecoveryTests
             await app.Tools.Initialization.WaitAsync(token);
             app.Queue.Add(job);
             Task Execute(CancellationToken ct) => app.VODExecutor.ExecuteAsync(job, (action, _) => action(job), ct);
+            async Task UnpublishedAsync()
+            {
+                Assert.False(File.Exists(output));
+                Assert.Empty(app.History.Snapshot());
+                Assert.Empty(await app.Archives.SearchAsync("fixture", "", 20, token));
+            }
+            if (builtIn && scenario == "changed")
+            {
+                await store.DefaultAsync(false, true, token);
+                Assert.Equal("SponsorServer.Changed", (await Assert.ThrowsAsync<InvalidDataException>(() => Execute(token))).Message);
+                Assert.Empty(api.Calls);
+                Assert.Empty(replay.Calls);
+                await UnpublishedAsync();
+                return;
+            }
+            if (scenario == "source")
+            {
+                foreach (var page in Directory.EnumerateFiles(Path.Combine(home, "pages"), "*.dump"))
+                    File.WriteAllText(page, File.ReadAllText(page).Replace("\"lengthSeconds\": \"24\"", "\"lengthSeconds\": \"36\""));
+                Assert.Equal("SponsorServer.Source", (await Assert.ThrowsAsync<InvalidDataException>(() => Execute(token))).Message);
+                Assert.Empty(api.Calls);
+                await UnpublishedAsync();
+                return;
+            }
+            if (scenario == "errors")
+            {
+                api.Fault = "html";
+                Assert.Equal("SponsorCut.Bad404", (await Assert.ThrowsAsync<InvalidDataException>(() => Execute(token))).Message);
+                api.Fault = "{";
+                Assert.Equal("SponsorServer.Invalid", (await Assert.ThrowsAsync<InvalidDataException>(() => Execute(token))).Message);
+                api.Fault = "delay";
+                Assert.Equal("SponsorCut.Timeout", (await Assert.ThrowsAsync<IOException>(() => Execute(token))).Message);
+                Assert.Equal(3, api.Calls.Count);
+                Assert.Single(replay.Calls);
+                await UnpublishedAsync();
+                return;
+            }
             if (scenario == "changed")
             {
                 var swapped = await store.SaveAsync("A", B, local.Server.Revision, token);
@@ -98,6 +150,7 @@ public sealed class Stage3QRecoveryTests
                 Assert.Single(api.Calls);
                 Assert.Single(replay.Calls);
                 Assert.Empty(app.History.Snapshot());
+                if (builtIn) Assert.Empty(await app.Archives.SearchAsync("fixture", "", 20, token));
                 return;
             }
             if (scenario == "retry")
@@ -135,7 +188,7 @@ public sealed class Stage3QRecoveryTests
             Assert.Single(app.History.Snapshot());
             Assert.Single(replay.Calls);
             Assert.Equal(scenario == "retry" ? 5 : 1, api.Calls.Count);
-            Assert.All(api.Calls, selected => Assert.Equal(A, selected));
+            Assert.All(api.Calls, selected => Assert.Equal(builtIn ? SponsorServer.DefaultOrigin : A, selected));
             Assert.Equal(scenario switch { "retry" => "SponsorServer.Removed", "empty" => "SponsorServer.Empty",
                 _ => "SponsorServer.KeptInvalid" }, job.StatusMessageKey);
             Assert.Empty(Directory.GetFiles(work, "sponsor-input.mp4", SearchOption.AllDirectories));

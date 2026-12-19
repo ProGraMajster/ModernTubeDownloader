@@ -20,6 +20,7 @@ internal sealed class Stage3QServers : IAsyncDisposable
     private readonly Dictionary<string, WebApplication> servers = [];
     private readonly X509Certificate2 certificate;
     internal string? Fault;
+    internal bool DefaultOnly;
     internal bool Trust = true;
 
     internal Stage3QServers()
@@ -27,6 +28,7 @@ internal sealed class Stage3QServers : IAsyncDisposable
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=a.example.com", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("sponsor.ajay.app");
         names.AddDnsName("a.example.com");
         names.AddDnsName("b.example.com");
         request.CertificateExtensions.Add(names.Build());
@@ -41,7 +43,7 @@ internal sealed class Stage3QServers : IAsyncDisposable
 
     internal async Task StartAsync(CancellationToken token)
     {
-        foreach (var address in new[] { A, B })
+        foreach (var address in DefaultOnly ? [SponsorServer.DefaultOrigin] : new[] { A, B })
         {
             var builder = WebApplication.CreateSlimBuilder([]);
             builder.Logging.ClearProviders();
@@ -62,6 +64,7 @@ internal sealed class Stage3QServers : IAsyncDisposable
                 Calls.Enqueue(address);
                 switch (Fault)
                 {
+                    case "html": context.Response.StatusCode = 404; await context.Response.WriteAsync("<html>Error</html>"); return;
                     case "redirect": context.Response.Redirect(B); return;
                     case "404": context.Response.StatusCode = 404; await context.Response.WriteAsync("[]"); return;
                     case "delay": await Task.Delay(TimeSpan.FromSeconds(15), context.RequestAborted); return;
@@ -71,7 +74,7 @@ internal sealed class Stage3QServers : IAsyncDisposable
                             await gzip.WriteAsync(new byte[SponsorApi.MaximumBytes + 1], context.RequestAborted);
                         return;
                 }
-                await context.Response.WriteAsync(Fault ?? Body(address == A ? 4 : 14));
+                await context.Response.WriteAsync(Fault ?? Body(address == B ? 14 : 4));
             });
             await app.StartAsync(token);
             servers.Add(new Uri(address).Host, app);
