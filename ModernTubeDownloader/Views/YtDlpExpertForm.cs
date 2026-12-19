@@ -24,6 +24,7 @@ internal sealed class YtDlpExpertForm : Form
     private readonly Button mkv = new() { AccessibleAutomationId = "ExpertMkvMetadata" };
     private readonly Button videoMetadata = new() { AccessibleAutomationId = "ExpertVideoMetadata" };
     private readonly Button cache = new() { AccessibleAutomationId = "ExpertCacheSettings" };
+    private readonly Button skipList = new() { AccessibleAutomationId = "ExpertSkipList" };
     private readonly Label cacheMode = AppUi.Muted();
     private readonly Button paneSize = new() { AccessibleAutomationId = "ExpertConsoleLayout" };
     private readonly CheckBox deno = new() { AccessibleAutomationId = "ExpertManagedDeno" };
@@ -37,10 +38,12 @@ internal sealed class YtDlpExpertForm : Form
     private int layoutMode;
     private bool closed;
 
-    internal YtDlpExpertForm(AppServices services, Func<YtDlpExpertService, Task>? showVideoMetadata = null)
+    internal YtDlpExpertForm(AppServices services, Func<YtDlpExpertService, Task>? showVideoMetadata = null,
+        Func<ExpertSkipListForm, Task>? showSkipList = null, Func<Form, Task<string?>>? chooseSkipFile = null,
+        Infrastructure.IProcessRunner? skipListRunner = null)
     {
         this.services = services;
-        expert = new(services.Paths, services.Tools);
+        expert = new(services.Paths, services.Tools, skipListRunner: skipListRunner);
         Text = "yt-dlp Expert CLI";
         AccessibilityObject.AutomationId = "ExpertCliWindow";
         Size = new(1000, 862);
@@ -76,6 +79,14 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(mkv, "Mkv.Title");
         LabelButton(videoMetadata, "ExpertVideo.Open");
         LabelButton(cache, "ExpertCache.Title");
+        LabelButton(skipList, "SkipList.Title");
+        skipList.Click += async (_, _) =>
+        {
+            if (!skipList.Enabled || SelectedVersion is not { } version) return;
+            using var dialog = new ExpertSkipListForm(expert.CreateSkipList(version), version, services.Localization, chooseSkipFile);
+            if (showSkipList is null) await dialog.ShowDialog(this);
+            else await showSkipList(dialog);
+        };
         cacheMode.Multiline = true;
         preview.AccessibleAutomationId = "ExpertPreview";
         deno.Text = T("Expert.ManagedDeno");
@@ -143,7 +154,7 @@ internal sealed class YtDlpExpertForm : Form
         };
         Closed += (_, _) => { closed = true; active?.Cancel(); };
         surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add, command, preview, run, cancel, export,
-            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode]);
+            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode, skipList]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -155,6 +166,9 @@ internal sealed class YtDlpExpertForm : Form
     {
         var term = search.Text.Trim();
         catalog.Items.Clear();
+        if (term.Length > 0 && YtDlpOptionCatalog.ReviewedLegacy.FindExact("--force-write-archive") is { } archive &&
+            archive.Spellings.Any(name => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            catalog.Items.Add(new CatalogItem(archive));
         foreach (var name in YtDlpBuiltInPresets.Names)
         {
             var entry = new PresetItem(name);
@@ -174,6 +188,7 @@ internal sealed class YtDlpExpertForm : Form
     {
         if (active is not null || reviewing || catalog.SelectedItem is null) return;
         var name = (catalog.SelectedItem as CatalogItem)?.Definition.Name;
+        if (name == "--force-write-archive") { skipList.PerformClick(); return; }
         var option = catalog.SelectedItem is PresetItem preset ? "-t " + preset.Name : name + (name switch
         {
             "--print" => " title",
@@ -235,7 +250,7 @@ internal sealed class YtDlpExpertForm : Form
         export.Enabled = active is null && latest is not null;
         browse.Enabled = active is null;
         mkv.Enabled = videoMetadata.Enabled = active is null && !reviewing;
-        cache.Enabled = active is null && !reviewing && runtime.SelectedIndex >= 0;
+        skipList.Enabled = cache.Enabled = active is null && !reviewing && runtime.SelectedIndex >= 0;
         foreach (var control in new Control[] { command, runtime, import, deno, add }) control.Enabled = active is null && !reviewing;
         add.Enabled &= catalog.Items.Count > 0;
         recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
@@ -378,8 +393,10 @@ internal sealed class YtDlpExpertForm : Form
         recheck.SetBounds(159, 91, 104, 32);
         forget.SetBounds(271, 91, 98, 32);
         deno.SetBounds(379, 91, width - 395, 32);
-        videoMetadata.SetBounds(16, 132, 238, 32);
-        mkv.SetBounds(264, 132, 202, 32);
+        var third = (width - 52) / 3;
+        videoMetadata.SetBounds(16, 132, third, 32);
+        mkv.SetBounds(26 + third, 132, third, 32);
+        skipList.SetBounds(36 + 2 * third, 132, third, 32);
         cache.SetBounds(16, 173, 238, 32);
         cacheMode.SetBounds(264, 173, width - 280, 38);
         search.SetBounds(16, 214, pane - 92, 32);

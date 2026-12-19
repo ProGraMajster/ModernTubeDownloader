@@ -14,6 +14,7 @@ public sealed partial class MainForm
     private bool paletteOpen;
     private bool expertOpen;
     internal Func<CommandPaletteForm, Task<DialogResult>>? PresentCommandPalette { get; set; }
+    internal Func<Task>? PresentExpert { get; set; }
 
     private void InitializeCommandPalette()
     {
@@ -98,6 +99,7 @@ public sealed partial class MainForm
         expertOpen = true;
         try
         {
+            if (PresentExpert is not null) { await PresentExpert(); return; }
             using var dialog = new YtDlpExpertForm(services);
             await dialog.ShowDialog(this);
         }
