@@ -10,6 +10,7 @@ public sealed class PlaylistSelection
     private readonly ConcurrentDictionary<int, PlaylistFormatCheck> checks = new();
     private int checking;
     private int revision;
+    private HashSet<string>? skipIds;
     internal const int CheckBatchSize = 20;
     private (YtDlpSelectionIntent Policy, PlaylistSelectionResult Result)? preview;
 
@@ -32,7 +33,17 @@ public sealed class PlaylistSelection
     internal PlaylistFormatCheck CheckAt(int ordinal) => checks.GetValueOrDefault(ordinal) ?? Unchecked;
     private static readonly PlaylistFormatCheck Unchecked = new(PlaylistCheckState.Unchecked);
     internal IEnumerable<int> SelectedOrdinals => Enumerable.Range(0, selected.Length).Where(IsSelected);
+    internal bool SkipsArchive => skipIds is { Count: > 0 };
+    internal void SetArchiveExclusions(HashSet<string>? ids)
+    {
+        skipIds = ids;
+        preview = null;
+        Interlocked.Increment(ref revision);
+    }
+
     internal bool CanAdmit(int ordinal) => Playlist.Entries[ordinal].IsAvailable &&
+        !(skipIds?.Contains(Playlist.Entries[ordinal].Id) == true &&
+            LocalVodSearch.IsYoutubeUrl(Playlist.Entries[ordinal].SourceUrl, Playlist.Entries[ordinal].Id)) &&
         !CheckAt(ordinal).KnownNoFormats && (!RequiresChecks || CheckAt(ordinal).State == PlaylistCheckState.Ready) &&
         (!IsSearch || LocalVodSearch.IsYoutubeUrl(Playlist.Entries[ordinal].SourceUrl, Playlist.Entries[ordinal].Id));
     internal int[] NextCheckBatch() => Enumerable.Range(0, selected.Length)

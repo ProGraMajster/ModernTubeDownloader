@@ -42,6 +42,8 @@ internal sealed class PlaylistPreviewControl : UserControl
     private readonly Func<PlaylistEntry, CancellationToken, Task<PlaylistFormatCheck>>? inspect;
     private CancellationTokenSource? checking;
     private HashSet<string> archived = [];
+    private int archiveRevision;
+    private bool archiveBusy;
     internal bool HasChecks => inspect is not null && selection is { IsSearch: false };
     private readonly List<PlaylistEntryRow> rows = [];
     private PlaylistSelection? selection;
@@ -216,6 +218,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         checking = null;
         selection = new PlaylistSelection(playlist, requireChecks, isSearch);
         archived.Clear();
+        archiveBusy = false;
         checkStatus.Text = "";
         scopeLifetime?.Cancel();
         scope = null;
@@ -330,7 +333,9 @@ internal sealed class PlaylistPreviewControl : UserControl
         if (scopeResult?.Partial == true || selection.Playlist.IsPartial) selectedCount.Text += " · " + text["Selection.Partial"];
         if (dashboard) selectedCount.Text += " · " + text[$"Quality.{SelectedPreset.Id}"] + " · " + text[$"Container.{SelectedContainer}"];
         var admissible = selection.SelectedOrdinals.Count(selection.CanAdmit);
-        addSelected.Enabled = !scopeBusy && checking is null && (scope is null ? admissible > 0 : scopeResult?.Accepted.Count > 0);
+        if (selection.SkipsArchive && scopeResult is null)
+            selectedCount.Text = text.Get("Discovery.CheckSummary", admissible, selection.SelectedCount - admissible);
+        addSelected.Enabled = !archiveBusy && !scopeBusy && checking is null && (scope is null ? admissible > 0 : scopeResult?.Accepted.Count > 0);
         join.Enabled = !scopeBusy && checking is null && selection.SelectedCount > 0;
         checkSelected.Enabled = checking is null && selection.SelectedCount > 0;
         checkNext.Enabled = checking is null && selection.NextCheckBatch().Length > 0;
@@ -359,7 +364,8 @@ internal sealed class PlaylistPreviewControl : UserControl
             }
             if (queuedSources.Contains(identity)) status = Decorate(status, text["Selection.InQueue"]);
             if (historySources.Contains(identity)) status = Decorate(status, text["Selection.InHistory"]);
-            if (archived.Contains(entry.Id)) status = Decorate(status, text["Discovery.InArchive"]);
+            if (archived.Contains(entry.Id) && (selection.IsSearch || LocalVodSearch.IsYoutubeUrl(entry.SourceUrl, entry.Id)))
+                status = Decorate(status, text["Discovery.InArchive"]);
             var canRetry = checking is null && state.State is PlaylistCheckState.Failed or PlaylistCheckState.Cancelled;
             row.SetDetails(state.Details is not null || canRetry, text[state.Details is not null ? "Common.Details" : "Common.Retry"]);
             row.SetText(text[entry.MetadataOnly ? "Batch.Status.MetadataOnly" : entry.ErrorReason == "Analysis.Incomplete" ?
@@ -380,6 +386,40 @@ internal sealed class PlaylistPreviewControl : UserControl
     {
         archived = ids;
         RefreshRowText();
+    }
+
+    internal async Task ApplyArchiveAsync(DownloadArchiveService archives, DownloadArchiveIntent? intent, CancellationToken token)
+    {
+        if (selection is not { IsSearch: false } target) return;
+        var revision = ++archiveRevision;
+        archiveBusy = true;
+        target.SetArchiveExclusions(null);
+        archived = [];
+        RefreshSelectionCount();
+        try
+        {
+            if (intent is { Mode: DownloadArchiveMode.SkipExisting })
+            {
+                var ids = await archives.FindYoutubeIdsAsync(intent.Name, target.Playlist.Entries.Select(row => row.Id), token);
+                if (revision != archiveRevision || selection != target || token.IsCancellationRequested) return;
+                archived = ids;
+                // A stop must still reach the queue in its approved position, including across input boundaries.
+                if (!intent.StopOnExisting) target.SetArchiveExclusions(ids);
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            if (revision == archiveRevision && selection == target && !token.IsCancellationRequested)
+                SetFeedback(text["Archive.InvalidStore"]);
+        }
+        finally
+        {
+            if (revision == archiveRevision && selection == target && !token.IsCancellationRequested)
+            {
+                archiveBusy = false;
+                await RefreshScopeAsync();
+            }
+        }
     }
 
     internal void CancelChecks() => checking?.Cancel();

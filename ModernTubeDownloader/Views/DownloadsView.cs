@@ -1213,6 +1213,12 @@ internal sealed partial class DownloadsView : UserControl
     private async Task ApplyPlaylistScopeAsync()
     {
         var target = playlistPreview.Selection;
+        if (target is { IsSearch: false })
+        {
+            await playlistPreview.ApplyArchiveAsync(services.Archives,
+                (explicitEnhancements ? currentMedia : preparedPreset?.Media ?? currentMedia)?.Workflow?.Archive, lifetimeCancellation.Token);
+            if (disposed || !ReferenceEquals(playlistPreview.Selection, target)) return;
+        }
         await playlistPreview.ApplyScopeAsync(currentMedia?.Workflow?.Selection,
             services.Queue.Snapshot().Where(item => item.Status is DownloadStatus.Queued or DownloadStatus.Waiting or
                 DownloadStatus.DownloadingAudio or DownloadStatus.DownloadingVideo).Select(item => item.SourceUrl),
