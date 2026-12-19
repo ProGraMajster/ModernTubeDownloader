@@ -87,6 +87,8 @@ public sealed class DownloadQueueItem
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public System.Collections.Immutable.ImmutableArray<DownloadArtifact>? Artifacts { get; set; }
     internal YtDlpConfigurationLevel MediaProvenance { get; set; } = YtDlpConfigurationLevel.Job;
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal Services.SponsorGrant? LocalSponsor { get; set; }
     public SponsorBlockOptions SponsorBlockOptions { get; set; } = new();
     public FormatSelection? SelectedFormats { get; set; }
     public double ProgressPercent { get; set; }

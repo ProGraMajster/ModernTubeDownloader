@@ -165,10 +165,10 @@ public sealed partial class DownloadQueueService
             QueueBatchAction.Remove => QueueBatchSkip.None,
             QueueBatchAction.Retry => CanRetry(item) ? QueueBatchSkip.None : QueueBatchSkip.State,
             _ when item.Status != DownloadStatus.Queued => QueueBatchSkip.State,
-            QueueBatchAction.ApplyPreset when item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved => QueueBatchSkip.State,
+            QueueBatchAction.ApplyPreset when item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved || item.LocalSponsor is not null => QueueBatchSkip.State,
             QueueBatchAction.Priority when item.Priority == priority => QueueBatchSkip.NoChange,
             QueueBatchAction.Pause when isPaused => QueueBatchSkip.NoChange,
-            QueueBatchAction.Schedule when item.LiveSession is not null => QueueBatchSkip.State,
+            QueueBatchAction.Schedule when item.LiveSession is not null || item.LocalSponsor is not null => QueueBatchSkip.State,
             QueueBatchAction.Schedule when item.ScheduledStart == scheduledStart => QueueBatchSkip.NoChange,
             QueueBatchAction.ApplyPreset when preset is null || item.LiveSession is not null ||
                 preset.Media?.Output?.CommentOptions is not null && !LocalVideoComments.CanApplyOptions(item) ||

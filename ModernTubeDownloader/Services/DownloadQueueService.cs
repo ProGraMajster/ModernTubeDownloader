@@ -170,7 +170,7 @@ public sealed partial class DownloadQueueService
     {
         lock (sync)
             return items.Any(item =>
-                string.Equals(item.VideoId, videoId, StringComparison.Ordinal) &&
+                item.LocalSponsor is null && string.Equals(item.VideoId, videoId, StringComparison.Ordinal) &&
                 string.Equals(item.QualityPresetId, qualityPresetId, StringComparison.OrdinalIgnoreCase) &&
                 item.PreferredVideoContainer == preferredVideoContainer &&
                 (item.RequestedRange ?? MediaTimeRange.Full) == (requestedRange ?? MediaTimeRange.Full) &&
@@ -256,7 +256,7 @@ public sealed partial class DownloadQueueService
         if (settings is not null)
         {
             item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, settings.Current.LegacyArguments);
-            if (item.MediaIntent?.Output is not null || item.LocalWorkingAudioApproved ||
+            if (item.MediaIntent?.Output is not null || item.LocalSponsor is not null || item.LocalWorkingAudioApproved ||
                 item.MediaIntent?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled })
                 item.OutputDirectory = DownloadOutputPolicy.NormalizeDirectory(item.OutputDirectory ?? settings.Current.FinalOutputDirectory);
         }
@@ -290,7 +290,7 @@ public sealed partial class DownloadQueueService
                 candidate.SponsorBlockOptions, candidate.PreferredVideoContainer);
             if (legacy is not null)
                 snapshots[index] = YtDlpJobOptions.Capture(candidate, legacy);
-            if (settings is not null && (candidate.MediaIntent?.Output is not null || candidate.LocalWorkingAudioApproved ||
+            if (settings is not null && (candidate.MediaIntent?.Output is not null || candidate.LocalSponsor is not null || candidate.LocalWorkingAudioApproved ||
                 candidate.MediaIntent?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled }))
                 destinations[index] = DownloadOutputPolicy.NormalizeDirectory(candidate.OutputDirectory ?? settings.Current.FinalOutputDirectory);
         }
@@ -305,6 +305,7 @@ public sealed partial class DownloadQueueService
                 .Where(item => item.Status is not (DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial))
                 .Select(item => (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
                     Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
+                    item.LocalSponsor?.Revision, item.LocalSponsor?.Mode, item.LocalSponsor?.Categories,
                     Media: YtDlpJobOptions.MediaForEditing(item)))
                 .ToHashSet();
             for (var index = 0; index < candidates.Count; index++)
@@ -316,6 +317,7 @@ public sealed partial class DownloadQueueService
                 if (!existingIds.Add(item.Id)) { duplicates++; continue; }
                 var key = (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
                     Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
+                    item.LocalSponsor?.Revision, item.LocalSponsor?.Mode, item.LocalSponsor?.Categories,
                     Media: YtDlpJobOptions.MediaForEditing(item));
                 if (!activeKeys.Add(key)) { duplicates++; continue; }
                 if (legacy is not null) item.YtDlpOptionSnapshot = snapshots[index];

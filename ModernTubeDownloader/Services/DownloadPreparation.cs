@@ -9,7 +9,7 @@ internal static class DownloadPreparation
         PreferredVideoContainer container, MediaTimeRange? range = null, SubtitleOptions? subtitles = null,
         SponsorBlockOptions? sponsorBlock = null, EffectiveDownloadPreset? preset = null,
         YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false,
-        bool allowLocalWorkingAudio = false)
+        bool allowLocalWorkingAudio = false, SponsorSelection? localSponsor = null)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         if (effectiveMedia?.Output?.CommentOptions is not null && !LocalVideoComments.IsPublicVideo(metadata, metadata.Id))
@@ -18,6 +18,15 @@ internal static class DownloadPreparation
             YtDlpSelectionPolicy.EvaluateVideo(metadata, selectionPolicy) is var verdict && verdict != SelectionDisposition.Accepted)
             throw new ArgumentException("Selection." + verdict);
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(effectiveMedia, sponsorBlock);
+        var approved = sponsorBlock;
+        var title = effectiveMedia?.Postprocess?.SponsorChapterTitle;
+        if (localSponsor is not null && approved is { Mode: not SponsorBlockMode.Off })
+        {
+            if (!hasExplicitMedia || quality == QualityPreset.Original) throw new ArgumentException("SponsorServer.Scope");
+            effectiveMedia = localSponsor.Plan(metadata, container, range, subtitles, approved, effectiveMedia);
+            sponsorBlock = new();
+        }
+        else localSponsor = null;
         YtDlpPostprocessPolicy.ValidateJob(effectiveMedia, range, subtitles, sponsorBlock);
         var formats = SelectFormats(metadata, quality, container, effectiveMedia);
         if (range?.Validate(metadata.DurationSeconds) is { } rangeError)
@@ -30,6 +39,7 @@ internal static class DownloadPreparation
         preset?.ApplyOutput(item);
         if (hasExplicitMedia) item.MediaIntent = effectiveMedia;
         if (hasExplicitMedia) item.MediaProvenance = YtDlpConfigurationLevel.Job;
+        if (localSponsor is not null) item.LocalSponsor = SponsorGrant.Create(item, localSponsor, approved!, title);
         if (effectiveMedia?.WorkingAudio is not null)
         {
             item.LocalWorkingAudioApproved = allowLocalWorkingAudio && hasExplicitMedia;
