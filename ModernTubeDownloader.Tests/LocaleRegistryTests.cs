@@ -17,10 +17,11 @@ public sealed class LocaleResourceTests
     {
         var service = new LocalizationService("en"); var baseline = service.GetResources("en");
         Assert.Equal(LocaleRegistry.Supported.Count, LocaleRegistry.Supported.Select(locale => locale.Code).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        var issues = ResourceProblems(service.GetResources, baseline);
+        Assert.True(issues.Length == 0, string.Join(Environment.NewLine, issues));
         foreach (var locale in LocaleRegistry.Supported)
         {
             var resources = service.GetResources(locale.Code);
-            Assert.Empty(LocalizationResourceValidator.Validate(resources, baseline));
             Assert.Contains("url,quality,container,start,end", resources["Batch.Examples.Help"], StringComparison.Ordinal);
             Assert.Contains("urls/items", resources["Batch.Error.JsonFormat"], StringComparison.Ordinal);
             Assert.Contains("--classic-ui", resources["Dashboard.HelpBody"], StringComparison.Ordinal);
@@ -31,6 +32,64 @@ public sealed class LocaleResourceTests
                 var arguments = Enumerable.Repeat<object>(1234.5m, format.MinimumArgumentCount).ToArray();
                 Assert.Equal(string.Format(locale.Culture, value, arguments), service.Get(key, arguments));
             }
+        }
+    }
+
+    private static string[] ResourceProblems(Func<string, IReadOnlyDictionary<string, string>> load,
+        IReadOnlyDictionary<string, string> baseline)
+    {
+        var problems = new List<string>();
+        foreach (var locale in LocaleRegistry.Supported)
+        {
+            var issues = LocalizationResourceValidator.Validate(load(locale.Code), baseline);
+            if (issues.Count == 0) continue;
+            var summary = issues.GroupBy(issue => issue.Code).Select(group =>
+                $"{group.Key} ({group.Count()}) {string.Join(", ", group.Take(5).Select(issue => issue.Key))}");
+            problems.Add($"{locale.Code} ({issues.Count}) {string.Join(" | ", summary)}");
+        }
+        return problems.ToArray();
+    }
+
+    [Fact]
+    public void SummaryIncludesLastLocaleAndCountsRepeatedArgumentsAndFormatChanges()
+    {
+        var baseline = new Dictionary<string, string> { ["sum"] = "{0:N0} {0:N0} {1}", ["required"] = "Message" };
+        var first = LocaleRegistry.Supported[0].Code;
+        var last = LocaleRegistry.Supported[^1].Code;
+        var problems = ResourceProblems(code => code == first ? new Dictionary<string, string>(baseline) { ["sum"] = "{0:N0} {1}" }
+            : code == last ? new Dictionary<string, string> { ["sum"] = "{0} {0} {1}" } : baseline, baseline);
+        Assert.Equal(2, problems.Length);
+        Assert.StartsWith(first + " (1)", problems[0]);
+        Assert.StartsWith(last + " (2)", problems[1]);
+        Assert.Contains("missing-key (1) required", problems[1]);
+        Assert.Contains("placeholders (1) sum", problems[1]);
+        Assert.Empty(LocalizationResourceValidator.Validate(new Dictionary<string, string>(baseline)
+            { ["sum"] = "{1} {0:N0} {0:N0}" }, baseline));
+    }
+
+    [Fact]
+    public void OperationalMessagesUseTheDeclaredCultureAndRealArgumentTypes()
+    {
+        var service = new LocalizationService("en");
+        var instant = new DateTimeOffset(2026, 12, 19, 17, 15, 0, TimeSpan.Zero);
+        foreach (var locale in LocaleRegistry.Supported)
+        {
+            service.SetLanguage(locale.Code);
+            var raw = service.GetResources(locale.Code);
+            void Check(string key, params object[] args) =>
+                Assert.Equal(string.Format(locale.Culture, raw[key], args), service.Get(key, args));
+            Check("Expert.Result", "2026.12.06", 0, 12.75d, 12345);
+            Check("Selection.Summary", 0, 12500, 13, 12500);
+            Check("Archive.ImportResult", 100_000, 0);
+            Check("Archive.SearchResults", 0);
+            Check("ExpertCache.Row", "Łódź 東京 서울 中文", 123456789L, "mp4");
+            Check("History.CompletedAt", instant.ToString("g", locale.Culture));
+            Assert.Equal(raw["Queue.MetadataUnavailable"], service["Queue.MetadataUnavailable"]);
+            Assert.Equal(raw["Diagnostics.Center.Counters"], service["Diagnostics.Center.Counters"]);
+            Assert.Contains("%(category)s", raw["PostOptions.SponsorChapterName"]);
+            Assert.Contains("%(name)s", raw["PostOptions.SponsorChapterName"]);
+            Assert.Contains("%(field)s", raw["OutputOptions.Fields"]);
+            Assert.Contains(".%(ext)s", raw["OutputOptions.InvalidTemplate"]);
         }
     }
 

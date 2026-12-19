@@ -45,7 +45,7 @@ public static class LocalizationResourceValidator
             if (baseline is not null)
             {
                 if (!baseline.TryGetValue(key, out var original)) issues.Add(new("unknown-key", key));
-                else if (!Indices(original).SequenceEqual(Indices(value))) issues.Add(new("placeholders", key));
+                else if (!FormatParts(original).SequenceEqual(FormatParts(value))) issues.Add(new("placeholders", key));
             }
         }
         if (baseline is not null)
@@ -53,19 +53,25 @@ public static class LocalizationResourceValidator
         return issues;
     }
 
-    private static IEnumerable<int> Indices(string value)
+    private static IEnumerable<string> FormatParts(string value)
     {
-        // Escaped braces are literals. Unescaped argument starts retain their index;
-        // CompositeFormat.Parse above performs the full grammar validation.
-        var indices = new HashSet<int>();
-        for (var index = 0; index < value.Length; index++)
+        // CompositeFormat validates grammar. Compare occurrences, including alignment, format
+        // specifiers and literal braces, while allowing translators to reorder arguments.
+        var parts = new List<string>();
+        for (var i = 0; i < value.Length; i++)
         {
-            if (value[index] != '{') continue;
-            if (index + 1 < value.Length && value[index + 1] == '{') { index++; continue; }
-            var start = ++index;
-            while (index < value.Length && char.IsAsciiDigit(value[index])) index++;
-            if (int.TryParse(value.AsSpan(start, index - start), out var number)) indices.Add(number);
+            if (value[i] is not ('{' or '}')) continue;
+            if (i + 1 < value.Length && value[i + 1] == value[i])
+            {
+                parts.Add(value.Substring(i, 2));
+                i++;
+            }
+            else if (value[i] == '{' && value.IndexOf('}', i + 1) is var end && end >= 0)
+            {
+                parts.Add(value[i..(end + 1)]);
+                i = end;
+            }
         }
-        return indices.Order();
+        return parts.Order(StringComparer.Ordinal);
     }
 }
