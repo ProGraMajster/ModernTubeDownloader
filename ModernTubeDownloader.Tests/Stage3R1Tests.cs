@@ -215,6 +215,7 @@ public sealed partial class ExperiencePresentationTests
             {
                 Show("--concurrent-fragments");
                 Ui(host, () => Find<TextBox>(root, "Transfer.Fragments").Text = segment == "reverse" ? "4" : "1");
+                Show("--continue");
                 if (segment.StartsWith("skip-"))
                     Ui(host, () => Find<ComboBox>(root, "Transfer.SkipFragments").SelectedIndex = 1);
                 if (segment is "kill" or "cancel")
