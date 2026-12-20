@@ -165,6 +165,7 @@ public sealed partial class ExperiencePresentationTests
     [SegmentTheory, Trait("Fixture", "Stage3R2Range")]
     [InlineData("reverse")]
     [InlineData("skip-switch")]
+    [InlineData("parallel")]
     [InlineData("weak")]
     [InlineData("missing")]
     [InlineData("start")]
@@ -176,6 +177,9 @@ public sealed partial class ExperiencePresentationTests
     public Task SegmentedRanges(string mode) => SegmentJob(true, "ranges", mode);
 
     [SegmentTheory, Trait("Fixture", "Stage3R2Media")]
+    [InlineData("ts", "planned")]
+    [InlineData("map", "planned")]
+    [InlineData("index", "planned")]
     [InlineData("map", "init")]
     [InlineData("map", "mix")]
     [InlineData("map", "stable")]
@@ -184,6 +188,7 @@ public sealed partial class ExperiencePresentationTests
     [InlineData("ts", "replace")]
     [InlineData("index", "duplicate")]
     [InlineData("index", "replace")]
+    [InlineData("index", "representation")]
     [InlineData("index", "audio")]
     [InlineData("index", "init")]
     public Task SegmentedMedia(string variant, string mode) => SegmentJob(true, variant, mode);
@@ -208,6 +213,12 @@ public sealed partial class ExperiencePresentationTests
     [InlineData("index", "short1")]
     [InlineData("index", "short2")]
     [InlineData("index", "short4")]
+    [InlineData("ts", "skip-short1")]
+    [InlineData("ts", "skip-short2")]
+    [InlineData("ts", "skip-short4")]
+    [InlineData("index", "skip-short1")]
+    [InlineData("index", "skip-short2")]
+    [InlineData("index", "skip-short4")]
     [InlineData("ts", "skip-absent1")]
     [InlineData("ts", "skip-absent4")]
     [InlineData("index", "skip-absent1")]
@@ -256,8 +267,8 @@ public sealed partial class ExperiencePresentationTests
         string? published = null;
         string? digest = null;
         DateTime stamp = default;
-        var failed = mode is "skip-switch" or "weak" or "missing" or "switch" or "reverse" or "start" or "end" or "total" or "full" or "416" or "duplicate" ||
-                     mode.StartsWith("short") || mode.StartsWith("absent");
+        var failed = mode is "representation" or "skip-switch" or "weak" or "missing" or "switch" or "reverse" or "start" or "end" or "total" or "full" or "416" or "duplicate" ||
+                     mode.StartsWith("short") || mode.StartsWith("skip-short") || mode.StartsWith("absent");
         var retry = interrupt || mode == "switch";
         var expected = failed && !retry ? DownloadStatus.Failed : skip ? DownloadStatus.Partial : DownloadStatus.Completed;
         static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
@@ -313,7 +324,7 @@ public sealed partial class ExperiencePresentationTests
                 Assert.True(job.Status == target, JsonSerializer.Serialize(result) + " " + job.FailureTechnicalSummary);
                 if (target is DownloadStatus.Failed or DownloadStatus.Cancelled)
                 {
-                    if (mode == "duplicate" || variant == "ranges" && mode != "short")
+                    if (mode == "duplicate" || variant == "ranges")
                         Assert.Equal("Transfer.UnverifiedHttpResponse", job.FailureMessageKey);
                     Assert.Null(job.FinalFile);
                     Assert.Empty(history);

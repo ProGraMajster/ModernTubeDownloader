@@ -156,8 +156,17 @@ internal sealed partial class VerifiedHttpTransfer
             long count = 0;
             while (count < part.Length)
             {
-                var read = await body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, part.Length - count)), stop)
-                    .AsTask().WaitAsync(TimeSpan.FromSeconds(30), stop).ConfigureAwait(false);
+                int read;
+                try
+                {
+                    read = await body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, part.Length - count)), stop)
+                        .AsTask().WaitAsync(TimeSpan.FromSeconds(30), stop).ConfigureAwait(false);
+                }
+                catch (IOException) when (!stop.IsCancellationRequested)
+                {
+                    // A prematurely closed HTTP body is not a failure writing the destination.
+                    throw Invalid("short-range");
+                }
                 if (read == 0) throw Invalid("short-range");
                 await RandomAccess.WriteAsync(output, buffer.AsMemory(0, read), part.Start - first + count, stop).ConfigureAwait(false);
                 count += read;
