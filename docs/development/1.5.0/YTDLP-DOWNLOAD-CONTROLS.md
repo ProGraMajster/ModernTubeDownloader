@@ -1,5 +1,7 @@
 # VOD download controls
 
+[3R.2](STAGE-3R2-REPORT.md) uses the existing fragment concurrency choice for eligible contiguous HLS TS byte ranges, bounded to 1–16 within a job. Placement follows the manifest offsets regardless of completion order. Unavailable-fragment handling cannot override range validation. No new transport, retry, chunk or external downloader switch is exposed. Native SponsorBlock actions run during transfer only when a private resolution phase is needed.
+
 Advanced Download Options and the preset editor share a typed transfer intent. Queue admission freezes it in snapshot schema 6. The Windows worker resolves the arguments against a reviewed x64 runtime. LIVE continues through its own worker.
 
 | Scope | Options | Managed values |

@@ -357,6 +357,35 @@ def cli():
         list(pool.map(trial, [(v,*job) for job in cases for v in ("06","12")]))
 
 
+def coverage():
+    """Compare case identity and parameterization, even for the old failed case."""
+    from xml.etree import ElementTree
+    prior = Path(sys.argv[3])
+    suites = ["windows06","windows12","refresh06","refresh12","direct06","direct12",
+              "transfer06","transfer12","queue","policy","source12","comments06"]
+
+    def results(folder, suite):
+        rows = ElementTree.parse(folder / (suite + ".trx")).findall(".//{*}UnitTestResult")
+        cases = {(row.get("testId"),row.get("testName")):row.get("outcome") for row in rows}
+        assert len(rows)==len(cases)>0, suite
+        return cases
+
+    output = []
+    for suite in suites:
+        version = "2026.12."+suite[-2:] if suite[-2:].isdigit() else "shared"
+        old = results(prior,suite)
+        new = results(root,suite)
+        assert old.keys()==new.keys(), (suite,old.keys()^new.keys())
+        keys = sorted(old)
+        for key in keys:
+            output.append(dict(suite=suite, runtime=version, id=key[0], name=key[1], prior=old[key], outcome=new[key]))
+        print(suite,len(old),sum(x=="Passed" for x in new.values()),sha(json.dumps(keys).encode())[:16])
+    assert len({(row["runtime"],row["id"],row["name"]) for row in output})==len(output)==366
+    data = json.dumps(output,indent=2).encode()
+    (root/"coverage.json").write_bytes(data)
+    print("case/runtime tuples",len(output),sha(data))
+    assert all(r["outcome"]=="Passed" for r in output)
+
 def verify():
     evidence = Path(sys.argv[3])
     temp = root / ("references-" + uuid.uuid4().hex)
@@ -412,7 +441,7 @@ def verify():
                 need([e["segment"] for e in first]==[4,3,2,1], "response order")
             if mode in ("switch","skip-switch"):
                 need([e["source"] for e in first]==["A","A","B"] and first[0]["tag"]!=first[2]["tag"],"tag contradiction")
-            if mode in ("stable","scene"):
+            if mode in ("stable","scene","parallel"):
                 need(len(first)==4 and len({e["tag"] for e in first})==1,"one representation")
         if mode in ("duplicate","representation"):
             need(not media and not any(r["media"] for r in processes), "unexpected transfer")
@@ -422,6 +451,8 @@ def verify():
             for prefix,count in ([("r0",4),("r1",5)] if kind=="index" else [("",4)]):
                 need([e["segment"] for e in retry if e["file"].startswith(prefix)]==list(range(1,count+1)), "fresh retry")
         if row["status"] in ("Completed","Partial"):
+            need(len(rows[-3:])==3 and len({(r["hash"],r["archive"],r["history"],r["events"]) for r in rows[-3:]})==1,
+                 "reopen invariants")
             movie, = [f for f in (folder / "output").rglob("*") if f.is_file()]
             actual = inspect(movie)
             result["decoded"] = actual
@@ -444,7 +475,10 @@ def verify():
         return result
 
     targets = [f for f in evidence.glob("*Profiles/*/key") if (root / f.read_text()).is_dir() and (f.parent/"result.jsonl").exists()]
-    assert targets
+    for suffix in ("06","12"):
+        for suite, count in (("views",14),("ranges",11),("media",14),("lost",24),("abort",4)):
+            actual = sum(f.parent.parent.name==suite+suffix+"Profiles" for f in targets)
+            assert actual == count, (suite,suffix,count,actual)
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         results = list(pool.map(check, targets))
     for entry in results:
@@ -553,7 +587,9 @@ def tracks():
         server.shutdown()
 
 if __name__ == "__main__":
-    if sys.argv[1] == "verify":
+    if sys.argv[1] == "coverage":
+        coverage()
+    elif sys.argv[1] == "verify":
         verify()
     elif sys.argv[1] == "tracks":
         tracks()

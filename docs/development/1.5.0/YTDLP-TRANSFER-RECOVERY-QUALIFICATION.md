@@ -1,5 +1,7 @@
 # Transfer and recovery
 
+See [3R.2 qualification](STAGE-3R2-QUALIFICATION.md) for same-object HLS range validation within one attempt, separate-object controls, static DASH timelines, phase isolation and the Release regression matrix. These checks do not authorize cross-attempt segment reuse. The native downloader observations below still apply outside the narrowly qualified route.
+
 The approved native HTTP downloader evaluates byte ranges and has its own recovery behavior for 200, 206 and 416. The resume request does not bind existing bytes to a strong ETag. Last-Modified, a matching length and even a valid Content-Range can accompany changed content. The native HLS and DASH downloaders also lack an MTD-owned fragment identity and hash contract.
 
 Typed VOD starts in a fresh attempt workspace and retains existing partial directories. The native process receives continuation disabled, zero HTTP/fragment retries and an HTTP chunk size argument of zero. [3R.1](STAGE-3R1-QUALIFICATION.md) demonstrated why the last argument alone did not prevent unverified appends within a single invocation. Saved transfer fields and executable receipts remain readable. The editor labels the unavailable controls. Native retries for file access still apply. Legacy 1.4.1 transfer behavior remains a separate compatibility path, and LIVE has its own executor.

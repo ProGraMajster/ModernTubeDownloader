@@ -1,5 +1,7 @@
 # VOD retry and resume
 
+[3R.2 segment continuity](STAGE-3R2-REPORT.md) keeps interrupted HLS and DASH attempts separate. Retain the old attempt and start a manual retry at the first required object, including initialization. The saved Continue choice never authorizes reuse of native fragment files. The single-object HLS range path has no resume receipt. A range contradiction remains fatal with skip enabled. A native download that succeeds with explicit missing-fragment permission remains Partial and cannot confirm the archive.
+
 The Windows worker starts native VOD in a fresh attempt and retains old partial files. [3E.1](YTDLP-TRANSFER-INTEGRITY.md) permits verified direct HTTP continuation under explicit conditions. [3R.1](STAGE-3R1-REPORT.md) covers an extractor default that could split a single native download even with retry and continuation disabled. The Stage 3C observations below describe the earlier behavior and saved schema.
 
 Typed retry counts range from 0 to 20 for HTTP, fragments, and file access. One delay per scope is allowed using a fixed number of seconds, a bounded linear sequence, or a bounded exponential sequence. The accepted scopes are `http`, `fragment`, `file_access`, and `extractor`. For example, `http:2; fragment:linear=1:4:1; extractor:exp=1:8:2` uses seconds and a maximum delay of 60 seconds. Infinite counts, repeated scopes, and unbounded sequences are rejected. Cancellation continues through the existing process owner.
