@@ -1,6 +1,6 @@
 # VOD retry and resume
 
-Stage 3D protects typed VOD by starting a fresh attempt and retaining old partial files. The earlier Stage 3C observations below describe native behavior. For current activation and the origin-validator requirement, see [transfer and recovery qualification](YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md).
+The Windows worker starts native VOD in a fresh attempt and retains old partial files. [3E.1](YTDLP-TRANSFER-INTEGRITY.md) permits verified direct HTTP continuation under explicit conditions. [3R.1](STAGE-3R1-REPORT.md) covers an extractor default that could split a single native download even with retry and continuation disabled. The Stage 3C observations below describe the earlier behavior and saved schema.
 
 Typed retry counts range from 0 to 20 for HTTP, fragments, and file access. One delay per scope is allowed using a fixed number of seconds, a bounded linear sequence, or a bounded exponential sequence. The accepted scopes are `http`, `fragment`, `file_access`, and `extractor`. For example, `http:2; fragment:linear=1:4:1; extractor:exp=1:8:2` uses seconds and a maximum delay of 60 seconds. Infinite counts, repeated scopes, and unbounded sequences are rejected. Cancellation continues through the existing process owner.
 

@@ -6,7 +6,7 @@ Advanced Download Options and the preset editor share a typed transfer intent. Q
 |---|---|---|
 | Fragment concurrency | `-N`, `--concurrent-fragments` | 1–16 within a supported native fragmented download. Queue concurrency is configured separately. |
 | Speed | `-r`, `--limit-rate`, `--throttled-rate` | 1 KiB/s–1 GiB/s per native transfer. A throttle threshold must be lower than an explicit speed limit. |
-| HTTP transport | `--buffer-size`, `--resize-buffer`, `--no-resize-buffer`, `--http-chunk-size` | 1 KiB–16 MiB buffer and 64 KiB–64 MiB chunks. Explicit resize override is optional. |
+| HTTP transport | `--buffer-size`, `--resize-buffer`, `--no-resize-buffer`, `--http-chunk-size` | 1 KiB–16 MiB buffer with optional resize override. The 64 KiB–64 MiB chunk range describes the saved schema. The Windows VOD editor disables the field and the worker suppresses native chunking. See [3R.1](STAGE-3R1-REPORT.md). |
 | Fragment handling | `--skip-unavailable-fragments`, `--abort-on-unavailable-fragments`, `--keep-fragments`, `--no-keep-fragments` | Abort by default. Allowing skipped fragments produces a potential-incompleteness warning in the queue and a partial History record. Retention keeps the job workspace after publication. |
 | HLS container | `--hls-use-mpegts`, `--no-hls-use-mpegts` | Optional native override for compatible HLS downloads. Publication still inspects the final artifact. |
 
