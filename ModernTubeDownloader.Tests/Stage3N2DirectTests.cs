@@ -432,6 +432,13 @@ public sealed partial class ExperiencePresentationTests
             while (Requests(key).Length < 2) await Task.Delay(20, limit.Token);
             Assert.True(app.Processor.CancelActive(job.Id));
             while (app.Queue.Find(job.Id)?.Status != DownloadStatus.Cancelled) await Task.Delay(20, limit.Token);
+            // Cancelled is visible before the final durable save releases queue admission.
+            // Observe that boundary without issuing any extra Retry command.
+            var selected = new HashSet<Guid> { job.Id };
+            QueueBatchSkip RetryState() => Assert.Single(app.Queue.PreviewBatch(
+                QueueBatchAction.Retry, job.Priority, selected).Entries).Skip;
+            while (RetryState() == QueueBatchSkip.Active) await Task.Delay(20, limit.Token);
+            Assert.Equal(QueueBatchSkip.None, RetryState());
             Assert.Empty(app.History.Snapshot());
             Assert.Null(app.Queue.Find(job.Id)!.FinalFile);
             Assert.True(app.Queue.Retry(job.Id));
