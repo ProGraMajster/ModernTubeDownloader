@@ -16,6 +16,8 @@ namespace ModernTubeDownloader.Views;
 internal sealed partial class DownloadsView : UserControl
 {
     internal Func<Form, Form, Task<DialogResult>>? ShowDuplicateReview { get; set; }
+    internal Func<JsonRefreshForm, Form, Task<DialogResult>> ShowJsonDetails { get; set; } =
+        (dialog, owner) => dialog.ShowDialog(owner);
     internal Func<AdvancedDownloadOptionsForm, Form, Task<DialogResult>> ShowAdvancedOptions { get; set; } =
         (dialog, owner) => dialog.ShowDialog(owner);
 #if DEBUG
@@ -1004,7 +1006,7 @@ internal sealed partial class DownloadsView : UserControl
             }
             var item = DownloadPreparation.PrepareVideo(analyzedMetadata, selected.Value, selectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
-                currentMedia, explicitEnhancements, allowLocalWorkingAudio: true, localSponsor: currentSponsorSelection);
+                currentMedia, explicitEnhancements, allowLocalWorkingAudio: true, localSponsor: currentSponsorSelection, localDownloads: true);
             var approved = analyzedMetadata;
             if (!await ConfirmHistoryDuplicatesAsync([item.SourceUrl], addButton.Text) ||
                 !ReferenceEquals(approved, analyzedMetadata)) return;
@@ -1672,22 +1674,15 @@ internal sealed partial class DownloadsView : UserControl
         if (services.Queue.Find(id) is not { } item) return;
         try
         {
-            var results = await services.VODExecutor.RetryCommentExportAsync(item, lifetimeCancellation.Token);
+            var results = await services.VODExecutor.RetryCommentExportAsync(item, lifetimeCancellation.Token, services.Queue);
             var stillMissing = results.Any(artifact => artifact.Kind == DownloadArtifactKind.Metadata &&
                 artifact.State == DownloadArtifactState.OptionalMissing);
-            services.Queue.Update(id, current =>
-            {
-                current.Artifacts = [.. results];
-                if (!stillMissing && current.StatusMessageKey == "Comments.ExportFailed")
-                    current.StatusMessageKey = DownloadJobExecutor.PublishedSponsorStatus(current,
-                        results.Single(artifact => artifact.Kind == DownloadArtifactKind.PrimaryMedia)) ?? "Comments.Exported";
-            }, persist: true);
             if (!disposed) feedback.Text = text[stillMissing ? "Comments.ExportFailed" : "Comments.Exported"];
         }
         catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
         {
-            if (!disposed) feedback.Text = text[error.Message == "OutputOptions.OutputCollision" ? error.Message : "Comments.ExportFailed"];
+            if (!disposed) feedback.Text = text[error.Message is "OutputOptions.OutputCollision" or "Refresh.Pending" ? error.Message : "Comments.ExportFailed"];
         }
     }
 
@@ -1720,6 +1715,12 @@ internal sealed partial class DownloadsView : UserControl
             return;
         }
 
+        if (DownloadArtifactPublisher.JsonRefresh.Offered(item))
+        {
+            using var refresh = new JsonRefreshForm(services, item);
+            await ShowJsonDetails(refresh, owner);
+            return;
+        }
         var status = text[$"Status.{item.Status}"];
         var localizedDetail = item.StatusMessageKey is { Length: > 0 } key ? text[key] : item.StatusMessage;
         var failure = item.FailureMessageKey is { Length: > 0 } failureKey

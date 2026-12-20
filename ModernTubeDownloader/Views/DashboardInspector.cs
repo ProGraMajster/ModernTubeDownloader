@@ -11,6 +11,8 @@ namespace ModernTubeDownloader.Views;
 internal sealed partial class DashboardInspector : AppScrollPanel
 {
     private readonly AppServices services;
+    private readonly Button refreshJson = new DashboardButton { AccessibleAutomationId = "InspectorRefreshJson" };
+    internal event Action<Guid>? JsonDetailsRequested;
     public event EventHandler<string>? RetryRequested;
     private bool historyMode;
     private readonly Button retry = new DashboardButton() { AccessibleAutomationId = "HistoryRetry" };
@@ -72,6 +74,9 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         range.TabIndex = 6; advanced.TabIndex = 7; apply.TabIndex = 8;
         Controls.AddRange([details, options, image, title, author, playlistContext, link, sourceGlyph, copy, facts, fields, editor, openFile, openFolder, retry, emptyIcon]);
         CreateLiveActions();
+        AppUi.Secondary(refreshJson);
+        Controls.Add(refreshJson);
+        refreshJson.Click += (_, _) => { if (queueId is { } id) JsonDetailsRequested?.Invoke(id); };
         CreateRecordDetails();
         title.AccessibleAutomationId = "InspectorTitle"; link.AccessibleAutomationId = "InspectorSource";
         AppTypography.Bind(playlistContext, 9.5f); AppUi.BindForeground(playlistContext, AppThemeTokens.TextSecondary);
@@ -405,6 +410,8 @@ internal sealed partial class DashboardInspector : AppScrollPanel
     private void ArrangeInspector()
     {
         HideInactiveLiveActions();
+        refreshJson.Visible = false;
+        refreshJson.SetBounds(0, 0, 0, 0);
         if (!hasSelection || queueId is not null) HideRecordDetails();
         foreach (var control in new Control[] { image, author, link, copy, facts, openFile, openFolder }) control.Visible = hasSelection;
         // DisplayRectangle is the actual viewport after the native scroll rail.
@@ -547,6 +554,14 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         if (openFile.Visible) openFile.SetBounds(editor.Left, editor.Bottom + 8, width, actionHeight);
         else openFile.SetBounds(0, 0, 0, 0);
         openFolder.Visible = false; openFolder.SetBounds(0, 0, 0, 0);
+        if (!showOptions && queueId is { } id && services.Queue.Find(id) is { } row &&
+            DownloadArtifactPublisher.JsonRefresh.Offered(row))
+        {
+            refreshJson.Text = services.Localization["Refresh.Action"];
+            refreshJson.Visible = true;
+            refreshJson.SetBounds(editor.Left, Math.Max(editor.Bottom, openFile.Bottom) + 8, width, actionHeight);
+            DownloadsVisual.Button(refreshJson);
+        }
         foreach (var button in new[] { copy, openFile, openFolder, advanced, apply }) DownloadsVisual.Button(button, button == apply);
         DashboardVisual.Icon(openFile, AppIconKind.Play); DashboardVisual.Icon(openFolder, AppIconKind.Folder);
     }

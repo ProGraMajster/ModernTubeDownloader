@@ -117,6 +117,13 @@ internal sealed partial class AdvancedDownloadOptionsForm
     {
         var term = optionSearch.Text.Trim();
         if (term.Length == 0) return;
+        if (term.Equals("--no-force-overwrites", StringComparison.OrdinalIgnoreCase) ||
+            term.Equals(text["Refresh.Action"], StringComparison.OrdinalIgnoreCase))
+        {
+            feedback.Text = text["Refresh.Search"];
+            LayoutControls();
+            return;
+        }
         var comparison = text.Culture.CompareInfo;
         bool Contains(string? value) => value is not null && comparison.IndexOf(value, term,
             System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;

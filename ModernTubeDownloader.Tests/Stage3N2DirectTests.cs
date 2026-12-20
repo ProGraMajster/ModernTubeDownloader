@@ -22,6 +22,7 @@ public sealed partial class ExperiencePresentationTests
         var owner = new MainForm(app, classicUi: !modern, backgroundActivation: true);
         var shell = host.Show(owner, 1410, 960);
         var view = Assert.Single(Descendants(owner.Controls.Owner).OfType<DownloadsView>());
+        view.ShowJsonDetails = (form, _) => host.ShowDialog(form, shell, new TestViewport(740, 600)).DialogCompletion!;
         view.ShowAdvancedOptions = (form, _) => host.ShowDialog(form, shell, new TestViewport(690, 690)).DialogCompletion!;
         return view;
     }

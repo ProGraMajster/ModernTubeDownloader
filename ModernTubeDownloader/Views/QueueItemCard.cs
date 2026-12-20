@@ -307,7 +307,9 @@ internal sealed partial class QueueItemCard : UserControl
                 break;
             case DownloadStatus.Completed:
                 SetAction(primaryAction, text["Common.OpenFile"], QueueItemAction.OpenFile);
-                SetAction(secondaryAction, text["Common.OpenFolder"], QueueItemAction.OpenFolder);
+                if (DownloadArtifactPublisher.JsonRefresh.Offered(item))
+                    SetAction(secondaryAction, text["Common.Details"], QueueItemAction.Details);
+                else SetAction(secondaryAction, text["Common.OpenFolder"], QueueItemAction.OpenFolder);
                 break;
         }
     }
@@ -355,6 +357,8 @@ internal sealed partial class QueueItemCard : UserControl
         {
             AddMenuItem(text["Common.OpenFile"], QueueItemAction.OpenFile);
             AddMenuItem(text["Common.OpenFolder"], QueueItemAction.OpenFolder);
+            if (DownloadArtifactPublisher.JsonRefresh.Offered(item))
+                AddMenuItem(text["Common.Details"] + " · " + text["Refresh.Action"], QueueItemAction.Details);
             if (item.Status == DownloadStatus.Completed && YtDlpJobOptions.MediaForEditing(item)?.Output?.Comments == true &&
                 item.Artifacts?.Any(artifact => artifact.Kind == DownloadArtifactKind.Metadata &&
                     artifact.State == DownloadArtifactState.OptionalMissing) == true)

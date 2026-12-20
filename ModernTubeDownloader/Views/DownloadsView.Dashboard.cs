@@ -140,6 +140,7 @@ internal sealed partial class DownloadsView
         foreach (var paging in new Control[] { dashboardPrevious, dashboardNext, dashboardPaging })
         { queueToolbar.Controls.Remove(paging); dashboardQueue.Controls.Add(paging); }
         dashboardInspector = new DashboardInspector(services);
+        dashboardInspector.JsonDetailsRequested += async id => await ShowQueueDetailsAsync(id);
         dashboardWidgets = new DashboardWidgets(services) { SelectedPath = () => selectedItemId is { } id ? services.Queue.Find(id)?.FinalFile : null };
         Controls.AddRange([dashboardQueue, dashboardChips, dashboardAdd, dashboardInspector, dashboardWidgets]);
         dashboardQueue.SendToBack(); queueHost.KeyDown += DashboardKeys;
