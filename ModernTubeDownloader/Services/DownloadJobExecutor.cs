@@ -5,6 +5,7 @@ using System.Text.Json;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Organizer;
 using ModernTubeDownloader.Utilities;
 
 namespace ModernTubeDownloader.Services;
@@ -44,8 +45,13 @@ public sealed class DownloadJobExecutor(
             "SponsorServer.Marked" or "SponsorServer.Removed" or "SponsorServer.Empty" or "SponsorCut.Kept404" or "SponsorCut.KeptTimeout" or "SponsorServer.KeptInvalid" or "SponsorServer.KeptUnavailable"
             ? primary.MediaProbe.SponsorResult : null;
 
-    internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token)
+    internal async Task<DownloadArtifact[]> RetryCommentExportAsync(DownloadQueueItem item, CancellationToken token,
+        DownloadQueueService? queue = null)
     {
+        using var references = await DownloadArtifactPublisher.LockReferencesAsync(paths, token).ConfigureAwait(false);
+        using var edit = queue?.HoldCompleted(item);
+        if (OrganizerPathSafety.CheckAncestors(Path.Combine(paths.RootDirectory, "JsonRefresh", $"{item.Id:N}.pending")) is not null)
+            throw new InvalidDataException("Refresh.Pending");
         if (item.Status != DownloadStatus.Completed || YtDlpJobOptions.Read(item, settings.Current.LegacyArguments)?.Media?.Output?.Comments != true)
             throw new InvalidOperationException("Comments.RetryUnavailable");
         var publisher = new DownloadArtifactPublisher(paths, storage);
@@ -58,6 +64,14 @@ public sealed class DownloadJobExecutor(
         }, token).ConfigureAwait(false);
         if (history.Find(item.Id) is { } row && row.Artifacts?.SequenceEqual(artifacts) != true)
             await history.AddAsync(row with { Artifacts = [.. artifacts] }, token).ConfigureAwait(false);
+        queue?.Update(item.Id, current =>
+        {
+            current.Artifacts = [.. artifacts];
+            if (current.StatusMessageKey == "Comments.ExportFailed" &&
+                artifacts.Any(a => a.Kind == DownloadArtifactKind.Metadata && a.State == DownloadArtifactState.Published))
+                current.StatusMessageKey = PublishedSponsorStatus(current,
+                    artifacts.Single(a => a.Kind == DownloadArtifactKind.PrimaryMedia)) ?? "Comments.Exported";
+        }, persist: true);
         return artifacts;
     }
 

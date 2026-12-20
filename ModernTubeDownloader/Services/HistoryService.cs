@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ModernTubeDownloader.Core.YtDlp;
 using System.Collections.Immutable;
 using System.Text.Json;
 using ModernTubeDownloader.Infrastructure;
@@ -222,6 +223,30 @@ public sealed class HistoryService(AppPaths paths, IAppLogger logger)
                 ? entry with { FinalPath = path, Artifacts = DownloadArtifactPublisher.Relocate(entry.Artifacts, lookup) } : entry).ToList();
             await WriteHistoryAsync(next, cancellationToken).ConfigureAwait(false);
             hasObservedFile = true;
+            Publish(next);
+        }
+        finally { saveGate.Release(); }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal async Task RefreshJsonAsync(Guid id, DateTimeOffset completed, DownloadArtifact[] prior, DownloadArtifact[] updated)
+    {
+        await saveGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            EnsureWritable();
+            List<DownloadHistoryEntry> next;
+            lock (sync)
+            {
+                next = [.. entries];
+                var index = next.FindIndex(row => row.QueueItemId == id && row.LivePartIndex is null);
+                if (index < 0 || next[index].CompletedAt != completed || next[index].Artifacts is not { } current)
+                    throw new InvalidDataException("Refresh.Changed");
+                if (current.SequenceEqual(updated)) return;
+                if (!current.SequenceEqual(prior)) throw new InvalidDataException("Refresh.Changed");
+                next[index] = next[index] with { Artifacts = [.. updated] };
+            }
+            await WriteHistoryAsync(next, CancellationToken.None).ConfigureAwait(false);
             Publish(next);
         }
         finally { saveGate.Release(); }

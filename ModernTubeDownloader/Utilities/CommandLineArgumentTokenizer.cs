@@ -32,6 +32,8 @@ public static class CommandLineArgumentTokenizer
         // The local Expert preview owns portable shortcut paths and their publication.
         "--write-webloc-link", "--write-desktop-link",
         "--cache-dir", "--rm-cache-dir",
+        // No raw argument may cancel the mandatory protection of a download.
+        "--no-force-overwrites", "--force-overwrites",
         // Only the local skip-list operation may supply a native archive path or force a write.
         "--force-write-archive", "--download-archive", "--no-download-archive",
         "--update", "--update-to", "-U"

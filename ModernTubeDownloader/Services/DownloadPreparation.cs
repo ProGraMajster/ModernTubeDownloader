@@ -9,7 +9,7 @@ internal static class DownloadPreparation
         PreferredVideoContainer container, MediaTimeRange? range = null, SubtitleOptions? subtitles = null,
         SponsorBlockOptions? sponsorBlock = null, EffectiveDownloadPreset? preset = null,
         YtDlpConfigurationLevel? subtitleLevel = null, YtDlpMediaIntent? media = null, bool hasExplicitMedia = false,
-        bool allowLocalWorkingAudio = false, SponsorSelection? localSponsor = null)
+        bool allowLocalWorkingAudio = false, SponsorSelection? localSponsor = null, bool localDownloads = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
         if (effectiveMedia?.Output?.CommentOptions is not null && !LocalVideoComments.IsPublicVideo(metadata, metadata.Id))
@@ -34,6 +34,8 @@ internal static class DownloadPreparation
         DownloadOptionCompatibilityValidator.EnsureSupported(range, subtitles, sponsorBlock, container);
         if (subtitles is not null) YtDlpSubtitleIntent.Freeze(subtitles);
         var item = DownloadQueueItem.FromMetadata(metadata, quality, formats, container, range, subtitles, sponsorBlock);
+        item.LocalJsonSource = localDownloads && effectiveMedia?.Output?.Metadata == true &&
+            LocalVideoComments.IsPublicVideo(metadata, metadata.Id) && LocalVideoComments.CanApplyOptions(item);
         item.SubtitleProvenance = subtitleLevel ?? preset?.SubtitleLevel ??
             (subtitles is null ? YtDlpConfigurationLevel.Defaults : YtDlpConfigurationLevel.Job);
         preset?.ApplyOutput(item);

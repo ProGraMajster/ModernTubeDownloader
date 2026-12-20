@@ -19,7 +19,23 @@ public sealed class YtDlpProcessRunner(
     internal async Task<ProcessRunResult?> ReadLocalCommentsAsync(LocalCommentRequest request, CancellationToken token)
     {
         if (!LocalVodSearch.IsYoutubeUrl(request.Source, request.VideoId)) throw new ArgumentException("CommentOptions.Scope");
-        var args = LocalVideoComments.Arguments(request.Source, request.Options);
+        var args = LocalVideoComments.Arguments(request.Source, request.Options).ToList();
+        if (!request.IncludeComments)
+        {
+            args.RemoveRange(args.IndexOf("--extractor-args"), 2);
+            args[args.IndexOf("--write-comments")] = "--no-write-comments";
+        }
+        if (request.Network is { } network)
+        {
+            if (network.Extractor == YtDlpExtractorProfile.Generic) throw new ArgumentException("Refresh.Scope");
+            // No credentials are acquired on this path. Preserve the route and language within the bounded probe.
+            var routing = YtDlpNetworkPolicy.Arguments(network with { Extractor = YtDlpExtractorProfile.Automatic,
+                ExtractorRetries = null, SleepRequests = Math.Max(.35m, network.SleepRequests ?? 0),
+                SocketTimeout = Math.Min(5, network.SocketTimeout ?? 5) }, YtDlpOperation.Metadata);
+            args.RemoveRange(args.IndexOf("--socket-timeout"), 2);
+            args.RemoveRange(args.IndexOf("--sleep-requests"), 2);
+            args.InsertRange(args.IndexOf("--"), routing.Where(x => x is not ("--no-cookies" or "--no-cookies-from-browser")));
+        }
         await using var executable = await toolManager.AcquireReviewedYtDlpAsync(
             YtDlpMediaPolicy.Id, runtimeVerifier, token).ConfigureAwait(false);
         if (executable?.RuntimeEvidence is not { Identity: { } identity } ||

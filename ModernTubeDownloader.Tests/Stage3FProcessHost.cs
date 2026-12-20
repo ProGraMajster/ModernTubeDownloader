@@ -70,6 +70,13 @@ internal static class Stage3FProcessHost
                 services.VODExecutor.SponsorApi = new(() => new Stage3QRecoveryTests.ChildHandler(directory));
             await services.Tools.Initialization.WaitAsync(token);
             var original = services.Queue.Find(request.Job) ?? throw new InvalidDataException("Fixture job is missing.");
+            await services.RefreshRecovery;
+            if (operation == "cut" && request.Point is >= DownloadRecoveryPoint.JsonRefreshIntent and <= DownloadRecoveryPoint.JsonRefreshReferences)
+            {
+                var preview = await services.RefreshJson.PreviewAsync(request.Job, token);
+                await services.RefreshJson.CommitAsync(preview, token);
+                throw new InvalidOperationException("Expected a JSON refresh checkpoint.");
+            }
             var before = original.Status;
             if (operation == "blocked")
             {

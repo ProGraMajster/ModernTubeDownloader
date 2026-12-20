@@ -25,6 +25,7 @@ public sealed partial class DownloadOrganizerService : IDisposable
     private readonly IAppLogger logger;
     private readonly IOrganizerFaultObserver? observer;
     private readonly Func<string, long?, double?, CancellationToken, Task<MediaVerification>>? probeRelinkMedia;
+    private readonly HashSet<string> pendingRefresh = new(OrganizerPathSafety.Comparer);
     private readonly SemaphoreSlim operationGate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly object workSync = new();
@@ -190,6 +191,13 @@ public sealed partial class DownloadOrganizerService : IDisposable
                     entered = true;
                     waitMs = elapsed.ElapsedMilliseconds;
                     logger.Event(new(DiagnosticModule.Organizer, stage, DiagnosticOutcome.Started, OperationId: id, Counts: new(WaitMs: waitMs)));
+                    using var references = await DownloadArtifactPublisher.LockReferencesAsync(paths, linked.Token).ConfigureAwait(false);
+                    var pending = Path.Combine(paths.RootDirectory, "JsonRefresh");
+                    pendingRefresh.Clear();
+                    if (OrganizerPathSafety.CheckAncestors(pending, true) is not null)
+                        foreach (var file in Directory.EnumerateFiles(pending, "*.pending"))
+                            if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var job) &&
+                                queue.Find(job)?.FinalFile is { } output) pendingRefresh.Add(output);
                     var result = await operation(linked.Token).ConfigureAwait(false);
                     outcome = DiagnosticOutcome.Completed;
                     return result;

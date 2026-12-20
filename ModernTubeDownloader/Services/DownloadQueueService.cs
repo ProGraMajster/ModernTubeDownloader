@@ -339,6 +339,23 @@ public sealed partial class DownloadQueueService
         return new QueueBatchAddResult(added, duplicates);
     }
 
+    internal long LocationRevision { get; private set; }
+
+    internal IDisposable HoldCompleted(DownloadQueueItem item)
+    {
+        lock (sync)
+        {
+            if (IsReadOnly || item.Status != DownloadStatus.Completed || !items.Contains(item) || !referenceEdits.Add(item.Id))
+                throw new IOException("Refresh.Changed");
+            return new CompletedEdit(this, item.Id);
+        }
+    }
+
+    private sealed class CompletedEdit(DownloadQueueService queue, Guid id) : IDisposable
+    {
+        public void Dispose() { lock (queue.sync) queue.referenceEdits.Remove(id); }
+    }
+
     public bool Remove(Guid id)
     {
         if (IsReadOnly) return false;
@@ -558,6 +575,7 @@ public sealed partial class DownloadQueueService
                         item.Artifacts = DownloadArtifactPublisher.Relocate(item.Artifacts, lookup);
                     }
                 revision++;
+                LocationRevision++;
                 // Concurrent queue changes were not in this snapshot; keep them dirty.
                 if (writingRevision + 1 == revision) savedRevision = revision;
             }

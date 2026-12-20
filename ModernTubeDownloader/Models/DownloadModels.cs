@@ -69,6 +69,8 @@ public sealed class DownloadQueueItem
     public int? SelectionNumber { get; set; }
     public bool? SelectionBreakPerInput { get; set; }
     public LiveSession? LiveSession { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool LocalJsonSource { get; set; }
     public Guid JobSessionId { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = string.Empty;
     public string Channel { get; set; } = string.Empty;

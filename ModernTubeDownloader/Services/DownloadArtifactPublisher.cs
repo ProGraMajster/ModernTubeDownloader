@@ -17,7 +17,7 @@ internal sealed record ArtifactInput(DownloadArtifactKind Kind, string Format, s
     internal string Suffix => Qualifier is null ? Format : $"{Qualifier}.{Format}";
 }
 
-internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafety? storage, QueueStorageSafety.Reservation? reservation = null)
+internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafety? storage, QueueStorageSafety.Reservation? reservation = null)
 {
     private static readonly AtomicJsonFile.PathGateRegistry gates = new();
     private const int Version = 1;
@@ -35,6 +35,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         OrganizerPathSafety.CheckAncestors(path);
         var journal = await AtomicJsonFile.ReadAsync<Journal>(path, token).ConfigureAwait(false);
         if (journal is null) return null;
+        if (journal.RefreshSource is not null) CheckSeal(journal);
         if (journal.Version != Version || journal.JobId != item.Id || journal.SessionId != item.JobSessionId ||
             journal.Partial && journal.Archive is not null ||
             journal.Lead != lead || journal.Entries.Length is 0 or > 100 ||
@@ -105,7 +106,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                 final, stamp.Bytes, stamp.Hash) { MediaProbe = input.MediaProbe }, input.Source, stage, mtime, identity));
         }
 
-        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial, lead);
+        var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial, lead,
+            item.LocalJsonSource && !partial && lead == DownloadArtifactKind.PrimaryMedia ? SourceBinding(item) : null);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.JournalSaved);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
@@ -121,6 +123,7 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         if (journal is not { Version: Version, Lead: DownloadArtifactKind.PrimaryMedia, Partial: false } ||
             journal.JobId != item.Id || journal.SessionId != item.JobSessionId)
             throw new InvalidDataException("Comments.RetryUnavailable");
+        if (journal.RefreshSource is not null) CheckSeal(journal);
         var primary = journal.Entries.Single(entry => entry.Artifact.Kind == DownloadArtifactKind.PrimaryMedia).Artifact;
         if (primary.State != DownloadArtifactState.Published || primary.Path is null ||
             !OrganizerPathSafety.Comparer.Equals(item.FinalFile, primary.Path))
@@ -197,7 +200,9 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
                                 journal.Entries[index] = entry;
                                 await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
                             }
-                            await StageAsync(entry, token).ConfigureAwait(false);
+                            var stagedId = await StageAsync(entry, journal.RefreshSource is not null &&
+                                artifact.Kind is DownloadArtifactKind.PrimaryMedia or DownloadArtifactKind.Metadata, token).ConfigureAwait(false);
+                            if (stagedId is not null) entry = entry with { Identity = stagedId };
                         }
                     }
                 }
@@ -256,8 +261,9 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         return PublicationFileIdentity.TryRename(handle, stage);
     }
 
-    private async Task StageAsync(Entry entry, CancellationToken token)
+    private async Task<PublicationFileIdentity?> StageAsync(Entry entry, bool identify, CancellationToken token)
     {
+        PublicationFileIdentity? id = null;
         var stage = entry.Stage!;
         using var copySpace = reservation is null ? storage?.OpenReservation() : null;
         (reservation ?? copySpace)?.Refresh(new StorageAllocation(Path.GetDirectoryName(stage)!, entry.Artifact.Bytes!.Value));
@@ -268,9 +274,11 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
             await source.CopyToAsync(file, token).ConfigureAwait(false);
             await file.FlushAsync(token).ConfigureAwait(false);
             file.Flush(true);
+            if (identify) id = PublicationFileIdentity.Read(file.SafeFileHandle);
         }
         if (entry.Mtime is { } time) File.SetLastWriteTimeUtc(stage, time);
-        await VerifyAsync(stage, entry.Artifact, token).ConfigureAwait(false);
+        await VerifyAsync(stage, entry.Artifact, token, id).ConfigureAwait(false);
+        return id;
     }
 
     private static bool FindDestination(string path) => Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(path)!)
@@ -322,6 +330,17 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
 
     private static Task SaveAsync(string path, Journal journal, CancellationToken token)
     {
+        // Authenticate intermediate receipts too. A retry must never bless an edited journal.
+        if (journal.RefreshSource is not null)
+        {
+            try { journal = Seal(journal); }
+            catch (CryptographicException) { journal = journal with { RefreshSource = null, Proof = null }; }
+        }
+        return WriteJournalAsync(path, journal, token);
+    }
+
+    private static Task WriteJournalAsync(string path, Journal journal, CancellationToken token)
+    {
         OrganizerPathSafety.CheckAncestors(path);
         return AtomicJsonFile.WriteRawJsonAsync(path, JsonSerializer.Serialize(journal, JsonDefaults.Options), token);
     }
@@ -330,7 +349,8 @@ internal sealed class DownloadArtifactPublisher(AppPaths paths, QueueStorageSafe
         OrganizerPathSafety.HoldDirectory(path, create, "OutputOptions.UnsafePath");
 
     private sealed record Journal(int Version, Guid JobId, Guid SessionId, string Workspace, string Destination, Entry[] Entries,
-        DownloadArchiveReceipt? Archive = null, bool Partial = false, DownloadArtifactKind Lead = DownloadArtifactKind.PrimaryMedia);
+        DownloadArchiveReceipt? Archive = null, bool Partial = false, DownloadArtifactKind Lead = DownloadArtifactKind.PrimaryMedia,
+        string? RefreshSource = null, string? Proof = null, Guid? Revision = null, string? OriginalJsonSha256 = null);
     private sealed record Entry(DownloadArtifact Artifact, string? Source, string? Stage, DateTime? Mtime,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         PublicationFileIdentity? Identity = null);

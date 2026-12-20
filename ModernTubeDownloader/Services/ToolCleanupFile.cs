@@ -45,6 +45,20 @@ internal static class ToolCleanupFile
         MarkForDeletion(handle);
     }
 
+    // Caller holds the destination directory. CREATE_NEW cannot replace an existing entry.
+    internal static FileStream CreateExclusive(string path)
+    {
+        const uint writeAccess = 0x40000000, createNew = 1;
+        var handle = CreateFileW(path, ReadAccess | writeAccess | DeleteAccess, FileShare.None,
+            IntPtr.Zero, createNew, OpenReparsePoint, IntPtr.Zero);
+        try
+        {
+            if (handle.IsInvalid) throw NativeError();
+            return new FileStream(handle, FileAccess.ReadWrite);
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
     internal static SafeFileHandle Open(string path, bool directory, bool deleteAccess = true, FileShare share = FileShare.Read)
     {
         if (OrganizerPathSafety.CheckAncestors(path, directory) is null) throw new FileNotFoundException();

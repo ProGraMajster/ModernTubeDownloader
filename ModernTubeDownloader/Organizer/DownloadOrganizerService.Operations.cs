@@ -398,6 +398,7 @@ public sealed partial class DownloadOrganizerService
         EnsureIdentityInactive(match.Identity);
         foreach (var path in new[] { match.MediaPath!, match.Files[0].Destination }.Distinct(OrganizerPathSafety.Comparer))
         {
+            if (pendingRefresh.Contains(path)) throw new IOException("Organizer.Error.RecoveryRequired");
             EnsureInactive(path);
             VerifyCanonicalEvidence(match, canonicalReferences.GetValueOrDefault(path) ?? []);
         }

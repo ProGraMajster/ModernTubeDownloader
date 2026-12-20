@@ -10,7 +10,8 @@ internal enum CommentStatus { Complete, Limited, Disabled, Unsupported, Unknown,
 internal sealed record PublicComment(string Text, long? Timestamp, int? ReplyTo);
 internal sealed record PublicComments(string Status, int Count, bool? Limited, IReadOnlyList<PublicComment> Entries);
 
-internal sealed record LocalCommentRequest(string Source, string VideoId, YtDlpCommentOptions? Options);
+internal sealed record LocalCommentRequest(string Source, string VideoId, YtDlpCommentOptions? Options,
+    bool IncludeComments = true, YtDlpNetworkIntent? Network = null);
 
 internal sealed class LocalVideoComments(Func<LocalCommentRequest, CancellationToken, Task<ProcessRunResult?>> read, TimeSpan? timeout = null)
 {

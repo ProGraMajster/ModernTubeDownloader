@@ -51,6 +51,8 @@ public sealed class AppServices : IDisposable
     public ToolManager Tools { get; }
     public YtDlpMetadataService Metadata { get; }
     public YtDlpAuthenticationProvider Authentication { get; private set; } = null!;
+    internal DownloadArtifactPublisher.JsonRefresh RefreshJson { get; private set; } = null!;
+    internal Task RefreshRecovery { get; private set; } = Task.CompletedTask;
     public DownloadQueueService Queue { get; }
     public QueueProcessor Processor { get; }
     internal DownloadJobExecutor VODExecutor { get; private set; } = null!;
@@ -220,6 +222,8 @@ public sealed class AppServices : IDisposable
         services.SourceCheck = new SourceCheckService(metadata, logger);
         services.LocalSearch = new(ytDlpRunner.ReadLocalSearchAsync);
         services.VODExecutor = downloader;
+        services.RefreshJson = new(paths, queue, history, settings, ytDlpRunner, logger);
+        services.RefreshRecovery = services.RefreshJson.RecoverPendingAsync();
         services.Batch = new(new ModernTubeDownloader.Batch.BatchSessionStore(Path.Combine(paths.RootDirectory, "Batch")),
             services.SourceCheck.CheckLocalAsync, queue, settings, logger, completedHistoryIds: () => history.LoadFailed
                 ? throw new IOException("History could not be loaded; Batch completion evidence is unavailable.")
@@ -241,6 +245,7 @@ public sealed class AppServices : IDisposable
     /// <summary>One canonical admission point; startup updates finish before these workers are admitted.</summary>
     public async Task StartWorkAsync()
     {
+        await RefreshRecovery.ConfigureAwait(false);
         if (History.LoadFailed) return;
         if (Interlocked.Exchange(ref workStarted, 1) != 0) return;
         Processor.Start();
@@ -268,6 +273,7 @@ public sealed class AppServices : IDisposable
         await Drain("updates", Updates.StopAsync).ConfigureAwait(false);
         await Drain("release notes", ReleaseNotes.StopAsync).ConfigureAwait(false);
         await Drain("batch", Batch.StopAsync).ConfigureAwait(false);
+        await Drain("JSON refresh recovery", () => RefreshRecovery).ConfigureAwait(false);
         await Drain("organizer", Organizer.StopAsync).ConfigureAwait(false);
         if (Notifications is not null) await Drain("notifications", () => Notifications.DisposeAsync().AsTask()).ConfigureAwait(false);
         await Drain("remote", WebRemote.StopAsync).ConfigureAwait(false);
