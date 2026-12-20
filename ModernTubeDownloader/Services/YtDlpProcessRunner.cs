@@ -199,13 +199,10 @@ public sealed class YtDlpProcessRunner(
         Action<string>? safeError = standardErrorLine is null ? null : line => standardErrorLine(auth?.Redact(line) ?? line);
         Action<string>? safeOutput = standardOutputLine is null ? null : line => standardOutputLine(auth?.SanitizeOutput(line) ?? line);
         var effectiveArguments = BuildEffectiveArguments(javaScriptRuntime.ExecutablePath, authenticated, reviewedRuntime);
-        if (ffmpeg is not null)
-        {
-            return await RunWithFfmpegAsync(ffmpeg.ExecutablePath, tool.ExecutablePath, effectiveArguments,
-                safeOutput, safeError, cancellationToken, auth, structuredOutput).ConfigureAwait(false);
-        }
+        var prefix = ffmpeg is null ? null : Path.GetDirectoryName(ffmpeg.ExecutablePath);
+        if (prefix is not null) effectiveArguments = ["--ffmpeg-location", prefix, .. effectiveArguments];
         return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken,
-            auth, structuredOutput).ConfigureAwait(false);
+            auth, structuredOutput, prefix, context == YtDlpOperation.Vod && YoutubeHttpContinuity.Applies(sourceUrl)).ConfigureAwait(false);
     }
 
     private static void ValidateLocalAddress(YtDlpNetworkIntent? network)
@@ -241,16 +238,6 @@ public sealed class YtDlpProcessRunner(
         try { return await toolManager.AcquireAsync(kind, token).ConfigureAwait(false); }
         catch (InvalidOperationException) when (typedInvocation)
         { throw new YtDlpJobOptionException(YtDlpJobOptionError.ComponentsUnavailable); }
-    }
-
-    private Task<ProcessRunResult> RunWithFfmpegAsync(string ffmpegPath, string ytDlpPath,
-        IReadOnlyList<string> arguments, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
-        CancellationToken cancellationToken, AuthenticationInvocation? auth, bool structuredOutput)
-    {
-        var effective = new List<string>(arguments.Count + 2) { "--ffmpeg-location", Path.GetDirectoryName(ffmpegPath)! };
-        effective.AddRange(arguments);
-        return RunProcessAsync(ytDlpPath, effective, standardOutputLine, standardErrorLine, cancellationToken,
-            auth, structuredOutput, Path.GetDirectoryName(ffmpegPath));
     }
 
     internal async Task ValidateMediaToolsAsync(ToolUsageLease ffmpeg, YtDlpMediaIntent intent, CancellationToken token)
@@ -325,15 +312,23 @@ public sealed class YtDlpProcessRunner(
 
     private async Task<ProcessRunResult> RunProcessAsync(string executablePath, IReadOnlyList<string> effectiveArguments,
         Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken,
-        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix = null)
+        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix, bool guardHttp)
     {
-        var result = await Invocations.RunAsync(
-            new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine, StandardErrorLine: standardErrorLine)
-            {
-                OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,
-                SearchPathPrefix = searchPathPrefix
-            },
-            cancellationToken).ConfigureAwait(false);
+        var request = new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine,
+            StandardErrorLine: standardErrorLine)
+        {
+            OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,
+            SearchPathPrefix = searchPathPrefix
+        };
+        ProcessRunResult result;
+        if (guardHttp)
+        {
+            var resolution = await Invocations.RunAsync(YoutubeHttpContinuity.Resolve(request), cancellationToken).ConfigureAwait(false);
+            result = resolution.IsSuccess
+                ? await Invocations.RunAsync(YoutubeHttpContinuity.Transfer(request, resolution), cancellationToken).ConfigureAwait(false)
+                : resolution with { StandardOutput = [] };
+        }
+        else result = await Invocations.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (auth is not null) result = result with { StandardError = result.StandardError.Select(auth.Redact).ToArray(),
             StandardOutput = result.StandardOutput.Select(auth.SanitizeOutput).ToArray() };

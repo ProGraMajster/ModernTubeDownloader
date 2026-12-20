@@ -60,7 +60,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger) : IProcessRunn
             if (!process.Start())
                 throw new ExternalProcessException($"Could not start {Path.GetFileName(request.FileName)}.");
             processJob = WindowsProcessJob.TryAssign(process, logger);
-            process.StandardInput.Close();
+            if (request.StandardInputBytes.IsEmpty) process.StandardInput.Close();
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Started,
                 OperationId: operation, ParentOperationId: parent, DurationMs: stopwatch.ElapsedMilliseconds,
                 Counts: new(Context: tool)) { Attempt = attempt, PreviousOutcome = DiagnosticOutcome.Requested });
@@ -90,9 +90,25 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger) : IProcessRunn
             : ReadLinesAsync(errorReader, ProcessOutputMode.DiagnosticTail, request.StandardErrorLine, stderrObserved);
         using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
 
+        var incompleteInput = false;
         try
         {
             request.Started?.Invoke();
+            if (!request.StandardInputBytes.IsEmpty)
+            {
+                // The cancellation registration also closes a blocked pipe by terminating the child.
+                // Drain both readers before propagating cancellation or a broken input pipe.
+                try
+                {
+                    using var input = process.StandardInput;
+                    await input.BaseStream.WriteAsync(request.StandardInputBytes, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    incompleteInput = true;
+                    TryKillProcessTree(process);
+                }
+            }
             await process.WaitForExitAsync().ConfigureAwait(false);
             activity.Tool?.Exited(stdoutTask, stderrTask);
             // A tool can exit while a descendant still owns its redirected
@@ -126,6 +142,7 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger) : IProcessRunn
             logger.Event(new(DiagnosticModule.Tools, DiagnosticStage.Run, DiagnosticOutcome.Cancelled,
                 OperationId: operation, ParentOperationId: parent, DurationMs: stopwatch.ElapsedMilliseconds, Counts: new(Context: tool)));
         cancellationToken.ThrowIfCancellationRequested();
+        if (incompleteInput && process.ExitCode == 0) throw new ExternalProcessException("Tool closed its input prematurely.");
         var output = stdoutTask.Result;
         var errorOutput = stderrTask.Result;
         var incompleteResult = maximum is null && output.Truncated &&

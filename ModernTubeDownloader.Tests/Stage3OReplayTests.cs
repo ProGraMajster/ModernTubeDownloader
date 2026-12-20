@@ -90,6 +90,13 @@ internal sealed class Stage3OReplay(string home, bool prefixFixture = false) : I
             })], [], TimeSpan.Zero);
         }
         var source = args[^1];
+        if (!request.StandardInputBytes.IsEmpty)
+        {
+            Assert.Equal(new[] { "--use-extractors", "-all,end", "--load-info-json", "-" }, args.TakeLast(4));
+            using var doc = JsonDocument.Parse(request.StandardInputBytes);
+            source = doc.RootElement.GetProperty("webpage_url").GetString()!;
+            Assert.DoesNotContain("http_chunk_size", doc.RootElement.GetRawText());
+        }
         if (prefixFixture) Assert.Equal(Url.Replace(Id, Stage3Q1Tests.Target), source);
         else Assert.Contains(source, Sources);
         if (comments)

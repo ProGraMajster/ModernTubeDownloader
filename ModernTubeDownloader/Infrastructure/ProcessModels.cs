@@ -9,6 +9,7 @@ public sealed record ProcessRunRequest(
     Action<string>? StandardOutputLine = null,
     Action<string>? StandardErrorLine = null)
 {
+    internal ReadOnlyMemory<byte> StandardInputBytes { get; init; }
     internal int? CaptureCharactersPerStream { get; init; }
     internal bool StopOnCaptureLimit { get; init; }
     internal Action? Started { get; init; }
