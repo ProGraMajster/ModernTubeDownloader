@@ -187,7 +187,7 @@ public sealed partial class ExperiencePresentationTests
             AppServices.CreateCore(paths, null, null, null, null, true, AppBranding.Version, ytDlpInvocations: this);
     }
 
-    private static void AdmitContinuity(AppServices app, bool modern, string url, bool typed)
+    private static void AdmitContinuity(AppServices app, bool modern, string url, bool typed, string? segment = null)
     {
         using var host = ModernFormsTestHost.Create();
         var view = OpenLocalDownloads(app, modern, host);
@@ -211,8 +211,20 @@ public sealed partial class ExperiencePresentationTests
             Assert.False(Find<TextBox>(root, "Transfer.HttpRetries").Enabled);
             Assert.False(Find<TextBox>(root, "Transfer.FragmentRetries").Enabled);
             Ui(host, () => Find<ComboBox>(root, "Transfer.Continue").SelectedIndex = 1);
-            Show("--download-archive");
-            Ui(host, () => Find<ComboBox>(root, "Archive.Mode").SelectedIndex = (int)DownloadArchiveMode.SkipExisting);
+            if (segment is not null)
+            {
+                Show("--concurrent-fragments");
+                Ui(host, () => Find<TextBox>(root, "Transfer.Fragments").Text = segment == "reverse" ? "4" : "1");
+                if (segment.StartsWith("skip-"))
+                    Ui(host, () => Find<ComboBox>(root, "Transfer.SkipFragments").SelectedIndex = 1);
+                if (segment is "kill" or "cancel")
+                    Ui(host, () => Find<ComboBox>(root, "Transfer.KeepFragments").SelectedIndex = 1);
+            }
+            if (segment?.StartsWith("skip-") != true)
+            {
+                Show("--download-archive");
+                Ui(host, () => Find<ComboBox>(root, "Archive.Mode").SelectedIndex = (int)DownloadArchiveMode.SkipExisting);
+            }
             Click(host, root, "AdvancedOptionsApply");
             if (!modal.IsClosed) Assert.Fail(string.Join(" / ", root.Controls.OfType<Label>().Select(l => l.Text)));
         }

@@ -111,7 +111,13 @@ public sealed partial class ExperiencePresentationTests
         public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken token)
         {
             var args = request.Arguments.ToList();
-            Assert.Equal(Url, args[^1]);
+            if (request.StandardInputBytes.IsEmpty) Assert.Equal(Url, args[^1]);
+            else
+            {
+                Assert.Equal("-", args[^1]);
+                using var input = JsonDocument.Parse(request.StandardInputBytes);
+                Assert.Equal(Url, input.RootElement.GetProperty("webpage_url").GetString());
+            }
             Assert.DoesNotContain("--sponsorblock-api", args);
             Assert.DoesNotContain("--proxy", args);
             if (isolated)
@@ -149,6 +155,12 @@ public sealed partial class ExperiencePresentationTests
             args.InsertRange(0, ["--load-pages", "--proxy", origin]);
             var result = await new AsyncProcessRunner(new NullAppLogger()).RunAsync(
                 request with { Arguments = args, WorkingDirectory = Path.Combine(home, "pages") }, token);
+            File.AppendAllText(Path.Combine(home, "phases.jsonl"), JsonSerializer.Serialize(new
+            {
+                resolution = args.Contains("--simulate"), transfer = args.Contains("--no-simulate"),
+                sponsor = args.Contains("--sponsorblock-api"), seconds = result.Duration.TotalSeconds,
+                input = request.StandardInputBytes.Length, output = result.StandardOutputText.Length
+            }) + Environment.NewLine);
             if (force is not null && args.Contains("--no-simulate"))
             {
                 NativeEncodes = result.StandardError.Count(line => line.Contains("ffmpeg command line:") && line.Contains("-force_key_frames"));
