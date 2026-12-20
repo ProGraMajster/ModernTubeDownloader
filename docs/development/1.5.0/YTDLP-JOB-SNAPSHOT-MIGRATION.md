@@ -1,5 +1,11 @@
 # yt-dlp job snapshots and settings migration
 
+### Windows 3R compatibility
+
+Keep option schemas 11–14 and their existing readers. The optional queue flag `localJsonSource` is absent by default. Local single-video preparation records the original public source decision outside the option schema. That flag alone grants no rights. The protected publication journal must also bind the unchanged source, job/session, exact option snapshot and both verified identities. The refresh reads the original comment choice and typed route. A later preset edit has no effect on a review.
+
+There is no background migration or inference from a filename, content match, History row or archive. Legacy jobs keep their repair path. Jobs without an archive can remain without one. A new approved revision updates only the metadata receipt and retains the original archive attribution when present. See [3R scope](STAGE-3R-REPORT.md) and [qualification](STAGE-3R-QUALIFICATION.md).
+
 New VOD admissions on the Windows host store an additive `ytDlpOptionSnapshot` on the canonical queue row. Its schema, policy ID, parser catalog identity, local target (no paired host ID), subtitle context, normalized non-secret values and their provenance travel with the queue ID. It records required tool roles, expected artifacts and an opaque revision reference for active legacy arguments. Runtime version and credentials are acquired per attempt. The snapshot contains no raw arguments, cookie path, signed URL or other source URL.
 
 | Event | Behavior |

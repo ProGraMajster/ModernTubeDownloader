@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 11,
-    "inventoried": 39,
-    "managed-partial": 44,
+    "inventoried": 38,
+    "managed-partial": 45,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 33
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 44,
-    "pending": 22,
+    "partial managed equivalent": 45,
+    "pending": 21,
     "qualified scoped Expert": 9,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -58,13 +58,14 @@
     "3N": 1,
     "3O": 1,
     "3P": 1,
-    "3Q": 1
+    "3Q": 1,
+    "3R": 1
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 22,
+  "pendingImplementation": 21,
   "pendingByRoute": {
     "Local": 18,
-    "Scoped": 2,
+    "Scoped": 1,
     "Typed": 2
   },
   "reviewedExecutables": [
@@ -3852,23 +3853,23 @@
         "--no-force-overwrites"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Upstream differs from no-overwrites. Validate initial/intermediate/file-specific replacement policy and resume. Shared parser setting with `--no-overwrites`, `--force-overwrites`.",
       "requiredTest": "D2 interrupted fragments and cleanup",
-      "status": "inventoried",
-      "stage": null,
-      "values": "Native tri-state reset reviewed. Windows queue integration remains pending.",
-      "context": "Native comparison and the guarded Windows single-video download route",
+      "status": "managed-partial",
+      "stage": "3R",
+      "values": "Review and replace the published public MTD JSON of a completed single YouTube video at its existing path. Preserve the verified movie, original comment policy, completion and archive receipt.",
+      "context": "Explicit local Windows Downloads details in Classic and Modern Dashboard",
       "platform": "Windows",
       "runtime": "Windows x64 stable 2026.12.06 and 2026.12.12",
       "evidence": [
-        "STAGE-3K-REPORT.md",
-        "STAGE-3K-QUALIFICATION.md"
+        "STAGE-3R-REPORT.md",
+        "STAGE-3R-QUALIFICATION.md"
       ],
-      "limits": "The native flag can allow replacement of a related file. The queue retains mandatory --no-overwrites, fresh attempt directories and journal-owned sidecar publication. There is no equivalent replace-related-files choice on this route."
+      "limits": "Requires original local publication evidence and confirmation of sanitized bytes. No other related files, legacy adoption, native reset, force or raw override. Ordinary downloads retain --no-overwrites."
     },
     "--continue": {
       "spellings": [

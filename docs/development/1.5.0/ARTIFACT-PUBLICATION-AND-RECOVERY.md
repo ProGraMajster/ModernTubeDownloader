@@ -1,5 +1,9 @@
 # Artifact publication and recovery
 
+[Windows 3R](STAGE-3R-REPORT.md) adds an explicit refresh transaction for one already published public video JSON. Ordinary collision and missing-export rules remain in force. New eligible version 1 journals bind the source snapshot and staged file identities to a Windows current-user proof. An existing journal without that proof may still support recovery or repair. It cannot authorize replacement.
+
+The protected intent in `JsonRefresh/<job>.pending` records the previous and proposed receipts. The publisher moves the verified original to a private name, then installs the reviewed bytes under the vacated name. Each handle rename refuses an occupied destination. Startup reconciles the journal, History and queue from those receipts before removing verified temporary entries. If the public name has been taken, leave all three files in place for review. The [four interruption points](STAGE-3R-QUALIFICATION.md) exercise restart without refetching.
+
 Windows 3N.2 applies the journal to the contextual Original quality even without a typed output template or archive. The private direct MP4 must pass local container and stream checks before completion. Extracting audio also verifies the retained working video. The public primary carries its own verified facts. [Direct-source qualification](STAGE-3N2-QUALIFICATION.md)
 
 Windows 3N.1 checks an existing journal before media work, including eligible schema 2 and 3 typed audio and container jobs with default naming. For a new plan the final private file stays open for shared reads during probe, naming and publication. Its verified packaging sets both the template extension and the primary artifact format. This distinction matters when yt-dlp returns an ADTS stream under a private `.m4a` name. The public suffix then becomes `.aac`.

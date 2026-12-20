@@ -119,14 +119,14 @@
     },
     {
       "groups": "--no-force-overwrites",
-      "status": "inventoried",
-      "stage": null,
-      "values": "Native tri-state reset reviewed. Windows queue integration remains pending.",
-      "context": "Native comparison and the guarded Windows single-video download route",
+      "status": "managed-partial",
+      "stage": "3R",
+      "values": "Review and replace the published public MTD JSON of a completed single YouTube video at its existing path. Preserve the verified movie, original comment policy, completion and archive receipt.",
+      "context": "Explicit local Windows Downloads details in Classic and Modern Dashboard",
       "platform": "Windows",
       "runtime": "Windows x64 stable 2026.12.06 and 2026.12.12",
-      "evidence": ["STAGE-3K-REPORT.md", "STAGE-3K-QUALIFICATION.md"],
-      "limits": "The native flag can allow replacement of a related file. The queue retains mandatory --no-overwrites, fresh attempt directories and journal-owned sidecar publication. There is no equivalent replace-related-files choice on this route."
+      "evidence": ["STAGE-3R-REPORT.md", "STAGE-3R-QUALIFICATION.md"],
+      "limits": "Requires original local publication evidence and confirmation of sanitized bytes. No other related files, legacy adoption, native reset, force or raw override. Ordinary downloads retain --no-overwrites."
     },
     {
       "groups": "--post-overwrites",
