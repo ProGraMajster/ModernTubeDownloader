@@ -87,15 +87,31 @@ def generate():
         second = part.replace('<Period id="0" start="PT0.0S"', '<Period id="1" start="PT2.0S"').replace(
             'startNumber="1"', 'presentationTimeOffset="25600" startNumber="3"').replace('t="0" d=', 't="25600" d=')
         (folder / "periods.mpd").write_text(mpd.replace(period, part + second))
+        body = bytearray((folder / "start0.mp4").read_bytes())
+        segments = [f'<Initialization range="0-{len(body)-1}"/>']
+        for i in range(1, 5):
+            offset = len(body)
+            body += (folder / f"r0-{i}.m4s").read_bytes()
+            segments.append(f'<SegmentURL mediaRange="{offset}-{len(body)-1}"/>')
+        (folder / "single.mp4").write_bytes(body)
         (folder / "single.mpd").write_text(mpd.replace(period, period.split('<AdaptationSet id="1"')[0].split(
-            '<SegmentTemplate')[0] + '<BaseURL>track.mp4</BaseURL><SegmentList duration="1">' +
-            ''.join(f'<SegmentURL mediaRange="{i * 100}-{i * 100 + 99}"/>' for i in range(4)) +
-            '</SegmentList></Representation></AdaptationSet></Period>'))
+            '<SegmentTemplate')[0] + '<BaseURL>single.mp4</BaseURL><SegmentList duration="1">' +
+            ''.join(segments) + '</SegmentList></Representation></AdaptationSet></Period>'))
+    # A legitimate edit assembled before the first request, including the AAC packets.
+    planned = root / "planned"
+    planned.mkdir()
+    for path in folders[0].iterdir():
+        if path.name in ("ts-master.m3u8", "map-master.m3u8", "ts.m3u8", "map.m3u8",
+                         "index.mpd", "init.mp4", "start0.mp4", "start1.mp4") or re.match(r"(r\d-|[fs])\d+\.",path.name):
+            source = folders[1] if segment_number(path.name, 0, lengths) > 2 else folders[0]
+            (planned / path.name).write_bytes((source / path.name).read_bytes())
+    folders.append(planned)
     index = {x.name: {p.name: [p.stat().st_size, sha(p.read_bytes())] for p in x.iterdir()} for x in folders}
     (root / "hashes.json").write_text(json.dumps(index, indent=2))
     print("ranges", lengths, sum(lengths))
     for file in sorted(index["A"]):
-        print(file, *[index[name][file][0] for name in index], "equal", len({index[n][file][1] for n in index}) == 1)
+        labels = [name for name in index if file in index[name]]
+        print(file, *[index[name][file][0] for name in labels], "equal", len({index[n][file][1] for n in labels}) == 1)
 
 
 lock = threading.Condition()
@@ -103,7 +119,7 @@ orders = {}
 seen = {}
 
 
-def part(name, start, lengths):
+def segment_number(name, start, lengths):
     if name == "single.ts":
         return next((i + 1 for i in range(4) if sum(lengths[:i]) == start), 0)
     if m := re.fullmatch(r"[sf](\d)\.(ts|m4s)", name):
@@ -136,6 +152,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             index = seen.get(key, 0) + 1
             seen[key] = index
         label = "B" if phase.startswith("retry") else "scene" if code in ("scene", "disc", "periods") else "A"
+        if code == "planned":
+            label = "planned"
         lengths = [assets["A"][f"s{i}.ts"][0] for i in range(4)]
         request = self.headers.get("Range", "")
         cond = self.headers.get("If-Range", "")
@@ -143,7 +161,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if request:
             matched = re.fullmatch(r"bytes=(\d+)-(\d*)", request)
             start, end = int(matched[1]), int(matched[2]) if matched[2] else None
-        n = part(name, start, lengths)
+        n = segment_number(name, start, lengths)
         if phase.startswith("run"):
             if code in ("switch", "reverse", "mix", "weak", "missing") and n > 2:
                 label = "B"
@@ -157,6 +175,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_error(404)
         data = (root / label / name).read_bytes()
         manifest = name.endswith((".m3u8", ".mpd"))
+        if code == "representation" and phase.startswith("run") and name == "index.mpd":
+            data = data.replace(b'<Representation id="0"', b'<Representation id="7"').replace(
+                b'r$RepresentationID$-', b'r0-', 1).replace(b'start$RepresentationID$', b'start0', 1)
         if code == "during" and n == 2:
             (folder / "flipped").touch()
         if name == "index.mpd" and code == "duplicate":
@@ -322,6 +343,7 @@ def trial(job):
 
 def cli():
     cases = [("ranges", c, 1, "regular") for c in ("switch","stable","scene","weak","missing","start","end","total","short","full","416")]
+    cases += [(kind,"planned",1,"regular") for kind in ("ts","map","index")]
     cases += [("ranges","reverse",4,"regular"),("ranges","stable",4,"regular"),
               ("ranges","switch",1,"ffmpeg"), ("disc","disc",1,"regular"),
               ("periods","periods",1,"regular"), ("single","stable",1,"regular"),
@@ -335,11 +357,214 @@ def cli():
         list(pool.map(trial, [(v,*job) for job in cases for v in ("06","12")]))
 
 
+def verify():
+    evidence = Path(sys.argv[3])
+    temp = root / ("references-" + uuid.uuid4().hex)
+    temp.mkdir()
+    audio = {}
+    for label in ("A","B","scene","planned"):
+        base = root / label
+        for kind in ("hls","dash"):
+            out = temp / (kind + label + ".mp4")
+            if kind == "hls":
+                ts = temp / (label + ".ts")
+                ts.write_bytes(b"".join((base / f"s{i}.ts").read_bytes() for i in range(4)))
+                encode(temp,["-i",ts,"-map","0","-c","copy",out])
+            else:
+                args = []
+                for i in (0,1):
+                    track = temp / f"{label}-{i}.mp4"
+                    track.write_bytes((base / f"start{i}.mp4").read_bytes() + b"".join(
+                        (base / f"r{i}-{j}.m4s").read_bytes() for j in range(1,5+i)))
+                    args += ["-i",track]
+                encode(temp,[*args,"-map","0:v","-map","1:a","-c","copy",out])
+            audio[kind,label] = inspect(out)
+    (temp/"reference.json").write_text(json.dumps({k+"-"+s:v for (k,s),v in audio.items()}))
+
+    expected_ranges = []
+    offset = 0
+    for i in range(4):
+        size = (root / "A" / f"s{i}.ts").stat().st_size
+        expected_ranges.append(f"bytes={offset}-{offset+size-1}")
+        offset += size
+
+    def check(keyfile):
+        folder = keyfile.parent
+        key = keyfile.read_text()
+        rows = [json.loads(s) for s in (folder / "result.jsonl").read_text().splitlines()]
+        row = rows[-1]
+        kind, mode = row["variant"], row["mode"]
+        calls = events(root / key)
+        result = dict(key=key, kind=kind, mode=mode, path=keyfile.parent.parent.name, rows=rows,
+                      calls=calls, errors=[])
+        errors = result["errors"]
+        def need(ok, what):
+            if not ok:
+                errors.append(what)
+        processes = [json.loads(s) for s in (folder/"processes.jsonl").read_text().splitlines()]
+        result["processes"] = processes
+        media = [e for e in calls if e["segment"]]
+        if kind == "ranges":
+            need(not any(r["media"] for r in processes), "native transfer")
+            first = [e for e in media if e["phase"].startswith("run")]
+            need(all(e["requested"]==expected_ranges[e["segment"]-1] for e in media), "range")
+            if mode=="reverse":
+                need([e["segment"] for e in first]==[4,3,2,1], "response order")
+            if mode in ("switch","skip-switch"):
+                need([e["source"] for e in first]==["A","A","B"] and first[0]["tag"]!=first[2]["tag"],"tag contradiction")
+            if mode in ("stable","scene"):
+                need(len(first)==4 and len({e["tag"] for e in first})==1,"one representation")
+        if mode in ("duplicate","representation"):
+            need(not media and not any(r["media"] for r in processes), "unexpected transfer")
+        if mode in ("kill","cancel","switch"):
+            retry = [e for e in media if e["phase"].startswith("retry")]
+            need(len(rows)==4 and rows[0]["parts"]>0 and all(e["source"]=="B" for e in retry), "retained state")
+            for prefix,count in ([("r0",4),("r1",5)] if kind=="index" else [("",4)]):
+                need([e["segment"] for e in retry if e["file"].startswith(prefix)]==list(range(1,count+1)), "fresh retry")
+        if row["status"] in ("Completed","Partial"):
+            movie, = [f for f in (folder / "output").rglob("*") if f.is_file()]
+            actual = inspect(movie)
+            result["decoded"] = actual
+            need(actual["digest"]==row["hash"].lower(), "published hash")
+            if row["status"]=="Partial":
+                need(row["archive"]==0 and row["history"]==1 and actual["frames"]==75,"partial file")
+            else:
+                group = "dash" if kind=="index" else "hls"
+                label = ("planned" if mode in ("planned","mix","during","audio") else
+                         "B" if mode in ("switch","kill","cancel","replace") else
+                         "scene" if mode in ("scene","disc") else "A")
+                ref = audio[group,label]
+                expected_video = audio[group,"A"] if mode=="audio" else ref
+                need(actual["frames"]==100 and actual["timing"] and actual["video"]==expected_video["video"],"frames")
+                need(actual["audio"]==ref["audio"] and actual["samples"]==ref["samples"],"PCM")
+                need(all(abs(x-y)<=15 for x,y in zip(actual["tones"],ref["tones"])),"tones")
+                ap = actual["audioPts"]
+                need(abs(actual["pts"][0]-ap[0]-1024/48000)<.002 and
+                     all(abs(t-ap[0]-i*1024/48000)<.002 for i,t in enumerate(ap)), "audio timeline")
+        return result
+
+    targets = [f for f in evidence.glob("*Profiles/*/key") if (root / f.read_text()).is_dir() and (f.parent/"result.jsonl").exists()]
+    assert targets
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(check, targets))
+    for entry in results:
+        if entry["mode"]=="planned":
+            others = [r for r in results if r["mode"]=="mix" and r["kind"]==entry["kind"] and
+                      r["path"][-2:]==entry["path"][-2:] and r["rows"][0]["modern"]]
+            def wire(r):
+                return [(e["file"],e["status"],e["tag"],e["sha256"]) for e in r["calls"]]
+            if not others or wire(others[0])!=wire(entry):
+                entry["errors"].append("different observable input")
+    (temp/"verified.json").write_text(json.dumps(results))
+    errors = [(r["path"],r["kind"],r["mode"],r["errors"]) for r in results if r["errors"]]
+    print(temp.name, len(results), "checked", len(errors), "errors", errors[:10])
+    if errors:
+        raise SystemExit(1)
+
+def tracks():
+    # Keep extraction local, including any unexpected request. The origin only
+    # accepts our two files and a synthetic caption. No CONNECT forwarding.
+    pages = Path(os.environ["MTD_STAGE3O_PAGES"])
+    caption = b"WEBVTT\n\n00:00:00.500 --> 00:00:02.500\nControl\n"
+    log = []
+    class Tracks(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            name = urlsplit(self.path).path
+            if name not in ("/track.mp4","/track.m4a","/control.vtt"):
+                return self.send_error(404)
+            data = caption if name.endswith(".vtt") else (root / "A" / name[1:]).read_bytes()
+            log.append(dict(name=name[1:], size=len(data), sha256=sha(data),
+                            language=self.headers.get("Accept-Language") == "pl-PL,fr-CA",
+                            ranged="Range" in self.headers))
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Type","text/vtt" if name.endswith(".vtt") else "video/mp4")
+            self.end_headers()
+            self.wfile.write(data)
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1",0), Tracks) as server:
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        source = "https://www.youtube.com/watch?v=mtd3o000001"
+        for version in ("06","12"):
+            for form in ("137+140","auto"):
+                folder = root / ("tracks-" + version + "-" + form + "-" + uuid.uuid4().hex)
+                folder.mkdir()
+                urls = [origin + "/track.mp4", origin + "/track.m4a"]
+                adaptive = [
+                    dict(itag=137,url=urls[0],mimeType='video/mp4; codecs="avc1.640028"',height=96,width=160,
+                         fps=25,quality="hd1080",bitrate=7000,contentLength="3892",approxDurationMs="4000"),
+                    dict(itag=140,url=urls[1],mimeType='audio/mp4; codecs="mp4a.40.2"',audioSampleRate="48000",
+                         audioChannels=1,bitrate=64000,audioQuality="AUDIO_QUALITY_MEDIUM",approxDurationMs="4000")]
+                for path in pages.glob("*.dump"):
+                    data = path.read_text(encoding="utf-8")
+                    if '"streamingData":' in data:
+                        start = data.index('{"playabilityStatus"')
+                        obj, size = json.JSONDecoder().raw_decode(data[start:])
+                        obj["streamingData"] = dict(adaptiveFormats=adaptive)
+                        obj["videoDetails"]["lengthSeconds"] = "4"
+                        data = data[:start]+json.dumps(obj)+data[start+size:]
+                    (folder/path.name).write_text(data,encoding="utf-8")
+                args = [os.environ["MTD_STAGE3D_" + ("NEW" if version=="12" else "OLD")],
+                        "--ignore-config","--no-plugin-dirs","--no-remote-components","--no-cache-dir",
+                        "--no-js-runtimes","--proxy",origin,"--ffmpeg-location",str(Path(ffmpeg).parent),
+                        "--add-headers","Accept-Language:pl-PL,fr-CA","--no-playlist","--no-continue",
+                        "--retries","0","--fragment-retries","0","--http-chunk-size","0"]
+                if form != "auto":
+                    args += ["-f",form]
+                def run(suffix, payload=None):
+                    proc = subprocess.run(args + suffix, cwd=folder, input=payload, capture_output=True,timeout=45)
+                    if proc.returncode:
+                        raise ValueError(proc.stderr.decode(errors="replace")[-550:])
+                    return proc.stdout
+                log.clear()
+                run(["--load-pages","--no-simulate","-o","prior.%(ext)s","--",source])
+                prior = inspect(next(folder.glob("prior.*")))
+                before = log.copy()
+                log.clear()
+                start = time.monotonic()
+                raw = run(["--load-pages","--simulate","--dump-single-json","--clean-info-json","--encoding","utf-8","--",source])
+                cost = time.monotonic()-start
+                item = json.loads(raw)
+                assert not log and item["id"] == "mtd3o000001" and item["format_id"] == "137+140"
+                for member in [item,*item["formats"]]:
+                    member.get("downloader_options",{}).pop("http_chunk_size",None)
+                for key in ["requested_formats","requested_downloads"]:
+                    item.pop(key,None)
+                # Synthetic caption injected here tests subtitle transport, not discovery.
+                item["subtitles"] = {"pl":[dict(ext="vtt",url=origin+"/control.vtt")]}
+                payload = json.dumps(item).encode()
+                run(["--no-simulate","--write-subs","--sub-langs","pl","-o","after.%(ext)s",
+                     "--use-extractors","-all,end","--load-info-json","-"],payload)
+                after = inspect(next(f for f in folder.glob("after.*") if f.suffix != ".vtt"))
+                assert (folder / "after.pl.vtt").read_bytes() == caption
+                result = dict(version=version, selector=form, selection=item["format_id"], id=item["id"],
+                              seconds=cost, resolutionBytes=len(raw), inputBytes=len(payload),
+                              before=before, after=log, prior=prior, output=after)
+                (folder/"tracks.json").write_text(json.dumps(result))
+                assert after["frames"]==100 and after["timing"] and prior["video"]==after["video"] and prior["audio"]==after["audio"]
+                assert all(row["language"] and row["ranged"] for row in before)
+                assert all(row["language"] and not row["ranged"] for row in log)
+                assert len(before)==2 and len(log)==3
+                print(version,form,item["format_id"],len(raw),len(payload),round(cost,3),flush=True)
+        server.shutdown()
+
 if __name__ == "__main__":
-    if sys.argv[1] == "create":
+    if sys.argv[1] == "verify":
+        verify()
+    elif sys.argv[1] == "tracks":
+        tracks()
+    elif sys.argv[1] == "create":
         generate()
     elif sys.argv[1] == "serve":
         assets = json.loads((root / "hashes.json").read_text())
         serve()
+    elif sys.argv[1] == "extra":
+        for v in ("06","12"):
+            for kind, code in (("single","stable"), ("periods","periods"), ("ts","planned"), ("map","planned"), ("index","planned")):
+                trial((v,kind,code,1,"regular"))
     elif sys.argv[1] == "cli":
         cli()
