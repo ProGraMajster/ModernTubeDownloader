@@ -31,7 +31,18 @@ internal sealed class Stage3OReplay(string home, bool prefixFixture = false) : I
         BlockJsonWrite = false;
     }
     internal static string[] Sources => [Url, Url[..^1] + "2", Url[..^1] + "3"];
-    internal string[] Calls => File.Exists(Trace) ? File.ReadAllLines(Trace) : [];
+    // Concurrent reviews share a trace. Only serialize the file I/O, never extraction.
+    private readonly Lock traceLock = new();
+    internal string[] Calls
+    {
+        get { lock (traceLock) return File.Exists(Trace) ? File.ReadAllLines(Trace) : []; }
+    }
+
+    private void Append(string path, IEnumerable<string> lines)
+    {
+        lock (traceLock) File.AppendAllLines(path, lines);
+    }
+
     private string Trace => Path.Combine(home, "operations.txt");
     private string Pages => Path.Combine(home, "pages");
     internal static bool Exists(string home) => File.Exists(Path.Combine(home, "replay-origin.txt"));
@@ -64,7 +75,7 @@ internal sealed class Stage3OReplay(string home, bool prefixFixture = false) : I
         var args = request.Arguments.ToList();
         Assert.DoesNotContain(args, x => x.StartsWith("--sponsorblock-", StringComparison.Ordinal));
         if (File.Exists(Path.Combine(home, "sponsor-test")))
-            File.AppendAllLines(Path.Combine(home, "invocations.txt"), [args.Contains("--no-simulate") ? "download" : "analyze"]);
+            Append(Path.Combine(home, "invocations.txt"), [args.Contains("--no-simulate") ? "download" : "analyze"]);
         var comments = args.Contains("--write-comments");
         if (!comments) Assert.DoesNotContain("--extractor-args", args);
         if (args.Contains("--flat-playlist") && !Sources.Contains(args[^1]))
@@ -87,12 +98,12 @@ internal sealed class Stage3OReplay(string home, bool prefixFixture = false) : I
             Assert.True(request.StopOnCaptureLimit);
             Assert.Single(args, x => x == "--extractor-args");
             Assert.DoesNotContain(args, x => x.Contains("cookie") || x == "--js-runtimes");
-            File.AppendAllLines(Trace, ["comments " + source[^1] + " " + args[args.IndexOf("--extractor-args") + 1]]);
+            Append(Trace, ["comments " + source[^1] + " " + args[args.IndexOf("--extractor-args") + 1]]);
             if (BlockJsonWrite) Directory.CreateDirectory(Path.Combine(attempt!, "public-metadata.json"));
         }
         else if (args.Contains("--no-simulate"))
         {
-            File.AppendAllLines(Trace, ["media " + source[^1]]);
+            Append(Trace, ["media " + source[^1]]);
             attempt = Path.GetDirectoryName(args[args.IndexOf("-P") + 1]);
         }
         var origin = File.ReadAllText(Path.Combine(home, "replay-origin.txt"));
@@ -100,7 +111,7 @@ internal sealed class Stage3OReplay(string home, bool prefixFixture = false) : I
         args.InsertRange(0, ["--load-pages", "--proxy", origin]);
         var result = await processes.RunAsync(request with { WorkingDirectory = Pages, Arguments = args }, cancellationToken);
         if (!result.IsSuccess || result.StandardErrorText.Contains("Unable to load request"))
-            File.AppendAllLines(Path.Combine(home, "fixture-errors.txt"), result.StandardError);
+            Append(Path.Combine(home, "fixture-errors.txt"), result.StandardError);
         Assert.DoesNotContain("Unable to load request", result.StandardErrorText);
         Assert.True(result.IsSuccess, result.StandardErrorText);
         return result;
