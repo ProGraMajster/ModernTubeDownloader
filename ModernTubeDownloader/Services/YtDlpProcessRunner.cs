@@ -87,6 +87,16 @@ public sealed class YtDlpProcessRunner(
             cancellationToken, requireFfmpeg, arguments.Contains("--dump-single-json"));
     }
 
+    internal async Task<VideoMetadata> ResolveHlsAsync(string source, YtDlpMediaInvocation media, CancellationToken token)
+    {
+        string[] args = ["--ignore-config", "--no-playlist", "--simulate", "--dump-single-json",
+            "--clean-info-json", "--encoding", "utf-8", "--", source];
+        var result = await RunWithAuthenticationAsync(args, args.Length - 2, source, null, null, token,
+            true, true, media: media, context: YtDlpOperation.Vod).ConfigureAwait(false);
+        if (result.OutputTruncated) throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
+        return YtDlpMetadataReader.ReadVideo(result.StandardOutput, source);
+    }
+
     internal Task<ProcessRunResult> RunManagedAsync(YtDlpOperationContract operation, string sourceUrl,
         IReadOnlyList<string> arguments, Action<string>? standardOutputLine = null,
         Action<string>? standardErrorLine = null, CancellationToken cancellationToken = default,
@@ -320,15 +330,9 @@ public sealed class YtDlpProcessRunner(
             OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,
             SearchPathPrefix = searchPathPrefix
         };
-        ProcessRunResult result;
-        if (guardHttp)
-        {
-            var resolution = await Invocations.RunAsync(YoutubeHttpContinuity.Resolve(request), cancellationToken).ConfigureAwait(false);
-            result = resolution.IsSuccess
-                ? await Invocations.RunAsync(YoutubeHttpContinuity.Transfer(request, resolution), cancellationToken).ConfigureAwait(false)
-                : resolution with { StandardOutput = [] };
-        }
-        else result = await Invocations.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        var result = guardHttp
+            ? await YoutubeHttpContinuity.RunAsync(Invocations, request, cancellationToken).ConfigureAwait(false)
+            : await Invocations.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (auth is not null) result = result with { StandardError = result.StandardError.Select(auth.Redact).ToArray(),
             StandardOutput = result.StandardOutput.Select(auth.SanitizeOutput).ToArray() };

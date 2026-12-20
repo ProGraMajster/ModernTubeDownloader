@@ -138,7 +138,7 @@ public sealed partial class FfmpegService(
         double? durationSeconds,
         IProgress<double>? progress,
         CancellationToken cancellationToken,
-        bool markedMkv = false)
+        bool markedMkv = false, bool transportStream = false)
     {
         await using var tool = await toolManager.AcquireAsync(ExternalToolKind.Ffmpeg, cancellationToken).ConfigureAwait(false);
         Directory.CreateDirectory(Path.GetDirectoryName(outputFile)!);
@@ -149,6 +149,7 @@ public sealed partial class FfmpegService(
             "-map", "0",
             "-c", "copy"
         };
+        if (transportStream) arguments.InsertRange(3, ["-protocol_whitelist", "file", "-f", "mpegts"]);
         if (markedMkv)
         {
             // MP4 carries a data track for chapter text. Matroska stores the chapter table separately.

@@ -10,7 +10,7 @@ using ModernTubeDownloader.Organizer;
 
 namespace ModernTubeDownloader.Services;
 
-internal sealed class VerifiedHttpTransfer(QueueStorageSafety? storage)
+internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
 {
     private const int CheckpointInterval = 16 * 1024 * 1024;
     private static readonly HttpClient client = new(new SocketsHttpHandler

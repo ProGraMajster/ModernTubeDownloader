@@ -136,6 +136,13 @@ public sealed class DownloadJobExecutor(
         YtDlpJobOptions.ValidateKeepVideoJob(item, savedMedia, legacy.Value);
         YtDlpJobOptions.ValidateWorkingAudioJob(item, savedMedia, legacy.Value);
         var transfer = savedMedia?.Workflow?.Transfer;
+        YtDlpMediaIntent ForFreshTransfer(YtDlpMediaIntent intent) => transfer is null ? intent : intent with
+        {
+            Workflow = intent.Workflow! with { Transfer = transfer with
+            {
+                Continue = false, HttpRetries = 0, FragmentRetries = 0, HttpChunkBytes = null
+            } }
+        };
         var network = savedMedia?.Workflow?.Network;
         var media = savedMedia is not null && transfer is null && network is null && savedMedia.Workflow?.Streams is null &&
             savedMedia.Workflow?.ScopedMedia is null &&
@@ -298,7 +305,50 @@ public sealed class DownloadJobExecutor(
         try
         {
             storage?.ThrowIfBlocked();
-            if (audioReceipt is not null && media?.WorkingAudio is { } audioMode)
+            VerifiedHttpTransfer.SpanPlan? slices = null;
+            if (Uri.TryCreate(item.SourceUrl, UriKind.Absolute, out var playlist) &&
+                VerifiedHttpTransfer.CanInspectPlaylist(playlist, selection, savedMedia) &&
+                requestedRange.Mode == MediaRangeMode.Full && !subtitleOptions.Enabled && sponsorBlock.Mode == SponsorBlockMode.Off &&
+                settings.Current is { UseCookieFile: false, CookieSource: null or Authentication.AuthenticationSource.None,
+                    FilenameTemplate: "%(title).160s [%(id)s].%(ext)s" } && legacy.Value.Length == 0)
+            {
+                if (media is not null)
+                {
+                    // Keep the reviewed runtime, tool availability and effective format checks
+                    // that also apply when yt-dlp owns the actual media transfer.
+                    var workspace = Directory.CreateDirectory(Path.Combine(attemptDirectory, "managed")).FullName;
+                    var invocation = new YtDlpMediaInvocation(ForFreshTransfer(media),
+                        optionSnapshot!.MediaProvenance!.Value, selection.VideoFormatId, workspace);
+                    preflightMetadata = await ytDlpRunner.ResolveHlsAsync(item.SourceUrl, invocation, cancellationToken).ConfigureAwait(false);
+                }
+                else if (string.IsNullOrEmpty(preflightMetadata?.RawJson))
+                    preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
+                if (item.VideoId is { Length: > 0 } approvedId && approvedId != preflightMetadata.Id)
+                    throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
+                slices = await VerifiedHttpTransfer.InspectPlaylistAsync(playlist, preflightMetadata, selection.VideoFormatId!,
+                    transfer?.ConcurrentFragments ?? 1, cancellationToken).ConfigureAwait(false);
+            }
+            if (slices is not null)
+            {
+                var title = preflightMetadata!.Title;
+                var name = $"{title[..Math.Min(title.Length, 160)]} [{preflightMetadata.Id}].mp4";
+                OrganizerPathSafety.ValidateName(name);
+                videoFile = Path.Combine(attemptDirectory, name);
+                update(row => { row.Status = DownloadStatus.DownloadingVideo; row.StatusMessageKey = "Queue.Detail.DownloadingVideo"; }, true);
+                var input = await new VerifiedHttpTransfer(storage).DownloadSlicesAsync(slices, attemptDirectory,
+                    CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
+                    reason => logger.Warning($"HLS range verification failed QueueItemId={item.Id} Reason={reason}"),
+                    cancellationToken).ConfigureAwait(false);
+                storage?.Preflight(attemptDirectory, new FileInfo(input).Length);
+                update(row => { row.Status = DownloadStatus.Merging; row.StatusMessageKey = "Queue.Detail.Merging"; }, true);
+                await ffmpeg.RemuxAsync(input, videoFile, item.DurationSeconds, CreateMergeProgress(update), cancellationToken,
+                    transportStream: true).ConfigureAwait(false);
+                if (await ffmpeg.TryProbeMediaAsync(videoFile, cancellationToken, localArtifact: true).ConfigureAwait(false) is not
+                    { HasVideo: true, HasAudio: true, DurationSeconds: > 0 }) throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
+                if (media is not null) container = "mp4";
+                update(row => row.TemporaryFiles.Add(videoFile), true);
+            }
+            else if (audioReceipt is not null && media?.WorkingAudio is { } audioMode)
             {
                 preparedAudio = await workingAudio.PrepareAsync(audioReceipt, attemptDirectory, audioMode, archiveReceipt?.Identity, DownloadOriginalAsync,
                     key => update(row => { row.Status = DownloadStatus.Merging; row.StatusMessageKey = key; }, true),
@@ -331,13 +381,7 @@ public sealed class DownloadJobExecutor(
                     ? selection.AudioFormatId : string.Join('+', selection.FormatIds);
                 if (mtdFormat == "") throw new InvalidDataException("MediaOptions.InvalidFormat");
                 var workspace = Path.Combine(attemptDirectory, "managed");
-                var invocationIntent = transfer is null ? media : media with
-                {
-                    Workflow = media.Workflow! with { Transfer = transfer with
-                    {
-                        Continue = false, HttpRetries = 0, FragmentRetries = 0, HttpChunkBytes = null
-                    } }
-                };
+                var invocationIntent = ForFreshTransfer(media);
                 if (item.LocalSponsor is not null)
                     invocationIntent = invocationIntent with { Postprocess = new(DisableSponsorBlock: true) };
                 if (item.NativeSponsorCut is not null) await RecheckAsync().ConfigureAwait(false);
