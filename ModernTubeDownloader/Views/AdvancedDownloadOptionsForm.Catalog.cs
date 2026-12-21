@@ -156,6 +156,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
 
     private bool IsChanged(CatalogRow row)
     {
+        if (row.Control == routeNotice || row.Control == routeConsent)
+            return verificationProxy?.Text.Length > 0 || automaticXff?.SelectedIndex == 1;
         var editor = EditorFor(row.Control);
         return openingValues.TryGetValue(editor, out var value) && !Equals(value, ReadEditor(editor));
     }
@@ -219,6 +221,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["Transfer.HttpRetries"] = "--retries", ["Transfer.FileRetries"] = "--file-access-retries", ["Transfer.FragmentRetries"] = "--fragment-retries",
         ["Transfer.RetrySleep"] = "--retry-sleep", ["Transfer.Chunk"] = "--http-chunk-size",
         ["Network.Proxy"] = "--proxy", ["Network.Address"] = "--source-address", ["Network.Timeout"] = "--socket-timeout",
+        ["Network.AutoXff"] = "--xff", ["Network.Verification"] = "--geo-verification-proxy",
         ["Network.Language"] = "--add-headers", ["Network.ExtractorProfile"] = "--use-extractors",
         ["OutputOptions.Template"] = "--output", ["OutputOptions.Thumbnail"] = "--write-thumbnail --no-write-thumbnail",
         ["OutputOptions.ThumbnailFormat"] = "--convert-thumbnails",

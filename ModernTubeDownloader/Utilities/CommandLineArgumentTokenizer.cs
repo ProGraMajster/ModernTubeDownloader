@@ -57,9 +57,12 @@ public static class CommandLineArgumentTokenizer
             throw Reject("unbounded-retries");
         if (group.Spellings.Contains("--add-headers", StringComparer.Ordinal) || group.Spellings.Contains("--add-header", StringComparer.Ordinal))
         {
+            if (value?.Any(char.IsControl) == true) throw Reject("invalid-header");
             var name = (value ?? "").Split(':', 2)[0].Trim();
             if (name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase)) throw Reject("credential-header");
+            if (name.Equals("Ytdl-Request-Proxy", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("X-Forwarded-For", StringComparison.OrdinalIgnoreCase)) throw Reject("routing-header");
         }
     }
 
@@ -87,7 +90,8 @@ public static class CommandLineArgumentTokenizer
     internal static bool UsesSourceHeaders(string? commandLine)
     {
         var found = false;
-        Parse(commandLine, (option, _) => found |= option is "--add-headers" or "--user-agent" or "--referer" or "--xff");
+        Parse(commandLine, (option, _) => found |= option is "--add-headers" or "--user-agent" or "--referer" or "--xff"
+            or "--geo-bypass" or "--no-geo-bypass" or "--geo-bypass-country" or "--geo-bypass-ip-block");
         return found;
     }
 

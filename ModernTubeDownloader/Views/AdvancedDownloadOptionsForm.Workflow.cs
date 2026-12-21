@@ -23,12 +23,16 @@ internal sealed partial class AdvancedDownloadOptionsForm
     private TextBox proxyEndpoint = null!, sourceAddress = null!, socketTimeout = null!, acceptLanguage = null!,
         sleepRequests = null!, sleepDownload = null!, maxSleepDownload = null!, sleepSubtitles = null!, extractorRetries = null!;
     private CheckBox withoutCredentials = null!;
+    private ComboBox? automaticXff;
+    private TextBox? verificationProxy;
+    private Label? routeNotice;
+    private CheckBox? routeConsent;
     private ComboBox streamVideo = null!, streamAudio = null!, formatAvailability = null!;
     private ComboBox mediaFixup = null!, dynamicDash = null!, splitHls = null!;
     private DateOnly? selectionReference;
     private int WorkflowControlsBottom { get; set; }
 
-    private void InitializeWorkflowControls(YtDlpWorkflowIntent? workflow)
+    private void InitializeWorkflowControls(YtDlpWorkflowIntent? workflow, bool localRoute)
     {
         var defaults = workflow?.Selection ?? new();
         selectionReference = defaults.ReferenceDate;
@@ -113,6 +117,33 @@ internal sealed partial class AdvancedDownloadOptionsForm
         Heading("Network.Title");
         proxyMode = Picker("Network.Proxy", network.Proxy);
         proxyEndpoint = Field("Network.Endpoint", network.ProxyEndpoint);
+        withoutCredentials = Check(text[localRoute ? "Network.NoImportedCookies" : "Network.NoCredentials"], top, "NetworkNoCredentials");
+        withoutCredentials.Checked = network.WithoutCredentials;
+        withoutCredentials.AccessibleName = withoutCredentials.Text;
+        if (localRoute)
+        {
+            content.Controls.Add(withoutCredentials);
+            top += 42;
+            automaticXff = MediaPicker<bool>("Network.AutoXff", top, network.DisableAutomaticXff, [false, true],
+                disabled => text[disabled ? "Network.XffNever" : "Network.XffDefault"], optional: false);
+            top += 62;
+            verificationProxy = Field("Network.Verification", network.VerificationProxy);
+            routeNotice = AppUi.Muted();
+            routeNotice.AccessibleAutomationId = "NetworkRouteNotice";
+            routeNotice.Multiline = true;
+            routeNotice.SetBounds(20, top, 590, 160);
+            top += 168;
+            routeConsent = Check(text["Network.RouteConsent"], top, "NetworkRouteConsent");
+            routeConsent.AccessibleName = routeConsent.Text;
+            content.Controls.AddRange([routeNotice, routeConsent]);
+            top += 42;
+            proxyMode.SelectedIndexChanged += (_, _) => ReviewRoute();
+            proxyEndpoint.TextChanged += (_, _) => ReviewRoute();
+            withoutCredentials.CheckedChanged += (_, _) => ReviewRoute();
+            automaticXff.SelectedIndexChanged += (_, _) => ReviewRoute();
+            verificationProxy.TextChanged += (_, _) => ReviewRoute();
+            ReviewRoute();
+        }
         ipFamily = Picker("Network.Family", network.IpFamily);
         sourceAddress = Field("Network.Address", network.SourceAddress);
         socketTimeout = Field("Network.Timeout", Number(network.SocketTimeout));
@@ -121,11 +152,13 @@ internal sealed partial class AdvancedDownloadOptionsForm
         sleepDownload = Field("Network.SleepDownload", Decimal(network.SleepDownload));
         maxSleepDownload = Field("Network.MaxSleepDownload", Decimal(network.MaxSleepDownload));
         sleepSubtitles = Field("Network.SleepSubtitles", Decimal(network.SleepSubtitles));
-        Heading("Network.Authentication");
-        withoutCredentials = Check(text["Network.NoCredentials"], top, "NetworkNoCredentials");
-        withoutCredentials.Checked = network.WithoutCredentials;
-        content.Controls.Add(withoutCredentials);
-        top += 42;
+        if (!localRoute)
+        {
+            Heading("Network.Authentication");
+            withoutCredentials.Top = top;
+            content.Controls.Add(withoutCredentials);
+            top += 42;
+        }
         Heading("Network.Extractor");
         extractorProfile = Picker("Network.ExtractorProfile", network.Extractor);
         extractorRetries = Field("Network.ExtractorRetries", Number(network.ExtractorRetries));
@@ -177,6 +210,26 @@ internal sealed partial class AdvancedDownloadOptionsForm
         }
     }
 
+    private void ReviewRoute()
+    {
+        if (automaticXff is null || verificationProxy is null || routeConsent is null || routeNotice is null) return;
+        var disabled = MediaValue<bool>(automaticXff) == true;
+        var second = verificationProxy.Text;
+        var primary = proxyEndpoint.Text;
+        var mode = MediaValue<YtDlpProxyMode>(proxyMode) ?? YtDlpProxyMode.Inherit;
+        var validMain = mode == YtDlpProxyMode.Explicit && YtDlpNetworkPolicy.IsHttpRoute(primary);
+        var validSecond = second.Length == 0 || YtDlpNetworkPolicy.IsHttpRoute(second) && primary != second;
+        routeConsent.Checked = false;
+        routeConsent.Enabled = (disabled || second.Length != 0) && validMain && validSecond && withoutCredentials.Checked;
+        var main = validMain ? primary : text["Network.Proxy." + mode];
+        var other = second.Length == 0 ? main : validSecond ? second : text["Network.RouteInvalid"];
+        routeNotice.Text = text.Get("Network.RouteSummary", main, other, automaticXff.SelectedItem?.ToString() ?? "") +
+            "\n" + text["Network.RouteNotice"] + (!routeConsent.Enabled && (disabled || second.Length != 0)
+                ? "\n" + text["Network.RouteScope"] : "");
+        routeNotice.AccessibleName = routeNotice.Text;
+        if (currentCategory is not null) LayoutControls();
+    }
+
     private YtDlpWorkflowIntent? ReadWorkflow()
     {
         var scope = new YtDlpSelectionIntent(Optional(selectionItems), Long(minimumBytes), Long(maximumBytes),
@@ -190,11 +243,15 @@ internal sealed partial class AdvancedDownloadOptionsForm
             Int(fragmentRetries), Optional(retrySleep), Bytes(buffer), MediaValue<bool>(resize), Bytes(chunk),
             MediaValue<bool>(skipFragments), MediaValue<bool>(keepFragments), MediaValue<bool>(continueDownload),
             MediaValue<bool>(part), MediaValue<bool>(hlsMpegTs));
+        var second = verificationProxy?.Text is { Length: > 0 } endpoint ? endpoint : null;
+        var never = automaticXff is not null && MediaValue<bool>(automaticXff) == true;
         var network = new YtDlpNetworkIntent(MediaValue<YtDlpProxyMode>(proxyMode) ?? YtDlpProxyMode.Inherit,
-            Optional(proxyEndpoint), MediaValue<YtDlpIpFamily>(ipFamily) ?? YtDlpIpFamily.System,
+            second is not null || never ? proxyEndpoint.Text : Optional(proxyEndpoint),
+            MediaValue<YtDlpIpFamily>(ipFamily) ?? YtDlpIpFamily.System,
             Optional(sourceAddress), Int(socketTimeout), Optional(acceptLanguage), Delay(sleepRequests), Delay(sleepDownload),
             Delay(maxSleepDownload), Delay(sleepSubtitles), Int(extractorRetries), withoutCredentials.Checked,
-            MediaValue<YtDlpExtractorProfile>(extractorProfile) ?? YtDlpExtractorProfile.Automatic);
+            MediaValue<YtDlpExtractorProfile>(extractorProfile) ?? YtDlpExtractorProfile.Automatic)
+            { DisableAutomaticXff = never, VerificationProxy = second };
         var streams = new YtDlpStreamIntent(MediaValue<bool>(streamVideo), MediaValue<bool>(streamAudio),
             MediaValue<YtDlpFormatAvailability>(formatAvailability));
         var scoped = new YtDlpScopedMediaIntent(MediaValue<YtDlpFixup>(mediaFixup), MediaValue<bool>(dynamicDash), MediaValue<bool>(splitHls));

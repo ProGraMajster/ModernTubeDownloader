@@ -16,7 +16,7 @@ internal sealed class YtDlpJobOptionException(YtDlpJobOptionError reason) : Inva
 
 internal static class YtDlpJobOptions
 {
-    internal const int CurrentSchema = 14;
+    internal const int CurrentSchema = 15;
     private static readonly JsonSerializerOptions SnapshotOptions = new(JsonDefaults.Options) { AllowDuplicateProperties = false };
     internal static JsonElement Capture(SubtitleOptions options, YtDlpConfigurationLevel level,
         LegacyYtDlpConfiguration legacy, YtDlpMediaIntent? media = null, YtDlpConfigurationLevel? mediaLevel = null,
@@ -26,6 +26,7 @@ internal static class YtDlpJobOptions
             YtDlpPostprocessPolicy.ResolveSponsorBlock(media, target.SponsorBlockOptions)?.Mode == SponsorBlockMode.Remove)
             throw new ArgumentException("SponsorServer.ConsentRequired");
         target?.SponsorApproval?.Verify(target, media, legacy.Value);
+        LocalRouteApproval.Verify(target, media, legacy.Value);
         if (target is not null)
             DownloadOptionCompatibilityValidator.CheckNativeSponsor(
                 YtDlpPostprocessPolicy.ResolveSponsorBlock(media, target.SponsorBlockOptions), media, legacy.Value);
@@ -43,7 +44,8 @@ internal static class YtDlpJobOptions
                 throw new ArgumentException("CommentOptions.Scope");
             snapshot = snapshot with { CommentVideoId = customComments ? target!.VideoId : null,
                 SponsorRevision = target?.SponsorApproval?.Revision,
-                SchemaVersion = target?.SponsorApproval is { } approval ? (approval.Processor is null ? 13 : 14) : customComments ? 12 : frozen.WorkingAudio is not null ? 11 :
+                SchemaVersion = frozen.Workflow?.Network?.RequiresRouteReview == true ? 15 :
+                target?.SponsorApproval is { } approval ? (approval.Processor is null ? 13 : 14) : customComments ? 12 : frozen.WorkingAudio is not null ? 11 :
                 frozen.Output?.Comments is not null ? 10 : frozen.KeepVideo is not null ? 9 : frozen.Output?.ThumbnailFormat is not null ? 8 :
                 NeedsStage3DPolicy(frozen) ? 7 : frozen.Workflow is not null ? 6 :
                 frozen.Postprocess is not null ? 5 : frozen.Output is not null ? 4 :
@@ -79,7 +81,8 @@ internal static class YtDlpJobOptions
     internal static YtDlpJobSnapshot? Read(DownloadQueueItem item, LegacyYtDlpConfiguration legacy)
     {
         if (item.YtDlpOptionSnapshot is not { } json)
-            return item.SponsorApproval is null ? null : throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
+            return item.SponsorApproval is null && item.LocalRouteApproval is null ? null :
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
         YtDlpJobSnapshot? snapshot;
         try { snapshot = json.Deserialize<YtDlpJobSnapshot>(SnapshotOptions); }
         catch (JsonException) { throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported); }
@@ -88,7 +91,9 @@ internal static class YtDlpJobOptions
                 PairedHostId: null, Context: YtDlpOperation.Subtitles, Subtitles: { } intent } ||
             snapshot.Catalog != YtDlpSubtitlePolicy.Catalog.Identity || !Enum.IsDefined(snapshot.SubtitleProvenance) ||
             intent.Languages.IsDefault || snapshot.ExpectedArtifacts.IsDefault ||
-            (snapshot.SchemaVersion >= 13) != (item.SponsorApproval is not null) ||
+            (snapshot.SchemaVersion is 13 or 14) != (item.SponsorApproval is not null) ||
+            (snapshot.SchemaVersion == 15) != (snapshot.Media?.Workflow?.Network?.RequiresRouteReview == true) ||
+            (snapshot.SchemaVersion == 15) != (item.LocalRouteApproval is not null) ||
             (snapshot.SchemaVersion == 14) != (item.SponsorApproval?.Processor is not null) ||
             snapshot.SponsorRevision != item.SponsorApproval?.Revision ||
             snapshot.SchemaVersion < 13 && (snapshot.SchemaVersion == 12) != (snapshot.CommentVideoId is not null) ||
@@ -120,9 +125,10 @@ internal static class YtDlpJobOptions
                 normalized = normalized with { SchemaVersion = snapshot.SchemaVersion, MediaPolicyId = YtDlpMediaPolicy.Id,
                     MediaProvenance = source, Media = media, CommentVideoId = snapshot.CommentVideoId,
                     SponsorRevision = snapshot.SponsorRevision };
-                if (item.LocalSponsor is not null && intent.ToOptions().Enabled)
+                if ((item.LocalSponsor is not null || item.LocalRouteApproval is not null) && intent.ToOptions().Enabled)
                     throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
                 item.SponsorApproval?.Verify(item, media, legacy.Value);
+                LocalRouteApproval.Verify(item, media, legacy.Value);
             }
             else if (snapshot.Media is not null || snapshot.MediaPolicyId is not null || snapshot.MediaProvenance is not null)
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);

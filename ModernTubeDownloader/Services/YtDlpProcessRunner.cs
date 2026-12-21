@@ -27,7 +27,7 @@ public sealed class YtDlpProcessRunner(
         }
         if (request.Network is { } network)
         {
-            if (network.Extractor == YtDlpExtractorProfile.Generic) throw new ArgumentException("Refresh.Scope");
+            if (network.Extractor == YtDlpExtractorProfile.Generic || network.RequiresRouteReview) throw new ArgumentException("Refresh.Scope");
             // No credentials are acquired on this path. Preserve the route and language within the bounded probe.
             var routing = YtDlpNetworkPolicy.Arguments(network with { Extractor = YtDlpExtractorProfile.Automatic,
                 ExtractorRetries = null, SleepRequests = Math.Max(.35m, network.SleepRequests ?? 0),
@@ -142,6 +142,14 @@ public sealed class YtDlpProcessRunner(
         YtDlpMediaInvocation? media, YtDlpNetworkIntent? network, YtDlpOperation context)
     {
         var typedInvocation = subtitles is not null || media is not null || network is not null;
+        if (network?.RequiresRouteReview == true)
+        {
+            YtDlpNetworkPolicy.Freeze(network);
+            if (context is not (YtDlpOperation.Vod or YtDlpOperation.Metadata) ||
+                context == YtDlpOperation.Vod && media?.Intent.Workflow?.Network != network ||
+                sourceUrl is null || arguments.Take(boundary).Any(LocalRouteOutput.Conflicts))
+                throw new ArgumentException("Network.RouteJob");
+        }
         var requiredPolicy = network is not null ? YtDlpNetworkPolicy.Id :
             media is not null ? YtDlpMediaPolicy.Id : subtitles is not null ? YtDlpSubtitlePolicy.Id : null;
         ValidateLocalAddress(network);
@@ -164,6 +172,8 @@ public sealed class YtDlpProcessRunner(
         {
             var runtime = tool.RuntimeEvidence ?? await runtimeVerifier.InspectAsync(tool, executable!, cancellationToken).ConfigureAwait(false);
             reviewedRuntime = runtime.Status == YtDlpReviewStatus.Reviewed;
+            if (network?.RequiresRouteReview == true && !YtDlpReviewedReleases.Allows(runtime.Identity, YtDlpNetworkPolicy.Id))
+                throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
             var available = YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript;
             if (ffmpeg is not null) available |= YtDlpToolRequirement.Ffmpeg;
             if (ffmpeg?.FfprobePath is { } probe && File.Exists(probe)) available |= YtDlpToolRequirement.Ffprobe;
@@ -212,7 +222,8 @@ public sealed class YtDlpProcessRunner(
         var prefix = ffmpeg is null ? null : Path.GetDirectoryName(ffmpeg.ExecutablePath);
         if (prefix is not null) effectiveArguments = ["--ffmpeg-location", prefix, .. effectiveArguments];
         return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken,
-            auth, structuredOutput, prefix, context == YtDlpOperation.Vod && YoutubeHttpContinuity.Applies(sourceUrl)).ConfigureAwait(false);
+            auth, structuredOutput, prefix, context == YtDlpOperation.Vod && YoutubeHttpContinuity.Applies(sourceUrl),
+            network is { RequiresRouteReview: true } ? network : null).ConfigureAwait(false);
     }
 
     private static void ValidateLocalAddress(YtDlpNetworkIntent? network)
@@ -322,7 +333,8 @@ public sealed class YtDlpProcessRunner(
 
     private async Task<ProcessRunResult> RunProcessAsync(string executablePath, IReadOnlyList<string> effectiveArguments,
         Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken,
-        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix, bool guardHttp)
+        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix, bool guardHttp,
+        YtDlpNetworkIntent? route = null)
     {
         var request = new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine,
             StandardErrorLine: standardErrorLine)
@@ -330,10 +342,12 @@ public sealed class YtDlpProcessRunner(
             OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,
             SearchPathPrefix = searchPathPrefix
         };
+        if (route is not null) request = LocalRouteOutput.Protect(request, route);
         var result = guardHttp
             ? await YoutubeHttpContinuity.RunAsync(Invocations, request, cancellationToken).ConfigureAwait(false)
             : await Invocations.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
+        if (route is not null) result = LocalRouteOutput.Filter(result, route, structuredOutput);
         if (auth is not null) result = result with { StandardError = result.StandardError.Select(auth.Redact).ToArray(),
             StandardOutput = result.StandardOutput.Select(auth.SanitizeOutput).ToArray() };
         if (!result.IsSuccess)

@@ -164,7 +164,7 @@ internal sealed class DownloadPresetLibrary(AppPaths paths)
             throw new InvalidDataException("Preset.Invalid");
         options.Subtitles?.Validate();
         options.SponsorBlock?.ToYtDlpCategories();
-        if (YtDlpMediaPolicy.Freeze(options.Media)?.WorkingAudio is not null)
+        if (YtDlpMediaPolicy.Freeze(options.Media) is { WorkingAudio: not null } or { Workflow.Network.RequiresRouteReview: true })
             throw new InvalidDataException("Preset.Invalid");
     }
 }

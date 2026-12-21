@@ -61,7 +61,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
         PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null,
         bool allowWorkingAudio = false, ToolManager? presetTools = null,
-        SponsorServers? sponsorServers = null, SponsorSelection? initialServer = null)
+        SponsorServers? sponsorServers = null, SponsorSelection? initialServer = null, bool localRoute = false)
     {
         this.text = text;
         this.settings = settings;
@@ -270,7 +270,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         foreach (var field in new[] { postSelection, postRemove, postTags, postMappings, postReplacements, postSponsorTitle })
             field.TextChanged += (_, _) => RefreshMediaPreview();
         postDisableSponsor.CheckedChanged += (_, _) => { UpdateSponsorWarning(); RefreshMediaPreview(); };
-        InitializeWorkflowControls(defaults.Workflow);
+        InitializeWorkflowControls(defaults.Workflow, localRoute && metadata is { MetadataOnly: false, IsLive: not true });
         var commentsTop = WorkflowControlsBottom + 8;
         workflowCategories.Add((commentsTop, "Comments.Title", false));
         outputComments = MediaPicker<bool>("Comments.Write", commentsTop, output.Comments, [true, false], OptionLabel);
@@ -386,7 +386,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         var inner = content.Width - 40;
         foreach (var control in content.Controls)
             if (control.Left == 20 && control.Width >= 290)
-                control.Width = control is ComboBox && control != serverPicker && control != processor ? Math.Min(290, inner) : inner;
+                control.Width = control is ComboBox && control != serverPicker && control != processor && control != automaticXff ? Math.Min(290, inner) : inner;
         // Recompute from the original category coordinates on each resize. Wrapped captions
         // move their editor and all subsequent rows together, including in the changes-only view.
         if (currentCategory is not null)
@@ -404,9 +404,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                     caption.Height = Math.Max(20, WrappedHeight(caption, caption.Width));
                     extra += caption.Height - 20;
                 }
-                else if (control is Label note && (note == sponsorNotice || note == sponsorWarning))
+                else if (control is Label note && (note == sponsorNotice || note == sponsorWarning || note == routeNotice))
                 {
-                    var baseline = note == sponsorWarning ? 42 : 210;
+                    var baseline = note == sponsorWarning ? 42 : note == routeNotice ? 160 : 210;
                     note.Height = Math.Max(26, WrappedHeight(note, note.Width));
                     extra += note.Height - baseline;
                 }
@@ -467,6 +467,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
             (profileAddress?.Text.Length > 0 || profileName?.Text.Length > 0)) throw new ArgumentException("SponsorServer.Changed");
         if (sponsorBlock.Mode != SponsorBlockMode.Off && (IsIsolated || NativeRecode) && sponsorStore is not null)
         {
+            if (media?.Workflow?.Network?.RequiresRouteReview == true) throw new ArgumentException("Network.RouteJob");
             if (settings.LegacyArguments.IsActive) throw new ArgumentException("SponsorCut.Legacy");
             var server = serverPicker!.SelectedItem as SponsorServer;
             if (server is not null && (profileAddress!.Text != server.Origin || profileName!.Text != server.Name))
@@ -508,6 +509,13 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 !LocalVideoComments.IsPublicVideo(video, video.Id))
                 throw new ArgumentException("CommentOptions.Scope");
             var (subtitles, sponsorBlock) = ValidateOptions(media);
+            if (media?.Workflow?.Network?.RequiresRouteReview == true)
+            {
+                LocalRouteApproval.CheckOptions(media, subtitles, sponsorBlock, settings.LegacyArguments.Value);
+                if (!LocalRouteApproval.SupportsSource(outputMetadataPreview?.WebpageUrl))
+                    throw new ArgumentException("Network.RouteJob");
+                if (routeConsent?.Checked != true) throw new ArgumentException("Network.RouteReview");
+            }
             Subtitles = subtitles;
             SponsorBlock = sponsorBlock;
             Media = media;

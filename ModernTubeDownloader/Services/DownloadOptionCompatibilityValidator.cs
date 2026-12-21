@@ -9,7 +9,8 @@ public static class DownloadOptionCompatibilityValidator
     internal static void CheckNativeSponsor(SponsorBlockOptions? sponsor, Core.YtDlp.YtDlpMediaIntent? media, string? legacy)
     {
         if (sponsor is null or { Mode: SponsorBlockMode.Off }) return;
-        if (media?.Workflow?.Network?.AcceptLanguage is not null || Utilities.CommandLineArgumentTokenizer.UsesSourceHeaders(legacy))
+        if (media?.Workflow?.Network is { AcceptLanguage: not null } or { RequiresRouteReview: true } ||
+            Utilities.CommandLineArgumentTokenizer.UsesSourceHeaders(legacy))
             throw new ArgumentException("Network.SponsorHeaders");
         if (sponsor.Mode == SponsorBlockMode.Mark &&
             (media?.Recode ?? media?.Remux ?? media?.Merge) is not (null or Core.YtDlp.YtDlpMediaContainer.Mkv))

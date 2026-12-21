@@ -899,6 +899,8 @@ internal sealed partial class DownloadsView : UserControl
         quality.Items.Clear();
         foreach (var preset in FormatSelector.GetAvailablePresets(metadata, SelectedContainer(), allowDirectOriginal: true))
             quality.Items.Add(new LocalizedOption<QualityPreset>(preset, text[$"Quality.{preset.Id}"]));
+        if (quality.Items.Count == 0 && LocalRouteApproval.NeedsCombinedProbe(metadata, currentMedia))
+            quality.Items.Add(new LocalizedOption<QualityPreset>(QualityPreset.Find("best"), text["Quality.best"]));
         // A saved audio choice or height limit needs an explicit change to Original.
         if (quality.Items.Count == 1 && quality.Items[0] is LocalizedOption<QualityPreset> only &&
             only.Value == QualityPreset.Original && currentPresetId is not ("best" or "original"))
@@ -1022,6 +1024,13 @@ internal sealed partial class DownloadsView : UserControl
             }
             if (currentSponsorSelection is { } granted)
                 currentSponsorSelection = granted with { Consent = false, Reencode = false, KeepFull = false };
+            if (currentMedia?.Workflow?.Network is { RequiresRouteReview: true } network)
+            {
+                currentMedia = currentMedia with { Workflow = currentMedia.Workflow with
+                {
+                    Network = network with { DisableAutomaticXff = false, VerificationProxy = null }
+                } };
+            }
             selectedItemId = item.Id;
             feedback.Text = text.Get("Downloads.Added", item.Title);
         }
@@ -1029,7 +1038,7 @@ internal sealed partial class DownloadsView : UserControl
         catch (Exception ex)
         {
             services.Logger.Error("Adding a queue item failed.", ex);
-            feedback.Text = text[ex is ArgumentException { Message: "CommentOptions.Scope" }
+            feedback.Text = text[ex is ArgumentException { Message: "CommentOptions.Scope" or "Network.RouteJob" }
                 ? ex.Message : DownloadFailureClassifier.Classify(ex).UserMessageKey];
         }
     }
@@ -1202,7 +1211,7 @@ internal sealed partial class DownloadsView : UserControl
                 services.Archives, allowWorkingAudio: previewState == PreviewState.Analyzed,
                 presetTools: previewState == PreviewState.Analyzed ? services.Tools : null,
                 sponsorServers: previewState == PreviewState.Analyzed ? new SponsorServers(services.Paths) : null,
-                initialServer: currentSponsorSelection);
+                initialServer: currentSponsorSelection, localRoute: previewState == PreviewState.Analyzed);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif
@@ -1211,8 +1220,12 @@ internal sealed partial class DownloadsView : UserControl
             currentSubtitleLevel = YtDlpConfigurationLevel.Job;
             currentSponsorBlock = form.SponsorBlock;
             currentSponsorSelection = form.LocalSponsor;
+            var combined = LocalRouteApproval.NeedsCombinedProbe(analyzedMetadata, currentMedia);
             currentMedia = form.Media;
             explicitEnhancements = true;
+            if (previewState == PreviewState.Analyzed && analyzedMetadata is { } video &&
+                combined != LocalRouteApproval.NeedsCombinedProbe(video, currentMedia))
+                PopulateAvailableQualities(video);
             if (previewState == PreviewState.PlaylistAnalyzed) await ApplyPlaylistScopeAsync();
             if (currentSponsorSelection is { } choice)
                 feedback.Text = choice.Processor == SponsorProcessor.NativeKeyframes ? text["SponsorBlock.RemoveExperimentalWarning"] :

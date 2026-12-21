@@ -266,6 +266,8 @@ public sealed partial class AsyncProcessRunner(IAppLogger logger) : IProcessRunn
         value.Any(char.IsWhiteSpace) ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
 
     private static bool ContainsSensitiveInlineValue(string value) =>
+        value.StartsWith("--geo-verification-proxy=", StringComparison.OrdinalIgnoreCase) ||
+        value.StartsWith("--proxy=", StringComparison.OrdinalIgnoreCase) ||
         value.Contains("authorization:", StringComparison.OrdinalIgnoreCase) ||
         value.Contains("cookie:", StringComparison.OrdinalIgnoreCase) ||
         value.Contains("username=", StringComparison.OrdinalIgnoreCase) ||

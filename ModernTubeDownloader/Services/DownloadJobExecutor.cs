@@ -120,7 +120,7 @@ public sealed class DownloadJobExecutor(
             }
             return;
         }
-        var rawMetadata = YtDlpMetadataReader.ExcludeComments(
+        var rawMetadata = item.LocalRouteApproval is not null ? "" : YtDlpMetadataReader.ExcludeComments(
             await queuePersistence.ReadRawMetadataAsync(item, cancellationToken).ConfigureAwait(false));
         var legacy = settings.Current.LegacyArguments;
         var optionSnapshot = YtDlpJobOptions.Read(item, legacy);
@@ -173,7 +173,8 @@ public sealed class DownloadJobExecutor(
         if (media?.Audio is not null && (subtitleOptions.Embed || sponsorBlock.Mode != SponsorBlockMode.Off))
             throw new InvalidOperationException("MediaOptions.AudioConflict");
         // A transient stream URL may have expired. Resolve formats again on every retry.
-        var selection = !directOriginal && media is { Mode: not YtDlpFormatMode.Mtd }
+        var selection = network?.RequiresRouteReview == true ? null :
+            !directOriginal && media is { Mode: not YtDlpFormatMode.Mtd }
             ? new FormatSelection(null, null, "", null, false, false)
             : item.AttemptCount > 1 || network is not null ? null : item.SelectedFormats;
         VideoMetadata? preflightMetadata = null;
@@ -203,7 +204,15 @@ public sealed class DownloadJobExecutor(
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
                     string.Equals(metadata.LiveStatus, "is_live", StringComparison.OrdinalIgnoreCase)) is { } rangeError)
                 throw new ArgumentException(rangeError, nameof(item));
-            selection = directOriginal ? RequireApprovedOriginal(item, metadata) :
+            if (network?.RequiresRouteReview == true)
+            {
+                if (metadata.Id != item.VideoId || metadata.IsLive == true || metadata.MediaType is "playlist" or "multi_video")
+                    throw new YtDlpJobOptionException(YtDlpJobOptionError.SnapshotUnsupported);
+                MediaAvailabilityPolicy.EnsureDownloadable(metadata);
+            }
+            selection = network?.RequiresRouteReview == true && media?.Mode == YtDlpFormatMode.Native
+                ? new FormatSelection(null, null, "", null, false, false)
+                : directOriginal ? RequireApprovedOriginal(item, metadata) :
                 FormatSelector.Select(metadata, QualityPreset.Find(item.QualityPresetId), item.PreferredVideoContainer);
             update(queueItem =>
             {
@@ -471,7 +480,8 @@ public sealed class DownloadJobExecutor(
 
             transferSpace?.Dispose();
             var sourceForName = videoFile ?? audioFile ?? throw new InvalidOperationException("No downloaded source file is available.");
-            if (media is null && selection.RequiresStreamProbe)
+            if (media is null && selection.RequiresStreamProbe || LocalRouteApproval.NeedsCombinedProbe(preflightMetadata, media) ||
+                network?.RequiresRouteReview == true && media?.Mode == YtDlpFormatMode.Native)
             {
                 var probe = await ffmpeg.TryProbeMediaAsync(sourceForName, cancellationToken, localArtifact: directOriginal).ConfigureAwait(false);
                 if (directOriginal) MediaPackaging.VerifyDirectVideo(sourceForName, probe, "mp4", cancellationToken);

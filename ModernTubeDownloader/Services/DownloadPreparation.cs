@@ -12,6 +12,10 @@ internal static class DownloadPreparation
         bool allowLocalWorkingAudio = false, SponsorSelection? localSponsor = null, bool localDownloads = false)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        if (effectiveMedia?.Workflow?.Network?.RequiresRouteReview == true &&
+            (!localDownloads || !hasExplicitMedia || localSponsor is not null || metadata.IsLive == true ||
+             metadata.MediaType is "playlist" or "multi_video" || metadata.MetadataOnly))
+            throw new ArgumentException("Network.RouteJob");
         if (effectiveMedia?.Output?.CommentOptions is not null && !LocalVideoComments.IsPublicVideo(metadata, metadata.Id))
             throw new ArgumentException("CommentOptions.Scope");
         if (effectiveMedia?.Workflow?.Selection is { } selectionPolicy &&
@@ -41,6 +45,14 @@ internal static class DownloadPreparation
         preset?.ApplyOutput(item);
         if (hasExplicitMedia) item.MediaIntent = effectiveMedia;
         if (hasExplicitMedia) item.MediaProvenance = YtDlpConfigurationLevel.Job;
+        if (effectiveMedia?.Workflow?.Network?.RequiresRouteReview == true)
+        {
+            item.LocalRouteApproval = LocalRouteApproval.Create(item, effectiveMedia);
+            // Discovery happened outside the approved route. Never reuse its headers or selections.
+            item.RawMetadataJson = string.Empty;
+            item.ThumbnailUrl = null;
+            item.SelectedFormats = null;
+        }
         if (localSponsor is not null)
         {
             var grant = SponsorGrant.Create(item, localSponsor, approved!, title);
@@ -62,6 +74,7 @@ internal static class DownloadPreparation
         YtDlpSelectionIntent? selectionOverride = null)
     {
         var effectiveMedia = YtDlpMediaPolicy.Freeze(hasExplicitMedia ? media : preset?.Media);
+        if (effectiveMedia?.Workflow?.Network?.RequiresRouteReview == true) throw new ArgumentException("Network.RouteJob");
         if (effectiveMedia?.KeepVideo is not null) throw new ArgumentException("MediaOptions.KeepVideoScope");
         if ((!selection.IsSearch && effectiveMedia?.Output?.Comments == true) || effectiveMedia?.Output?.CommentOptions is not null)
             throw new ArgumentException("Comments.SingleVideo");

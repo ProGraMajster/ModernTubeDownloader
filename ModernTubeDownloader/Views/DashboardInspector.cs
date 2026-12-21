@@ -138,7 +138,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
         historyMode = false;
         fields.SingleLineValues = true; // Full values remain in each native tooltip.
         fields.InsetValues = true;
-        var editable = item.Status == DownloadStatus.Queued && item.PlaylistJoin is null && !item.VerifyForPlaylistJoin && !item.LocalWorkingAudioApproved && item.SponsorApproval is null;
+        var editable = item.Status == DownloadStatus.Queued && item.PlaylistJoin is null && !item.VerifyForPlaylistJoin && !item.LocalWorkingAudioApproved && item.SponsorApproval is null && item.LocalRouteApproval is null;
         var changed = queueId != item.Id || queued != editable;
         var payloadChanged = changed || !ReferenceEquals(shownPayload, item.MetadataContent);
         queueId = item.Id; queued = editable; options.Visible = item.PlaylistJoin is null;
@@ -336,7 +336,7 @@ internal sealed partial class DashboardInspector : AppScrollPanel
                 : null;
             services.Queue.Update(id, item =>
             {
-                if (item.Status != DownloadStatus.Queued || item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved || item.SponsorApproval is not null)
+                if (item.Status != DownloadStatus.Queued || item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved || item.SponsorApproval is not null || item.LocalRouteApproval is not null)
                     throw new InvalidOperationException("Queue item options are fixed.");
                 item.QualityPresetId = q.Value.Id; item.PreferredVideoContainer = c.Value; item.SelectedFormats = formats;
                 item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = effectiveSponsor?.Copy() ?? new();
