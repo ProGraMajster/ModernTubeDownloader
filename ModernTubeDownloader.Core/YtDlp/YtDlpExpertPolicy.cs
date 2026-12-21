@@ -1,11 +1,41 @@
+using System.Collections.Immutable;
 using ModernTubeDownloader.Models;
 
 namespace ModernTubeDownloader.Core.YtDlp;
 
+public sealed record YtDlpExpertRestriction(YtDlpOptionDefinition Option, string Origin);
+
 public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyList<string> Preview,
     bool WritesReport = false, bool HasSource = false, bool CacheDisabledByCommand = false, YtDlpPresetPlan? Presets = null)
 {
+    public ImmutableArray<YtDlpExpertRestriction> Restrictions { get; internal init; } = [];
     public bool UsesPrivateCache(bool optedIn) => optedIn && HasSource && !CacheDisabledByCommand;
+
+    // Check the final projection after the managed cache and runtime adapters have run.
+    public void VerifyRestrictions(IReadOnlyList<string> arguments)
+    {
+        var index = 0;
+        var count = arguments.Count;
+        if (HasSource)
+        {
+            if (count < 2 || arguments[^2] != "--" || arguments[^1] != Arguments[^1])
+                throw new ArgumentException("Expert.Source");
+            count -= 2;
+        }
+        for (var position = 0; position < count; position++)
+        {
+            var token = arguments[position];
+            if (!token.StartsWith('-')) continue;
+            var option = YtDlpOptionCatalog.ReviewedLegacy.FindExact(token);
+            if (option is null || option.Name is "--exec" or "--exec-before-download" or "--no-exec-before-download" or "--mark-watched")
+                throw new ArgumentException("Expert.Blocked");
+            if (!YtDlpExpertPolicy.IsRestriction(option)) continue;
+            if (!HasSource || token != option.Name || index >= Restrictions.Length || Restrictions[index].Option != option)
+                throw new ArgumentException("Expert.Blocked");
+            index++;
+        }
+        if (index != Restrictions.Length) throw new ArgumentException("Expert.Blocked");
+    }
 }
 
 public static class YtDlpExpertPolicy
@@ -37,8 +67,14 @@ public static class YtDlpExpertPolicy
         "--socket-timeout", "10", "--retries", "0", "--extractor-retries", "0", "--encoding", "utf-8"
     ];
 
+    private static bool IsUtilityOption(YtDlpOptionDefinition option) =>
+        standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name);
+
+    public static bool IsRestriction(YtDlpOptionDefinition option) =>
+        option.Arity == 0 && option.Name is "--no-mark-watched" or "--no-exec";
+
     public static IEnumerable<YtDlpOptionDefinition> Supported => YtDlpOptionCatalog.ReviewedLegacy.Options
-        .Where(option => standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name));
+        .Where(option => IsUtilityOption(option) || IsRestriction(option));
 
     public static YtDlpExpertPlan Resolve(IReadOnlyList<string> tokens, string? version = null,
         IReadOnlyList<string>? origins = null, bool previewOnly = false)
@@ -54,6 +90,7 @@ public static class YtDlpExpertPolicy
         var cacheDisabled = false;
         var compatibility = false;
         var changes = new List<YtDlpPresetChange>();
+        var restrictions = new List<YtDlpExpertRestriction>();
         var expansions = 0;
         var order = 0;
         var expandedCount = tokens.Count;
@@ -100,7 +137,15 @@ public static class YtDlpExpertPolicy
                 }
                 continue;
             }
-            if (!(standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name)))
+            if (IsRestriction(option))
+            {
+                if (parts.Length != 1 || token != option.Name) throw new ArgumentException("Expert.Invalid");
+                restrictions.Add(new(option, origins?[index] ?? "CLI"));
+                argv.Add(option.Name);
+                tokensForPreview.Add(option.Name);
+                continue;
+            }
+            if (!IsUtilityOption(option))
                 throw new ArgumentException("Expert.Blocked");
             if (sourceOptions.Contains(option.Name) && option.Name is not ("--simulate" or "--print")) incompatibleAction = true;
             if (standalone.Contains(option.Name)) commands++;
@@ -154,6 +199,7 @@ public static class YtDlpExpertPolicy
             if (!changes.Any(c => c.Option == "--format")) Add("--format", YtDlpBuiltInPresets.VideoSelector);
             if (!printsFormat) Add("--print", "format_id");
         }
+        if (restrictions.Count != 0 && source is null) throw new ArgumentException("Expert.Source");
         if ((source is null ? !(previewOnly && presets is not null) && (commands != 1 || sourceAction)
             : commands != 0 || !sourceAction) || compatibility && !formatListing)
             throw new ArgumentException("Expert.Source");
@@ -162,7 +208,10 @@ public static class YtDlpExpertPolicy
             argv.AddRange(["--", source]);
             tokensForPreview.AddRange(["--", "<media URL>"]);
         }
-        return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled, presets);
+        return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled, presets)
+        {
+            Restrictions = [.. restrictions]
+        };
 
         void Add(string name, string value)
         {

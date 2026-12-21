@@ -7,9 +7,10 @@ using System.Text;
 namespace ModernTubeDownloader.Services;
 
 internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null,
-    TimeProvider? clock = null, IProcessRunner? skipListRunner = null)
+    TimeProvider? clock = null, IProcessRunner? skipListRunner = null, IProcessRunner? utilityRunner = null,
+    IAppLogger? probeLogger = null)
 {
-    private readonly AsyncProcessRunner processes = new(new NullAppLogger());
+    private readonly AsyncProcessRunner processes = new(probeLogger ?? new NullAppLogger());
     internal ExpertCache Cache { get; } = new(paths);
 
     internal static YtDlpExpertPlan Prepare(string command, string? version = null, bool previewOnly = false)
@@ -51,6 +52,8 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
         bool enableDeno, bool enableCache, CancellationToken token, YtDlpExpertConfiguration? config = null)
     {
         var release = await SelectReleaseAsync(version, token).ConfigureAwait(false);
+        if (!plan.Restrictions.IsEmpty && YtDlpReviewedReleases.Find(version, release.Architecture, release.Sha256) is null)
+            throw new InvalidOperationException("Expert.RuntimeUnavailable");
         if (plan.Presets is { } reviewed && (reviewed.Release.Version != version ||
             !StringComparer.OrdinalIgnoreCase.Equals(reviewed.Release.Sha256, release.Sha256)))
             throw new InvalidOperationException("Expert.RuntimeUnavailable");
@@ -80,7 +83,8 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             cached?.Configure(arguments);
             if (deno is not null) arguments.InsertRange(arguments.Count - 2, ["--js-runtimes", $"deno:{deno.ExecutablePath}"]);
             if (config is not null) await config.VerifyAsync(limit.Token).ConfigureAwait(false);
-            var result = await processes.RunAsync(new ProcessRunRequest(lease.ExecutablePath,
+            plan.VerifyRestrictions(arguments);
+            var result = await (utilityRunner ?? processes).RunAsync(new ProcessRunRequest(lease.ExecutablePath,
                 ["--ffmpeg-location", workspace, .. arguments])
             {
                 WorkingDirectory = workspace,

@@ -15,6 +15,7 @@ internal sealed class YtDlpExpertForm : Form
     private readonly TextBox preview = new AppThemeTextBox { ReadOnly = true, MultiLine = true, ScrollBars = ScrollBars.Both };
     private readonly TextBox stdout = ConsoleBox("ExpertStdout"), stderr = ConsoleBox("ExpertStderr");
     private readonly TextBox search = new AppThemeTextBox { AccessibleAutomationId = "ExpertOptionSearch" };
+    private readonly ToolTip optionHelp = new() { InitialDelay = 350, AutoPopDelay = 15000 };
     private readonly TextBox consoleSearch = new AppThemeTextBox { AccessibleAutomationId = "ExpertConsoleSearch" };
     private readonly ComboBox runtime = new(), catalog = new() { AccessibleAutomationId = "ExpertCatalog" };
     private readonly Label explanation = AppUi.Muted(), workingDirectory = AppUi.Muted(), facts = AppUi.Muted();
@@ -40,10 +41,11 @@ internal sealed class YtDlpExpertForm : Form
 
     internal YtDlpExpertForm(AppServices services, Func<YtDlpExpertService, Task>? showVideoMetadata = null,
         Func<ExpertSkipListForm, Task>? showSkipList = null, Func<Form, Task<string?>>? chooseSkipFile = null,
-        Infrastructure.IProcessRunner? skipListRunner = null)
+        Infrastructure.IProcessRunner? skipListRunner = null, Func<Form, Task<string?>>? chooseConfig = null,
+        YtDlpExpertService? service = null)
     {
         this.services = services;
-        expert = new(services.Paths, services.Tools, skipListRunner: skipListRunner);
+        expert = service ?? new(services.Paths, services.Tools, skipListRunner: skipListRunner);
         Text = "yt-dlp Expert CLI";
         AccessibilityObject.AutomationId = "ExpertCliWindow";
         Size = new(1000, 862);
@@ -89,6 +91,10 @@ internal sealed class YtDlpExpertForm : Form
         };
         cacheMode.Multiline = true;
         preview.AccessibleAutomationId = "ExpertPreview";
+        facts.AccessibleAutomationId = "ExpertFacts";
+        import.AccessibleAutomationId = "ExpertImportConfig";
+        recheck.AccessibleAutomationId = "ExpertReviewConfig";
+        forget.AccessibleAutomationId = "ExpertClearConfig";
         deno.Text = T("Expert.ManagedDeno");
         deno.AccessibleName = deno.Text;
         AppUi.BindForeground(deno);
@@ -102,6 +108,13 @@ internal sealed class YtDlpExpertForm : Form
         deno.CheckedChanged += (_, _) => Review();
         runtime.SelectedIndexChanged += (_, _) => { config = null; Review(); };
         search.TextChanged += (_, _) => Filter();
+        catalog.SelectedIndexChanged += (_, _) =>
+        {
+            var item = catalog.SelectedItem as CatalogItem;
+            var help = item is { Hint.Length: > 0 } ? $"{item.Definition.Name}\n{RestrictionText(item.Definition, "Effect")}" : "";
+            catalog.AccessibleName = help.Length == 0 ? T("Expert.Catalog") : help;
+            optionHelp.SetToolTip(catalog, help);
+        };
         search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; InsertSelected(); } };
         browse.Click += async (_, _) =>
         {
@@ -130,9 +143,16 @@ internal sealed class YtDlpExpertForm : Form
         cache.Click += async (_, _) => await OpenCacheAsync();
         import.Click += async (_, _) =>
         {
-            var picker = new OpenFileDialog { Title = T("Expert.ImportConfig") };
-            picker.AddFilter("CONF", "*.conf");
-            if (await picker.ShowDialog(this) != DialogResult.OK || picker.FileName is not { } selected || closed) return;
+            string? selected;
+            if (chooseConfig is not null) selected = await chooseConfig(this);
+            else
+            {
+                var picker = new OpenFileDialog { Title = T("Expert.ImportConfig") };
+                picker.AddFilter("CONF", "*.conf");
+                if (await picker.ShowDialog(this) != DialogResult.OK) return;
+                selected = picker.FileName;
+            }
+            if (selected is null || closed) return;
             configPath = selected;
             if (command.Text == "--help") command.Text = "";
             await ReviewConfigAsync();
@@ -162,6 +182,12 @@ internal sealed class YtDlpExpertForm : Form
         Review();
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) optionHelp.Dispose();
+        base.Dispose(disposing);
+    }
+
     private void Filter()
     {
         var term = search.Text.Trim();
@@ -174,15 +200,21 @@ internal sealed class YtDlpExpertForm : Form
             var entry = new PresetItem(name);
             if (term.Length > 0 && entry.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)) catalog.Items.Add(entry);
         }
-        foreach (var option in YtDlpExpertPolicy.Supported.Where(definition =>
-                     definition.Spellings.Any(spelling => spelling.Contains(term, StringComparison.OrdinalIgnoreCase)))
-                     .OrderBy(item => item.Name, StringComparer.Ordinal))
-            catalog.Items.Add(new CatalogItem(option));
+        foreach (var option in YtDlpExpertPolicy.Supported.OrderBy(item => item.Name, StringComparer.Ordinal))
+        {
+            var hint = YtDlpExpertPolicy.IsRestriction(option) ? RestrictionText(option, "Hint") : "";
+            if (option.Spellings.Any(name => name.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                !term.StartsWith('-') && hint.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                catalog.Items.Add(new CatalogItem(option, hint));
+        }
         if (term.Length == 0)
             foreach (var name in YtDlpBuiltInPresets.Names) catalog.Items.Add(new PresetItem(name));
         if (catalog.Items.Count > 0) catalog.SelectedIndex = 0;
         add.Enabled = active is null && !reviewing && catalog.Items.Count > 0;
     }
+
+    private string RestrictionText(YtDlpOptionDefinition option, string suffix) =>
+        T((option.Name == "--no-exec" ? "Expert.NoExec" : "Expert.NoMarkWatched") + suffix);
 
     private void InsertSelected()
     {
@@ -236,7 +268,9 @@ internal sealed class YtDlpExpertForm : Form
             var sources = config is null ? "" : "\n" + string.Join('\n', config.Files.Select(file => $"{file.Name} · SHA-256 {file.Sha256}"));
             var effects = plan.Presets is { } presets ? PresetPresentation.Describe(presets, services.Localization) +
                 "\n" + T("Expert.PresetSimulation") + (plan.HasSource ? "" : "\n" + T("Expert.Source")) + "\n" : "";
-            preview.Text = effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
+            var restrictions = string.Concat(plan.Restrictions.Select(item =>
+                $"{item.Option.Name} · {item.Origin}\n{RestrictionText(item.Option, "Effect")}\n"));
+            preview.Text = restrictions + effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
             workingDirectory.Text = plan.WritesReport || deno.Checked && plan.HasSource ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
             run.Enabled = active is null && !reviewing && SelectedVersion is not null && (plan.Presets is null || plan.HasSource);
         }
@@ -404,17 +438,18 @@ internal sealed class YtDlpExpertForm : Form
         catalog.SetBounds(catalogLeft, 214, width - 159 - catalogLeft, 32);
         add.SetBounds(width - 147, 214, 131, 32);
         command.SetBounds(16, 256, width - 32, 52);
-        preview.SetBounds(16, 317, width - 32, 70);
-        run.SetBounds(16, 397, 87, 35);
-        cancel.SetBounds(113, 397, 95, 35);
-        export.SetBounds(218, 397, 170, 35);
-        consoleSearch.SetBounds(398, 397, width - 520, 35);
-        find.SetBounds(width - 112, 397, 96, 35);
-        paneSize.SetBounds(width - 147, 437, 131, 30);
-        outputHeading.SetBounds(16, 441, outputWidth, 24);
-        errorHeading.SetBounds(split, 441, Math.Max(36, errorWidth - 131), 24);
-        stdout.SetBounds(16, 472, outputWidth, height - 537);
-        stderr.SetBounds(split, 472, errorWidth, height - 537);
+        var actions = 397 + Math.Clamp((height - 622) / 2, 0, 100);
+        preview.SetBounds(16, 317, width - 32, actions - 327);
+        run.SetBounds(16, actions, 87, 35);
+        cancel.SetBounds(113, actions, 95, 35);
+        export.SetBounds(218, actions, 170, 35);
+        consoleSearch.SetBounds(398, actions, width - 520, 35);
+        find.SetBounds(width - 112, actions, 96, 35);
+        paneSize.SetBounds(width - 147, actions + 40, 131, 30);
+        outputHeading.SetBounds(16, actions + 44, outputWidth, 24);
+        errorHeading.SetBounds(split, actions + 44, Math.Max(36, errorWidth - 131), 24);
+        stdout.SetBounds(16, actions + 75, outputWidth, height - actions - 140);
+        stderr.SetBounds(split, actions + 75, errorWidth, height - actions - 140);
         facts.SetBounds(16, height - 56, width - 32, 52);
     }
 
@@ -425,8 +460,8 @@ internal sealed class YtDlpExpertForm : Form
         public override string ToString() => $"-t / --preset-alias {Name}";
     }
 
-    private sealed record CatalogItem(YtDlpOptionDefinition Definition)
+    private sealed record CatalogItem(YtDlpOptionDefinition Definition, string Hint = "")
     {
-        public override string ToString() => string.Join(" / ", Definition.Spellings);
+        public override string ToString() => string.Join(" / ", Definition.Spellings) + (Hint.Length == 0 ? "" : " · " + Hint);
     }
 }

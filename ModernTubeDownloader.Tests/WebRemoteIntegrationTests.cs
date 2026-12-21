@@ -124,6 +124,13 @@ public sealed class WebRemoteIntegrationTests
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/live/page?page=0")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", services.WebRemote.Token);
 
+            foreach (var option in new[] { "--no-exec", "--no-mark-watched", "--mark-watched", "--exec" })
+            {
+                using var denied = await client.PostAsJsonAsync("/api/expert/run", new { arguments = option + " --simulate" });
+                Assert.Contains(denied.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+            }
+            Assert.Empty(services.Queue.Snapshot());
+            Assert.Empty(services.History.Snapshot());
             var directory = Path.Combine(root, "named");
             var intent = new YtDlpMediaIntent(YtDlpFormatMode.Native, "b[height<=720]/b", "+res", Remux: YtDlpMediaContainer.Mkv);
             var preset = await services.DownloadPresets.SaveAsync(null, "Synthetic videos", new("480", PreferredVideoContainer.Mkv,
