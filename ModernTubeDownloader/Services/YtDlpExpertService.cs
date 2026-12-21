@@ -8,7 +8,7 @@ namespace ModernTubeDownloader.Services;
 
 internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager tools, IQueueStorageProbe? shortcutStorage = null,
     TimeProvider? clock = null, IProcessRunner? skipListRunner = null, IProcessRunner? utilityRunner = null,
-    IAppLogger? probeLogger = null)
+    IAppLogger? probeLogger = null, IProcessRunner? pageRunner = null)
 {
     private readonly AsyncProcessRunner processes = new(probeLogger ?? new NullAppLogger());
     internal ExpertCache Cache { get; } = new(paths);
