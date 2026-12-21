@@ -8,6 +8,8 @@ The service owns the simulation, private append target and two metadata projecti
 
 ## General utility
 
+The [explicit restrictions](EXPERT-CLI-CONFIG-AND-EFFECTS.md#review-a-configuration-with-explicit-restrictions) are modifiers of one source operation. `YtDlpExpertPolicy` records each exact zero-argument identity and its editor or expanded file origin in the plan. The preview explains that occurrence. The service compares ordered identities again after cache and JS projection, checks the source boundary and runs the approved argument list once. An empty restriction list adds no switches. The version probe is separate from analysis. No VOD planning, private JSON input, SponsorBlock operation or skip-list write is added. [Windows 3S](STAGE-3S-REPORT.md)
+
 The local desktop command palette opens the Expert CLI. It has an argument editor, reviewed runtime picker, supported-spelling search, explicit Run and Cancel, a redacted effective-argument preview, separate stdout and stderr, console search, exit code, elapsed time and explicit output export.
 
 The utility policy resolves exact spellings and aliases through the same pinned parser catalog as managed downloads. It accepts information commands and scoped simulations for one HTTP/HTTPS media URL. The local adapter selects an exact reviewed Windows binary via ToolManager, creates a per-run workspace and invokes the executable via argv with the existing process-tree owner. Results have an independent lifetime. They do not enter the queue, History, LIVE, archive or normal diagnostic logs.

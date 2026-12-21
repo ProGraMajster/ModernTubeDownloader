@@ -12,6 +12,10 @@ The [skip-list action](STAGE-3P-REPORT.md) builds a separate fixed command. It i
 
 The private cache is opt-in. The application supplies exactly one cache policy. Explicit `--no-cache-dir` wins over the managed preference, including through flattened config aliases. An exact reviewed runtime digest selects the cache partition. Its durable manifest is outside the cache directory. A profile gate covers all Expert invocations and reviewed removals across app instances. Each eligible invocation receives a temporary cache seeded with checked copies of manifest entries. Only bounded supported JSON wrappers paired with an approved runtime save trace can become durable entries. The app removes cache traces and scratch locations from the cached utility console and from its export. The cache session is a file ownership boundary. It provides no OS sandbox. [Stage 3M qualification](STAGE-3M-QUALIFICATION.md)
 
+## Explicit restrictions
+
+The [two negative switches](STAGE-3S-QUALIFICATION.md) neither authorize commands nor provide a process sandbox. Every `--mark-watched`, `--exec` or legacy command definition invalidates the plan in either order. The upstream parser can populate command phases after a reset, and separately normalizes `--exec-before-download`. The app accepts neither path. No account session is supplied. Ordinary service requests can still identify a caller. The utility does not change account history settings or the application's download history.
+
 ## Preset boundary
 
 The only expansion table is reviewed in Core for two exact Windows builds. A config alias may target one fixed reviewed pair. The planner limits nesting, input tokens and expanded tokens, then projects only selection, ordered sort and request pacing. Previews never invoke upstream source. The service rechecks config file receipts before acquiring the tool and immediately before launching the utility. The selected executable lease must match the reviewed SHA-256. A changed runtime requires a new config review.

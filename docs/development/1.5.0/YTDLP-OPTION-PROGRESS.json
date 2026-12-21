@@ -7,8 +7,8 @@
   "byStatus": {
     "baseline-scoped": 32,
     "expert-local-integration": 15,
-    "expert-local-reviewed": 11,
-    "inventoried": 38,
+    "expert-local-reviewed": 13,
+    "inventoried": 36,
     "managed-partial": 45,
     "managed-real-representative": 33,
     "typed-integration": 43,
@@ -19,8 +19,8 @@
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
     "partial managed equivalent": 45,
-    "pending": 21,
-    "qualified scoped Expert": 9,
+    "pending": 19,
+    "qualified scoped Expert": 11,
     "scoped Expert integration": 15,
     "typed integration": 43,
     "typed route with representative effects": 33,
@@ -59,12 +59,13 @@
     "3O": 1,
     "3P": 1,
     "3Q": 1,
-    "3R": 1
+    "3R": 1,
+    "3S": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 21,
+  "pendingImplementation": 19,
   "pendingByRoute": {
-    "Local": 18,
+    "Local": 16,
     "Scoped": 1,
     "Typed": 2
   },
@@ -701,20 +702,24 @@
         "--no-mark-watched"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--mark-watched`.",
       "requiredTest": "L1 console and no side effects",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3S",
+      "values": "Explicit zero-argument native opt-out of the watched callback. Preserve repetitions and show editor, configuration and fixed alias origins.",
+      "context": "Local Windows Expert single-source analysis in Classic and Modern Dashboard.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 yt-dlp 2026.12.06 and 2026.12.12 with local YouTube replay and isolated extractor controls for both playback and watchtime requests.",
+      "evidence": [
+        "STAGE-3S-REPORT.md",
+        "STAGE-3S-QUALIFICATION.md",
+        "EXPERT-CLI-CONFIG-AND-EFFECTS.md"
+      ],
+      "limits": "Normally already disabled. No authentication, account history erasure, anonymity guarantee or change to MTD History. Positive setting refused in either order. Legacy queue rules unchanged."
     },
     "--color": {
       "spellings": [
@@ -5231,20 +5236,24 @@
         "--no-exec"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract. Shared parser setting with `--exec`.",
       "requiredTest": "L1 console and no side effects",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3S",
+      "values": "Explicit zero-argument native reset of prior --exec entries. Preserve repetitions and show editor, configuration and fixed alias origins.",
+      "context": "Local Windows Expert single-source analysis in Classic and Modern Dashboard.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 yt-dlp 2026.12.06 and 2026.12.12 with local YouTube replay, actual processor registration and recorded invocation intents in isolated upstream phase controls.",
+      "evidence": [
+        "STAGE-3S-REPORT.md",
+        "STAGE-3S-QUALIFICATION.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Expert rejects commands even before a reset. Upstream later commands and the separate historical before-download field can survive. No process sandbox or restriction on authorized helpers. Legacy queue rules unchanged."
     },
     "--convert-subs": {
       "spellings": [

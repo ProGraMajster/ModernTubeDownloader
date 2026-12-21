@@ -4,6 +4,8 @@ The desktop utility accepts a separately selected UTF-8 `.conf` file. The editor
 
 | Input | Approved behavior |
 |---|---|
+| `--no-mark-watched` | Explicitly disable the yt-dlp watched callback for this analysis. This is normally the default. Account history is not erased, MTD History is unchanged and requests are not anonymous. |
+| `--no-exec` | Reset earlier `--exec` entries in the native parser. Expert already rejects command definitions. yt-dlp and authorized helpers can still run. |
 | `--force-write-archive`, `--force-write-download-archive`, `--force-download-archive` | Search opens **Create skip list**. Direct commands, config entries and aliases cannot set these switches or select or disable an archive. Only **Simulate and add** runs the [private writer](STAGE-3P-REPORT.md). |
 | `--config-locations` | Read a named root `.conf` via the picker. Relative `.conf` includes stay in its directory tree and expand in place. Absolute paths, stdin, directory search, reparse points, parent traversal and duplicate/cyclic includes are rejected. |
 | `--alias` | Four nested resolutions at most. A unique `--mtd-…` name binds to one approved zero-argument flag, a fixed preset pair such as `'-t mp4'`, or a previously defined fixed alias. Variables, placeholders, forward definitions, redefinitions and cycles are rejected. |
@@ -13,6 +15,26 @@ The desktop utility accepts a separately selected UTF-8 `.conf` file. The editor
 | Resource limits | 8 KiB per file, eight files, four include levels, twelve alias definitions and forty-eight flattened tokens. The final Expert policy rejects unknown options and unapproved values. |
 
 The planner supports the app tokenizer's simple quoted values and full-line comments. Native config, alias directives and raw paths are never passed to yt-dlp. The approved token list and read-only file receipts are execution inputs. The raw input and console history are ephemeral. File-producing commands have an additional [artifact contract](EXPERT-CLI-FILE-OPERATIONS.md).
+
+## Review a configuration with explicit restrictions
+
+In Classic or Modern Dashboard press **Ctrl+K**, open **yt-dlp Expert CLI** and choose a reviewed runtime. Use **Import config** to select a UTF-8 `.conf` file such as the following.
+
+```text
+--alias --mtd-no-command --no-exec
+--mtd-no-command
+--no-mark-watched
+```
+
+In the editor enter the following command, replacing the placeholder with one permitted HTTP(S) URL. Select **Review** after editing, inspect the origins and file digests, then choose **Run**.
+
+```text
+--simulate --print id --print format_id -- https://example.invalid/video
+```
+
+Without a file, search for each spelling and insert it before the URL separator. For example, `--no-exec --no-mark-watched -t mp4 -- https://example.invalid/video` reviews MP4 selection. The URL is illustrative. The [3S replay](STAGE-3S-QUALIFICATION.md) uses local synthetic responses. Repetitions stay visible in order. Neither restriction selects a source operation. Standalone commands, assigned values, abbreviations, multiple URLs and trailing switches are refused.
+
+An entry such as `--exec CANARY --no-exec --simulate -- https://example.invalid/video` is refused in full, even inside an include. Never add a reset to make an untrusted file safe. Review all definitions, including unused aliases.
 
 ## JavaScript and authentication
 

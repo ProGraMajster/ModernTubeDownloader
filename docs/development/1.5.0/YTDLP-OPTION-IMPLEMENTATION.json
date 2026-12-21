@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--no-mark-watched",
+      "status": "expert-local-reviewed",
+      "stage": "3S",
+      "values": "Explicit zero-argument native opt-out of the watched callback. Preserve repetitions and show editor, configuration and fixed alias origins.",
+      "context": "Local Windows Expert single-source analysis in Classic and Modern Dashboard.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 yt-dlp 2026.12.06 and 2026.12.12 with local YouTube replay and isolated extractor controls for both playback and watchtime requests.",
+      "evidence": ["STAGE-3S-REPORT.md", "STAGE-3S-QUALIFICATION.md", "EXPERT-CLI-CONFIG-AND-EFFECTS.md"],
+      "limits": "Normally already disabled. No authentication, account history erasure, anonymity guarantee or change to MTD History. Positive setting refused in either order. Legacy queue rules unchanged."
+    },
+    {
+      "groups": "--no-exec",
+      "status": "expert-local-reviewed",
+      "stage": "3S",
+      "values": "Explicit zero-argument native reset of prior --exec entries. Preserve repetitions and show editor, configuration and fixed alias origins.",
+      "context": "Local Windows Expert single-source analysis in Classic and Modern Dashboard.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 yt-dlp 2026.12.06 and 2026.12.12 with local YouTube replay, actual processor registration and recorded invocation intents in isolated upstream phase controls.",
+      "evidence": ["STAGE-3S-REPORT.md", "STAGE-3S-QUALIFICATION.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "Expert rejects commands even before a reset. Upstream later commands and the separate historical before-download field can survive. No process sandbox or restriction on authorized helpers. Legacy queue rules unchanged."
+    },
+    {
       "groups": "--sponsorblock-api",
       "status": "managed-partial",
       "stage": "3Q",
