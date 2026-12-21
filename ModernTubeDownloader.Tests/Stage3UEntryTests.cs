@@ -57,6 +57,49 @@ public sealed class Stage3UEntryTests
     }
 
     [Fact]
+    public async Task LocalReviewCannotBeSavedImportedOrExportedAsAPreset()
+    {
+        await using var f = new OrganizerTests.Fixture();
+        var library = new DownloadPresetLibrary(f.Paths);
+        var file = Path.Combine(f.Paths.RootDirectory, "route-canary.json");
+        var options = new DownloadPresetOptions(Media: new(Workflow: new(Network: Both)));
+        var preset = new DownloadPreset(Guid.NewGuid(), "Review", 1, options);
+        await Assert.ThrowsAsync<InvalidDataException>(() => library.SaveAsync(null, preset.Name, options));
+        Assert.Empty(await library.ReadAsync());
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            DownloadPresetLibrary.WritePortableAsync(file, preset, CancellationToken.None));
+        Assert.False(File.Exists(file));
+        var input = new { preset.SchemaVersion, preset.Name, preset.Options };
+        await File.WriteAllTextAsync(file, JsonSerializer.Serialize(input, JsonDefaults.Options));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            DownloadPresetLibrary.ReadPortableAsync(file, CancellationToken.None));
+        Assert.DoesNotContain("8124", error.Message);
+        Assert.Empty(await library.ReadAsync());
+    }
+
+    [Fact]
+    public void DiscoveryTransportStateIsDroppedAndSourceIsBound()
+    {
+        var intent = new YtDlpMediaIntent(YtDlpFormatMode.Native, "b", Workflow: new(Network: Both));
+        var source = new VideoMetadata
+        {
+            Id = "single", Title = "single", WebpageUrl = "http://127.0.0.1/video",
+            RawJson = """{"http_headers":{"X-Forwarded-For":"canary"},"__x_forwarded_for_ip":"canary"}""",
+            Formats = [new() { Id = "1", Extension = "mp4", VideoCodec = "h264", AudioCodec = "aac" }]
+        };
+        var item = DownloadPreparation.PrepareVideo(source, QualityPreset.Find("best"),
+            PreferredVideoContainer.Auto, media: intent, hasExplicitMedia: true, localDownloads: true);
+        Assert.Empty(item.RawMetadataJson);
+        Assert.Null(item.SelectedFormats);
+        item.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(item, new("", Guid.Empty));
+        Assert.DoesNotContain("canary", JsonSerializer.Serialize(item, JsonDefaults.Options));
+        item.SourceUrl = "http://127.0.0.1/other";
+        Assert.Throws<YtDlpJobOptionException>(() => YtDlpJobOptions.Read(item, new("", Guid.Empty)));
+        foreach (var address in new[] { "https://youtu.be/example", "https://127.0.0.1/a.mpd", "http://127.0.0.1/a.m3u8?q=1" })
+            Assert.False(LocalRouteApproval.SupportsSource(address));
+    }
+
+    [Fact]
     public async Task ReopenRefusesChangesAndPreservesUnknownSnapshot()
     {
         await using var f = new OrganizerTests.Fixture();
