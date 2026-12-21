@@ -48,7 +48,10 @@ class Replies(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass  # The cancellation control closes the socket during the wait.
 
     do_GET = do_HEAD = do_POST = do_CONNECT = reply
 

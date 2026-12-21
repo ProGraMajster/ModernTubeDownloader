@@ -58,8 +58,12 @@ def launch(lab, sid, args):
         raise ValueError('Use a laboratory executable')
     cmd = w.create_unicode_buffer(subprocess.list2cmdline([str(app), *args[1:]]))
     os.environ['TMPDIR'] = os.environ['TMP'] = os.environ['TEMP'] = str(lab / 'scratch')
+    # Preserve the application's private working directory only inside this lab's scratch tree.
+    cwd = Path.cwd().resolve()
+    if not cwd.is_relative_to(lab / 'scratch'):
+        cwd = lab
     check(api('kernel32', 'CreateProcessW', [W, W, P, P, I, I, P, W, P, P])(
-        str(app), cmd, None, None, True, 0x08080000, None, str(lab), start, process))
+        str(app), cmd, None, None, True, 0x08080000, None, str(cwd), start, process))
     if api('kernel32', 'WaitForSingleObject', [P, I])(process[0], 0xffffffff) != 0:
         raise RuntimeError('Cannot wait for the test process')
     rc = I()

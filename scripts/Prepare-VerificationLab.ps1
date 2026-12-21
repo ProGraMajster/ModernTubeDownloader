@@ -30,7 +30,7 @@ foreach ($key in $tools.Keys) {
         throw "Copy failed for $key"
     }
 }
-Copy-Item -LiteralPath "$PSScriptRoot/Qualify-VerificationRoutes.py","$PSScriptRoot/WindowsOfflineLab.py" -Destination $lab
+Copy-Item -LiteralPath "$PSScriptRoot/Qualify-VerificationRoutes.py","$PSScriptRoot/WindowsOfflineLab.py","$PSScriptRoot/Qualify-ExpertPages.py" -Destination $lab
 $pydir = (New-Item "$lab/py310" -ItemType Directory).FullName
 foreach ($file in 'python.exe','python310.dll','vcruntime140.dll','vcruntime140_1.dll') {
     Copy-Item -LiteralPath "$pyhome/$file" -Destination $pydir

@@ -55,10 +55,14 @@ public sealed partial class ExperiencePresentationTests
             using var form = new YtDlpExpertForm(app);
             host.Show(form, 980, 820);
             var root = Root(form);
+            Ui(host, () => Find<TextBox>(root, "ExpertOptionSearch").Text = app.Localization["Pages.Title"]);
+            Assert.Equal(2, Find<ComboBox>(root, "ExpertCatalog").Items.Count);
             foreach (var flag in new[] { "--dump-pages", "--write-pages", "--print-traffic" })
             {
                 Ui(host, () => Find<TextBox>(root, "ExpertOptionSearch").Text = flag);
-                Assert.Empty(Find<ComboBox>(root, "ExpertCatalog").Items.Cast<object>());
+                var hits = Find<ComboBox>(root, "ExpertCatalog").Items.Cast<object>();
+                if (flag == "--print-traffic") Assert.Empty(hits);
+                else Assert.Contains(flag, Assert.Single(hits).ToString());
                 Ui(host, () => Find<TextBox>(root, "ExpertArguments").Text = flag + " --simulate -- https://example.invalid/");
                 Assert.False(Find<Button>(root, "ExpertRun").Enabled);
             }
