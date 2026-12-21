@@ -21,8 +21,11 @@ public sealed record YtDlpNetworkIntent(YtDlpProxyMode Proxy = YtDlpProxyMode.In
     public bool DisableAutomaticXff { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? VerificationProxy { get; init; }
+    // Keep an explicitly reviewed M-only job inside the same schema-15 boundary.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReviewMainOnly { get; init; }
     [JsonIgnore]
-    public bool RequiresRouteReview => DisableAutomaticXff || VerificationProxy is not null;
+    public bool RequiresRouteReview => ReviewMainOnly || DisableAutomaticXff || VerificationProxy is not null;
 }
 
 public static partial class YtDlpNetworkPolicy
@@ -66,7 +69,8 @@ public static partial class YtDlpNetworkPolicy
 
         if (intent.RequiresRouteReview)
         {
-            if (intent.Proxy != YtDlpProxyMode.Explicit || !intent.WithoutCredentials ||
+            if (intent.ReviewMainOnly && (intent.DisableAutomaticXff || intent.VerificationProxy != null) ||
+                intent.Proxy != YtDlpProxyMode.Explicit || !intent.WithoutCredentials ||
                 !IsHttpRoute(intent.ProxyEndpoint) || intent.SourceAddress is not null || intent.IpFamily != YtDlpIpFamily.System ||
                 intent.Extractor != YtDlpExtractorProfile.Automatic || intent.ExtractorRetries is not (null or 0) ||
                 intent.AcceptLanguage is not null || intent.SleepRequests is not null || intent.SleepDownload is not null ||

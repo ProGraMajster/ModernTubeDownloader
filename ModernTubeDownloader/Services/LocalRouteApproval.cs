@@ -14,6 +14,24 @@ internal static class LocalRouteApproval
         url.UserInfo.Length == 0 && !YoutubeHttpContinuity.Applies(source) &&
         !url.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
 
+    internal static string AnalysisSource(string source, string legacy)
+    {
+        if (!string.IsNullOrWhiteSpace(legacy) ||
+            !YtDlpMetadataService.TryValidateSourceUrl(source, out var normalized, out _) ||
+            !SupportsSource(normalized) || YtDlpMetadataService.IsPlaylistUrl(normalized))
+            throw new ArgumentException("Network.RouteJob");
+        return normalized;
+    }
+
+    internal static void CheckDiscovery(VideoMetadata video, string source)
+    {
+        if (video.WebpageUrl != source || video.MediaType is not (null or "video") ||
+            video.IsLive == true || MediaAvailabilityPolicy.Classify(video) != MediaAvailabilityKind.Ready ||
+            video.Formats.Count == 0 || string.IsNullOrWhiteSpace(video.Id) ||
+            video.Extractor?.StartsWith("youtube", StringComparison.OrdinalIgnoreCase) == true)
+            throw new ArgumentException("Network.RouteJob");
+    }
+
     // Some native HLS playlists report neither codec for their only combined rendition.
     // Do not guess for automatic selection. Require explicit b and probe both tracks.
     internal static bool NeedsCombinedProbe(VideoMetadata? metadata, YtDlpMediaIntent? media) =>

@@ -48,7 +48,7 @@ internal static class DownloadPreparation
         if (effectiveMedia?.Workflow?.Network?.RequiresRouteReview == true)
         {
             item.LocalRouteApproval = LocalRouteApproval.Create(item, effectiveMedia);
-            // Discovery happened outside the approved route. Never reuse its headers or selections.
+            // Even a reviewed analysis is ephemeral. Always resolve again for the approved job.
             item.RawMetadataJson = string.Empty;
             item.ThumbnailUrl = null;
             item.SelectedFormats = null;

@@ -16,6 +16,17 @@ public sealed class YtDlpProcessRunner(
     private readonly YtDlpRuntimeVerifier runtimeVerifier = new(processRunner);
     internal IProcessRunner Invocations { get; init; } = processRunner;
 
+    internal async Task<string> ReviewedRouteDigestAsync(CancellationToken token)
+    {
+        await using var lease = await toolManager.AcquireReviewedYtDlpAsync(
+            YtDlpNetworkPolicy.Id, runtimeVerifier, token).ConfigureAwait(false);
+        if (lease?.RuntimeEvidence is not { } runtime ||
+            !YtDlpReviewedReleases.Allows(runtime.Identity, YtDlpNetworkPolicy.Id) ||
+            runtime.Identity.Sha256 is not { Length: 64 } digest)
+            throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
+        return digest;
+    }
+
     internal async Task<ProcessRunResult?> ReadLocalCommentsAsync(LocalCommentRequest request, CancellationToken token)
     {
         if (!LocalVodSearch.IsYoutubeUrl(request.Source, request.VideoId)) throw new ArgumentException("CommentOptions.Scope");
@@ -100,7 +111,8 @@ public sealed class YtDlpProcessRunner(
     internal Task<ProcessRunResult> RunManagedAsync(YtDlpOperationContract operation, string sourceUrl,
         IReadOnlyList<string> arguments, Action<string>? standardOutputLine = null,
         Action<string>? standardErrorLine = null, CancellationToken cancellationToken = default,
-        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null, YtDlpNetworkIntent? network = null)
+        YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null, YtDlpNetworkIntent? network = null,
+        string? discoveryDigest = null)
     {
         if (operation.Operation == YtDlpOperation.ExpertCli)
             throw new InvalidOperationException("Expert CLI requires a separate local execution boundary.");
@@ -119,17 +131,17 @@ public sealed class YtDlpProcessRunner(
             operation.Operation == YtDlpOperation.Vod && toolManager.CanMerge;
         return RunWithAuthenticationAsync(arguments, boundary, sourceUrl, standardOutputLine, standardErrorLine,
             cancellationToken, useFfmpeg,
-            operation.Result == YtDlpResultKind.MetadataJson, subtitles, media, network, operation.Operation);
+            operation.Result == YtDlpResultKind.MetadataJson, subtitles, media, network, operation.Operation, discoveryDigest);
     }
 
     private async Task<ProcessRunResult> RunWithAuthenticationAsync(IReadOnlyList<string> arguments, int boundary,
         string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
         CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput,
         YtDlpSubtitleInvocation? subtitles = null, YtDlpMediaInvocation? media = null, YtDlpNetworkIntent? network = null,
-        YtDlpOperation context = YtDlpOperation.Metadata)
+        YtDlpOperation context = YtDlpOperation.Metadata, string? discoveryDigest = null)
     {
         Task<ProcessRunResult> Run() => RunInvocationAsync(arguments, boundary, sourceUrl,
-            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput, subtitles, media, network, context);
+            standardOutputLine, standardErrorLine, cancellationToken, requireFfmpeg, structuredOutput, subtitles, media, network, context, discoveryDigest);
 
         return authentication is not null && sourceUrl is not null && YtDlpNetworkPolicy.UsesCredentials(network)
             ? await authentication.ExecuteAsync(sourceUrl, Run, cancellationToken).ConfigureAwait(false)
@@ -139,7 +151,7 @@ public sealed class YtDlpProcessRunner(
     private async Task<ProcessRunResult> RunInvocationAsync(IReadOnlyList<string> arguments, int boundary,
         string? sourceUrl, Action<string>? standardOutputLine, Action<string>? standardErrorLine,
         CancellationToken cancellationToken, bool requireFfmpeg, bool structuredOutput, YtDlpSubtitleInvocation? subtitles,
-        YtDlpMediaInvocation? media, YtDlpNetworkIntent? network, YtDlpOperation context)
+        YtDlpMediaInvocation? media, YtDlpNetworkIntent? network, YtDlpOperation context, string? discoveryDigest)
     {
         var typedInvocation = subtitles is not null || media is not null || network is not null;
         if (network?.RequiresRouteReview == true)
@@ -154,7 +166,7 @@ public sealed class YtDlpProcessRunner(
             media is not null ? YtDlpMediaPolicy.Id : subtitles is not null ? YtDlpSubtitlePolicy.Id : null;
         ValidateLocalAddress(network);
         var binding = media?.TransferWorkspace is { } workspace ? Path.Combine(workspace, ".mtd-runtime") : null;
-        var requiredDigest = binding is null ? null : ReadTransferBinding(binding);
+        var requiredDigest = binding is null ? discoveryDigest : ReadTransferBinding(binding);
         await using var tool = (requiredPolicy is not null
                 ? await toolManager.AcquireReviewedYtDlpAsync(requiredPolicy, runtimeVerifier, cancellationToken, requiredDigest,
                     network is not null && media is not null ? YtDlpMediaPolicy.Id :

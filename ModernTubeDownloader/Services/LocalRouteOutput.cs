@@ -59,6 +59,11 @@ internal static class LocalRouteOutput
         {
             if (result.OutputTruncated || JsonNode.Parse(result.StandardOutputText) is not JsonObject info)
                 throw new JsonException();
+            if (info.ContainsKey("entries") || info["_type"]?.GetValue<string>() is not (null or "video") ||
+                info["extractor_key"]?.GetValue<string>().StartsWith("youtube", StringComparison.OrdinalIgnoreCase) == true ||
+                info["webpage_url"]?.GetValue<string>() is { } page &&
+                (!LocalRouteApproval.SupportsSource(page) || YtDlpMetadataService.IsPlaylistUrl(page)))
+                throw new JsonException();
             foreach (var key in info.Select(p => p.Key).ToArray())
                 if (key is not ("id" or "title" or "extractor" or "extractor_key" or "uploader" or "channel" or
                     "duration" or "formats" or "is_live" or "live_status" or "_type" or "availability" or "has_drm") ||

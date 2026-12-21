@@ -122,10 +122,17 @@ internal sealed partial class DownloadsView
         {
             if (SearchMode) { AnalyzeClicked(this, EventArgs.Empty); return; }
             if (analyzedMetadata is not null) { AddClicked(this, EventArgs.Empty); return; }
+            if (routeLocked) { AnalyzeClicked(this, EventArgs.Empty); return; }
             dashboardAdd.Enabled = false;
+            quickPending = ordinaryAttempt = true;
+            addressNetwork.Enabled = false;
             try { await AcceptExternalRequestAsync(new(urlInput.Text, true, true, Source: "desktop", Intent: ExternalMediaIntent.QuickQueue)); }
             catch (Exception error) { services.Logger.Error("Dashboard quick queue failed.", error); ShowExternalRequestError(error); }
-            finally { if (!disposed) dashboardAdd.Enabled = true; }
+            finally
+            {
+                quickPending = false;
+                if (!disposed) { dashboardAdd.Enabled = true; UpdateLayout(); }
+            }
         };
         Button Command(string id, Action action)
         {
@@ -148,6 +155,7 @@ internal sealed partial class DownloadsView
     }
     private void DashboardAddMenu(object? sender, EventArgs e)
     {
+        if (routeLocked) { AnalyzeClicked(this, EventArgs.Empty); return; }
         if (SearchMode) { AnalyzeClicked(this, EventArgs.Empty); return; }
         dashboardMenu.Items.Clear();
         dashboardMenu.Items.Add(text["Common.Analyze"], null, (_, _) => _ = AnalyzeAsync());
@@ -265,7 +273,7 @@ internal sealed partial class DownloadsView
         var previewVisible = previewState != PreviewState.Empty;
         previewPanel.Visible = previewVisible && previewState != PreviewState.PlaylistAnalyzed;
         playlistPreview.Visible = previewState == PreviewState.PlaylistAnalyzed;
-        var top = dashboardChips.Bottom + 19;
+        var top = LayoutRoute(margin + origin.X + 7, dashboardChips.Bottom + 6, width - 7) + 10;
         if (playlistPreview.Visible)
         {
             playlistPreview.SetBounds(margin + origin.X, top, width, playlistPreview.Height);
@@ -406,6 +414,8 @@ internal sealed partial class DownloadsView
         }
         analyzeButton.Text = ""; DashboardVisual.Icon(analyzeButton, AppIconKind.ChevronDown, true);
         dashboardAdd!.Text = text[SearchMode ? SearchPending ? "Common.Cancel" : "Discovery.Search" : "Downloads.AddToQueue"];
+        if (routeLocked && !SearchMode && analyzedMetadata is null)
+            dashboardAdd.Text = text[analyzeCancellation is null ? "Common.Analyze" : "Common.Cancel"];
         dashboardAdd.AccessibleName = dashboardAdd.Text;
         // The adjacent native buttons form one split surface; each keeps its own Invoke action.
         foreach (var button in new[] { dashboardAdd, analyzeButton })

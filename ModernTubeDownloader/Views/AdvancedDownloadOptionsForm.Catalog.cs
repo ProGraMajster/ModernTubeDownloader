@@ -64,8 +64,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
         {
             if (!switchingCategory && categoryPicker.SelectedItem is LocalizedOption<CatalogCategory> choice) ShowCatalogCategory(choice.Value);
         };
-        catalogMode.SelectedIndex = 0;
-        SelectCatalogCategory();
+        catalogMode.SelectedIndex = analysisOnly || reviewedDiscovery ? 1 : 0;
+        SelectCatalogCategory(analysisOnly || reviewedDiscovery ? categories.Single(c => c.Key == "Network.Title") : null);
         Disposed += (_, _) =>
         {
             foreach (var row in categories.SelectMany(category => category.Rows))
@@ -104,7 +104,10 @@ internal sealed partial class AdvancedDownloadOptionsForm
         resetEdit.Enabled = false;
         content.Controls.Clear();
         foreach (var row in category.Rows.Where(row => (!basic || IsBasicRow(category, row)) && (!changed || IsChanged(row))))
+        {
             content.Controls.Add(row.Control);
+            if (analysisOnly && row.Control == routeConsent) break;
+        }
         optionContext.Text = content.Controls.Count == 0 ? text["Advanced.NoChanges"] : text[category.Key];
         if (scroll.Parent is not null)
         {

@@ -113,9 +113,10 @@ internal sealed partial class AdvancedDownloadOptionsForm
         continueDownload = Choice("Transfer.Continue", transfer.Continue);
         part = Choice("Transfer.Part", transfer.Part);
         httpRetries.Enabled = fragmentRetries.Enabled = chunk.Enabled = false;
-        var network = workflow?.Network ?? new();
+        var network = workflow?.Network ?? (analysisOnly ? new(YtDlpProxyMode.Explicit, WithoutCredentials: true) : new YtDlpNetworkIntent());
         Heading("Network.Title");
         proxyMode = Picker("Network.Proxy", network.Proxy);
+        proxyMode.Enabled = !analysisOnly;
         proxyEndpoint = Field("Network.Endpoint", network.ProxyEndpoint);
         withoutCredentials = Check(text[localRoute ? "Network.NoImportedCookies" : "Network.NoCredentials"], top, "NetworkNoCredentials");
         withoutCredentials.Checked = network.WithoutCredentials;
@@ -128,12 +129,13 @@ internal sealed partial class AdvancedDownloadOptionsForm
                 disabled => text[disabled ? "Network.XffNever" : "Network.XffDefault"], optional: false);
             top += 62;
             verificationProxy = Field("Network.Verification", network.VerificationProxy);
+            if (analysisOnly) socketTimeout = Field("Network.Timeout", Number(network.SocketTimeout));
             routeNotice = AppUi.Muted();
             routeNotice.AccessibleAutomationId = "NetworkRouteNotice";
             routeNotice.Multiline = true;
             routeNotice.SetBounds(20, top, 590, 160);
             top += 168;
-            routeConsent = Check(text["Network.RouteConsent"], top, "NetworkRouteConsent");
+            routeConsent = Check(text[analysisOnly ? "Network.AnalysisConsent" : "Network.RouteConsent"], top, "NetworkRouteConsent");
             routeConsent.AccessibleName = routeConsent.Text;
             content.Controls.AddRange([routeNotice, routeConsent]);
             top += 42;
@@ -146,7 +148,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
         }
         ipFamily = Picker("Network.Family", network.IpFamily);
         sourceAddress = Field("Network.Address", network.SourceAddress);
-        socketTimeout = Field("Network.Timeout", Number(network.SocketTimeout));
+        if (!analysisOnly) socketTimeout = Field("Network.Timeout", Number(network.SocketTimeout));
+        if (localRoute) socketTimeout.TextChanged += (_, _) => ReviewRoute();
         acceptLanguage = Field("Network.Language", network.AcceptLanguage);
         sleepRequests = Field("Network.SleepRequests", Decimal(network.SleepRequests));
         sleepDownload = Field("Network.SleepDownload", Decimal(network.SleepDownload));
@@ -220,11 +223,13 @@ internal sealed partial class AdvancedDownloadOptionsForm
         var validMain = mode == YtDlpProxyMode.Explicit && YtDlpNetworkPolicy.IsHttpRoute(primary);
         var validSecond = second.Length == 0 || YtDlpNetworkPolicy.IsHttpRoute(second) && primary != second;
         routeConsent.Checked = false;
-        routeConsent.Enabled = (disabled || second.Length != 0) && validMain && validSecond && withoutCredentials.Checked;
+        var review = analysisOnly || reviewedDiscovery || disabled || second.Length != 0;
+        routeConsent.Enabled = review && validMain && validSecond && withoutCredentials.Checked;
         var main = validMain ? primary : text["Network.Proxy." + mode];
         var other = second.Length == 0 ? main : validSecond ? second : text["Network.RouteInvalid"];
         routeNotice.Text = text.Get("Network.RouteSummary", main, other, automaticXff.SelectedItem?.ToString() ?? "") +
-            "\n" + text["Network.RouteNotice"] + (!routeConsent.Enabled && (disabled || second.Length != 0)
+            (ordinaryAttempt ? "\n" + text["Network.Earlier"] : "") +
+            "\n" + text[analysisOnly || reviewedDiscovery ? "Network.Session" : "Network.RouteNotice"] + (!routeConsent.Enabled && review
                 ? "\n" + text["Network.RouteScope"] : "");
         routeNotice.AccessibleName = routeNotice.Text;
         if (currentCategory is not null) LayoutControls();
@@ -246,12 +251,13 @@ internal sealed partial class AdvancedDownloadOptionsForm
         var second = verificationProxy?.Text is { Length: > 0 } endpoint ? endpoint : null;
         var never = automaticXff is not null && MediaValue<bool>(automaticXff) == true;
         var network = new YtDlpNetworkIntent(MediaValue<YtDlpProxyMode>(proxyMode) ?? YtDlpProxyMode.Inherit,
-            second is not null || never ? proxyEndpoint.Text : Optional(proxyEndpoint),
+            second is not null || never || analysisOnly || reviewedDiscovery ? proxyEndpoint.Text : Optional(proxyEndpoint),
             MediaValue<YtDlpIpFamily>(ipFamily) ?? YtDlpIpFamily.System,
             Optional(sourceAddress), Int(socketTimeout), Optional(acceptLanguage), Delay(sleepRequests), Delay(sleepDownload),
             Delay(maxSleepDownload), Delay(sleepSubtitles), Int(extractorRetries), withoutCredentials.Checked,
             MediaValue<YtDlpExtractorProfile>(extractorProfile) ?? YtDlpExtractorProfile.Automatic)
-            { DisableAutomaticXff = never, VerificationProxy = second };
+            { DisableAutomaticXff = never, VerificationProxy = second,
+                ReviewMainOnly = (analysisOnly || reviewedDiscovery) && !never && second is null };
         var streams = new YtDlpStreamIntent(MediaValue<bool>(streamVideo), MediaValue<bool>(streamAudio),
             MediaValue<YtDlpFormatAvailability>(formatAvailability));
         var scoped = new YtDlpScopedMediaIntent(MediaValue<YtDlpFixup>(mediaFixup), MediaValue<bool>(dynamicDash), MediaValue<bool>(splitHls));

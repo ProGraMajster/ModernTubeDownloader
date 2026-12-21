@@ -186,6 +186,7 @@ internal sealed partial class DownloadsView : UserControl
         inputMode.SelectedIndexChanged += (_, _) =>
         {
             if (bindingInputMode) return;
+            if (routeLocked) InvalidateReview();
             analyzeCancellation?.Cancel();
             ClearAnalyzedPreview();
             UpdateInputText();
@@ -328,6 +329,7 @@ internal sealed partial class DownloadsView : UserControl
         queueArea.Controls.Add(queueEmpty);
 
         Controls.AddRange([header, urlPanel, previewPanel, playlistPreview, queueToolbar, storageWarning, queueArea]);
+        InitializeRoute();
         SizeChanged += ViewSizeChanged;
         VisibleChanged += ViewVisibleChanged;
         text.LanguageChanged += LanguageChanged;
@@ -384,7 +386,7 @@ internal sealed partial class DownloadsView : UserControl
         urlInput.SetBounds(inputMode.Right + 8, inputTop, Math.Max(90, pasteButton.Left - inputMode.Right - 18), inputHeight);
         AppTypography.ReflowRows(urlPanel);
 
-        var previewTop = urlPanel.Bottom + gap;
+        var previewTop = LayoutRoute(page, urlPanel.Bottom + 6, width) + gap;
         compactHeight |= AppearancePresentation.Current.Downloads.AnalysisDensity == AppearanceDensity.Compact;
         var checkHeight = previewState == PreviewState.PlaylistAnalyzed && playlistPreview.HasChecks ? 60 : 0;
         var previewHeight = AppTypography.TextHeight(GetPreviewHeight(compactHeight) + checkHeight + Math.Max(0, AppearancePresentation.DensityExtra(AppearancePresentation.Current.Downloads.AnalysisDensity)));
@@ -518,10 +520,13 @@ internal sealed partial class DownloadsView : UserControl
     {
         if (sender is not null)
         {
+            ordinaryAttempt = false;
+            if (routeLocked) { InvalidateReview(); return; }
             analyzeCancellation?.Cancel();
             if (previewState is PreviewState.Analyzed or PreviewState.PlaylistAnalyzed or PreviewState.Analyzing)
                 ClearAnalyzedPreview();
         }
+        addressNetwork.Enabled = !routeDialog && !quickPending && !string.IsNullOrWhiteSpace(urlInput.Text);
         analyzeButton.Enabled = SearchMode ? SearchPending || LocalVodSearch.TryPhrase(urlInput.Text, out _) :
             YtDlpMetadataService.TryValidateSourceUrl(urlInput.Text, out _, out _);
         if (SearchMode && dashboardAdd is not null) dashboardAdd.Enabled = analyzeButton.Enabled;
@@ -555,6 +560,7 @@ internal sealed partial class DownloadsView : UserControl
 
     public async Task AcceptExternalRequestAsync(Infrastructure.ExternalMediaRequest request)
     {
+        if (routeLocked) return;
         if (!Infrastructure.ExternalMediaRequest.TryValidateSource(request.SourceUrl, out var normalized))
             throw new ArgumentException("Unsupported external media URL.", nameof(request));
         inputMode.SelectedIndex = 0;
@@ -655,19 +661,27 @@ internal sealed partial class DownloadsView : UserControl
 
     private async void AnalyzeClicked(object? sender, EventArgs e)
     {
+        if (routeLocked && !SearchMode)
+        {
+            if (analyzeCancellation is not null) InvalidateReview();
+            else ReviewNetwork(sender, e);
+            return;
+        }
         if (SearchPending) { analyzeCancellation?.Cancel(); return; }
         await AnalyzeAsync(search: SearchMode);
     }
 
-    private async Task AnalyzeAsync(bool detectedPlaylist = false, bool search = false)
+    private async Task AnalyzeAsync(bool detectedPlaylist = false, bool search = false, Discovery? review = null)
     {
+        if (routeLocked && !search && review is null) return;
+        if (!search && review is null) ordinaryAttempt = true;
         analyzeCancellation?.Cancel();
         playlistPreview.CancelChecks();
         var currentAnalysis = new CancellationTokenSource();
         analyzeCancellation = currentAnalysis;
         var cancellationToken = currentAnalysis.Token;
         var sourceUrl = urlInput.Text;
-        analyzeButton.Enabled = false;
+        analyzeButton.Enabled = review is not null;
         analyzedMetadata = null;
         previewImage.Image = null;
         preparedPreset = null;
@@ -678,6 +692,7 @@ internal sealed partial class DownloadsView : UserControl
         currentSponsorSelection = null;
         currentSponsorBlock = services.Settings.Current.SponsorBlockDefaults.Copy();
         SetPreviewState(PreviewState.Analyzing);
+        if (review is not null) UpdateInputText();
         if (search)
         {
             UrlChanged(null, EventArgs.Empty);
@@ -719,7 +734,19 @@ internal sealed partial class DownloadsView : UserControl
             }
             else
             {
-                var response = await services.Metadata.AnalyzeLocalAsync(sourceUrl, cancellationToken);
+                VideoMetadata response;
+                if (review is not null)
+                {
+                    var digest = await services.Metadata.ReviewedRouteDigestAsync(cancellationToken);
+                    if (!Current(review) || cancellationToken.IsCancellationRequested) { CheckReview(); return; }
+                    discovery = review = review with { Digest = digest };
+                    response = await services.Metadata.AnalyzeReviewedAsync(sourceUrl, review.Network, digest, cancellationToken);
+                    if (!Current(review) || cancellationToken.IsCancellationRequested) { CheckReview(); return; }
+                    currentMedia = new(Workflow: new(Network: review.Network));
+                    currentSponsorBlock = new();
+                    currentSubtitles = new();
+                }
+                else response = await services.Metadata.AnalyzeLocalAsync(sourceUrl, cancellationToken);
                 if (disposed || !ReferenceEquals(analyzeCancellation, currentAnalysis) || cancellationToken.IsCancellationRequested)
                     return;
                 analyzedMetadata = response;
@@ -751,8 +778,16 @@ internal sealed partial class DownloadsView : UserControl
         }
         catch (Exception ex)
         {
-            if (!search) services.Logger.Error("Media analysis failed.", ex);
+            if (!search && review is null) services.Logger.Error("Media analysis failed.", ex);
             if (disposed || !ReferenceEquals(analyzeCancellation, currentAnalysis)) return;
+            if (review is not null)
+            {
+                InvalidateReview();
+                SetPreviewState(PreviewState.Failed);
+                feedback.Text = text[ex is ArgumentException or InvalidDataException ? "Network.RouteJob" :
+                    DownloadFailureClassifier.Classify(ex).UserMessageKey];
+                return;
+            }
             if (!search && DownloadFailureClassifier.Classify(ex).Category == DownloadFailureCategory.Upcoming)
             {
                 LiveRequested?.Invoke(this, new LiveNavigationRequest(sourceUrl, null, MediaAvailabilityKind.Upcoming));
@@ -773,7 +808,7 @@ internal sealed partial class DownloadsView : UserControl
             {
                 analyzeCancellation = null;
                 UrlChanged(null, EventArgs.Empty);
-                if (search) UpdateInputText();
+                if (search || review is not null) UpdateInputText();
             }
             currentAnalysis.Dispose();
         }
@@ -806,7 +841,7 @@ internal sealed partial class DownloadsView : UserControl
         feedback.Visible = analyzed || state == PreviewState.Failed;
         quality.Enabled = hasOptions && quality.Items.Count > 0;
         container.Enabled = hasOptions && container.Items.Count > 0;
-        addButton.Enabled = quality.Enabled && quality.SelectedItem is not null;
+        addButton.Enabled = quality.Enabled && quality.SelectedItem is not null && (!routeLocked || jobReviewed);
         detailsButton.Enabled = analyzedMetadata is not null;
         advancedButton.Enabled = analyzedMetadata is not null;
         addButton.Text = text["Downloads.AddToQueue"];
@@ -837,6 +872,8 @@ internal sealed partial class DownloadsView : UserControl
 
     private void ClearAnalyzedPreview()
     {
+        discovery = null;
+        jobReviewed = false;
         UiCrashDiagnostics.VerifyUiThread("downloads.clear-preview");
         playlistPreview.CancelChecks();
         analyzedMetadata = null;
@@ -889,7 +926,7 @@ internal sealed partial class DownloadsView : UserControl
             PopulateContainers(SelectedContainer());
             PopulateAvailableQualities(metadata);
         }
-        _ = LoadPreviewThumbnailAsync(metadata.ThumbnailUrl);
+        if (discovery is null) _ = LoadPreviewThumbnailAsync(metadata.ThumbnailUrl);
     }
 
     private void PopulateAvailableQualities(VideoMetadata metadata, string? selectedPresetId = null)
@@ -912,7 +949,7 @@ internal sealed partial class DownloadsView : UserControl
 
     private void UpdateQualityAction()
     {
-        addButton.Enabled = quality.Enabled && quality.SelectedItem is not null;
+        addButton.Enabled = quality.Enabled && quality.SelectedItem is not null && (!routeLocked || jobReviewed);
         if (analyzedMetadata is { } source && FormatSelector.OffersOriginal(source, PreferredVideoContainer.Auto))
             feedback.Text = addButton.Enabled ? text.Get("Downloads.FormatsFound", source.Formats.Count) : text["Downloads.OriginalHint"];
     }
@@ -983,6 +1020,13 @@ internal sealed partial class DownloadsView : UserControl
 
     private async void AddClicked(object? sender, EventArgs e)
     {
+        var review = discovery;
+        if (routeLocked && (review is null || !jobReviewed || !Current(review)))
+        {
+            CheckReview();
+            if (analyzedMetadata is not null) AdvancedClicked(sender, e);
+            return;
+        }
         if (analyzedMetadata is not { MetadataOnly: false } || quality.SelectedItem is not LocalizedOption<QualityPreset> selected)
             return;
         try
@@ -1017,6 +1061,8 @@ internal sealed partial class DownloadsView : UserControl
                 await new SponsorServers(services.Paths).ResolveAsync(approval, lifetimeCancellation.Token);
                 if (disposed || !ReferenceEquals(approved, analyzedMetadata)) return;
             }
+            if (review is not null && (!await ConfirmCurrentRouteAsync(review) ||
+                !ReferenceEquals(approved, analyzedMetadata) || item.MediaIntent != currentMedia)) return;
             if (services.Queue.AddRangeSkippingDuplicates([item]).Added == 0)
             {
                 feedback.Text = text["Downloads.AlreadyQueued"];
@@ -1024,7 +1070,8 @@ internal sealed partial class DownloadsView : UserControl
             }
             if (currentSponsorSelection is { } granted)
                 currentSponsorSelection = granted with { Consent = false, Reencode = false, KeepFull = false };
-            if (currentMedia?.Workflow?.Network is { RequiresRouteReview: true } network)
+            if (review is not null) InvalidateReview();
+            else if (currentMedia?.Workflow?.Network is { RequiresRouteReview: true } network)
             {
                 currentMedia = currentMedia with { Workflow = currentMedia.Workflow with
                 {
@@ -1202,6 +1249,8 @@ internal sealed partial class DownloadsView : UserControl
     private async void AdvancedClicked(object? sender, EventArgs e)
     {
         if (FindForm() is not { } owner) return;
+        var reviewed = discovery;
+        var videoAtOpen = analyzedMetadata;
         try
         {
             using var form = new AdvancedDownloadOptionsForm(text, services.Settings.Current,
@@ -1209,13 +1258,24 @@ internal sealed partial class DownloadsView : UserControl
                 currentSubtitles, currentSponsorBlock,
                 previewState == PreviewState.PlaylistAnalyzed ? playlistPreview.SelectedContainer : SelectedContainer(), currentMedia,
                 services.Archives, allowWorkingAudio: previewState == PreviewState.Analyzed,
-                presetTools: previewState == PreviewState.Analyzed ? services.Tools : null,
-                sponsorServers: previewState == PreviewState.Analyzed ? new SponsorServers(services.Paths) : null,
-                initialServer: currentSponsorSelection, localRoute: previewState == PreviewState.Analyzed);
+                presetTools: reviewed is null && previewState == PreviewState.Analyzed ? services.Tools : null,
+                sponsorServers: reviewed is null && previewState == PreviewState.Analyzed ? new SponsorServers(services.Paths) : null,
+                initialServer: currentSponsorSelection, localRoute: previewState == PreviewState.Analyzed,
+                reviewedDiscovery: reviewed is not null);
 #if DEBUG
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif
             if (await ShowAdvancedOptions(form, owner) != DialogResult.OK) return;
+            if (disposed || !ReferenceEquals(videoAtOpen, analyzedMetadata) || !ReferenceEquals(reviewed, discovery)) return;
+            if (reviewed is not null)
+            {
+                if (!Current(reviewed) || form.Media?.Workflow?.Network != reviewed.Network)
+                {
+                    InvalidateReview();
+                    return;
+                }
+                jobReviewed = true;
+            }
             currentSubtitles = form.Subtitles;
             currentSubtitleLevel = YtDlpConfigurationLevel.Job;
             currentSponsorBlock = form.SponsorBlock;
@@ -1223,6 +1283,7 @@ internal sealed partial class DownloadsView : UserControl
             var combined = LocalRouteApproval.NeedsCombinedProbe(analyzedMetadata, currentMedia);
             currentMedia = form.Media;
             explicitEnhancements = true;
+            if (reviewed is not null) UpdateQualityAction();
             if (previewState == PreviewState.Analyzed && analyzedMetadata is { } video &&
                 combined != LocalRouteApproval.NeedsCombinedProbe(video, currentMedia))
                 PopulateAvailableQualities(video);
@@ -1317,11 +1378,12 @@ internal sealed partial class DownloadsView : UserControl
     }
 
     private void ToolStatusChanged(object? sender, EventArgs e)
-        => Application.RunOnUIThread(UpdateEngineStatus);
+        => Application.RunOnUIThread(() => { CheckReview(); UpdateEngineStatus(); });
 
     private void SettingsChanged(object? sender, EventArgs e)
         => Application.RunOnUIThread(() =>
         {
+            CheckReview();
             UpdateQueuePositionBadges(services.Queue.Snapshot());
             UpdateAdmissionCountdown();
         });
@@ -1572,6 +1634,7 @@ internal sealed partial class DownloadsView : UserControl
 
     private async Task ShowNamedPresetsAsync()
     {
+        if (routeLocked) return;
         if (FindForm() is not { } owner) return;
         var playlist = previewState == PreviewState.PlaylistAnalyzed;
         var expectedAnalysis = analyzeCancellation;
@@ -1846,7 +1909,8 @@ internal sealed partial class DownloadsView : UserControl
     {
         urlLabel.Text = SearchMode ? text.Get("Discovery.ProviderLimit", LocalVodSearch.ResultLimit) : text["Downloads.UrlLabel"];
         urlInput.Placeholder = SearchMode ? text["Discovery.Phrase"] : text["Downloads.UrlPlaceholder"];
-        analyzeButton.Text = text[SearchPending ? "Common.Cancel" : SearchMode ? "Discovery.Search" : "Common.Analyze"];
+        analyzeButton.Text = text[SearchPending || discovery is not null && analyzeCancellation is not null
+            ? "Common.Cancel" : SearchMode ? "Discovery.Search" : "Common.Analyze"];
         if (dashboardAdd is not null)
         {
             dashboardAdd.AccessibleName = text[SearchMode ? "Discovery.Search" : "Dashboard.QuickQueue"];

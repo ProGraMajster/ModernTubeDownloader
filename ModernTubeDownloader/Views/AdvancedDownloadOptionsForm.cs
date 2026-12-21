@@ -57,20 +57,26 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     public SponsorBlockOptions SponsorBlock { get; private set; }
     public YtDlpMediaIntent? Media { get; private set; }
 
+    private readonly bool analysisOnly, ordinaryAttempt, reviewedDiscovery;
+
     public AdvancedDownloadOptionsForm(LocalizationService text, AppSettings settings, VideoMetadata? metadata,
         SubtitleOptions initialSubtitles, SponsorBlockOptions initialSponsorBlock,
         PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null,
         bool allowWorkingAudio = false, ToolManager? presetTools = null,
-        SponsorServers? sponsorServers = null, SponsorSelection? initialServer = null, bool localRoute = false)
+        SponsorServers? sponsorServers = null, SponsorSelection? initialServer = null, bool localRoute = false,
+        bool analysisOnly = false, bool ordinaryAttempt = false, bool reviewedDiscovery = false)
     {
         this.text = text;
+        this.analysisOnly = analysisOnly;
+        this.ordinaryAttempt = ordinaryAttempt;
+        this.reviewedDiscovery = reviewedDiscovery;
         this.settings = settings;
         this.selectedContainer = selectedContainer;
         this.archiveService = archiveService;
         Subtitles = initialSubtitles.Copy();
         SponsorBlock = initialSponsorBlock.Copy();
         Media = initialMedia;
-        Text = text["Advanced.Title"];
+        Text = text[analysisOnly ? "Network.ForAddress" : "Advanced.Title"];
         AppBranding.Apply(this);
         Size = new System.Drawing.Size(690, 690);
         MinimumSize = new System.Drawing.Size(580, 520);
@@ -270,7 +276,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         foreach (var field in new[] { postSelection, postRemove, postTags, postMappings, postReplacements, postSponsorTitle })
             field.TextChanged += (_, _) => RefreshMediaPreview();
         postDisableSponsor.CheckedChanged += (_, _) => { UpdateSponsorWarning(); RefreshMediaPreview(); };
-        InitializeWorkflowControls(defaults.Workflow, localRoute && metadata is { MetadataOnly: false, IsLive: not true });
+        InitializeWorkflowControls(defaults.Workflow, analysisOnly || localRoute && metadata is { MetadataOnly: false, IsLive: not true });
         var commentsTop = WorkflowControlsBottom + 8;
         workflowCategories.Add((commentsTop, "Comments.Title", false));
         outputComments = MediaPicker<bool>("Comments.Write", commentsTop, output.Comments, [true, false], OptionLabel);
@@ -324,7 +330,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         optionSearch.TextChanged += (_, _) => lastMatch = null;
         optionSearch.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; FindCatalogOption(); } };
         findOption.Click += (_, _) => FindCatalogOption();
-        accept = new Button { Text = text["Advanced.Apply"], AccessibleAutomationId = "AdvancedOptionsApply" };
+        accept = new Button { Text = text[analysisOnly ? "Common.Analyze" : "Advanced.Apply"], AccessibleAutomationId = "AdvancedOptionsApply" };
         cancel = new Button { Text = text["Common.Cancel"], AccessibleAutomationId = "AdvancedOptionsCancel" };
         AppUi.Primary(accept);
         AppUi.Secondary(cancel);
@@ -333,6 +339,11 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         if (sponsorServers is not null && metadata is not null && LocalVideoComments.IsPublicVideo(metadata, metadata.Id))
             InitializeServers(sponsorServers, initialServer);
         InitializeCatalog();
+        if (analysisOnly)
+        {
+            foreach (var control in new Control[] { catalogMode, categoryPicker, optionSearch, findOption, changedOnly, resetEdit, optionContext })
+                control.Visible = false;
+        }
         root.Controls.AddRange([catalogMode, categoryPicker, optionSearch, findOption, optionContext, changedOnly, resetEdit,
             scroll, feedback, accept, cancel]);
         Controls.Add(root);
@@ -379,7 +390,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         resetEdit.SetBounds(width - 131, 92, 115, 34);
         var footer = root.ClientSize.Height - 60;
         var messageHeight = string.IsNullOrEmpty(feedback.Text) ? 0 : WrappedHeight(feedback, width - 32) + 8;
-        scroll.SetBounds(0, 160, width, Math.Max(80, footer - 174 - messageHeight));
+        var start = analysisOnly ? 0 : 160;
+        scroll.SetBounds(0, start, width, Math.Max(80, footer - start - 14 - messageHeight));
         content.SetBounds(12 + scroll.DisplayRectangle.X, scroll.DisplayRectangle.Y + 12,
             Math.Max(500, scroll.ClientSize.Width - 36),
             content.Controls.Cast<Control>().Select(control => control.Bottom + 18).DefaultIfEmpty(100).Max());
@@ -504,6 +516,17 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
     {
         try
         {
+            if (analysisOnly)
+            {
+                var workflow = ReadWorkflow();
+                if (workflow?.Network?.RequiresRouteReview != true || routeConsent?.Checked != true)
+                    throw new ArgumentException("Network.RouteReview");
+                Media = new(Workflow: workflow);
+                LocalRouteApproval.CheckOptions(Media, new(), new(), settings.LegacyArguments.Value);
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
+            }
             var media = ReadMedia();
             if (media?.Output?.CommentOptions is not null && outputMetadataPreview is { } video &&
                 !LocalVideoComments.IsPublicVideo(video, video.Id))

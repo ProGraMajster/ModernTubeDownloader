@@ -91,7 +91,7 @@ public sealed class AppServices : IDisposable
         IToolReleaseSource? releaseSource, IToolBinaryValidator? toolValidator,
         ModernFormsNext.Notifications.ISystemNotificationService? notifications, bool deferWorkStart, string experienceVersion,
         FileAppLogger? startupLogger = null, Guid? startupOperation = null, Action<StartupPhase>? report = null,
-        IQueueStorageProbe? storageProbe = null, IProcessRunner? ytDlpInvocations = null)
+        IQueueStorageProbe? storageProbe = null, IProcessRunner? ytDlpInvocations = null, HttpClient? thumbnailClient = null)
     {
         using var createTiming = PerformanceDiagnostics.Measure("services.create");
         var startup = System.Diagnostics.Stopwatch.StartNew();
@@ -182,7 +182,7 @@ public sealed class AppServices : IDisposable
         var liveScheduler = new LiveRecordingScheduler(live,
             new LiveRecordingExecutor(settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety),
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
-        var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail);
+        var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail, thumbnailClient);
         var services = new AppServices(paths, logger, settings, localization, appearance, tools, metadata, queue, processor, history, thumbnails, httpClient);
         services.PlaylistJoin = new(paths, settings, queue, history, tools, logger);
         downloader.PlaylistJoin = services.PlaylistJoin;

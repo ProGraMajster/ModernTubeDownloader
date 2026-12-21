@@ -9,6 +9,27 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
 {
     private static readonly TimeSpan PlaylistAnalysisTimeout = TimeSpan.FromMinutes(5);
 
+    internal Task<string> ReviewedRouteDigestAsync(CancellationToken token) => runner.ReviewedRouteDigestAsync(token);
+
+    internal async Task<VideoMetadata> AnalyzeReviewedAsync(string source, YtDlpNetworkIntent network,
+        string digest, CancellationToken token)
+    {
+        var url = LocalRouteApproval.AnalysisSource(source, settings.Current.CustomYtDlpArguments);
+        if (YtDlpNetworkPolicy.Freeze(network)?.RequiresRouteReview != true)
+            throw new ArgumentException("Network.RouteReview");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(90));
+        try
+        {
+            var video = await AnalyzeCoreAsync(url, YtDlpOperation.Metadata, "", limit.Token, network,
+                metadataOnly: false, discoveryDigest: digest).ConfigureAwait(false);
+            LocalRouteApproval.CheckDiscovery(video, url);
+            return video;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { throw new TimeoutException("Profiled analysis exceeded its deadline."); }
+    }
+
     public Task<VideoMetadata> AnalyzeAsync(string sourceUrl, CancellationToken cancellationToken = default)
         => AnalyzeCoreAsync(sourceUrl, YtDlpOperation.Metadata, settings.Current.CustomYtDlpArguments, cancellationToken);
 
@@ -39,13 +60,19 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
 
     private async Task<VideoMetadata> AnalyzeCoreAsync(string sourceUrl, YtDlpOperation context,
         string legacyArguments, CancellationToken cancellationToken, YtDlpNetworkIntent? network = null,
-        bool? metadataOnly = null, bool inspectPlaylistRow = false)
+        bool? metadataOnly = null, bool inspectPlaylistRow = false, string? discoveryDigest = null)
     {
         if (!TryValidateSourceUrl(sourceUrl, out var normalizedUrl, out var validationError))
             throw new ArgumentException(validationError, nameof(sourceUrl));
 
         var arguments = BuildArguments(normalizedUrl, legacyArguments, metadataOnly: metadataOnly,
             inspectPlaylistRow: inspectPlaylistRow);
+        if (discoveryDigest is not null)
+        {
+            var single = arguments.ToList();
+            single.InsertRange(single.Count - 2, ["--flat-playlist", "--playlist-end", "1", "--no-cache-dir"]);
+            arguments = single;
+        }
         if (context == YtDlpOperation.SourcePreview)
         {
             var bounded = arguments.ToList();
@@ -57,7 +84,7 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
 
         var operation = YtDlpOperationContract.For(context);
         var result = await runner.RunManagedAsync(operation, normalizedUrl, arguments,
-            cancellationToken: cancellationToken, network: network).ConfigureAwait(false);
+            cancellationToken: cancellationToken, network: network, discoveryDigest: discoveryDigest).ConfigureAwait(false);
         if (metadataOnly is not null && (result.OutputTruncated || result.StandardOutput.All(string.IsNullOrWhiteSpace)))
             throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
         VideoMetadata metadata;
