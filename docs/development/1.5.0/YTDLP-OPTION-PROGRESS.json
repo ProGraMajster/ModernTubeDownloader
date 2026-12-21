@@ -7,8 +7,8 @@
   "byStatus": {
     "baseline-scoped": 32,
     "expert-local-integration": 15,
-    "expert-local-reviewed": 13,
-    "inventoried": 36,
+    "expert-local-reviewed": 14,
+    "inventoried": 35,
     "managed-partial": 45,
     "managed-real-representative": 33,
     "typed-integration": 43,
@@ -19,8 +19,8 @@
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
     "partial managed equivalent": 45,
-    "pending": 19,
-    "qualified scoped Expert": 11,
+    "pending": 18,
+    "qualified scoped Expert": 12,
     "scoped Expert integration": 15,
     "typed integration": 43,
     "typed route with representative effects": 33,
@@ -60,13 +60,13 @@
     "3P": 1,
     "3Q": 1,
     "3R": 1,
-    "3S": 2
+    "3S": 2,
+    "3T": 1
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 19,
+  "pendingImplementation": 18,
   "pendingByRoute": {
     "Local": 16,
-    "Scoped": 1,
     "Typed": 2
   },
   "reviewedExecutables": [
@@ -889,20 +889,25 @@
         "--impersonate"
       ],
       "parserArgument": "1 × string `CLIENT[:OS]` · last value",
-      "support": "pending",
+      "support": "qualified scoped Expert",
       "targetRoute": "Scoped",
       "targetContext": "Local named context",
       "legacy141": "pass",
       "contract": "Requires a compiled-in or optional impersonation backend and a target supported by the exact build. Listing determines availability.",
       "requiredTest": "N1 supported client and source",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3T",
+      "values": "One full client-version:os-version from the selected executable's verified curl_cffi rows, inserted or typed in the editor.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. One HTTP(S) URL, simulation with optional id and format_id prints or ordinary format listing.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 yt-dlp 2026.12.06 and 2026.12.12. Live loopback HTTP request comparisons and independent upstream handler resolution controls.",
+      "evidence": [
+        "STAGE-3T-REPORT.md",
+        "STAGE-3T-QUALIFICATION.md",
+        "EXPERT-CLI-CONFIG-AND-EFFECTS.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "No wildcard, partial, repeated, file or alias selection. Extractors may override individual requests. No browser login, TLS or site compatibility claim. Legacy queue behavior unchanged."
     },
     "--list-impersonate-targets": {
       "spellings": [

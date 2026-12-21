@@ -16,6 +16,14 @@ The desktop utility accepts a separately selected UTF-8 `.conf` file. The editor
 
 The planner supports the app tokenizer's simple quoted values and full-line comments. Native config, alias directives and raw paths are never passed to yt-dlp. The approved token list and read-only file receipts are execution inputs. The raw input and console history are ephemeral. File-producing commands have an additional [artifact contract](EXPERT-CLI-FILE-OPERATIONS.md).
 
+## Choose an HTTP client for one analysis
+
+In either desktop shell press **Ctrl+K**, open **yt-dlp Expert CLI** and choose the reviewed version. Enter the simulation and one HTTP(S) URL. Search for **HTTP client profile** or `--impersonate`. Press Enter to focus **Read profiles**, then Space to fetch the native table. Choose a full client, version and operating system from the provider's rows. **Insert** adds or replaces the pair. Alternatively type `--impersonate VALUE` or `--impersonate=VALUE` after reading the same table. Check the client, provider, effects and redacted arguments before **Run**. **Clear** removes the option. Check that the ordinary plan has no client switch before running again.
+
+Use the [local example](STAGE-3T-REPORT.md#try-it-locally). Supported actions are simulation with optional `--print id` and `--print format_id`, or ordinary `-F` format listing. Keep managed Deno off and disable private cache for this operation. An explicit `--no-cache-dir` also overrides the cache preference. The two restrictions below may come from the reviewed file. Keep the profile in the editor. Re-review imported files after edits.
+
+This affects how yt-dlp sends requests. It opens no browser and uses no browser login. An extractor can request a different profile for a particular request. Speed and reliability can change and a site can still refuse access. The option provides no anonymity, IP or location guarantee.
+
 ## Review a configuration with explicit restrictions
 
 In Classic or Modern Dashboard press **Ctrl+K**, open **yt-dlp Expert CLI** and choose a reviewed runtime. Use **Import config** to select a UTF-8 `.conf` file such as the following.

@@ -8,6 +8,17 @@
   ],
   "implementation": [
     {
+      "groups": "--impersonate",
+      "status": "expert-local-reviewed",
+      "stage": "3T",
+      "values": "One full client-version:os-version from the selected executable's verified curl_cffi rows, inserted or typed in the editor.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. One HTTP(S) URL, simulation with optional id and format_id prints or ordinary format listing.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 yt-dlp 2026.12.06 and 2026.12.12. Live loopback HTTP request comparisons and independent upstream handler resolution controls.",
+      "evidence": ["STAGE-3T-REPORT.md", "STAGE-3T-QUALIFICATION.md", "EXPERT-CLI-CONFIG-AND-EFFECTS.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "No wildcard, partial, repeated, file or alias selection. Extractors may override individual requests. No browser login, TLS or site compatibility claim. Legacy queue behavior unchanged."
+    },
+    {
       "groups": "--no-mark-watched",
       "status": "expert-local-reviewed",
       "stage": "3S",

@@ -22,6 +22,14 @@ Both reviewed builds returned native results for help, version, format listing, 
 
 To inspect a source, enter `-F -- https://example.invalid/video` with the actual media URL. The preview hides that URL. Sources that require a JavaScript challenge runtime can report native extraction errors in this local utility profile. Managed VOD retains its independently leased Deno path.
 
+## HTTP client selection
+
+The [Windows 3T workflow](STAGE-3T-REPORT.md) uses the existing local form and utility policy. The search entry moves focus to the reader or the available rows. Enter changes focus on key release so the same key cannot activate the reader. **Read profiles** runs `--color never --list-impersonate-targets` independently of the editor and its configuration. Running a native listing directly also works. A normal analysis cannot populate the selector.
+
+`YtDlpClientCatalog` reads stdout only on a successful, complete, file-free list operation. It retains immutable rows and the exact reviewed runtime identity in the dialog. A normalized digest protects against a missing complete row or a plausible substitution in these two builds. Review the parser, provider and digest again for any new executable. The native output and exit status remain visible on schema failure. Changing the runtime discards the table and increments a revision even on a round trip. A cancelled or superseded read cannot publish rows.
+
+Selecting a row disables Run until insertion or clearing. The tokenizer supplies editor spans for replacement without serializing unrelated tokens. The plan holds one exact client identity. The runtime lease, current approvals and effective argument sequence are checked before execution. Closing Expert drops this state. No persisted client default is introduced.
+
 ## Built-in presets
 
 Search for `-t`, `--preset-alias` or a preset name and insert the selected pair. Entering a pair without a source in the editor shows the reviewed expansion offline. Add one HTTP(S) URL to enable Run. The preview labels each occurrence by order and source and distinguishes overridden, analysis and download fields. The final redacted argument line is the actual analysis projection. Run prints the selected `format_id`. The workspace has no FFmpeg discovery, so for video the analysis uses the ordinary merger-capable VOD selector `bv*+ba/b` explicitly. A simulated ID makes no promise of successful merging or a saved container.

@@ -17,6 +17,10 @@ Stage 3D supplements that evidence with real SOCKS5 address, SOCKS5h hostname an
 
 The built-in `sleep` choice supplies 0.75 seconds between extraction requests, 10–20 seconds before a media transfer and 5 seconds before subtitle transfer. The latter is relevant only when subtitles are actually requested. Expert simulation emits only the extraction delay. These values do not set the queue's inter-job timer. [Server timestamps and cancellation](STAGE-3N-QUALIFICATION.md)
 
+## Local Expert HTTP client
+
+[Windows 3T](STAGE-3T-REPORT.md) selects one available `--impersonate` value for a separate desktop analysis. The selector does not feed this VOD policy, its headers, routing or TLS settings. A prior raw value can still pass the legacy argument parser and composer where allowed. `YtDlpNetworkPolicy.OwnsOption` already includes this option for conflict detection. No new typed VOD support, import mapping or migration is implied.
+
 ## Windows 3Q SponsorBlock requests
 
 For a custom server, the endpoint is a local profile in `sponsor-servers.json`. Store up to 24 names (1–40 letters, digits, spaces, hyphens or underscores) and canonical HTTPS origins. The store read limit is 64 KiB. No credentials, literal IPs, IDNs, fragments, query, non-root paths or ports other than 443 are accepted. Saving replaces the revision. The approval screen shows the destination before any segment lookup.
