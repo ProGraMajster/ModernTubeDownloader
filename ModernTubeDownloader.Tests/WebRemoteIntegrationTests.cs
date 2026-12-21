@@ -125,7 +125,8 @@ public sealed class WebRemoteIntegrationTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", services.WebRemote.Token);
 
             foreach (var option in new[] { "--no-exec", "--no-mark-watched", "--mark-watched", "--exec",
-                         "--impersonate chrome-152:windows-10", "--list-impersonate-targets" })
+                         "--impersonate chrome-152:windows-10", "--list-impersonate-targets",
+                         "--xff never", "--geo-verification-proxy http://127.0.0.1:8123" })
             {
                 using var denied = await client.PostAsJsonAsync("/api/expert/run", new { arguments = option + " --simulate" });
                 Assert.Contains(denied.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
