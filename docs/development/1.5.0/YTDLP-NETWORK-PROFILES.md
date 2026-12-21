@@ -1,6 +1,6 @@
 # Local VOD network profiles
 
-The Advanced Options and preset editors share one bounded network intent introduced in snapshot schema 6. The Windows worker applies the ordinary profile to metadata refreshed for the job, native download and subtitle requests. Source discovery and the initial playlist preview still use the host's discovery configuration, since a download profile may only be chosen after preview. LIVE owns its network behavior separately. Web Remote omits local network presets from its picker and rejects local profile IDs at admission. Schema 15 adds two choices limited to a single approved local job.
+The Advanced Options and preset editors share one bounded network intent introduced in snapshot schema 6. The Windows worker applies the ordinary profile to metadata refreshed for the job, native download and subtitle requests. Ordinary discovery and the initial playlist preview use the host configuration. A separate local single-video review can precede discovery in Windows 3U.1. LIVE owns its network behavior separately. Web Remote omits local network presets from its picker and rejects local profile IDs at admission. Schema 15 adds two choices limited to a single approved local job.
 
 | Setting | Scope |
 |---|---|
@@ -14,6 +14,14 @@ The Advanced Options and preset editors share one bounded network intent introdu
 The typed profile keeps existing TLS verification. The local HTTP fixtures cover the proxy and direct paths listed in [qualification](STAGE-3C-QUALIFICATION.md).
 
 Stage 3D supplements that evidence with real SOCKS5 address, SOCKS5h hostname and direct IPv6 loopback paths on both stable Windows x64 runtimes. HTTPS proxy with a dedicated test trust root and late interface removal remain open. [Stage 3D qualification](STAGE-3D-QUALIFICATION.md)
+
+## Windows 3U.1 · Choose before analysis
+
+1. In Downloads, enter a single video URL and select **Network for this address**. Opening or editing the form does not analyze it. If ordinary analysis already started, the form warns that the new analysis cannot undo that traffic.
+2. Set the main HTTP proxy (M) as `http://IPv4:port`, without credentials. Keep import disabled. Optionally add a distinct verification proxy (G), select Never for automatic XFF, or do both. Approve this analysis and select Analyze. The result names the destinations and XFF setting. The remote thumbnail is omitted.
+3. Open Advanced, review the same settings, confirm this job, apply and add. For the opaque combined HLS fixture choose native format `b`. A changed route needs fresh analysis. After an edit, failure, cancellation or successful admission, explicitly select a network again or choose **Use normal network** to return to ordinary Downloads. The latter does not launch a request.
+
+The two approvals have different lifetimes. No imported cookies or credentials still allows server-created session cookies. HTTP may expose those to G for a matching domain. A redirected request may also use G. Never governs automatic XFF in yt-dlp. Neither control guarantees anonymity. Only use trusted endpoints. See [measurements and TLS limits](STAGE-3U1-QUALIFICATION.md).
 
 ## Windows 3U · One local video
 

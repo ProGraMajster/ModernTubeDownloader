@@ -1018,9 +1018,10 @@
       "evidence": [
         "STAGE-3U-REPORT.md",
         "STAGE-3U-QUALIFICATION.md",
+        "STAGE-3U1-QUALIFICATION.md",
         "YTDLP-NETWORK-PROFILES.md"
       ],
-      "limits": "From job refresh only. Extractors may omit checks or send IDs, metadata, parameters and session cookies. Redirects can retain G. No imported authentication, system or direct mode, subtitle or SponsorBlock jobs. Local HTTP evidence only."
+      "limits": "Separate approval covers initial analysis. Ordinary discovery is unaffected. Extractors may omit checks, continue on optional failures or send IDs, metadata, parameters and same-domain session cookies. Redirects can retain G. No imported authentication, system or direct mode, subtitle or SponsorBlock jobs. Positive TLS uses auxiliary process trust."
     },
     "--xff": {
       "spellings": [
@@ -1042,9 +1043,10 @@
       "evidence": [
         "STAGE-3U-REPORT.md",
         "STAGE-3U-QUALIFICATION.md",
+        "STAGE-3U1-QUALIFICATION.md",
         "YTDLP-NETWORK-PROFILES.md"
       ],
-      "limits": "From job refresh only. Canonical HTTP IPv4 endpoints without imported credentials. No manual headers, country or address block, subtitle or SponsorBlock jobs. Does not strip other layers' headers."
+      "limits": "From the first analysis only with separate prior approval. Otherwise from job refresh. Canonical HTTP IPv4 endpoints without imported credentials. No manual headers, country or address block, subtitle or SponsorBlock jobs. Does not strip other layers' headers."
     },
     "--playlist-items": {
       "spellings": [

@@ -2,7 +2,7 @@
 
 ## Schema 15 · Windows 3U
 
-Only a local VOD job using `disableAutomaticXff` or `verificationProxy` needs schema 15. Both live under the existing media workflow network intent. Absent values keep their earlier serialized shape. There is no upgrade of existing queue rows, migration of raw switches or external route registry. The local queue contains the literal approved endpoints. Treat that file as private data.
+Local VOD jobs using `disableAutomaticXff` or `verificationProxy` need schema 15. [3U.1](STAGE-3U1-REPORT.md) also uses that schema for an explicitly reviewed main-only job (`reviewMainOnly`). This marker cannot accompany either other control. All three live under the existing media workflow network intent. Absent values keep their earlier serialized shape. Analysis consent is never serialized. There is no upgrade of existing queue rows, migration of raw switches or external route registry. The local queue contains the literal approved endpoints. Treat that file as private data.
 
 The separate `localRouteApproval` is a current-user DPAPI proof over a SHA-256 digest of schema, job and session IDs, source, video identity, quality, container and normalized media intent. The reader verifies both policy and proof before work. An endpoint change, changed legacy configuration, incompatible job state, missing proof or a schema downgrade requires a new review. The binding protects the saved selection. It cannot detect replacement of the network service behind an unchanged address. An existing item may be scheduled and retried. Recreate it to approve a different destination.
 
