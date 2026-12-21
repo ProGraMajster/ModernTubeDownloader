@@ -124,6 +124,7 @@ public sealed partial class ExperiencePresentationTests
             var home = CreateFixture(Stage3JQualification.RequireEvidence(), variant);
             var paths = await MakeProfileAsync(home, token);
             lab.Worker = false;
+            lab.Calls.Clear();
             lab.Phase("baseline");
             var start = lab.Events().Length;
             Guid id;
@@ -155,11 +156,9 @@ public sealed partial class ExperiencePresentationTests
                 Assert.Equal("M", e.GetProperty("route").GetString());
                 Assert.Equal(1, e.GetProperty("xff").GetInt32());
             });
-            Assert.All(lab.Calls, call =>
-            {
-                Assert.DoesNotContain("--xff", call);
-                Assert.DoesNotContain("--geo-verification-proxy", call);
-            });
+            var discovery = Assert.Single(lab.Calls);
+            Assert.DoesNotContain("--xff", discovery);
+            Assert.DoesNotContain("--geo-verification-proxy", discovery);
             lab.Calls.Clear();
             lab.Worker = true;
             lab.Phase(variant);
