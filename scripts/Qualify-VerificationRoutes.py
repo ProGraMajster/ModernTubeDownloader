@@ -96,7 +96,7 @@ def serve(root):
 
     with contextlib.ExitStack() as stack:
         addresses = {}
-        for role in ('M', 'G'):
+        for role in ('M', 'G', 'D'):
             server = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Endpoint))
             server.role = role
             threading.Thread(target=server.serve_forever, daemon=True).start()

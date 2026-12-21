@@ -46,7 +46,7 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(Path.GetFullPath(Env("MTD_STAGE3A_YTDLP")), Path.GetFullPath(request.FileName), ignoreCase: true);
             Assert.True(request.StandardInputBytes.IsEmpty);
             Calls.Add(request.Arguments.ToArray());
-            var proxy = Worker ? "http://127.0.0.1:1" : Endpoints["M"];
+            var proxy = Worker ? "http://127.0.0.1:1" : Endpoints["D"];
             var overrides = request.EnvironmentOverrides?.ToDictionary() ?? new Dictionary<string, string>();
             overrides["HTTP_PROXY"] = overrides["HTTPS_PROXY"] = overrides["ALL_PROXY"] = proxy;
             overrides["NO_PROXY"] = Worker ? "*" : "";
@@ -62,7 +62,15 @@ public sealed partial class ExperiencePresentationTests
     {
         using var host = ModernFormsTestHost.Create();
         var view = OpenLocalDownloads(app, modern, host);
-        StartLocalAnalysis(host, view, modern, "http://www.le.com/ptv/vplay/99003175.html");
+        var input = Find<TextBox>(view, "DownloadUrlInput");
+        Ui(host, () => input.Text = "http://www.le.com/ptv/vplay/99003175.html");
+        var shell = host.Windows.First(w => w.FormRoot is MainForm);
+        Assert.True(shell.Input.Focus(input));
+        shell.Input.PressKey(Keys.Enter);
+        host.ProcessPendingWork();
+        Assert.Empty(lab.Calls);
+        Assert.True(Find<Button>(view, "AnalyzeButton").Enabled);
+        Click(host, view, modern ? "DashboardChipVideo" : "AnalyzeButton");
         WaitForTool(host, () => ObservedMetadata(view) is not null && Find<Button>(view, "AdvancedOptionsButton").Enabled);
         var before = lab.Events().Length;
         Click(host, view, "AdvancedOptionsButton");
@@ -153,7 +161,7 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(4, boundary - start);
             Assert.All(lab.Events()[start..], e =>
             {
-                Assert.Equal("M", e.GetProperty("route").GetString());
+                Assert.Equal("D", e.GetProperty("route").GetString());
                 Assert.Equal(1, e.GetProperty("xff").GetInt32());
             });
             var discovery = Assert.Single(lab.Calls);
