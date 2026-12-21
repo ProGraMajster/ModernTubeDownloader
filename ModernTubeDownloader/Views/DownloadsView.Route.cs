@@ -62,6 +62,9 @@ internal sealed partial class DownloadsView
     private void InvalidateReview()
     {
         reviewGeneration++;
+        // Never let an earlier ordinary thumbnail complete into a reviewed preview.
+        ThumbnailImageBinding.For(previewImage).Clear();
+        inputMode.Enabled = !routeLocked;
         discovery = null;
         jobReviewed = false;
         analyzeCancellation?.Cancel();

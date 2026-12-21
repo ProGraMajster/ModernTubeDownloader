@@ -156,6 +156,20 @@ public sealed partial class ExperiencePresentationTests
             Assert.False(consent.Enabled);
             Click(host, root, "AdvancedOptionsCancel");
             Assert.True(first.IsClosed);
+            view.ShowAdvancedOptions = (dialog, _) =>
+                host.ShowDialog(dialog, shell, new TestViewport(690, 690)).DialogCompletion!;
+            Assert.True(shell.Input.Focus(route));
+            shell.Input.PressKey(Keys.Enter);
+            Pump(host, () => host.Windows.Any(window => !window.IsClosed && window.FormRoot is AdvancedDownloadOptionsForm));
+            var actual = host.Windows.Single(window => !window.IsClosed && window.FormRoot is AdvancedDownloadOptionsForm);
+            Click(host, Root(Assert.IsType<AdvancedDownloadOptionsForm>(actual.FormRoot)), "AdvancedOptionsCancel");
+            Pump(host, () => actual.IsClosed);
+            var ordinary = Find<Button>(view, "OrdinaryNetwork");
+            Assert.True(ordinary.Visible);
+            Fits(ordinary, ordinary.Text, 8);
+            Assert.False(ordinary.Bounds.IntersectsWith(route.Bounds));
+            Click(host, view, "OrdinaryNetwork");
+            Assert.False(ordinary.Visible);
             Assert.Empty(services.Queue.Snapshot());
             host.Dispatcher.ThrowUnhandledExceptions();
         }

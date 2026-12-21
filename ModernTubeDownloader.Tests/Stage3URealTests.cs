@@ -56,9 +56,12 @@ public sealed partial class ExperiencePresentationTests
                 .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
         }
         internal void Phase(string name) => File.WriteAllText(Path.Combine(Lane, "phase"), name);
-        internal AppServices Open(AppPaths paths) =>
-            AppServices.CreateCore(paths, new HttpClient(Net, false), null, null, null, true, AppBranding.Version,
-                ytDlpInvocations: this, thumbnailClient: new HttpClient(Net, false));
+        internal AppServices Open(AppPaths paths)
+        {
+            var http = new HttpClient(Net, false);
+            return AppServices.CreateCore(paths, http, null, null, null, true, AppBranding.Version,
+                ytDlpInvocations: this, thumbnailClient: http);
+        }
 
         public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken token)
         {
