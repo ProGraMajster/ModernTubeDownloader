@@ -199,7 +199,7 @@ public static class CommandLineArgumentTokenizer
         return tokens;
     }
 
-    internal static IReadOnlyList<string> Tokenize(string? commandLine)
+    internal static IReadOnlyList<string> Tokenize(string? commandLine, List<Range>? spans = null)
     {
         if (string.IsNullOrWhiteSpace(commandLine))
             return [];
@@ -208,6 +208,7 @@ public static class CommandLineArgumentTokenizer
         var current = new StringBuilder();
         var inQuotes = false;
         var tokenStarted = false;
+        var start = 0;
         char quote = '\0';
 
         for (var index = 0; index < commandLine.Length; index++)
@@ -238,8 +239,10 @@ public static class CommandLineArgumentTokenizer
 
             if (char.IsWhiteSpace(character) && !inQuotes)
             {
+                if (tokenStarted) spans?.Add(start..index);
                 AddCurrent(result, current, tokenStarted);
                 tokenStarted = false;
+                start = index + 1;
                 continue;
             }
 
@@ -250,6 +253,7 @@ public static class CommandLineArgumentTokenizer
         if (inQuotes)
             throw new ArgumentException("Custom yt-dlp arguments contain an unclosed quote.");
 
+        if (tokenStarted) spans?.Add(start..commandLine.Length);
         AddCurrent(result, current, tokenStarted);
         return result;
     }

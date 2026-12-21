@@ -9,12 +9,23 @@ public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyL
     bool WritesReport = false, bool HasSource = false, bool CacheDisabledByCommand = false, YtDlpPresetPlan? Presets = null)
 {
     public ImmutableArray<YtDlpExpertRestriction> Restrictions { get; internal init; } = [];
+    public YtDlpClientProfile? Client { get; internal init; }
+    public bool ListsClients => !HasSource && Arguments.Contains(YtDlpClientCatalog.Listing);
     public bool UsesPrivateCache(bool optedIn) => optedIn && HasSource && !CacheDisabledByCommand;
+
+    public void VerifyClientEnvironment(bool enableCache, bool enableDeno)
+    {
+        if (Client is not null && (UsesPrivateCache(enableCache) || enableDeno))
+            throw new ArgumentException("Expert.ClientEnvironment");
+    }
 
     // Check the final projection after the managed cache and runtime adapters have run.
     public void VerifyRestrictions(IReadOnlyList<string> arguments)
     {
+        if (Client is not null && !arguments.SequenceEqual(Arguments))
+            throw new ArgumentException("Expert.ClientScope");
         var index = 0;
+        var clientSeen = false;
         var count = arguments.Count;
         if (HasSource)
         {
@@ -29,12 +40,18 @@ public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyL
             var option = YtDlpOptionCatalog.ReviewedLegacy.FindExact(token);
             if (option is null || option.Name is "--exec" or "--exec-before-download" or "--no-exec-before-download" or "--mark-watched")
                 throw new ArgumentException("Expert.Blocked");
+            if (option.Name == YtDlpClientCatalog.Option)
+            {
+                if (Client is null || clientSeen || !HasSource || ++position >= count || arguments[position] != Client.Value)
+                    throw new ArgumentException("Expert.ClientValue");
+                clientSeen = true;
+            }
             if (!YtDlpExpertPolicy.IsRestriction(option)) continue;
             if (!HasSource || token != option.Name || index >= Restrictions.Length || Restrictions[index].Option != option)
                 throw new ArgumentException("Expert.Blocked");
             index++;
         }
-        if (index != Restrictions.Length) throw new ArgumentException("Expert.Blocked");
+        if (index != Restrictions.Length || clientSeen != (Client is not null)) throw new ArgumentException("Expert.Blocked");
     }
 }
 
@@ -74,10 +91,10 @@ public static class YtDlpExpertPolicy
         option.Arity == 0 && option.Name is "--no-mark-watched" or "--no-exec";
 
     public static IEnumerable<YtDlpOptionDefinition> Supported => YtDlpOptionCatalog.ReviewedLegacy.Options
-        .Where(option => IsUtilityOption(option) || IsRestriction(option));
+        .Where(option => IsUtilityOption(option) || IsRestriction(option) || option.Name == YtDlpClientCatalog.Option);
 
     public static YtDlpExpertPlan Resolve(IReadOnlyList<string> tokens, string? version = null,
-        IReadOnlyList<string>? origins = null, bool previewOnly = false)
+        IReadOnlyList<string>? origins = null, bool previewOnly = false, YtDlpClientCatalog? clients = null)
     {
         if (tokens.Count is < 1 or > 48 || tokens.Any(token => token.Length > 2048 || token.Any(char.IsControl)))
             throw new ArgumentException("Expert.Invalid");
@@ -91,6 +108,8 @@ public static class YtDlpExpertPolicy
         var compatibility = false;
         var changes = new List<YtDlpPresetChange>();
         var restrictions = new List<YtDlpExpertRestriction>();
+        YtDlpClientProfile? client = null;
+        var clientCompatible = true;
         var expansions = 0;
         var order = 0;
         var expandedCount = tokens.Count;
@@ -116,6 +135,19 @@ public static class YtDlpExpertPolicy
             var parts = token.Split('=', 2);
             if (YtDlpOptionCatalog.ReviewedLegacy.FindExact(parts[0]) is not { } option)
                 throw new ArgumentException("Expert.Blocked");
+            if (option.Name == YtDlpClientCatalog.Option)
+            {
+                if (origins is not null && origins[index] != "CLI") throw new ArgumentException("Expert.ClientFile");
+                if (client is not null) throw new ArgumentException("Expert.ClientOnce");
+                if (clients is null) throw new ArgumentException("Expert.ClientListNeeded");
+                if (option.Arity != 1 || parts[0] != option.Name) throw new ArgumentException("Expert.ClientValue");
+                var target = parts.Length == 2 ? parts[1] : ++index < tokens.Count ? tokens[index] : null;
+                client = clients.Select(version, target);
+                Add(option.Name, client.Value);
+                continue;
+            }
+            if (!IsRestriction(option) && option.Name is not ("--simulate" or "--print" or "--list-formats" or "--no-cache-dir"))
+                clientCompatible = false;
             if (option.Name is "--preset-alias" or "--merge-output-format" or "--remux-video" or "--format-sort")
             {
                 var origin = origins?[index] ?? "CLI";
@@ -179,9 +211,12 @@ public static class YtDlpExpertPolicy
                 throw new ArgumentException("Expert.Value");
             if (option.Name == "--compat-options") compatibility = true;
             if (option.Name == "--print" && value is "format_id" or "%(format_id)s") printsFormat = true;
+            if (option.Name == "--print" && value is not ("id" or "format_id")) clientCompatible = false;
             argv.Add(value);
             tokensForPreview.Add(value);
         }
+        if (client is not null && (!clientCompatible || source is null || !sourceAction ||
+            formatListing && argv.Contains("--print"))) throw new ArgumentException("Expert.ClientScope");
         if (changes.Count > 0)
         {
             if (expansions == 0) throw new ArgumentException("Expert.Blocked");
@@ -210,7 +245,7 @@ public static class YtDlpExpertPolicy
         }
         return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled, presets)
         {
-            Restrictions = [.. restrictions]
+            Restrictions = [.. restrictions], Client = client
         };
 
         void Add(string name, string value)

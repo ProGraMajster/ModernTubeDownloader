@@ -5,7 +5,7 @@ using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Views;
 
-internal sealed class YtDlpExpertForm : Form
+internal sealed partial class YtDlpExpertForm : Form
 {
     private readonly AppServices services;
     private readonly YtDlpExpertService expert;
@@ -82,6 +82,7 @@ internal sealed class YtDlpExpertForm : Form
         LabelButton(videoMetadata, "ExpertVideo.Open");
         LabelButton(cache, "ExpertCache.Title");
         LabelButton(skipList, "SkipList.Title");
+        InitializeClients();
         skipList.Click += async (_, _) =>
         {
             if (!skipList.Enabled || SelectedVersion is not { } version) return;
@@ -104,18 +105,27 @@ internal sealed class YtDlpExpertForm : Form
         cancel.AccessibleAutomationId = "ExpertCancel";
         runtime.AccessibleAutomationId = "ExpertRuntime";
         add.AccessibleAutomationId = "ExpertInsert";
-        command.TextChanged += (_, _) => { config = null; Review(); };
+        command.TextChanged += (_, _) => { config = null; clientRows.SelectedIndex = -1; Review(); };
         deno.CheckedChanged += (_, _) => Review();
-        runtime.SelectedIndexChanged += (_, _) => { config = null; Review(); };
+        runtime.SelectedIndexChanged += (_, _) =>
+        {
+            runtimeRevision++;
+            config = null;
+            SetClients(null);
+            Review();
+        };
         search.TextChanged += (_, _) => Filter();
         catalog.SelectedIndexChanged += (_, _) =>
         {
             var item = catalog.SelectedItem as CatalogItem;
-            var help = item is { Hint.Length: > 0 } ? $"{item.Definition.Name}\n{RestrictionText(item.Definition, "Effect")}" : "";
+            var help = item?.Definition.Name == YtDlpClientCatalog.Option ? T("Expert.ClientEffect") :
+                item is { Hint.Length: > 0 } ? $"{item.Definition.Name}\n{RestrictionText(item.Definition, "Effect")}" : "";
             catalog.AccessibleName = help.Length == 0 ? T("Expert.Catalog") : help;
             optionHelp.SetToolTip(catalog, help);
         };
-        search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; InsertSelected(); } };
+        // Moving focus to a button on key-down would deliver Enter's key-up to that button.
+        search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) e.Handled = true; };
+        search.KeyUp += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; InsertSelected(); } };
         browse.Click += async (_, _) =>
         {
             var picker = new FolderBrowserDialog { Title = T("Expert.Folder"), InitialDirectory = folder };
@@ -173,7 +183,8 @@ internal sealed class YtDlpExpertForm : Form
             if (!closed) Review();
         };
         Closed += (_, _) => { closed = true; active?.Cancel(); };
-        surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add, command, preview, run, cancel, export,
+        surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add,
+            readClients, clientRows, useClient, clearClient, command, preview, run, cancel, export,
             consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode, skipList]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
@@ -202,7 +213,8 @@ internal sealed class YtDlpExpertForm : Form
         }
         foreach (var option in YtDlpExpertPolicy.Supported.OrderBy(item => item.Name, StringComparer.Ordinal))
         {
-            var hint = YtDlpExpertPolicy.IsRestriction(option) ? RestrictionText(option, "Hint") : "";
+            var hint = option.Name == YtDlpClientCatalog.Option ? T("Expert.ClientHint") :
+                YtDlpExpertPolicy.IsRestriction(option) ? RestrictionText(option, "Hint") : "";
             if (option.Spellings.Any(name => name.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
                 !term.StartsWith('-') && hint.Contains(term, StringComparison.CurrentCultureIgnoreCase))
                 catalog.Items.Add(new CatalogItem(option, hint));
@@ -220,6 +232,13 @@ internal sealed class YtDlpExpertForm : Form
     {
         if (active is not null || reviewing || catalog.SelectedItem is null) return;
         var name = (catalog.SelectedItem as CatalogItem)?.Definition.Name;
+        if (name == YtDlpClientCatalog.Option)
+        {
+            if (clients is null) { facts.Text = T("Expert.ClientListNeeded"); readClients.Select(); }
+            else if (clientRows.SelectedItem is YtDlpClientProfile selected) UpdateClient(selected.Value);
+            else clientRows.Select();
+            return;
+        }
         if (name == "--force-write-archive") { skipList.PerformClick(); return; }
         var option = catalog.SelectedItem is PresetItem preset ? "-t " + preset.Name : name + (name switch
         {
@@ -251,10 +270,13 @@ internal sealed class YtDlpExpertForm : Form
 
     private void Review()
     {
+        reviewedListing = false;
         try
         {
-            var plan = config?.Command ?? (configPath is null ? YtDlpExpertService.Prepare(command.Text, SelectedVersion, previewOnly: true) :
+            var plan = config?.Command ?? (configPath is null ? YtDlpExpertService.Prepare(command.Text, SelectedVersion, previewOnly: true, clients: clients) :
                 throw new ArgumentException("Expert.ConfigReviewNeeded"));
+            plan.VerifyClientEnvironment(services.Settings.Current.ExpertCacheEnabled, deno.Checked);
+            reviewedListing = plan.ListsClients;
             var argv = plan.Preview.ToList();
             var enabled = plan.UsesPrivateCache(services.Settings.Current.ExpertCacheEnabled);
             cacheMode.Text = T(enabled ? "ExpertCache.EffectiveOn" : "ExpertCache.EffectiveOff");
@@ -270,7 +292,9 @@ internal sealed class YtDlpExpertForm : Form
                 "\n" + T("Expert.PresetSimulation") + (plan.HasSource ? "" : "\n" + T("Expert.Source")) + "\n" : "";
             var restrictions = string.Concat(plan.Restrictions.Select(item =>
                 $"{item.Option.Name} · {item.Origin}\n{RestrictionText(item.Option, "Effect")}\n"));
-            preview.Text = restrictions + effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
+            var client = plan.Client is null ? "" :
+                $"--impersonate {plan.Client} · CLI · yt-dlp {plan.Client.Release.Version}\n{T("Expert.ClientEffect")}\n";
+            preview.Text = client + restrictions + effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
             workingDirectory.Text = plan.WritesReport || deno.Checked && plan.HasSource ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
             run.Enabled = active is null && !reviewing && SelectedVersion is not null && (plan.Presets is null || plan.HasSource);
         }
@@ -288,6 +312,17 @@ internal sealed class YtDlpExpertForm : Form
         foreach (var control in new Control[] { command, runtime, import, deno, add }) control.Enabled = active is null && !reviewing;
         add.Enabled &= catalog.Items.Count > 0;
         recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
+        var idle = active is null && !reviewing;
+        runtime.Enabled = idle || listing;
+        readClients.Enabled = idle && SelectedVersion is not null;
+        clientRows.Enabled = idle && clients is not null;
+        useClient.Enabled = clientRows.Enabled && clientRows.SelectedIndex >= 0;
+        clearClient.Enabled = idle && (useClient.Enabled || command.Text.Contains(YtDlpClientCatalog.Option, StringComparison.Ordinal));
+        if (useClient.Enabled)
+        {
+            preview.Text = T("Expert.ClientPending") + " · " + clientRows.SelectedItem;
+            run.Enabled = false;
+        }
     }
 
     private async Task OpenCacheAsync()
@@ -313,6 +348,7 @@ internal sealed class YtDlpExpertForm : Form
 
     private void SetVersions(string[] approved)
     {
+        if (versions.SequenceEqual(approved)) return;
         versions = approved;
         runtime.Items.Clear();
         foreach (var version in versions) runtime.Items.Add(version);
@@ -327,7 +363,11 @@ internal sealed class YtDlpExpertForm : Form
         Review();
         try
         {
-            config = await YtDlpExpertConfiguration.PrepareAsync(path, command.Text, CancellationToken.None, SelectedVersion);
+            var text = command.Text;
+            var revision = runtimeRevision;
+            var receipt = await YtDlpExpertConfiguration.PrepareAsync(path, text, CancellationToken.None, SelectedVersion, clients);
+            if (closed || text != command.Text || revision != runtimeRevision || path != configPath) return;
+            config = receipt;
             if (!closed) facts.Text = "";
         }
         catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
@@ -337,21 +377,32 @@ internal sealed class YtDlpExpertForm : Form
         finally { reviewing = false; if (!closed) Review(); }
     }
 
-    private async Task RunAsync()
+    private async Task RunAsync(bool listOnly = false)
     {
-        if (active is not null || reviewing || runtime.SelectedIndex < 0 || configPath is not null && config is null) return;
+        if (active is not null || reviewing || SelectedVersion is not { } version || !listOnly && !run.Enabled) return;
+        var revision = runtimeRevision;
+        var reviewed = listOnly ? null : config;
+        var text = listOnly ? "--color never " + YtDlpClientCatalog.Listing : command.Text;
+        listing = listOnly || reviewedListing;
         using var attempt = new CancellationTokenSource();
         active = attempt;
+        if (listing)
+        {
+            SetClients(null);
+            if (config?.Command.Client is not null) config = null;
+        }
         latest = null;
         stdout.Text = stderr.Text = "";
         facts.Text = T("Expert.Running");
         Review();
         try
         {
-            var result = config is { } reviewed
-                ? await expert.RunAsync(reviewed, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked, services.Settings.Current.ExpertCacheEnabled)
-                : await expert.RunAsync(command.Text, versions[runtime.SelectedIndex], folder, attempt.Token, deno.Checked, services.Settings.Current.ExpertCacheEnabled);
+            var result = reviewed is not null
+                ? await expert.RunAsync(reviewed, version, folder, attempt.Token, deno.Checked, services.Settings.Current.ExpertCacheEnabled)
+                : await expert.RunAsync(text, version, listOnly ? null : folder, attempt.Token, deno.Checked, services.Settings.Current.ExpertCacheEnabled, clients);
             if (closed) return;
+            attempt.Token.ThrowIfCancellationRequested();
+            if (revision != runtimeRevision) { facts.Text = T("Expert.ClientListNeeded"); return; }
             latest = result;
             stdout.Text = result.Process.StandardOutputText;
             if (result.Report is { } report) stdout.Text += $"\n\n{YtDlpExpertPolicy.ReportName}\n{report}";
@@ -360,6 +411,11 @@ internal sealed class YtDlpExpertForm : Form
                 result.Process.ExitCode, result.Process.Duration.TotalSeconds, result.Files.Count) +
                 (result.Process.OutputTruncated ? " · " + T("Expert.Truncated") : "") +
                 (result.Files.Count > 0 ? "\n" + string.Join(", ", result.Files) : "");
+            if (result.ListsClients)
+            {
+                SetClients(result.Clients);
+                if (clients is null) facts.Text += "\n" + T("Expert.ClientInvalid");
+            }
         }
         catch (OperationCanceledException) { if (!closed) facts.Text = T("Expert.Cancelled"); }
         catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or
@@ -368,12 +424,13 @@ internal sealed class YtDlpExpertForm : Form
             if (!closed)
             {
                 if (error is InvalidOperationException && error.Message == "Expert.ConfigChanged") config = null;
+                if (error.Message == "Expert.RuntimeUnavailable") { config = null; SetClients(null); }
                 facts.Text = T(error.Message.StartsWith("Expert.", StringComparison.Ordinal) ||
                     error.Message.StartsWith("ExpertCache.", StringComparison.Ordinal) ? error.Message :
                     error.Message == "Storage.LowSpace" ? "ExpertCache.LowSpace" : "Expert.Failed");
             }
         }
-        finally { active = null; if (!closed) Review(); }
+        finally { active = null; listing = false; if (!closed) Review(); }
     }
 
     private async Task ExportAsync()
@@ -437,9 +494,15 @@ internal sealed class YtDlpExpertForm : Form
         var catalogLeft = pane - 66;
         catalog.SetBounds(catalogLeft, 214, width - 159 - catalogLeft, 32);
         add.SetBounds(width - 147, 214, 131, 32);
-        command.SetBounds(16, 256, width - 32, 52);
-        var actions = 397 + Math.Clamp((height - 622) / 2, 0, 100);
-        preview.SetBounds(16, 317, width - 32, actions - 327);
+        var readWidth = Math.Clamp(width / 5, 135, 205);
+        var editWidth = Math.Clamp(width / 8, 84, 138);
+        readClients.SetBounds(16, 256, readWidth, 32);
+        clientRows.SetBounds(24 + readWidth, 256, width - 56 - readWidth - 2 * editWidth, 32);
+        useClient.SetBounds(width - 24 - 2 * editWidth, 256, editWidth, 32);
+        clearClient.SetBounds(width - 16 - editWidth, 256, editWidth, 32);
+        command.SetBounds(16, 297, width - 32, 52);
+        var actions = 438 + Math.Clamp((height - 663) / 2, 0, 100);
+        preview.SetBounds(16, 358, width - 32, actions - 368);
         run.SetBounds(16, actions, 87, 35);
         cancel.SetBounds(113, actions, 95, 35);
         export.SetBounds(218, actions, 170, 35);

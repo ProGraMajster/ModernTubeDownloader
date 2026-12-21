@@ -23,7 +23,7 @@ internal sealed class YtDlpExpertConfiguration
     internal IReadOnlyList<ConfigurationFile> Files { get; }
 
     internal static async Task<YtDlpExpertConfiguration> PrepareAsync(string file, string command, CancellationToken token,
-        string? version = null)
+        string? version = null, YtDlpClientCatalog? clients = null)
     {
         if (command.Length > FileLimit) throw new ArgumentException("Expert.Invalid");
         var entry = OrganizerPathSafety.LocalPath(file);
@@ -36,7 +36,7 @@ internal sealed class YtDlpExpertConfiguration
         await ReadConfigAsync(entry, 1).ConfigureAwait(false);
         foreach (var argument in CommandLineArgumentTokenizer.Tokenize(command))
             Append(argument, 0, "CLI");
-        return new(YtDlpExpertPolicy.Resolve(output, version, origins), files.AsReadOnly());
+        return new(YtDlpExpertPolicy.Resolve(output, version, origins, clients: clients), files.AsReadOnly());
 
         async Task ReadConfigAsync(string path, int depth)
         {
@@ -56,6 +56,8 @@ internal sealed class YtDlpExpertConfiguration
             for (var index = 0; index < tokens.Count; index++)
             {
                 var argument = tokens[index];
+                if (argument == YtDlpClientCatalog.Option || argument.StartsWith(YtDlpClientCatalog.Option + "=", StringComparison.Ordinal))
+                    throw new ArgumentException("Expert.ClientFile");
                 if (argument == "--")
                 {
                     if (index + 2 != tokens.Count) throw new ArgumentException("Expert.Source");

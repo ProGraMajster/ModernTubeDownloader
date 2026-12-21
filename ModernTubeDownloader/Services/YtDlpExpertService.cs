@@ -13,15 +13,17 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
     private readonly AsyncProcessRunner processes = new(probeLogger ?? new NullAppLogger());
     internal ExpertCache Cache { get; } = new(paths);
 
-    internal static YtDlpExpertPlan Prepare(string command, string? version = null, bool previewOnly = false)
+    internal static YtDlpExpertPlan Prepare(string command, string? version = null, bool previewOnly = false,
+        YtDlpClientCatalog? clients = null)
     {
         if (command.Length > 8192) throw new ArgumentException("Expert.Invalid");
-        return YtDlpExpertPolicy.Resolve(CommandLineArgumentTokenizer.Tokenize(command), version, previewOnly: previewOnly);
+        return YtDlpExpertPolicy.Resolve(CommandLineArgumentTokenizer.Tokenize(command), version, previewOnly: previewOnly, clients: clients);
     }
 
     internal async Task<ExpertUtilityResult> RunAsync(string command, string version, string? approvedFolder,
-        CancellationToken token, bool enableDeno = false, bool enableCache = false) =>
-        await RunVerifiedAsync(Prepare(command, version), version, approvedFolder, enableDeno, enableCache, token).ConfigureAwait(false);
+        CancellationToken token, bool enableDeno = false, bool enableCache = false, YtDlpClientCatalog? clients = null) =>
+        await RunVerifiedAsync(Prepare(command, version, clients: clients), version, approvedFolder, enableDeno, enableCache, token)
+            .ConfigureAwait(false);
 
     internal async Task<ExpertUtilityResult> RunAsync(YtDlpExpertConfiguration config, string version, string? approvedFolder,
         CancellationToken token, bool enableDeno = false, bool enableCache = false)
@@ -52,6 +54,12 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
         bool enableDeno, bool enableCache, CancellationToken token, YtDlpExpertConfiguration? config = null)
     {
         var release = await SelectReleaseAsync(version, token).ConfigureAwait(false);
+        plan.VerifyClientEnvironment(enableCache, enableDeno);
+        if (plan.Client is { } client)
+        {
+            VerifyClientRelease(client.Release, release);
+            plan.VerifyRestrictions(plan.Arguments);
+        }
         if (!plan.Restrictions.IsEmpty && YtDlpReviewedReleases.Find(version, release.Architecture, release.Sha256) is null)
             throw new InvalidOperationException("Expert.RuntimeUnavailable");
         if (plan.Presets is { } reviewed && (reviewed.Release.Version != version ||
@@ -83,6 +91,8 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             cached?.Configure(arguments);
             if (deno is not null) arguments.InsertRange(arguments.Count - 2, ["--js-runtimes", $"deno:{deno.ExecutablePath}"]);
             if (config is not null) await config.VerifyAsync(limit.Token).ConfigureAwait(false);
+            if (plan.Client is not null)
+                VerifyClientRelease(release, await SelectReleaseAsync(version, limit.Token).ConfigureAwait(false));
             plan.VerifyRestrictions(arguments);
             var result = await (utilityRunner ?? processes).RunAsync(new ProcessRunRequest(lease.ExecutablePath,
                 ["--ffmpeg-location", workspace, .. arguments])
@@ -94,6 +104,7 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
                     ["DENO_DIR"] = Path.Combine(workspace, "deno-cache"), ["DENO_NO_UPDATE_CHECK"] = "1"
                 }
             }, limit.Token).ConfigureAwait(false);
+            if (plan.ListsClients || plan.Client is not null) limit.Token.ThrowIfCancellationRequested();
             if (cached is not null)
             {
                 if (result.IsSuccess && !result.OutputTruncated)
@@ -109,7 +120,13 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             var written = Directory.EnumerateFileSystemEntries(workspace).Take(32).Select(Path.GetFileName).OfType<string>().ToArray();
             var report = plan.WritesReport && result.IsSuccess
                 ? await ReadReportAsync(Path.Combine(workspace, YtDlpExpertPolicy.ReportName), limit.Token).ConfigureAwait(false) : null;
-            return new(release.Version, result, written, report);
+            YtDlpClientCatalog? catalog = null;
+            if (plan.ListsClients && result.IsSuccess && !result.OutputTruncated && written.Length == 0)
+            {
+                VerifyClientRelease(release, await SelectReleaseAsync(version, limit.Token).ConfigureAwait(false));
+                catalog = YtDlpClientCatalog.Read(release, result.StandardOutputText);
+            }
+            return new(release.Version, result, written, report) { ListsClients = plan.ListsClients, Clients = catalog };
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -125,6 +142,13 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    private static void VerifyClientRelease(YtDlpReviewedRelease expected, YtDlpReviewedRelease active)
+    {
+        if (expected.Version != active.Version || expected.Architecture != active.Architecture ||
+            expected.Variant != active.Variant || !StringComparer.OrdinalIgnoreCase.Equals(expected.Sha256, active.Sha256))
+            throw new InvalidOperationException("Expert.RuntimeUnavailable");
     }
 
     private static string[] FilterCacheTrace(string text, string directory) =>
@@ -169,4 +193,8 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
     }
 }
 
-internal sealed record ExpertUtilityResult(string Version, ProcessRunResult Process, IReadOnlyList<string> Files, string? Report = null);
+internal sealed record ExpertUtilityResult(string Version, ProcessRunResult Process, IReadOnlyList<string> Files, string? Report = null)
+{
+    internal bool ListsClients { get; init; }
+    internal YtDlpClientCatalog? Clients { get; init; }
+}
