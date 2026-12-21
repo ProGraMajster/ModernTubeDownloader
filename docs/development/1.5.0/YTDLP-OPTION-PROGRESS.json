@@ -7,9 +7,9 @@
   "byStatus": {
     "baseline-scoped": 32,
     "expert-local-integration": 15,
-    "expert-local-reviewed": 14,
-    "inventoried": 33,
-    "managed-partial": 45,
+    "expert-local-reviewed": 15,
+    "inventoried": 31,
+    "managed-partial": 46,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 35
@@ -18,9 +18,9 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 45,
-    "pending": 16,
-    "qualified scoped Expert": 12,
+    "partial managed equivalent": 46,
+    "pending": 14,
+    "qualified scoped Expert": 13,
     "scoped Expert integration": 15,
     "typed integration": 43,
     "typed route with representative effects": 35,
@@ -62,12 +62,13 @@
     "3R": 1,
     "3S": 2,
     "3T": 1,
-    "3U": 2
+    "3U": 2,
+    "3V": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 16,
+  "pendingImplementation": 14,
   "pendingByRoute": {
-    "Local": 16
+    "Local": 14
   },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
@@ -3540,40 +3541,48 @@
         "--dump-pages"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "qualified scoped Expert",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Page content can contain secrets. Local use depends on an isolated non-secret run, bounded output and explicit review.",
       "requiredTest": "L1 output and L2 file review",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "expert-local-reviewed",
+      "stage": "3V",
+      "values": "Separate Page diagnostics action. One approved unauthenticated HTTP(S) source in simulation with --no-quiet and private bounded output.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Show ordered response sizes and SHA-256, reveal escaped byte slices on request.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. GenericIE emitted B or A followed by B at a single URL. No media request in the fixture.",
+      "evidence": [
+        "STAGE-3V-REPORT.md",
+        "STAGE-3V-QUALIFICATION.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Only framed extractor responses. No traffic transcript or origin guarantee. No raw editor or config option. At most 16 responses, 192 KiB each, 320 KiB combined, 524288 characters per pipe and 45 seconds. Ambiguous or failed sessions expose no records."
     },
     "--write-pages": {
       "spellings": [
         "--write-pages"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Can persist private response bodies. Local fixture and destination review are required; never export through Diagnostics automatically.",
       "requiredTest": "L1 output and L2 file review",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3V",
+      "values": "Select complete --dump-pages records from the current approved simulation, review a local folder and separately confirm export to new page-NNNN.dump files.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Per-file outcomes with collision refusal. No second request.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Both same-URL responses survived byte-for-byte, including the first response lost by the native writer.",
+      "evidence": [
+        "STAGE-3V-REPORT.md",
+        "STAGE-3V-QUALIFICATION.md",
+        "EXPERT-CLI-FILE-OPERATIONS.md"
+      ],
+      "limits": "The app never invokes --write-pages. Same limits as Page diagnostics. No automatic files, native naming, overwrite, --load-pages contract or all-or-nothing batch."
     },
     "--print-traffic": {
       "spellings": [

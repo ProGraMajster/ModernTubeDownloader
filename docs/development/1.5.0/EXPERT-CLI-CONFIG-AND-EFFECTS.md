@@ -60,3 +60,9 @@ The queue authentication state is outside the Expert route. Username/password, t
 ```
 
 With `-t mkv -- https://example.invalid/video` in the editor, the two container values become MKV and the MP4 sort survives. The review shows the include and alias chain and the CLI origin. A config execution requires a source for this operation. Source-free inspection is available from the editor without importing a file. Explicit `--no-cache-dir` overrides the private cache opt-in. The example URL is a placeholder.
+
+## Windows 3V · Fixed simulation
+
+Neither page flag is an editor or configuration permission. The [private action](STAGE-3V-REPORT.md) accepts exactly one URL after `--`. Its preview shows the fixed switches including `--dump-pages --` and explicit `--no-quiet`. A placeholder replaces the URL and the executable's isolated workspace. A `--print` from another command can silence the native dump, so no argument is inherited from the ordinary command, imported files, aliases, presets, HTTP client, network intent, credentials or cache preference. This action never injects Direct or relaxes TLS.
+
+An empty capture with exit 0 has its own outcome. A failed, clipped, incomplete or ambiguous result cannot publish a valid-looking subset. Saving is a second local action over the approved bytes. No native `--write-pages`, traffic tracing or replay is enabled. [Qualification](STAGE-3V-QUALIFICATION.md)

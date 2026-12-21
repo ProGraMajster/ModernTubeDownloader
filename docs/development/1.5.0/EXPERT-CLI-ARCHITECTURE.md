@@ -35,3 +35,9 @@ Selecting a row disables Run until insertion or clearing. The tokenizer supplies
 Search for `-t`, `--preset-alias` or a preset name and insert the selected pair. Entering a pair without a source in the editor shows the reviewed expansion offline. Add one HTTP(S) URL to enable Run. The preview labels each occurrence by order and source and distinguishes overridden, analysis and download fields. The final redacted argument line is the actual analysis projection. Run prints the selected `format_id`. The workspace has no FFmpeg discovery, so for video the analysis uses the ordinary merger-capable VOD selector `bv*+ba/b` explicitly. A simulated ID makes no promise of successful merging or a saved container.
 
 The Windows single-video editor consumes the same reviewed data through a separate typed projection. No console command or config enters Downloads. [Design and limits](STAGE-3N-REPORT.md)
+
+## Windows 3V · Page diagnostics
+
+In Classic or Modern Dashboard use **Ctrl+K → yt-dlp Expert CLI**. Choose the reviewed version, search for **Page diagnostics**, `--dump-pages` or `--write-pages` and select **Use option**. The modal action has a fresh source, fixed simulation plan and separate approval. Neither catalog result inserts a token into the ordinary editor. The original command and last utility result remain available on return.
+
+`YtDlpExpertService.CapturePagesAsync` rechecks the reviewed release around the process lease. Only the private reader receives the two bounded pipes. `ExpertPageCapture` validates a complete batch before the UI receives any byte arrays. `ExpertPagesForm` owns the generation, consent, reveal state and selection. `PageDestination` owns the reviewed export and retains the original response numbers. No queue orchestration, implicit reanalysis or background continuation. See [flow and boundaries](STAGE-3V-REPORT.md).

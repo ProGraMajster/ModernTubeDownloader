@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--dump-pages",
+      "status": "expert-local-reviewed",
+      "stage": "3V",
+      "values": "Separate Page diagnostics action. One approved unauthenticated HTTP(S) source in simulation with --no-quiet and private bounded output.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Show ordered response sizes and SHA-256, reveal escaped byte slices on request.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. GenericIE emitted B or A followed by B at a single URL. No media request in the fixture.",
+      "evidence": ["STAGE-3V-REPORT.md", "STAGE-3V-QUALIFICATION.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "Only framed extractor responses. No traffic transcript or origin guarantee. No raw editor or config option. At most 16 responses, 192 KiB each, 320 KiB combined, 524288 characters per pipe and 45 seconds. Ambiguous or failed sessions expose no records."
+    },
+    {
+      "groups": "--write-pages",
+      "status": "managed-partial",
+      "stage": "3V",
+      "values": "Select complete --dump-pages records from the current approved simulation, review a local folder and separately confirm export to new page-NNNN.dump files.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Per-file outcomes with collision refusal. No second request.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Both same-URL responses survived byte-for-byte, including the first response lost by the native writer.",
+      "evidence": ["STAGE-3V-REPORT.md", "STAGE-3V-QUALIFICATION.md", "EXPERT-CLI-FILE-OPERATIONS.md"],
+      "limits": "The app never invokes --write-pages. Same limits as Page diagnostics. No automatic files, native naming, overwrite, --load-pages contract or all-or-nothing batch."
+    },
+    {
       "groups": "--xff",
       "status": "typed-real-representative",
       "stage": "3U",

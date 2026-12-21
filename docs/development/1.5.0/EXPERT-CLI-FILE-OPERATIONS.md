@@ -20,10 +20,16 @@ Each shortcut is staged under a private Expert session, copied to a temporary fi
 
 Check the rows to include and pick a new local `.txt` outside the profile. The app writes UTF-8 without a BOM and uses CRLF. A fresh same-directory stage is flushed, reopened exclusively, checked for identity, path, link count and exact bytes, then renamed by handle without replacement. An interrupted or untrusted stage has no automatic recovery action. [Stage 3P qualification](STAGE-3P-QUALIFICATION.md)
 
+**Page diagnostics** in [Windows 3V](STAGE-3V-REPORT.md) saves the selected complete records from one simulation. Select a row and check **Include this response in the export** for each required response. Choose **Review destination**, select an existing local directory outside the profile, then check the path and neutral file names before choosing **Save selected files**. Revealing content is optional. There is no automatic save or open. Treat every exported byte as sensitive.
+
+The review binds the directory identity and records occupied names. Save leases every path component, checks identity and rejects reparse points, network drives and collisions. A new stage in that folder stays open exclusively for write, flush, exact readback, identity and single-link checks, and rename by handle without replacement. Failed stages are removable only by verified handle. Existing targets are never deleted or renamed. Results are per file. A successful file can remain after a later failure. Review again to choose a different folder.
+
+For A followed by B at one URL, MTD can keep both files or only `page-0002.dump`. This is a partial managed equivalent based on `--dump-pages`. Native `--write-pages` can expose the query in a filename and replace A with B. No naming or `--load-pages` compatibility is implied. [Measured behavior](STAGE-3V-QUALIFICATION.md)
+
 | Other operation | Contract required |
 |---|---|
 | Full native `--load-info-json` execution | Resume or re-extract from a saved native job only under a separate reviewed input and network authorization contract. The local offline preview covers the read-only subset. |
 | Raw `--cache-dir`, raw `--rm-cache-dir` | The Expert UI owns directory choice and reviewed removal. Native recursive cache removal and arbitrary paths remain fenced. |
-| `--write-pages`, `--dump-pages` | A scoped diagnostic capture/redaction contract for responses that may include private tokens, paths, and content. |
+| Raw `--write-pages`, `--dump-pages` in the editor | Blocked. Use the private action above. |
 | Opening portable shortcuts | Platform-specific association and launch checks remain separate from Windows artifact writing. |
 | Standalone native media download | A separate admission, media verification and publication contract. The normal queue remains the supported downloader. |
