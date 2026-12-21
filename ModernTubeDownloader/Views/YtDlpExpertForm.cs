@@ -38,6 +38,10 @@ internal sealed partial class YtDlpExpertForm : Form
     private bool reviewing;
     private int layoutMode;
     private bool closed;
+    private ExpertPagesForm? pages;
+    internal Func<ExpertPagesForm, Task>? ShowPages { get; set; }
+    internal Func<Form, Task<string?>>? PickPageFolder { get; set; }
+    internal Func<Form, Task<string?>>? PickConsoleFile { get; set; }
 
     internal YtDlpExpertForm(AppServices services, Func<YtDlpExpertService, Task>? showVideoMetadata = null,
         Func<ExpertSkipListForm, Task>? showSkipList = null, Func<Form, Task<string?>>? chooseSkipFile = null,
@@ -102,6 +106,7 @@ internal sealed partial class YtDlpExpertForm : Form
         AppUi.BindBackground(deno);
         AppUi.Primary(run);
         run.AccessibleAutomationId = "ExpertRun";
+        export.AccessibleAutomationId = "ExpertExport";
         cancel.AccessibleAutomationId = "ExpertCancel";
         runtime.AccessibleAutomationId = "ExpertRuntime";
         add.AccessibleAutomationId = "ExpertInsert";
@@ -110,6 +115,7 @@ internal sealed partial class YtDlpExpertForm : Form
         runtime.SelectedIndexChanged += (_, _) =>
         {
             runtimeRevision++;
+            pages?.InvalidateVersion();
             config = null;
             SetClients(null);
             Review();
@@ -118,7 +124,8 @@ internal sealed partial class YtDlpExpertForm : Form
         catalog.SelectedIndexChanged += (_, _) =>
         {
             var item = catalog.SelectedItem as CatalogItem;
-            var help = item?.Definition.Name == YtDlpClientCatalog.Option ? T("Expert.ClientEffect") :
+            var help = item?.Definition.Name is "--dump-pages" or "--write-pages" ? T("Pages.Scope") :
+                item?.Definition.Name == YtDlpClientCatalog.Option ? T("Expert.ClientEffect") :
                 item is { Hint.Length: > 0 } ? $"{item.Definition.Name}\n{RestrictionText(item.Definition, "Effect")}" : "";
             catalog.AccessibleName = help.Length == 0 ? T("Expert.Catalog") : help;
             optionHelp.SetToolTip(catalog, help);
@@ -182,7 +189,7 @@ internal sealed partial class YtDlpExpertForm : Form
             }
             if (!closed) Review();
         };
-        Closed += (_, _) => { closed = true; active?.Cancel(); };
+        Closed += (_, _) => { closed = true; active?.Cancel(); pages?.InvalidateVersion(); };
         surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add,
             readClients, clientRows, useClient, clearClient, command, preview, run, cancel, export,
             consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode, skipList]);
@@ -203,6 +210,11 @@ internal sealed partial class YtDlpExpertForm : Form
     {
         var term = search.Text.Trim();
         catalog.Items.Clear();
+        foreach (var flag in new[] { "--dump-pages", "--write-pages" })
+            if (term.Length > 0 && (flag.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                T("Pages.Title").Contains(term, StringComparison.CurrentCultureIgnoreCase)) &&
+                YtDlpOptionCatalog.ReviewedLegacy.FindExact(flag) is { } definition)
+                catalog.Items.Add(new CatalogItem(definition, T("Pages.Title")));
         if (term.Length > 0 && YtDlpOptionCatalog.ReviewedLegacy.FindExact("--force-write-archive") is { } archive &&
             archive.Spellings.Any(name => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
             catalog.Items.Add(new CatalogItem(archive));
@@ -228,10 +240,28 @@ internal sealed partial class YtDlpExpertForm : Form
     private string RestrictionText(YtDlpOptionDefinition option, string suffix) =>
         T((option.Name == "--no-exec" ? "Expert.NoExec" : "Expert.NoMarkWatched") + suffix);
 
-    private void InsertSelected()
+    private async void InsertSelected()
     {
         if (active is not null || reviewing || catalog.SelectedItem is null) return;
         var name = (catalog.SelectedItem as CatalogItem)?.Definition.Name;
+        if (name is "--dump-pages" or "--write-pages")
+        {
+            if (pages is not null || SelectedVersion is not { } version)
+            {
+                facts.Text = T("Expert.RuntimeUnavailable");
+                return;
+            }
+            try
+            {
+                using var dialog = new ExpertPagesForm(expert, services, version, PickPageFolder);
+                pages = dialog;
+                if (ShowPages is null) await dialog.ShowDialog(this);
+                else await ShowPages(dialog);
+            }
+            catch (Exception) { if (!closed) facts.Text = T("Expert.Failed"); }
+            finally { pages = null; }
+            return;
+        }
         if (name == YtDlpClientCatalog.Option)
         {
             if (clients is null) { facts.Text = T("Expert.ClientListNeeded"); readClients.Select(); }
@@ -433,12 +463,18 @@ internal sealed partial class YtDlpExpertForm : Form
         finally { active = null; listing = false; if (!closed) Review(); }
     }
 
+    private async Task<string?> PickConsoleFileAsync(Form owner)
+    {
+        var dialog = new SaveFileDialog { FileName = "yt-dlp-utility.txt", DefaultExtension = "txt", Title = T("Expert.Export") };
+        dialog.AddFilter("TXT", "*.txt");
+        return await dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;
+    }
+
     private async Task ExportAsync()
     {
         if (latest is not { } result) return;
-        var dialog = new SaveFileDialog { FileName = "yt-dlp-utility.txt", DefaultExtension = "txt", Title = T("Expert.Export") };
-        dialog.AddFilter("TXT", "*.txt");
-        if (await dialog.ShowDialog(this) != DialogResult.OK || dialog.FileName is not { } path || closed) return;
+        var path = await (PickConsoleFile ?? PickConsoleFileAsync)(this);
+        if (path is null || closed) return;
         try { await expert.ExportAsync(path, result, CancellationToken.None); }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
         { if (!closed) facts.Text = T("Expert.ExportFailed"); }
