@@ -1,5 +1,13 @@
 # yt-dlp job snapshots and settings migration
 
+## Schema 15 · Windows 3U
+
+Only a local VOD job using `disableAutomaticXff` or `verificationProxy` needs schema 15. Both live under the existing media workflow network intent. Absent values keep their earlier serialized shape. There is no upgrade of existing queue rows, migration of raw switches or external route registry. The local queue contains the literal approved endpoints. Treat that file as private data.
+
+The separate `localRouteApproval` is a current-user DPAPI proof over a SHA-256 digest of schema, job and session IDs, source, video identity, quality, container and normalized media intent. The reader verifies both policy and proof before work. An endpoint change, changed legacy configuration, incompatible job state, missing proof or a schema downgrade requires a new review. The binding protects the saved selection. It cannot detect replacement of the network service behind an unchanged address. An existing item may be scheduled and retried. Recreate it to approve a different destination.
+
+The schema-14 reader rejected version 15 at entry. The current reader rejects unknown future versions and preserves their JSON during normal queue saves. Discovery metadata and selections are discarded on this path. A fresh restricted metadata result excludes cookies, headers, transport URLs and generated XFF state. [Windows 3U details](STAGE-3U-REPORT.md)
+
 ### Windows 3R compatibility
 
 Keep option schemas 11–14 and their existing readers. The optional queue flag `localJsonSource` is absent by default. Local single-video preparation records the original public source decision outside the option schema. That flag alone grants no rights. The protected publication journal must also bind the unchanged source, job/session, exact option snapshot and both verified identities. The refresh reads the original comment choice and typed route. A later preset edit has no effect on a review.

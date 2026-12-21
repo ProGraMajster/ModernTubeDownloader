@@ -8,22 +8,22 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 14,
-    "inventoried": 35,
+    "inventoried": 33,
     "managed-partial": 45,
     "managed-real-representative": 33,
     "typed-integration": 43,
-    "typed-real-representative": 33
+    "typed-real-representative": 35
   },
   "bySupport": {
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
     "partial managed equivalent": 45,
-    "pending": 18,
+    "pending": 16,
     "qualified scoped Expert": 12,
     "scoped Expert integration": 15,
     "typed integration": 43,
-    "typed route with representative effects": 33,
+    "typed route with representative effects": 35,
     "unavailable": 17
   },
   "byStage": {
@@ -61,13 +61,13 @@
     "3Q": 1,
     "3R": 1,
     "3S": 2,
-    "3T": 1
+    "3T": 1,
+    "3U": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 18,
+  "pendingImplementation": 16,
   "pendingByRoute": {
-    "Local": 16,
-    "Typed": 2
+    "Local": 16
   },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
@@ -1003,40 +1003,48 @@
         "--geo-verification-proxy"
       ],
       "parserArgument": "1 × string `URL` · last value",
-      "support": "pending",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
       "legacy141": "pass",
       "contract": "Proxy used for geo verification; transfer routing remains independently configured. Extractor support varies.",
       "requiredTest": "N1 proxy, timeout and validation",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3U",
+      "values": "Omit for the main route or select one distinct HTTP IPv4 proxy with explicit port and no credentials for extractor-marked requests.",
+      "context": "Approved local Windows single VOD in Classic and Modern Dashboard, explicit HTTP main route and optional automatic XFF opt-out.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. API requests used G. Both HLS segments stayed on M. Required rejection stopped the job. Clearing restored M.",
+      "evidence": [
+        "STAGE-3U-REPORT.md",
+        "STAGE-3U-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "From job refresh only. Extractors may omit checks or send IDs, metadata, parameters and session cookies. Redirects can retain G. No imported authentication, system or direct mode, subtitle or SponsorBlock jobs. Local HTTP evidence only."
     },
     "--xff": {
       "spellings": [
         "--xff"
       ],
       "parserArgument": "1 × string `VALUE` · last value",
-      "support": "pending",
+      "support": "typed route with representative effects",
       "targetRoute": "Typed",
       "targetContext": "Local network profile",
       "legacy141": "pass",
       "contract": "Accepts upstream default/never, a country code or IPv4 CIDR. Effect depends on extractor and endpoint policy. Shared parser setting with `--geo-bypass`, `--no-geo-bypass`, `--geo-bypass-country`, `--geo-bypass-ip-block`.",
       "requiredTest": "N1 proxy, timeout and validation",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "typed-real-representative",
+      "stage": "3U",
+      "values": "Omit for the yt-dlp default or select never to disable automatic X-Forwarded-For.",
+      "context": "Approved local Windows single VOD in Classic and Modern Dashboard, explicit HTTP main route, with or without a separate verification proxy.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. One generated header per request in the positive control, zero with never, restored after clearing. Decoded A/V matched.",
+      "evidence": [
+        "STAGE-3U-REPORT.md",
+        "STAGE-3U-QUALIFICATION.md",
+        "YTDLP-NETWORK-PROFILES.md"
+      ],
+      "limits": "From job refresh only. Canonical HTTP IPv4 endpoints without imported credentials. No manual headers, country or address block, subtitle or SponsorBlock jobs. Does not strip other layers' headers."
     },
     "--playlist-items": {
       "spellings": [

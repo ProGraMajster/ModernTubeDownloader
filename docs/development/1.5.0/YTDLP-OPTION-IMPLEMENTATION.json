@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--xff",
+      "status": "typed-real-representative",
+      "stage": "3U",
+      "values": "Omit for the yt-dlp default or select never to disable automatic X-Forwarded-For.",
+      "context": "Approved local Windows single VOD in Classic and Modern Dashboard, explicit HTTP main route, with or without a separate verification proxy.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. One generated header per request in the positive control, zero with never, restored after clearing. Decoded A/V matched.",
+      "evidence": ["STAGE-3U-REPORT.md", "STAGE-3U-QUALIFICATION.md", "YTDLP-NETWORK-PROFILES.md"],
+      "limits": "From job refresh only. Canonical HTTP IPv4 endpoints without imported credentials. No manual headers, country or address block, subtitle or SponsorBlock jobs. Does not strip other layers' headers."
+    },
+    {
+      "groups": "--geo-verification-proxy",
+      "status": "typed-real-representative",
+      "stage": "3U",
+      "values": "Omit for the main route or select one distinct HTTP IPv4 proxy with explicit port and no credentials for extractor-marked requests.",
+      "context": "Approved local Windows single VOD in Classic and Modern Dashboard, explicit HTTP main route and optional automatic XFF opt-out.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. API requests used G. Both HLS segments stayed on M. Required rejection stopped the job. Clearing restored M.",
+      "evidence": ["STAGE-3U-REPORT.md", "STAGE-3U-QUALIFICATION.md", "YTDLP-NETWORK-PROFILES.md"],
+      "limits": "From job refresh only. Extractors may omit checks or send IDs, metadata, parameters and session cookies. Redirects can retain G. No imported authentication, system or direct mode, subtitle or SponsorBlock jobs. Local HTTP evidence only."
+    },
+    {
       "groups": "--impersonate",
       "status": "expert-local-reviewed",
       "stage": "3T",
