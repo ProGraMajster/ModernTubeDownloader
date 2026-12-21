@@ -30,6 +30,33 @@ public sealed class Stage3UEntryTests
     }
 
     [Fact]
+    public void DiscoveryStopsAtLocalVodBoundary()
+    {
+        const string video = "https://example.invalid/video";
+        foreach (var url in new[] { "https://youtu.be/01234567890", video + ".m3u8", video + ".mpd",
+            "https://example.invalid/playlist", "ytsearch:test", "https://u@example.invalid/video" })
+            Assert.Throws<ArgumentException>(() => LocalRouteApproval.AnalysisSource(url, ""));
+        Assert.Throws<ArgumentException>(() => LocalRouteApproval.AnalysisSource(video, "--ignore-errors"));
+        foreach (var kind in new[] { "playlist", "multi_video", "url_transparent", "url" })
+            Assert.Throws<ArgumentException>(() => LocalRouteApproval.CheckDiscovery(new()
+                { WebpageUrl = video, Id = "single", MediaType = kind, Formats = [new()] }, video));
+        foreach (var status in new[] { "is_live", "is_upcoming", "post_live" })
+            Assert.Throws<ArgumentException>(() => LocalRouteApproval.CheckDiscovery(new()
+                { WebpageUrl = video, Id = "single", LiveStatus = status, Formats = [new()] }, video));
+        var m = Both with { VerificationProxy = null, DisableAutomaticXff = false, ReviewMainOnly = true };
+        Assert.True(YtDlpNetworkPolicy.Freeze(m)!.RequiresRouteReview);
+        var job = DownloadPreparation.PrepareVideo(new() { Id = "single", Title = "single", WebpageUrl = video },
+            QualityPreset.Find("best"), PreferredVideoContainer.Auto,
+            media: new(YtDlpFormatMode.Native, "b", Workflow: new(Network: m)), hasExplicitMedia: true, localDownloads: true);
+        job.YtDlpOptionSnapshot = YtDlpJobOptions.Capture(job, new("", Guid.Empty));
+        var reviewed = YtDlpJobOptions.Read(job, new("", Guid.Empty))!;
+        Assert.Equal(15, reviewed.SchemaVersion);
+        Assert.Equal(m, reviewed.Media!.Workflow!.Network);
+        Assert.Throws<ArgumentException>(() => YtDlpNetworkPolicy.Freeze(m with { WithoutCredentials = false }));
+        Assert.Throws<ArgumentException>(() => YtDlpNetworkPolicy.Freeze(m with { VerificationProxy = G }));
+    }
+
+    [Fact]
     public void OnlyLiteralHttpWithoutCredentials()
     {
         Assert.Equal(Both, YtDlpNetworkPolicy.Freeze(Both));
@@ -178,7 +205,7 @@ public sealed class Stage3UEntryTests
         foreach (var language in text.AvailableLanguages)
         {
             var raw = text.GetResources(language);
-            foreach (var key in "AutoXff XffDefault XffNever Verification NoImportedCookies RouteConsent RouteNotice RouteScope RouteInvalid RouteJob RouteReview".Split(' '))
+            foreach (var key in "AutoXff XffDefault XffNever Verification NoImportedCookies RouteConsent RouteNotice RouteScope RouteInvalid RouteJob RouteReview ForAddress Ordinary Earlier Session NoPreview AnalysisConsent".Split(' '))
             {
                 var value = raw["Network." + key];
                 Assert.False(string.IsNullOrWhiteSpace(value));
