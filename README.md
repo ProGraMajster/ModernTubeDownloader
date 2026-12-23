@@ -1,4 +1,6 @@
 # ModernTubeDownloader
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/programajsterofficial)
+
 
 <img src="ModernTubeDownloader/Assets/AppIcon.png" alt="ModernTubeDownloader icon" width="96" height="96">
 
@@ -195,6 +197,15 @@ includes the independent Updater. End users run the self-contained ZIP.
 `scripts/Build-Release.ps1` validates and creates the self-contained Windows x64 ZIP, separate symbols ZIP and SHA-256 under ignored `artifacts/release`. Publishing is multi-file, untrimmed, without NativeAOT or ReadyToRun. Debug-only opt-in UI automation is documented in [AUTOMATION_TESTING.md](AUTOMATION_TESTING.md); it is absent from Release.
 
 The application uses `net11.0-windows10.0.26100.0` with explicit `WindowsSdkPackageVersion=10.0.28000.87` before the first restore. The ZIP contains .NET, not a bundled Windows App Runtime installation. Notifications use the official MFN Automatic provider: App SDK when available, Classic WinRT/Shell fallback or Unavailable otherwise. Missing optional notification runtime must not prevent application startup. See [deployment and limits](SYSTEM_NOTIFICATIONS.md#windows-deployment).
+
+## ❤️ Support Development
+
+Enjoying this project? Consider supporting my work on Ko-fi!
+
+All contributions are voluntary and help me continue creating and improving my projects.
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/programajsterofficial)
+
 
 ## License and responsible use
 
