@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
+using ModernTubeDownloader.WebRemote;
 
 namespace ModernTubeDownloader.Tests;
 
@@ -17,6 +18,127 @@ public sealed class WebRemoteApiContractTests
     private const string QueuePage = "/api/v1/queue/page?page=0";
     private const string LivePage = "/api/v1/live/page?page=0";
     private static readonly string[] Protected = [Capabilities, Status, QueuePage, LivePage];
+
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("127.1", false)]
+    [InlineData("192.168.10.2", true)]
+    [InlineData("172.16.0.1", true)]
+    [InlineData("172.32.0.1", false)]
+    [InlineData("10.0.0.1", true)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("::1", false)]
+    [InlineData("203.0.113.1", false)]
+    public void OnlyCanonicalPrivateAddressesCanBindAndLanRequiresHttpsWithPairing(string address, bool valid)
+    {
+        var ip = IPAddress.Parse(address);
+        Assert.False(WebRemoteHost.ValidBind(ip, address, []));
+        Assert.Equal(valid, WebRemoteHost.ValidBind(ip, address, [address]));
+        if (!valid) return;
+        foreach (var tls in new[] { false, true })
+        foreach (var auth in new[] { false, true })
+            Assert.Equal(address == "127.0.0.1" || tls && auth, WebRemoteHost.AllowedTransport(ip, tls, auth));
+    }
+
+    [Fact]
+    public Task UnsavedAuthenticationChangeCannotOpenAnAnonymousWindow() =>
+        WithHostAsync(async (app, client) =>
+        {
+            Assert.True(app.WebRemote.IsPairingRequired);
+            await ExpectAsync(client, "/api/status", HttpStatusCode.Unauthorized);
+            app.Settings.Current.WebRemoteRequireAuthentication = false;
+            await ExpectAsync(client, "/api/status", HttpStatusCode.ServiceUnavailable);
+            Assert.True(app.WebRemote.IsPairingRequired);
+            await app.WebRemote.ReconcileAsync();
+            await ExpectAsync(client, "/api/status", HttpStatusCode.OK);
+            app.Settings.Current.WebRemoteRequireAuthentication = true;
+            await ExpectAsync(client, "/api/status", HttpStatusCode.ServiceUnavailable);
+            await app.WebRemote.ReconcileAsync();
+            await ExpectAsync(client, "/api/status", HttpStatusCode.Unauthorized);
+        });
+
+    [Fact]
+    public Task BearerCannotBypassPairingOriginAndOneRevocationLeavesTheOtherDevice() =>
+        WithHostAsync(async (app, client) =>
+        {
+            var pairing = app.WebRemote.Pairing;
+            var code = pairing.Snapshot.Code;
+            var origin = client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+            Authorize(app, client);
+            client.DefaultRequestHeaders.Add("X-MTD-Request", "1");
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/pair", new { code })).StatusCode);
+            client.DefaultRequestHeaders.Remove("X-MTD-Request");
+            client.DefaultRequestHeaders.Add("Origin", origin);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/pair", new { code })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = null;
+            client.DefaultRequestHeaders.Add("X-MTD-Request", "1");
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/pair?legacy=1", new { code })).StatusCode);
+            Assert.Equal(code, pairing.Snapshot.Code);
+            (await client.PostAsJsonAsync("/api/pair", new { code })).EnsureSuccessStatusCode();
+            var first = Assert.Single(pairing.Sessions);
+            pairing.Regenerate();
+            using var second = new HttpClient { BaseAddress = client.BaseAddress };
+            second.DefaultRequestHeaders.Add("X-MTD-Request", "1");
+            second.DefaultRequestHeaders.Add("Origin", origin);
+            (await second.PostAsJsonAsync("/api/pair", new { code = pairing.Snapshot.Code })).EnsureSuccessStatusCode();
+            Assert.True(pairing.RevokeSession(first.Id));
+            await ExpectAsync(client, Status, HttpStatusCode.Unauthorized);
+            await ExpectAsync(second, Status, HttpStatusCode.OK);
+            Assert.NotEqual(first.Id, Assert.Single(pairing.Sessions).Id);
+        });
+
+    private sealed class FutureClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddYears(2);
+    }
+
+    [Theory]
+    [InlineData("address")]
+    [InlineData("expiry")]
+    [InlineData("rotation")]
+    [InlineData("replaced")]
+    public Task RunningIdentityChangesInvalidateTheOldSessionAndBearer(string failure) =>
+        WithHostAsync(async (app, client) =>
+        {
+            var host = app.WebRemote;
+            app.Settings.Current.WebRemoteUseHttps = true;
+            await host.ReconcileAsync();
+            Assert.False(host.IsRunning);
+            Assert.Null(host.Address);
+            await host.GenerateCertificateAsync();
+            Assert.True(host.IsRunning, host.LastError);
+            var prior = host.Token;
+            var first = host.Certificates.Fingerprint(IPAddress.Loopback);
+            var session = host.Pairing.Pair(host.Pairing.Snapshot.Code, "fixture").Session;
+            Assert.True(host.Pairing.Authenticate(session));
+            if (failure == "rotation")
+            {
+                await host.GenerateCertificateAsync();
+                Assert.True(host.IsRunning, host.LastError);
+                Assert.NotEqual(first, host.Certificates.Fingerprint(IPAddress.Loopback));
+            }
+            else
+            {
+                if (failure == "replaced")
+                {
+                    host.Certificates.Generate(IPAddress.Loopback);
+                    await host.ReconcileAsync();
+                }
+                else
+                {
+                    if (failure == "expiry") host.IdentityClock = new FutureClock();
+                    else host.ActiveAddresses = () => [];
+                    await host.RevalidateIdentityAsync();
+                }
+                Assert.False(host.IsRunning);
+                Assert.Null(host.Address);
+                Assert.Null(host.Pairing.Snapshot.Code);
+                Assert.NotNull(host.LastError);
+            }
+            Assert.False(host.Pairing.Authenticate(session));
+            Assert.Empty(host.Pairing.Sessions);
+            Assert.NotEqual(prior, host.Token);
+        });
 
     private sealed class BrowserFactAttribute : FactAttribute
     {

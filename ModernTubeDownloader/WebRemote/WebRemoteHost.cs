@@ -27,18 +27,18 @@ public sealed partial class WebRemoteHost : IDisposable
     private readonly AppServices services;
     private readonly SemaphoreSlim lifecycle = new(1, 1);
     private readonly SemaphoreSlim addGate = new(2, 2);
-    private WebApplication? application;
+    private volatile WebApplication? application;
     private string token = NewToken();
     private string? runningAddress;
     private int runningPort;
     private bool runningHttps;
-    private bool runningAuthentication;
+    private volatile bool runningAuthentication;
     private X509Certificate2? serverCertificate;
     private readonly LocalizationService polish = new("pl");
     private readonly LocalizationService english = new("en");
     public const string SessionCookie = "mtd-remote-session";
     private bool disposed;
-    private bool stopping;
+    private volatile bool stopping;
 
     public WebRemoteHost(AppServices services)
     {
@@ -49,6 +49,7 @@ public sealed partial class WebRemoteHost : IDisposable
 
     public event EventHandler? Changed;
     public bool IsRunning => application is not null;
+    internal bool IsPairingRequired => IsRunning && runningAuthentication;
     public string? Address => runningAddress is null ? null : $"{(runningHttps ? "https" : "http")}://{runningAddress}:{runningPort}/";
     public WebRemotePairing Pairing { get; } = new();
     public WebRemoteCertificateStore Certificates { get; }
@@ -95,8 +96,8 @@ public sealed partial class WebRemoteHost : IDisposable
         try
         {
             var address = IPAddress.Parse(services.Settings.Current.WebRemoteBindAddress);
-            await Task.Run(() => Certificates.Generate(address)).ConfigureAwait(false);
             if (runningHttps) await StopCoreAsync().ConfigureAwait(false);
+            await Task.Run(() => Certificates.Generate(address)).ConfigureAwait(false);
         }
         finally { lifecycle.Release(); }
         await ReconcileAsync().ConfigureAwait(false);
@@ -115,9 +116,17 @@ public sealed partial class WebRemoteHost : IDisposable
                 LastError = null;
                 return;
             }
+            if (!IPAddress.TryParse(config.WebRemoteBindAddress, out var bindIp) ||
+                !ValidBind(bindIp, config.WebRemoteBindAddress, ActiveAddresses()))
+                throw new WebRemoteCertificateException("Settings.RemoteInvalidBind");
+            if (!AllowedTransport(bindIp, config.WebRemoteUseHttps, config.WebRemoteRequireAuthentication))
+                throw new WebRemoteCertificateException("Settings.RemoteLanTrust");
             if (application is not null && runningAddress == config.WebRemoteBindAddress && runningPort == config.WebRemotePort &&
                 runningHttps == config.WebRemoteUseHttps)
             {
+                if (runningHttps && (serverCertificate is null || !InLifetime(serverCertificate) ||
+                    Certificates.Fingerprint(bindIp) != serverCertificate.GetCertHashString(HashAlgorithmName.SHA256)))
+                    throw new WebRemoteCertificateException("Settings.RemoteCertificateMismatch");
                 if (runningAuthentication != config.WebRemoteRequireAuthentication)
                 {
                     token = NewToken();
@@ -129,12 +138,14 @@ public sealed partial class WebRemoteHost : IDisposable
                 return;
             }
             await StopCoreAsync().ConfigureAwait(false);
-            if (!IPAddress.TryParse(config.WebRemoteBindAddress, out var bindIp) ||
-                !AvailableAddresses().Contains(bindIp.ToString(), StringComparer.Ordinal))
-                throw new WebRemoteCertificateException("Settings.RemoteInvalidBind");
             var certificate = config.WebRemoteUseHttps ? Certificates.Load(bindIp) : null;
             WebApplication app;
-            try { app = Build(bindIp, config.WebRemotePort, certificate); }
+            try
+            {
+                if (certificate is not null && !InLifetime(certificate))
+                    throw new WebRemoteCertificateException("Settings.RemoteCertificateMismatch");
+                app = Build(bindIp, config.WebRemotePort, certificate);
+            }
             catch { certificate?.Dispose(); throw; }
             try { await app.StartAsync().ConfigureAwait(false); }
             catch { await app.DisposeAsync().ConfigureAwait(false); certificate?.Dispose(); throw; }
@@ -145,11 +156,13 @@ public sealed partial class WebRemoteHost : IDisposable
             runningHttps = config.WebRemoteUseHttps;
             runningAuthentication = config.WebRemoteRequireAuthentication;
             if (runningAuthentication) Pairing.Start();
+            StartIdentityChecks();
             LastError = null;
             services.Logger.Event(new(DiagnosticModule.WebRemote, DiagnosticStage.Startup, DiagnosticOutcome.Completed));
         }
         catch (Exception ex)
         {
+            if (application is not null) await StopCoreAsync().ConfigureAwait(false);
             LastError = ex is WebRemoteCertificateException known ? services.Localization[known.MessageKey] : services.Localization["Settings.RemoteStartFailed"];
             services.Logger.Error("Web remote could not start.", ex);
         }
@@ -171,6 +184,7 @@ public sealed partial class WebRemoteHost : IDisposable
 
     private async Task StopCoreAsync()
     {
+        Interlocked.Exchange(ref identityChecks, null)?.Dispose();
         Pairing.Stop();
         token = NewToken();
         if (application is null) return;
@@ -200,11 +214,13 @@ public sealed partial class WebRemoteHost : IDisposable
             kestrel.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
             kestrel.Listen(bindIp, port, endpoint => { if (certificate is not null) endpoint.UseHttps(certificate); });
         });
+        var limiterKey = RandomNumberGenerator.GetBytes(32);
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                RateLimitPartition.GetFixedWindowLimiter(Convert.ToHexString(HMACSHA256.HashData(limiterKey,
+                    context.Connection.RemoteIpAddress?.GetAddressBytes() ?? Array.Empty<byte>())),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
@@ -245,6 +261,17 @@ public sealed partial class WebRemoteHost : IDisposable
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
             context.Response.Headers["Cache-Control"] = "no-store";
             context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+            var current = services.Settings.Current;
+            var requireAuthentication = runningAuthentication;
+            if (stopping || application != app || !current.EnableWebRemote || current.WebRemoteBindAddress != bindIp.ToString() ||
+                current.WebRemotePort != port || current.WebRemoteUseHttps != (certificate is not null) ||
+                current.WebRemoteRequireAuthentication != requireAuthentication ||
+                !AllowedTransport(bindIp, certificate is not null, requireAuthentication) ||
+                certificate is not null && !InLifetime(certificate))
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
             var expectedOrigin = $"{(certificate is null ? "http" : "https")}://{bindIp}:{port}";
             if (!string.Equals(context.Request.Host.Host, bindIp.ToString(), StringComparison.Ordinal) ||
                 context.Request.Host.Port != port ||
@@ -256,7 +283,6 @@ public sealed partial class WebRemoteHost : IDisposable
             }
             var hasBearer = Authenticate(context.Request.Headers.Authorization.ToString());
             var hasSession = Pairing.Authenticate(context.Request.Cookies[SessionCookie]);
-            var requireAuthentication = services.Settings.Current.WebRemoteRequireAuthentication;
             if (context.Request.Path.StartsWithSegments(ReadApiPrefix) && !requireAuthentication)
             {
                 // Explicitly anonymous legacy mode never grants a versioned session.
@@ -276,7 +302,8 @@ public sealed partial class WebRemoteHost : IDisposable
             // Cookie-authorized mutations and pairing require an explicit same-origin browser request.
             // Diagnostic bearer clients retain the existing API; no bearer is exposed in the browser UI.
             if (context.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(context.Request.Method) &&
-                !hasBearer && (!string.Equals(context.Request.Headers.Origin.ToString(), expectedOrigin, StringComparison.OrdinalIgnoreCase) ||
+                (!hasBearer || context.Request.Path.StartsWithSegments("/api/pair") || context.Request.Path.StartsWithSegments("/api/logout")) &&
+                (!string.Equals(context.Request.Headers.Origin.ToString(), expectedOrigin, StringComparison.OrdinalIgnoreCase) ||
                 context.Request.Headers["X-MTD-Request"] != "1"))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -288,7 +315,8 @@ public sealed partial class WebRemoteHost : IDisposable
         app.MapPost("/api/pair", (PairRequest request, HttpContext context) =>
         {
             if (!services.Settings.Current.WebRemoteRequireAuthentication) return Results.Conflict(new { error = "pairing-disabled" });
-            if (request.Code is not { Length: > 0 and <= 16 }) return Results.BadRequest(new { error = "pairing-invalid" });
+            if (context.Request.QueryString.HasValue || request.Code is not { Length: > 0 and <= 16 })
+                return Results.BadRequest(new { error = "pairing-invalid" });
             var result = Pairing.Pair(request.Code, context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
             if (result.Session is null) return Results.Json(new { error = result.Error }, statusCode: result.Error == "pairing-rate-limit" ? 429 : 400);
             context.Response.Cookies.Append(SessionCookie, result.Session, CookieOptions(context.Request.IsHttps));
@@ -368,7 +396,7 @@ public sealed partial class WebRemoteHost : IDisposable
     private IResult PauseResult(bool paused, HttpContext context)
     {
         services.Queue.SetPaused(paused);
-        services.Logger.Info($"Web remote action={(paused ? "pause" : "resume")} ClientIp={context.Connection.RemoteIpAddress} Result=ok");
+        services.Logger.Info($"Web remote action={(paused ? "pause" : "resume")} Result=ok");
         return Results.Ok();
     }
 
@@ -451,7 +479,7 @@ public sealed partial class WebRemoteHost : IDisposable
 
     private IResult ActionResult(string action, Guid id, bool success, HttpContext context)
     {
-        services.Logger.Info($"Web remote action={action} ItemId={id} ClientIp={context.Connection.RemoteIpAddress} Result={(success ? "ok" : "rejected")}");
+        services.Logger.Info($"Web remote action={action} ItemId={id} Result={(success ? "ok" : "rejected")}");
         return success ? Results.Ok() : Results.Conflict();
     }
 
@@ -633,6 +661,7 @@ public sealed partial class WebRemoteHost : IDisposable
         if (disposed) return;
         disposed = true;
         stopping = true;
+        Interlocked.Exchange(ref identityChecks, null)?.Dispose();
         services.Settings.Changed -= SettingsChanged;
     }
 

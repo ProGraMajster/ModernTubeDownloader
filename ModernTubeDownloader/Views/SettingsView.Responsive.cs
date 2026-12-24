@@ -75,7 +75,8 @@ internal sealed partial class SettingsView
             rows.Check(remoteEnabled); rows.Check(remoteRequireAuth); rows.Text(remoteAuthWarning);
             rows.Field(Caption("Settings.RemotePort"), remotePort); rows.Field(Caption("Settings.RemoteAddress"), remoteAddress);
             rows.Text(remoteStatus); rows.Field(null, remoteToken); rows.Commands(remoteCopy, remoteRegenerate);
-            rows.Text(remoteCodeExpiry); rows.Commands(remoteOpen, remoteQrButton, remoteCopyAddress);
+            rows.Text(remoteCodeExpiry); rows.Commands(remoteSessions);
+            rows.Commands(remoteOpen, remoteQrButton, remoteCopyAddress);
             rows.Check(remoteHttps); rows.Commands(remoteCertificateGenerate, remoteCertificateExport);
             rows.Text(remoteCertificateInfo); rows.Text(remoteTransportHint); rows.Embed(remoteQr, 128, 128);
             rows.Check(remoteShareReadiness);

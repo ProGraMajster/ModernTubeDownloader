@@ -487,6 +487,10 @@ public sealed class WebRemoteIntegrationTests
 
             services.Settings.Current.WebRemoteRequireAuthentication = false;
             await services.Settings.SaveAsync();
+            // Save notifies the serialized listener lifecycle. A pending policy
+            // change deliberately refuses requests until old sessions are gone.
+            await WaitUntilAsync(() => services.WebRemote.IsRunning && !services.WebRemote.IsPairingRequired,
+                TimeSpan.FromSeconds(10));
             client.DefaultRequestHeaders.Authorization = null;
             using (var mode = JsonDocument.Parse(await client.GetStringAsync("/api/auth-mode")))
                 Assert.False(mode.RootElement.GetProperty("authenticationRequired").GetBoolean());
@@ -513,6 +517,8 @@ public sealed class WebRemoteIntegrationTests
             }
             services.Settings.Current.WebRemoteRequireAuthentication = true;
             await services.Settings.SaveAsync();
+            await WaitUntilAsync(() => services.WebRemote.IsPairingRequired &&
+                services.WebRemote.Pairing.Snapshot.Code is not null, TimeSpan.FromSeconds(10));
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/status")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", services.WebRemote.Token);
 

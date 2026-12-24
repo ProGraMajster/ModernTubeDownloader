@@ -64,7 +64,7 @@ async function browser(initial = {}) {
   }
   const document = { documentElement: {}, hidden: false, getElementById: element, createElement: node, querySelectorAll: () => [] };
   const ctx = vm.createContext({
-    document, navigator: { languages: ['en-GB'], serviceWorker: {
+    document, navigator: { languages: ['en-GB'], standalone:state.standalone, serviceWorker: {
       async register(path, options) { registrations.push([path, options.scope, options.updateViaCache]); }
     } }, location: { protocol: state.protocol || 'https:' }, isSecureContext: state.secure ?? true,
     addEventListener(name, callback) { listeners[name] = callback; },
@@ -177,6 +177,16 @@ test('only secure HTTPS registers the worker and losing connectivity gates all c
   element('queueSearch').value=element('liveSearch').value='sensitive';
   await element('logout').listeners.click();
   for(const id of ['queueSearch','liveSearch','pairingCode'])assert.equal(element(id).value,'');
+});
+
+test('an installed client refuses insecure origins and anonymous mode',async()=>{
+  for(const options of [{secure:false},{protocol:'http:'},{required:false,versions:null}]){
+    const {state,element}=await browser({standalone:true,...options});
+    assert.equal(element('dashboard').hidden,true);
+    assert.equal(element('connectButton').disabled,true);
+    assert.equal(state.requests.some(r=>r.route.startsWith('/api/')&&r.route!=='/api/auth-mode'),false);
+  }
+  assert.equal((await browser({standalone:true})).element('dashboard').hidden,false);
 });
 
 test('a headerless legacy host keeps its original paged contract, including explicit anonymous mode', async () => {

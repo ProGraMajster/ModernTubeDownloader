@@ -71,6 +71,8 @@ internal sealed partial class SettingsView : UserControl
     private readonly Dictionary<Label, (int Top, int Height)> rowLabelBounds = [];
     public event EventHandler? InstallUpdateRequested;
     public Func<Form, IDisposable?>? RegisterDialog { get => language.RegisterDialog; set => language.RegisterDialog = value; }
+    internal Func<RemoteSessionsForm, Form, Task<DialogResult>> ShowRemoteSessions { get; set; } =
+        (dialog, owner) => dialog.ShowDialog(owner);
     private readonly NumericUpDown liveConcurrency;
     private readonly CheckBox preserveLive;
     private readonly CheckBox resumeLive;
@@ -93,6 +95,7 @@ internal sealed partial class SettingsView : UserControl
     private readonly TextBox remoteToken;
     private readonly Button remoteCopy;
     private readonly Button remoteRegenerate;
+    private readonly Button remoteSessions;
     private readonly Button remoteOpen;
     private readonly Button remoteQrButton;
     private readonly Button remoteCopyAddress;
@@ -395,7 +398,7 @@ internal sealed partial class SettingsView : UserControl
         remoteAuthWarning.AccessibleAutomationId = "WebRemoteAuthWarning";
         AppUi.BindForeground(remoteAuthWarning, AppThemeTokens.Warning);
         remoteAuthWarning.Multiline = true;
-        BindText(remoteAuthWarning, "Settings.RemoteAuthWarning");
+        BindText(remoteAuthWarning, "Settings.RemoteLanTrust");
         remoteCard.Controls.Add(remoteAuthWarning);
         AddRowLabel(remoteCard, "Settings.RemotePort", 208);
         remotePort = CreateNumber(remoteCard, 1024, 65535, "WebRemotePort");
@@ -419,6 +422,15 @@ internal sealed partial class SettingsView : UserControl
         remoteCodeExpiry.AccessibleAutomationId = "WebRemoteCodeExpiry";
         remoteCodeExpiry.Multiline = true;
         remoteCard.Controls.Add(remoteCodeExpiry);
+        remoteSessions = CreateButton(remoteCard, "Settings.RemoteSessions", false);
+        remoteSessions.AccessibleAutomationId = "WebRemoteSessions";
+        remoteSessions.Click += async (_, _) =>
+        {
+            if (FindForm() is not { } owner) return;
+            using var dialog = new RemoteSessionsForm(services.WebRemote.Pairing, text) { RegisterDialog = RegisterDialog };
+            using var registration = RegisterDialog?.Invoke(dialog);
+            await ShowRemoteSessions(dialog, owner);
+        };
         remoteOpen = CreateButton(remoteCard, "Settings.RemoteOpen", false);
         remoteOpen.AccessibleAutomationId = "WebRemoteOpen";
         remoteOpen.Click += (_, _) => OpenRemote();
@@ -754,7 +766,9 @@ internal sealed partial class SettingsView : UserControl
         // ScrollableControl physically offsets child bounds while scrolling. Rebuild the
         // explicit card layout from its translated display origin, not from unscrolled Y=0.
         var displayOrigin = scroll.DisplayRectangle.Location;
-        remoteCard.Height = AppTypography.TextHeight((remoteRequireAuth.Checked ? 472 : 372) + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0) + 52);
+        var sessionsTop = remoteRequireAuth.Checked ? 472 : 372;
+        var remoteActionsTop = sessionsTop + 44;
+        remoteCard.Height = AppTypography.TextHeight(remoteActionsTop + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0) + 52);
         var top = displayOrigin.Y;
         foreach (var card in new[] { generalCard, toolsCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
                      cookiesCard, appearanceCard, interfaceCard, textScaleCard, personalizationCard, browserCard, remoteCard, updatesCard, startupCard, diagnosticsCard, advancedCard, actionsCard })
@@ -853,7 +867,7 @@ internal sealed partial class SettingsView : UserControl
         remoteCopy.SetBounds(212, 372, 132, 36);
         remoteRegenerate.SetBounds(352, 372, Math.Max(140, cardWidth - 376), 36);
         remoteCodeExpiry.SetBounds(24, 414, cardWidth - 48, 48);
-        var remoteActionsTop = remoteRequireAuth.Checked ? 472 : 372;
+        remoteSessions.SetBounds(24, sessionsTop, cardWidth - 48, 36);
         remoteOpen.SetBounds(24, remoteActionsTop, 145, 34);
         remoteQrButton.SetBounds(177, remoteActionsTop, 145, 34);
         remoteCopyAddress.SetBounds(330, remoteActionsTop, 162, 34);
@@ -1635,7 +1649,7 @@ internal sealed partial class SettingsView : UserControl
         if (remoteDisposed) return;
         var host = services.WebRemote;
         remoteStatus.Text = host.IsRunning ? text.Get("Settings.RemoteRunning", host.Address ?? "") + "\n" +
-            text[services.Settings.Current.WebRemoteRequireAuthentication ? "Settings.RemotePairingHint" : "Settings.RemoteAuthWarning"] + "\n" +
+            text[services.Settings.Current.WebRemoteRequireAuthentication ? "Settings.RemotePairingHint" : "Settings.RemoteLanTrust"] + "\n" +
             text[services.Settings.Current.WebRemoteBindAddress == "127.0.0.1" ? "Settings.RemoteLoopbackHint" : "Settings.RemoteLanHint"] :
             host.LastError is { Length: > 0 } error ? text.Get("Settings.RemoteFailed", error) :
             text["Settings.RemoteStopped"];
@@ -1714,7 +1728,7 @@ internal sealed partial class SettingsView : UserControl
         remoteCertificateGenerate.Visible = remoteHttps.Checked;
         remoteCertificateExport.Visible = remoteHttps.Checked;
         remoteCertificateInfo.Visible = remoteHttps.Checked;
-        remoteTransportHint.Text = text[remoteHttps.Checked ? "Settings.RemoteHttpsHint" : "Settings.RemoteHttpHint"];
+        remoteTransportHint.Text = text[remoteHttps.Checked && required ? "Settings.RemoteHttpsHint" : "Settings.RemoteLanTrust"];
         UpdateLayout();
     }
 

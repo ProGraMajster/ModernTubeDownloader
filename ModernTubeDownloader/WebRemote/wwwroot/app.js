@@ -1,6 +1,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const i18n = MTDRemoteI18n;
+const installedMode = navigator.standalone===true || ["standalone","fullscreen","minimal-ui","window-controls-overlay"]
+  .some(mode=>globalThis.matchMedia?.(`(display-mode: ${mode})`).matches);
 let messageKey = "", polling = false, queueSignature = null, liveSignature = null, sessionRevision = 0;
 function setText(node,value){if(node.textContent!==value)node.textContent=value}
 let language = i18n.language, paused = false, timer = null, refreshing = false, authenticationRequired = true, admissionDeadline = 0;
@@ -68,7 +70,7 @@ function resetReads(){
 function selectReadApi(versions,config){
   // A legacy host omits the header. Once a host has advertised a protocol,
   // losing that offer or receiving an unknown version must never downgrade it.
-  if(typeof config?.authenticationRequired!=="boolean"||
+  if(typeof config?.authenticationRequired!=="boolean"||(installedMode&&!config.authenticationRequired)||
     (versionAdvertised&&(!config.authenticationRequired||!versions.includes("1")))){
     readVersion=null;
     showLogin(false,needsPair);
@@ -461,6 +463,9 @@ $("addForm").addEventListener("submit",async event=>{
 // One polling cadence serves both the unpaired screen and dashboard.
 async function poll(){
   if(document.hidden||polling||navigator.onLine===false)return;
+  if(installedMode&&(!globalThis.isSecureContext||location.protocol!=="https:")){
+    showLogin(true);readFailure();return;
+  }
   const session=sessionRevision;
   polling=true;
   try{
