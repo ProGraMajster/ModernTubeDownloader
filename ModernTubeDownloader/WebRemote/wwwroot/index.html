@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>ModernTubeDownloader Remote</title>
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/remote-queue.css">
   <link rel="stylesheet" href="/time-input.css">
   <script src="/time-input.js" defer></script>
   <script src="/i18n.js" defer></script>
+  <script src="/support.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -93,6 +95,15 @@
         <div><label class="optionToggle"><input id="useSponsorBlockDefaults" type="checkbox"> <span id="sponsorDefaultsLabel">SponsorBlock według ustawień aplikacji</span></label></div>
         <button type="submit" id="addButton">Dodaj do kolejki</button>
       </form></section>
+      <section class="panel" id="supportPanel" aria-labelledby="navAbout">
+        <div><h2 id="navAbout">O aplikacji</h2><small>ModernTubeDownloader · ProGraMajster</small></div>
+        <button type="button" class="secondary" id="supportAction">Wesprzyj rozwój</button>
+        <div id="supportFallback" hidden>
+          <label for="supportUrl" id="supportFailed" role="status"></label>
+          <input type="text" id="supportUrl" readonly dir="ltr">
+          <button type="button" class="secondary" id="supportCopy">Kopiuj adres</button>
+        </div>
+      </section>
     </div>
     <p id="message" role="status" aria-live="polite"></p>
     <footer id="footer">Dostęp tylko w zaufanej sieci lokalnej. Połączenie HTTP nie jest szyfrowane.</footer>

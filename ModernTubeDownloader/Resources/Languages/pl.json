@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "O aplikacji",
+  "RemoteWeb.supportAction": "Wesprzyj rozwój",
+  "RemoteWeb.supportFailed": "Nie udało się otworzyć przeglądarki. Skopiuj poniższy adres.",
+  "RemoteWeb.supportCopy": "Kopiuj adres",
+  "Support.Action": "Wesprzyj rozwój",
+  "Support.Failed": "Nie udało się otworzyć przeglądarki. Skopiuj poniższy adres.",
+  "Support.Copy": "Kopiuj adres",
   "Expert.ShowActivity": "Stan pracy w tytule",
   "Expert.Direction": "Kierunek tekstu",
   "Expert.DirectionAuto": "Automatycznie",

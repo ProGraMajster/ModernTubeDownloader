@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "About",
+  "RemoteWeb.supportAction": "Support development",
+  "RemoteWeb.supportFailed": "Could not open the browser. Copy the address below.",
+  "RemoteWeb.supportCopy": "Copy address",
+  "Support.Action": "Support development",
+  "Support.Failed": "Could not open the browser. Copy the address below.",
+  "Support.Copy": "Copy address",
   "Expert.ShowActivity": "Show activity in title",
   "Expert.Direction": "Text direction",
   "Expert.DirectionAuto": "Auto direction",

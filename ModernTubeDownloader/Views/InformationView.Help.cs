@@ -41,7 +41,8 @@ internal sealed partial class InformationView
             {
                 case "start":
                     Action("HelpSetup", "Experience.Reopen", () => SetupRequested?.Invoke(this, EventArgs.Empty));
-                    Action("HelpWhatsNew", "Experience.WhatsNew", () => WhatsNewRequested?.Invoke(this, EventArgs.Empty)); break;
+                    Action("HelpWhatsNew", "Experience.WhatsNew", () => WhatsNewRequested?.Invoke(this, EventArgs.Empty));
+                    Action("HelpSupport", "Support.Action", () => SupportRequested?.Invoke(this, EventArgs.Empty)); break;
                 case "downloads":
                     Action("HelpDownloads", "Nav.Downloads", () => NavigateRequested?.Invoke(this, AppPageId.Downloads));
                     Action("HelpHistory", "Nav.History", () => NavigateRequested?.Invoke(this, AppPageId.History)); break;
@@ -65,7 +66,7 @@ internal sealed partial class InformationView
     {
         if (about) return;
         dashboardHelp = enabled;
-        foreach (var control in new Control[] { icon, title, body, repository, diagnostics, setup, whatsNew }) control.Visible = !enabled;
+        foreach (var control in new Control[] { icon, title, body, repository, support, diagnostics, setup, whatsNew }) control.Visible = !enabled;
         helpScroll.Visible = enabled; AutoScroll = !enabled;
         if (enabled)
         {
@@ -123,9 +124,11 @@ internal sealed partial class InformationView
                         var actionX = 18; var actionY = card.Body.Bottom + 16; var line = AppTypography.TextHeight(42);
                         foreach (var action in card.Actions)
                         {
-                            var desired = Math.Min(cardWidth - 36, DashboardVisual.ActionWidth(action.Button));
+                            var link = action.Key == "Support.Action";
+                            var desired = Math.Min(cardWidth - 36, DashboardVisual.ActionWidth(action.Button, link));
                             if (actionX > 18 && actionX + desired > cardWidth - 18) { actionX = 18; actionY += line + 8; }
                             action.Button.SetBounds(actionX, actionY, desired, line); actionX = action.Button.Right + 8;
+                            if (link) DashboardVisual.Icon(action.Button, AppIconKind.Link);
                         }
                         card.Panel.SetBounds(x + column * (cardWidth + 14), y, cardWidth, actionY + line + 18);
                         height = Math.Max(height, card.Panel.Height);

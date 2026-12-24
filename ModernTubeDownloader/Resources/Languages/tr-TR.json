@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "Hakkında",
+  "RemoteWeb.supportAction": "Geliştirmeyi destekle",
+  "RemoteWeb.supportFailed": "Tarayıcı açılamadı. Aşağıdaki adresi kopyalayın.",
+  "RemoteWeb.supportCopy": "Adresi kopyala",
+  "Support.Action": "Geliştirmeyi destekle",
+  "Support.Failed": "Tarayıcı açılamadı. Aşağıdaki adresi kopyalayın.",
+  "Support.Copy": "Adresi kopyala",
   "Expert.ShowActivity": "Başlıkta durum",
   "Expert.Direction": "Metin yönü",
   "Expert.DirectionAuto": "Otomatik",

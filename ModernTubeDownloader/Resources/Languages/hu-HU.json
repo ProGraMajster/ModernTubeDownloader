@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "Névjegy",
+  "RemoteWeb.supportAction": "Fejlesztés támogatása",
+  "RemoteWeb.supportFailed": "A böngésző nem nyitható meg. Másolja az alábbi címet.",
+  "RemoteWeb.supportCopy": "Cím másolása",
+  "Support.Action": "Fejlesztés támogatása",
+  "Support.Failed": "A böngésző nem nyitható meg. Másolja az alábbi címet.",
+  "Support.Copy": "Cím másolása",
   "Expert.ShowActivity": "Állapot a címsorban",
   "Expert.Direction": "Szövegirány",
   "Expert.DirectionAuto": "Automatikus",

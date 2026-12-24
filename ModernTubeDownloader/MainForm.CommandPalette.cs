@@ -79,6 +79,8 @@ public sealed partial class MainForm
                 _ = settingsPage.Value.ShowSettingsSearchPaletteAsync(PresentCommandPalette);
             }),
             NavigateTo("Nav.Help", AppPageId.Help, "Sources.Title", AppIconKind.Help),
+            NavigateTo("Nav.About", AppPageId.About, "Dashboard.Repository", AppIconKind.Info),
+            new(text["Support.Action"], "Ko-fi", () => _ = OpenSupportAsync(), Icon: AppIconKind.Link),
             new(text["Sources.Title"], text["Sources.GenericHint"], () => OpenSupportedSources(this, EventArgs.Empty)),
             new(text["Diagnostics.Center.Title"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticsCenterAsync()),
             new(text["Settings.OpenLogs"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticLogsAsync(),

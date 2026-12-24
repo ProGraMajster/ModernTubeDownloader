@@ -52,6 +52,7 @@ public sealed partial class MainForm
             (page, modern) => { if (!about) page.SetDashboard(modern); });
         view.SetupRequested += (_, _) => OpenExperience(manualSetup: true);
         view.WhatsNewRequested += (_, _) => OpenExperience(manualNews: true);
+        view.SupportRequested += (_, _) => _ = OpenSupportAsync();
         if (about) return view;
         view.NavigateRequested += (_, page) => Navigate(page);
         view.SettingsRequested += (_, category) => { Navigate(AppPageId.Settings); settingsPage.Value.ShowCategory(category); };

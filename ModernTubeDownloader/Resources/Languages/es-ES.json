@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "Acerca de",
+  "RemoteWeb.supportAction": "Apoyar el desarrollo",
+  "RemoteWeb.supportFailed": "No se pudo abrir el navegador. Copia la dirección de abajo.",
+  "RemoteWeb.supportCopy": "Copiar dirección",
+  "Support.Action": "Apoyar el desarrollo",
+  "Support.Failed": "No se pudo abrir el navegador. Copia la dirección de abajo.",
+  "Support.Copy": "Copiar dirección",
   "Expert.ShowActivity": "Estado en el título",
   "Expert.Direction": "Dirección del texto",
   "Expert.DirectionAuto": "Automática",

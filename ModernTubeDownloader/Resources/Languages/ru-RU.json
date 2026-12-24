@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "О приложении",
+  "RemoteWeb.supportAction": "Поддержать разработку",
+  "RemoteWeb.supportFailed": "Не удалось открыть браузер. Скопируйте адрес ниже.",
+  "RemoteWeb.supportCopy": "Копировать адрес",
+  "Support.Action": "Поддержать разработку",
+  "Support.Failed": "Не удалось открыть браузер. Скопируйте адрес ниже.",
+  "Support.Copy": "Копировать адрес",
   "Expert.ShowActivity": "Статус в заголовке",
   "Expert.Direction": "Направление текста",
   "Expert.DirectionAuto": "Автоматически",

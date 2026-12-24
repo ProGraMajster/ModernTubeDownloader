@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "新着情報",
+  "RemoteWeb.supportAction": "開発を支援",
+  "RemoteWeb.supportFailed": "ブラウザーを開けませんでした。以下のアドレスをコピーしてください。",
+  "RemoteWeb.supportCopy": "アドレスをコピー",
+  "Support.Action": "開発を支援",
+  "Support.Failed": "ブラウザーを開けませんでした。以下のアドレスをコピーしてください。",
+  "Support.Copy": "アドレスをコピー",
   "Expert.ShowActivity": "タイトルに状態を表示",
   "Expert.Direction": "文字の方向",
   "Expert.DirectionAuto": "自動",

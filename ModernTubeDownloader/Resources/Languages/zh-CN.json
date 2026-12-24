@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "关于",
+  "RemoteWeb.supportAction": "支持开发",
+  "RemoteWeb.supportFailed": "无法打开浏览器。请复制下方的地址。",
+  "RemoteWeb.supportCopy": "复制地址",
+  "Support.Action": "支持开发",
+  "Support.Failed": "无法打开浏览器。请复制下方的地址。",
+  "Support.Copy": "复制地址",
   "Expert.ShowActivity": "在标题中显示状态",
   "Expert.Direction": "文本方向",
   "Expert.DirectionAuto": "自动",

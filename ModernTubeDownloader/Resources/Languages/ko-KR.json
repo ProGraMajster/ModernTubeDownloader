@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "정보",
+  "RemoteWeb.supportAction": "개발 후원",
+  "RemoteWeb.supportFailed": "브라우저를 열 수 없습니다. 아래 주소를 복사하세요.",
+  "RemoteWeb.supportCopy": "주소 복사",
+  "Support.Action": "개발 후원",
+  "Support.Failed": "브라우저를 열 수 없습니다. 아래 주소를 복사하세요.",
+  "Support.Copy": "주소 복사",
   "Expert.ShowActivity": "제목에 상태 표시",
   "Expert.Direction": "텍스트 방향",
   "Expert.DirectionAuto": "자동",

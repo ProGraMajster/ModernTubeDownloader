@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const assets = path.resolve(__dirname, '../ModernTubeDownloader/WebRemote/wwwroot');
 const assetTypes = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
-const allowed = new Set(['/index.html', '/app.js', '/app.css', '/time-input.js', '/time-input.css', '/i18n.js', '/remote-queue.css']);
+const allowed = new Set(['/index.html', '/app.js', '/app.css', '/time-input.js', '/time-input.css', '/i18n.js', '/support.js', '/remote-queue.css']);
 const job = { id: 'test-job', position: 1, title: 'Synthetic transfer with a long title',
     status: 'Queued', statusText: 'Queued', priority: 'Normal', priorityText: 'Normal', progress: 0 };
 const live = { id: 'live-fixture', title: 'Studio session · synthetic LIVE', state: 'Recording', stateText: 'Recording', isActive: true,
@@ -116,13 +116,28 @@ async function main() {
             await fs.writeFile(path.join(captures, name), Buffer.from(data, 'base64'));
         }
         const widthResults = [];
+        await send('Page.enable');
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+            window.supportRecorder = { attempts: 0, opened: [], copied: [], blocked: false };
+            window.open = (url, target) => {
+                supportRecorder.attempts++;
+                if (url !== '' || target !== '_blank') throw new Error('Unexpected window request');
+                if (supportRecorder.blocked) return null;
+                const tab = { opener: window, location: { replace: address => {
+                    if (tab.opener !== null) throw new Error('Tab still has an opener');
+                    supportRecorder.opened.push(address);
+                }} };
+                return tab;
+            };
+            Object.defineProperty(navigator, 'clipboard', {value: {writeText: async address => supportRecorder.copied.push(address)}});
+        ` });
         await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
         await eventually(() => run(`document.getElementById('readinessPanel') && ${visible('dashboard')} && ${visible('readinessPanel')}`));
         for (const width of [320, 360, 390, 430]) {
             await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: true });
             const geometry = await run(`new Promise(resolve => requestAnimationFrame(() => resolve({
                 viewport: innerWidth, document: document.documentElement.scrollWidth,
-                controls: Array.from(document.querySelectorAll('#readinessPanel,#queueFilters,#queueNext,[data-priority-editor] select'))
+                controls: Array.from(document.querySelectorAll('#readinessPanel,#queueFilters,#queueNext,[data-priority-editor] select,#supportPanel,#supportAction'))
                   .every(control => { const bounds = control.getBoundingClientRect(); return bounds.left >= 0 && bounds.right <= innerWidth && bounds.width > 0; })
             })))`);
             assert.deepEqual(geometry, { viewport: width, document: width, controls: true });
@@ -139,6 +154,28 @@ async function main() {
             }
             widthResults.push(geometry);
         }
+        const supportUrl = 'https://ko-fi.com/programajsterofficial';
+        const pressEnter = async () => {
+            for (const type of ['keyDown', 'keyUp'])
+                await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : '' });
+        };
+        assert.equal(await run("supportRecorder.attempts"), 0);
+        assert.equal(await run("$('supportAction').textContent"), 'Support development');
+        await run("$('supportAction').click(); $('supportAction').focus()");
+        assert.equal(await run("supportRecorder.attempts"), 0);
+        await pressEnter();
+        assert.deepEqual(await run("supportRecorder.opened"), [supportUrl]);
+        await run("supportRecorder.blocked = true; $('supportAction').focus()");
+        await pressEnter();
+        assert.equal(await run("!$('supportFallback').hidden && document.activeElement === $('supportUrl')"), true);
+        assert.equal(await run("$('supportUrl').value"), supportUrl);
+        assert.deepEqual(await run("supportRecorder.copied"), []);
+        await run("$('supportCopy').focus()");
+        await pressEnter();
+        assert.equal(await run("$('supportFallback').hidden && document.activeElement === $('supportAction')"), true);
+        assert.deepEqual(await run("supportRecorder.copied"), [supportUrl]);
+        assert.equal(await run("supportRecorder.attempts"), 2);
+        await run("window.scrollTo(0,0)");
         await eventually(() => run("Array.from($('namedPreset').options).some(option => option.value === 'mtd-fixture-archive')"));
         await run(`$('url').value='https://www.youtube.com/watch?v=fixture'; $('namedPreset').value='mtd-fixture-archive'; $('quality').value='720'`);
         await run(`$('liveNext').click()`);
@@ -176,7 +213,7 @@ async function main() {
         assert.equal(posts, 1);
         assert.equal(await run(`$('queue').textContent.includes('Downloading') && $('queuePage').textContent.startsWith('2 /')`), true);
         assert(pageRequests.includes('page=1&status=queued&q=synthetic'));
-        console.log(JSON.stringify({ widths: widthResults, pairingAttempts: pairs, priorityPosts: posts, finalPage: 2, reconnect: 'passed' }));
+        console.log(JSON.stringify({ widths: widthResults, pairingAttempts: pairs, priorityPosts: posts, finalPage: 2, reconnect: 'passed', support: 'passed' }));
         await send('Browser.close').catch(() => undefined);
     } finally {
         socket?.close();

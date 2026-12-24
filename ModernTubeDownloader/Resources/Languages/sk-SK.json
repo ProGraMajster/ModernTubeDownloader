@@ -1,4 +1,11 @@
 {
+  "RemoteWeb.navAbout": "O aplikácii",
+  "RemoteWeb.supportAction": "Podporiť vývoj",
+  "RemoteWeb.supportFailed": "Prehliadač sa nedá otvoriť. Skopírujte adresu nižšie.",
+  "RemoteWeb.supportCopy": "Kopírovať adresu",
+  "Support.Action": "Podporiť vývoj",
+  "Support.Failed": "Prehliadač sa nedá otvoriť. Skopírujte adresu nižšie.",
+  "Support.Copy": "Kopírovať adresu",
   "Expert.ShowActivity": "Stav v titulku",
   "Expert.Direction": "Smer textu",
   "Expert.DirectionAuto": "Automaticky",

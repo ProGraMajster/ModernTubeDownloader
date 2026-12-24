@@ -278,6 +278,7 @@ public sealed class WebRemoteHost : IDisposable
         app.MapGet("/remote-queue.css", () => Asset("remote-queue.css", "text/css; charset=utf-8"));
         app.MapGet("/time-input.css", () => Asset("time-input.css", "text/css; charset=utf-8"));
         app.MapGet("/time-input.js", () => Asset("time-input.js", "text/javascript; charset=utf-8"));
+        app.MapGet("/support.js", () => Asset("support.js", "text/javascript; charset=utf-8"));
         app.MapGet("/app.js", () => Asset("app.js", "text/javascript; charset=utf-8"));
         app.MapGet("/i18n.js", () => Asset("i18n.js", "text/javascript; charset=utf-8"));
         app.MapGet("/locales.json", () => Results.Json(RemoteLocalizationCatalog.Current.Value));
