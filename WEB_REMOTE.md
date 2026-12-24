@@ -31,7 +31,7 @@ Self-signed certificates are not automatically trusted by Chrome or phones. Veri
 
 ## Language
 
-Default **🔄 Follow app / Z aplikacji** follows the desktop PL/EN language. Public `/api/auth-mode` returns only `authenticationRequired` and `desktopLanguage`; the unpaired login screen and authenticated dashboard both poll it every two seconds while visible. Changing desktop language updates labels/errors/footer without reload. Explicit **🇵🇱 Polski**, **🇬🇧 English** or **🌐 Browser language** overrides are localStorage preferences, not credentials. Browser mode uses the first preferred browser language (pl-* → PL, otherwise EN); legacy Auto preferences migrate to Browser, while fresh clients default to Follow app. Selecting Follow app resumes sync. Request-specific DTO localization does not change desktop language. Theme follows browser preference. Unchanged polling does not replace queue/LIVE nodes or repeatedly rewrite static labels; a changed language/data snapshot invalidates the relevant view.
+The default **🔄 Follow app / Z aplikacji** setting tracks the desktop language. Both the pairing screen and dashboard check `/api/auth-mode` every three seconds while visible. The public JSON contains only `authenticationRequired` and `desktopLanguage`. Changing the desktop language updates labels, errors and the footer without reloading. Select an individual language or **🌐 Browser language** to override this behavior. The browser saves only your language preference in localStorage. Choose **Follow app** to resume synchronization. The theme follows the browser's preference.
 
 The remote add form accepts only YouTube-family HTTPS URLs (`youtube.com`, its subdomains, `youtu.be`, and `youtube-nocookie.com`) in this MVP. This deliberate narrower scope reduces server-side request forgery risk from untrusted remote clients. The desktop application still supports other yt-dlp HTTP(S) sites. API clients cannot supply paths, shell commands, arbitrary yt-dlp/FFmpeg arguments, tool configuration, or raw logs. They cannot shut down the app.
 
@@ -39,15 +39,20 @@ The queue API returns presentation fields, not local file paths or raw metadata.
 
 ## Remote interface and API
 
-The small responsive HTML/CSS/JS panel polls every two seconds while its tab is visible. It shows active/queued items normally and completed items in a collapsed section. Queue pacing countdown comes from the desktop scheduler's transient next-admission time. The panel also shows queue position, title, status, progress, speed/ETA, quality/container, selected time range, retry attempt, error key, and thumbnail when available. It can add a video or playlist, pause/resume the queue, cancel an active item, retry a failed item, remove a non-active item, and move a queued item. UI labels follow the browser-local PL/EN language; it follows the browser's light/dark preference.
+The panel refreshes every three seconds while visible and backs off after connection failures. It shows active and queued items first, with completed items in a collapsed section. The queue countdown uses the desktop scheduler's next admission time. Each row shows position, title, status, progress, speed, ETA, quality, container, selected time range, retry attempt, error message and thumbnail when available. You can add a video or playlist, pause or resume the queue, cancel active work, retry a failed item, remove an inactive item and move a queued item.
+
+Version 1.5.0 adds [authenticated v1 reads](docs/development/1.5.0/REMOTE-API.md) for status and paged queue and LIVE views. A compatible host advertises `X-MTD-API-Versions: 1` on the public bootstrap response. The client negotiates supported reads after pairing, requests only the current pages and uses conditional requests for unchanged data. Older hosts and explicitly anonymous legacy configurations keep their existing routes. A failed negotiation never switches the connected tab to the older API. Re-pair if the desktop revokes the session. If you deliberately change the host's authentication mode, reload the panel.
 
 The LIVE section has separate active, scheduled and partial/recoverable groups, elapsed duration, bytes/speed, part count and next-check/reconnect times; no percentage. `/api/live` observes the desktop `LiveSessionService`, not the ordinary queue. Stop and save, Cancel and Resume call that central service and its independent scheduler. Pausing the VOD queue has no effect on LIVE. Adding an active or upcoming URL through the ordinary add endpoint is deliberately rejected with **Open in desktop app**: starting a long recording requires desktop confirmation. Completed replays remain ordinary VOD downloads.
 
-`GET /api/auth-mode` is public and exposes only whether pairing is required and the normalized desktop PL/EN language. `POST /api/pair` and `/api/logout` pair and revoke the current session. Endpoints below require a session (or legacy diagnostic bearer) when pairing is enabled:
+`POST /api/pair` and `POST /api/logout` pair and revoke the current session. Versioned reads always require authentication. The unversioned endpoints below require a session or diagnostic bearer when pairing is enabled.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/status`, `/api/queue` | Queue state and summary |
+| GET | `/api/queue/page`, `/api/live/page` | Legacy paging with zero-based `page`, optional `q` and `status`, 30 rows per page |
+| GET | `/api/queue/presets` | Eligible named preset IDs and names |
+| POST | `/api/queue/{id}/priority` | Change an eligible queued item's priority |
 | GET | `/api/queue/{id}/thumbnail` | Cached PNG thumbnail |
 | POST | `/api/queue/add` | Analyze URL, validate quality/container/range, queue via existing services |
 | POST | `/api/queue/{id}/cancel`, `/retry`, `/up`, `/down` | Bounded ordinary per-item actions |

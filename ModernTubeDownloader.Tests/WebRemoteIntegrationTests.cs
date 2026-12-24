@@ -186,7 +186,8 @@ public sealed class WebRemoteIntegrationTests
             Assert.Equal(intent, YtDlpJobOptions.Read(services.Queue.Find(job.Id)!, services.Settings.Current.LegacyArguments)?.Media);
 
             for (var index = 0; index < 35; index++)
-                services.Live.Add($"https://www.youtube.com/live/fixture-scheduled-{index}", null, "720", LiveStartPolicy.FromNow, waiting: true);
+                services.Live.Add($"https://www.youtube.com/live/scheduled-{index}", new VideoMetadata { Title = $"Fixture session {index}", LiveStatus = "is_upcoming" },
+                    "720", LiveStartPolicy.FromNow, waiting: true);
             using (var first = JsonDocument.Parse(await client.GetStringAsync("/api/live/page?page=0&status=scheduled&q=fixture")))
             {
                 Assert.Equal(35, first.RootElement.GetProperty("total").GetInt32());

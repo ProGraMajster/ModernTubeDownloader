@@ -5,13 +5,19 @@ let messageKey = "", polling = false, queueSignature = null, liveSignature = nul
 function setText(node,value){if(node.textContent!==value)node.textContent=value}
 let language = i18n.language, paused = false, timer = null, refreshing = false, authenticationRequired = true, admissionDeadline = 0;
 let connected = false, readiness = null;
+const requiredReads = ["status.read","queue.page","live.page"];
+const versionHeader = "X-MTD-API-Versions";
+const rowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const renderedReads = new Map();
+let readVersion = null, versionAdvertised = false, negotiated = false, needsPair = false;
+let retryAfter = 0, retryDelay = 0;
 const thumbnails = new Map();
 const pendingThumbnails = new Map();
 const priorityDrafts = new Map();
 const priorityMutations = new Set();
 let queueView = {page:0,status:"",q:""};
 let liveView = {page:0,status:"",q:""};
-let presetSignature = null, nextPresetRefresh = 0;
+let presetSignature = null, nextPresetRefresh = 0, pendingPresetId = null;
 let visibleThumbnails = new Set();
 function t(key){return i18n.t(key)}
 function applyLanguage(){
@@ -48,17 +54,79 @@ function renderMessage(){
   setText($("message"),messageKey && (messageKey!=="connectionFailed" || $("connectionNotice").hidden)?t(messageKey):"");
 }
 function message(key){messageKey=key;renderMessage()}
-async function api(path, method="GET", body){
+function resetReads(){
+  sessionRevision++;
+  negotiated=false;
+  renderedReads.clear();
+  queueSignature=liveSignature=null;
+  nextPresetRefresh=0;
+}
+function selectReadApi(versions,config){
+  // A legacy host omits the header. Once a host has advertised a protocol,
+  // losing that offer or receiving an unknown version must never downgrade it.
+  if(typeof config?.authenticationRequired!=="boolean"||
+    (versionAdvertised&&(!config.authenticationRequired||!versions.includes("1")))){
+    readVersion=null;
+    showLogin(false,needsPair);
+    throw new Error("failed");
+  }
+  const version=versionAdvertised?1:0;
+  if(readVersion!==version){resetReads();readVersion=version}
+}
+function readFailure(){
+  negotiated=false;
+  renderedReads.clear();
+  retryDelay=Math.min(30000,retryDelay?retryDelay*2:3000);
+  retryAfter=Date.now()+retryDelay;
+  setConnected(false);
+  message("connectionFailed");
+}
+function validateRead(key,value,path){
+  if(value?.apiVersion!==1)throw new Error("failed");
+  if(key==="status"){
+    if(value.authenticationRequired!==true||typeof value.paused!=="boolean")throw new Error("failed");
+    return;
+  }
+  const expected=Number(new URLSearchParams(path.split("?")[1]).get("page"));
+  if(value.page!==expected||!Number.isInteger(value.pageSize)||value.pageSize<1||value.pageSize>30||
+    !Number.isSafeInteger(value.total)||value.total<0||!Array.isArray(value.items)||value.items.length>value.pageSize||
+    value.items.some(item=>typeof item?.id!=="string"||!rowId.test(item.id)))throw new Error("failed");
+}
+async function api(path, method="GET", body, readKey){
+  const session=sessionRevision,locale=language;
   const headers = {"X-MTD-Request":"1","X-MTD-Language":language,...(body?{"Content-Type":"application/json"}:{})};
-  const response = await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"same-origin"});
-  if(response.status===401){showLogin();throw new Error("auth")}
+  const previous=readKey&&renderedReads.get(readKey);
+  if(previous&&previous.path===path&&previous.language===locale)headers["If-None-Match"]=previous.etag;
+  const response = await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"same-origin",redirect:"error"});
+  if(session!==sessionRevision)throw new Error("auth");
+  if(response.status===401||response.status===403){showLogin();throw new Error("auth")}
+  if(response.status===304&&headers["If-None-Match"]&&response.headers.get("ETag")===previous.etag)return previous.value;
   if(!response.ok){
     const payload=response.headers.get("content-type")?.includes("application/json")?await response.json().catch(()=>null):null;
     const code=payload?.error;
     const known={"incompatible-options":"incompatible","sponsorblock-mark-requires-mkv":"sponsorblock-mark-requires-mkv","cookie-file-missing":"cookie-file-missing","cookie-file-unreadable":"cookie-file-unreadable","cookie-file-unsupported":"cookie-file-unsupported","cookie-file-rejected":"cookie-file-rejected","live-open-in-app":"liveDesktop"};
     throw new Error(known[code] || (i18n.resources.en[code]?code:response.status===400 && code!=="analysis-failed"?"invalid":"failed"));
   }
-  return response.status===204?null:response.headers.get("content-type")?.includes("application/json")?response.json():null;
+  const value=response.status===204?null:response.headers.get("content-type")?.includes("application/json")?await response.json():null;
+  if(session!==sessionRevision)throw new Error("auth");
+  if(readKey){
+    validateRead(readKey,value,path);
+    const etag=response.headers.get("ETag");
+    if(etag&&language===locale)renderedReads.set(readKey,{path,language:locale,etag,value});
+    else renderedReads.delete(readKey);
+  }
+  return value;
+}
+async function negotiateReads(){
+  const query=new URLSearchParams();
+  for(const name of requiredReads)query.append("require",name);
+  const offer=await api(`/api/v1/capabilities?${query}`);
+  if(offer?.apiVersion!==1||!Array.isArray(offer.capabilities)||
+     !requiredReads.every(name=>offer.capabilities.includes(name))||
+     offer.limits?.defaultPageSize!==30||!Number.isInteger(offer.limits.maxPageSize)||offer.limits.maxPageSize<30||
+     !Number.isInteger(offer.limits.maxQueryLength)||offer.limits.maxQueryLength<120)
+    throw new Error("failed");
+  negotiated=true;
 }
 function renderConnection(){
   const connection=$("connection");
@@ -72,7 +140,18 @@ function setConnected(value){
   renderConnection();renderMessage();
   if(!value)renderReadiness(null);
 }
-function showLogin(){sessionRevision++;queueSignature=null;liveSignature=null;nextPresetRefresh=0;$("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;setConnected(false);retainThumbnails([])}
+function showLogin(discardEdits=false,waitForPair=true){
+  resetReads();needsPair=waitForPair;
+  $("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;
+  setConnected(false);retainThumbnails([]);
+  for(const id of ["queue","completedQueue","liveActive","liveScheduled","livePartial"])$(id).textContent="";
+  for(const id of ["completedSummary","queuePage","livePage","readinessEngine","readinessTools","readinessStorage"])setText($(id),"");
+  if(presetSignature!==null){
+    pendingPresetId=$("namedPreset").value;
+    $("namedPreset").replaceChildren($("presetNone"));presetSignature=null;
+  }
+  if(discardEdits){priorityDrafts.clear();pendingPresetId=null}
+}
 function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true)}
 function renderReadiness(snapshot){
   readiness=snapshot;
@@ -105,7 +184,8 @@ async function loadPresets(){
     if(session!==sessionRevision||document.activeElement===picker){nextPresetRefresh=0;return}
     const signature=JSON.stringify(presets);
     if(signature===presetSignature)return;
-    const selected=picker.value;
+    const selected=pendingPresetId??picker.value;
+    pendingPresetId=null;
     picker.replaceChildren($("presetNone"),...presets.map(preset=>{
       const option=document.createElement("option");option.value=preset.id;option.textContent=preset.name;return option;
     }));
@@ -221,13 +301,18 @@ function renderLive({items:sessions,page,pageSize,total}){
 
 function updateCountdown(){const seconds=Math.max(0,Math.ceil((admissionDeadline-Date.now())/1000));const label=$("admissionCountdown");label.hidden=seconds===0;label.textContent=seconds?`${t("next")} ${seconds} ${t("seconds")}`:""}
 async function refresh(){
-  if(document.hidden||refreshing)return;
+  if(document.hidden||refreshing||readVersion===null||needsPair)return;
   refreshing=true;
   const requestedLanguage=language,requestedSession=sessionRevision,requestedQueue=queueView,requestedLive=liveView;
   try{
-    const query=new URLSearchParams(requestedQueue);
-    const [status,queue,live]=await Promise.all([api("/api/status"),api(`/api/queue/page?${query}`),api(`/api/live/page?${new URLSearchParams(requestedLive)}`)]);
-    if(requestedLanguage!==language||requestedSession!==sessionRevision||requestedQueue!==queueView||requestedLive!==liveView)return;
+    if(readVersion===1&&!negotiated)await negotiateReads();
+    if(document.hidden||requestedSession!==sessionRevision)return;
+    const read=(key,route)=>readVersion===1?api("/api/v1/"+route,"GET",null,key):api("/api/"+route);
+    const [status,queue,live]=await Promise.all([read("status","status"),
+      read("queue",`queue/page?${new URLSearchParams(requestedQueue)}`),
+      read("live",`live/page?${new URLSearchParams(requestedLive)}`)]);
+    if(document.hidden||requestedLanguage!==language||requestedSession!==sessionRevision||requestedQueue!==queueView||requestedLive!==liveView)return;
+    retryAfter=retryDelay=0;
     setConnected(true);
     if(messageKey==="connectionFailed")message("");
     renderReadiness(status.readiness||null);
@@ -247,7 +332,7 @@ async function refresh(){
     if(nextLive!==liveSignature){renderLive(live);liveSignature=nextLive}
     if($("dashboard").hidden)showDashboard();
     void loadPresets();
-  }catch(error){if(error.message!=="auth"){setConnected(false);message("connectionFailed")}}
+  }catch(error){if(error.message!=="auth"&&requestedSession===sessionRevision)readFailure()}
   finally{
     refreshing=false;
     if(requestedSession===sessionRevision&&(requestedLanguage!==language||requestedQueue!==queueView||requestedLive!==liveView))void refresh();
@@ -279,10 +364,14 @@ $("livePrevious").addEventListener("click",()=>changeLivePage(-1));
 $("liveNext").addEventListener("click",()=>changeLivePage(1));
 $("loginForm").addEventListener("submit",async event=>{
   event.preventDefault();const submit=$("connectButton");submit.disabled=true;
-  try{await api("/api/pair","POST",{code:$("pairingCode").value.trim()});$("pairingCode").value="";message("");await refresh()}
+  try{
+    await api("/api/pair","POST",{code:$("pairingCode").value.trim()});
+    $("pairingCode").value="";message("");resetReads();needsPair=false;
+    if(readVersion===null)await poll();else await refresh();
+  }
   catch(error){message(error.message)}finally{submit.disabled=false}
 });
-$("logout").addEventListener("click",async()=>{try{await api("/api/logout","POST");showLogin();message("")}catch(error){message(error.message)}});
+$("logout").addEventListener("click",async()=>{try{await api("/api/logout","POST");showLogin(true);message("")}catch(error){message(error.message)}});
 $("language").value=i18n.preference;
 $("language").addEventListener("change",()=>{language=i18n.select($("language").value);applyLanguage();message("");if(!$("dashboard").hidden)refresh()});
 // Remove obsolete credentials from older versions. Only the non-secret language preference persists.
@@ -308,15 +397,21 @@ async function poll(){
   if(document.hidden||polling)return;
   polling=true;
   try{
-    const response=await fetch("/api/auth-mode",{cache:"no-store",credentials:"same-origin"});
+    const response=await fetch("/api/auth-mode",{cache:"no-store",credentials:"same-origin",redirect:"error"});
+    const advertised=response.headers.has?.(versionHeader);
+    if(advertised)versionAdvertised=true;
+    if(response.status===401||response.status===403)showLogin();
     if(!response.ok)throw new Error("failed");
     const config=await response.json();
+    if(document.hidden)return;
+    selectReadApi(advertised?response.headers.get(versionHeader).split(",").map(value=>value.trim()):[],config);
     const previousLanguage=language,previousAuthentication=authenticationRequired;
     authenticationRequired=config.authenticationRequired===true;
+    if(!authenticationRequired)needsPair=false;
     language=i18n.setDesktopLanguage(config.desktopLanguage);
     if(language!==previousLanguage||authenticationRequired!==previousAuthentication)applyLanguage();
     await refresh();
-  }catch{setConnected(false);message("connectionFailed")}
+  }catch{readFailure()}
   finally{polling=false}
 }
 async function bootstrap(){
@@ -328,6 +423,6 @@ async function bootstrap(){
       language=i18n.language;applyLanguage();
     }
   }catch{/* Static EN/PL fallback remains usable if the resource request fails. */}
-  await poll();if(!timer)timer=setInterval(poll,2000)
+  await poll();if(!timer)timer=setInterval(()=>{if(Date.now()>=retryAfter)void poll()},3000)
 }
-updateRangeMode();applyLanguage();setInterval(updateCountdown,1000);bootstrap();
+updateRangeMode();applyLanguage();setInterval(()=>{if(!document.hidden&&!$("dashboard").hidden)updateCountdown()},1000);bootstrap();

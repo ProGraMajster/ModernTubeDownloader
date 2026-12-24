@@ -22,7 +22,7 @@ using SkiaSharp;
 namespace ModernTubeDownloader.WebRemote;
 
 /// <summary>In-process, opt-in HTTP adapter over the desktop application's existing services.</summary>
-public sealed class WebRemoteHost : IDisposable
+public sealed partial class WebRemoteHost : IDisposable
 {
     private readonly AppServices services;
     private readonly SemaphoreSlim lifecycle = new(1, 1);
@@ -197,7 +197,7 @@ public sealed class WebRemoteHost : IDisposable
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
-            kestrel.Limits.MaxRequestBodySize = 8192;
+            kestrel.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
             kestrel.Listen(bindIp, port, endpoint => { if (certificate is not null) endpoint.UseHttps(certificate); });
         });
         builder.Services.AddRateLimiter(options =>
@@ -221,6 +221,10 @@ public sealed class WebRemoteHost : IDisposable
         app.Use(async (context, next) =>
         {
             try { await next(context); }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                // A disconnected poll cancels the service scan and has no response to write.
+            }
             catch (Exception ex)
             {
                 services.Logger.Error("Web remote request failed.", ex);
@@ -252,10 +256,17 @@ public sealed class WebRemoteHost : IDisposable
             }
             var hasBearer = Authenticate(context.Request.Headers.Authorization.ToString());
             var hasSession = Pairing.Authenticate(context.Request.Cookies[SessionCookie]);
+            var requireAuthentication = services.Settings.Current.WebRemoteRequireAuthentication;
+            if (context.Request.Path.StartsWithSegments(ReadApiPrefix) && !requireAuthentication)
+            {
+                // Explicitly anonymous legacy mode never grants a versioned session.
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
             if (context.Request.Path.StartsWithSegments("/api") &&
                 !string.Equals(context.Request.Path.Value, "/api/auth-mode", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(context.Request.Path.Value, "/api/pair", StringComparison.OrdinalIgnoreCase) &&
-                services.Settings.Current.WebRemoteRequireAuthentication &&
+                requireAuthentication &&
                 !hasBearer && !hasSession)
             {
                 services.Logger.Event(new(DiagnosticModule.WebRemote, DiagnosticStage.Validate, DiagnosticOutcome.Denied, DiagnosticLevel.Warn));
@@ -278,8 +289,8 @@ public sealed class WebRemoteHost : IDisposable
         app.MapGet("/remote-queue.css", () => Asset("remote-queue.css", "text/css; charset=utf-8"));
         app.MapGet("/time-input.css", () => Asset("time-input.css", "text/css; charset=utf-8"));
         app.MapGet("/time-input.js", () => Asset("time-input.js", "text/javascript; charset=utf-8"));
-        app.MapGet("/support.js", () => Asset("support.js", "text/javascript; charset=utf-8"));
         app.MapGet("/app.js", () => Asset("app.js", "text/javascript; charset=utf-8"));
+        app.MapGet("/support.js", () => Asset("support.js", "text/javascript; charset=utf-8"));
         app.MapGet("/i18n.js", () => Asset("i18n.js", "text/javascript; charset=utf-8"));
         app.MapGet("/locales.json", () => Results.Json(RemoteLocalizationCatalog.Current.Value));
         app.MapPost("/api/pair", (PairRequest request, HttpContext context) =>
@@ -297,35 +308,12 @@ public sealed class WebRemoteHost : IDisposable
             context.Response.Cookies.Delete(SessionCookie, CookieOptions(context.Request.IsHttps));
             return Results.Ok();
         });
-        app.MapGet("/api/auth-mode", () => Results.Json(new
-        {
-            authenticationRequired = services.Settings.Current.WebRemoteRequireAuthentication,
-            desktopLanguage = services.Localization.Language
-        }));
-        app.MapGet("/api/status", () => Results.Json(new
-        {
-            paused = services.Queue.IsPaused,
-            count = services.Queue.Count,
-            language = services.Settings.Current.Language,
-            authenticationRequired = services.Settings.Current.WebRemoteRequireAuthentication,
-            remainingAdmissionSeconds = services.Processor.RemainingAdmissionDelay?.TotalSeconds,
-            readiness = services.Settings.Current.WebRemoteShareReadiness ? Readiness() : null
-        }));
+        MapReadApi(app);
+        app.MapGet("/api/status", () => Results.Json(ReadStatus()));
         app.MapGet("/api/queue", (HttpContext context) => Results.Json(services.Queue.Snapshot()
             .Select((item, index) => QueueRow(item, index + 1, Locale(context))).ToArray()));
         app.MapGet("/api/queue/page", (HttpContext context, int page, string? status, string? q, CancellationToken token) =>
-        {
-            const int pageSize = 30;
-            if (page < 0 || page > int.MaxValue / pageSize || q is { Length: > 120 } ||
-                status is not (null or "" or "queued" or "active" or "failed" or "completed"))
-                return Results.BadRequest();
-            var query = q?.Trim();
-            var (items, total) = services.Queue.ReadPage(page * pageSize, pageSize,
-                item => MatchesStatus(item.Status, status) &&
-                    (string.IsNullOrEmpty(query) || item.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) == true), token);
-            var locale = Locale(context);
-            return Results.Json(new { page, pageSize, total, items = items.Select(entry => QueueRow(entry.Item, entry.Position, locale)).ToArray() });
-        });
+            ReadQueuePage(context, new(page, DefaultPageSize, status, q), token));
         app.MapGet("/api/queue/{id:guid}/thumbnail", async (Guid id, CancellationToken cancellationToken) =>
         {
             var item = services.Queue.Find(id);
@@ -354,18 +342,7 @@ public sealed class WebRemoteHost : IDisposable
         app.MapGet("/api/live", (HttpContext context) => Results.Json(services.Live.Snapshot()
             .Select(session => LiveRow(session, Locale(context))).ToArray()));
         app.MapGet("/api/live/page", (HttpContext context, int page, string? status, string? q, CancellationToken token) =>
-        {
-            const int pageSize = 30;
-            if (page < 0 || page > int.MaxValue / pageSize || q is { Length: > 120 } ||
-                status is not (null or "" or "active" or "scheduled" or "recent"))
-                return Results.BadRequest();
-            var query = q?.Trim();
-            var (items, total) = services.Live.ReadPage(page * pageSize, pageSize,
-                item => (string.IsNullOrEmpty(status) || LiveGroup(item) == status) &&
-                    (string.IsNullOrEmpty(query) || item.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) == true), token);
-            var locale = Locale(context);
-            return Results.Json(new { page, pageSize, total, items = items.Select(item => LiveRow(item, locale)).ToArray() });
-        });
+            ReadLivePage(context, new(page, DefaultPageSize, status, q), token));
         app.MapPost("/api/live/{id:guid}/stop", (Guid id, HttpContext context) => ActionResult("live-stop", id,
             services.Live.StopAndSave(id), context)).RequireRateLimiting("mutation");
         app.MapPost("/api/live/{id:guid}/cancel", (Guid id, HttpContext context) => ActionResult("live-cancel", id,
@@ -433,36 +410,8 @@ public sealed class WebRemoteHost : IDisposable
         _ => true
     };
 
-    private static object QueueRow(DownloadQueueItem item, int position, LocalizationService locale) => new
-    {
-        id = item.Id, position, title = item.Title, status = item.Status.ToString(),
-        statusText = locale[$"Status.{item.Status}"],
-        progress = item.ProgressPercent, speed = item.SpeedBytesPerSecond,
-        etaSeconds = item.Eta?.TotalSeconds,
-        quality = locale[$"Quality.{QualityPreset.Find(item.QualityPresetId).Id}"],
-        container = locale[$"Container.{item.PreferredVideoContainer}"],
-        range = item.RequestedRange?.DisplayText,
-        retryAttempt = item.AttemptCount, maximumAttempts = item.MaximumAttempts,
-        priority = item.Priority.ToString(), priorityText = locale[$"Queue.Batch.{item.Priority}"],
-        error = item.FailureMessageKey is { } key ? locale[key] : null,
-        hasThumbnail = !string.IsNullOrWhiteSpace(item.ThumbnailUrl)
-    };
-
     private static string LiveGroup(LiveSession item) => item.IsActive || item.State == LiveSessionState.Pending ? "active" :
         item.State == LiveSessionState.WaitingForLive ? "scheduled" : "recent";
-
-    private static object LiveRow(LiveSession session, LocalizationService locale) => new
-    {
-        id = session.Id, title = session.Title, state = session.State.ToString(),
-        stateText = locale[$"Live.State.{session.State}"],
-        recordedSeconds = session.RecordedDuration.TotalSeconds, bytes = session.BytesWritten,
-        speed = session.CurrentSpeed, nextCheckAt = session.NextCheckAt, retryAt = session.RetryAt,
-        scheduledStartAt = session.ScheduledStartAt, partsCount = session.Parts.Count,
-        startPolicy = session.StartPolicy.ToString(), canResume = session.CanResume,
-        isActive = session.IsActive, retryCount = session.ResumeCount,
-        quality = locale[$"Quality.{session.QualityPresetId}"], container = "MKV",
-        error = session.FailureMessageKey is { } key ? locale[key] : null
-    };
 
     private async Task<IResult> ReadPresetsAsync(CancellationToken token)
     {
