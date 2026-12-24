@@ -3,6 +3,7 @@ using ModernFormsNext.Testing;
 using ModernFormsNext.WindowKit.Platform.Storage.FileIO;
 using ModernTubeDownloader.Batch;
 using ModernTubeDownloader.Infrastructure;
+using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Settings;
 using ModernTubeDownloader.Theming;
 using ModernTubeDownloader.Views;
@@ -12,6 +13,17 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed partial class BatchDashboardPresentationTests
 {
+    private sealed class UnexpectedMetadataFailure : IProcessRunner
+    {
+        internal Guid? RowOperation { get; private set; }
+
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
+        {
+            RowOperation = ProcessLogContext.ParentOperationId;
+            return Task.FromException<ProcessRunResult>(new InvalidOperationException("Injected metadata reader failure."));
+        }
+    }
+
     [Fact]
     public async Task BatchReportsExpectedToolFailuresAndCorrelatesUnexpectedMetadataErrors()
     {
@@ -31,7 +43,28 @@ public sealed partial class BatchDashboardPresentationTests
             Assert.Equal(13, session.Snapshot().Count(row => row.Status == BatchEntryStatus.AuthRequired));
             Assert.Equal(7, session.Snapshot().Count(row => row.ErrorKey == "Error.Download.Unavailable"));
             Assert.Equal(4, session.Snapshot().Count(row => row.Status == BatchEntryStatus.Duplicate));
-            Assert.Equal("Batch.Error.Analysis", Assert.Single(malformed.Snapshot()).ErrorKey);
+            var incomplete = Assert.Single(malformed.Snapshot());
+            Assert.Equal(BatchEntryStatus.Failed, incomplete.Status);
+            Assert.Equal("Analysis.Incomplete", incomplete.ErrorKey);
+            Assert.NotNull(incomplete.FailureEvidence?.Correlation);
+
+            // Malformed tool output is a known analysis failure. Exercise an unexpected fault
+            // separately through the same local metadata, source-check and batch pipeline.
+            var fault = new UnexpectedMetadataFailure();
+            var runner = new YtDlpProcessRunner(new AsyncProcessRunner(services.Logger), services.Tools, services.Logger,
+                services.Authentication) { Invocations = fault };
+            var source = new SourceCheckService(new YtDlpMetadataService(runner, services.Settings, services.Logger), services.Logger);
+            using (var batch = new BatchImportService(new BatchSessionStore(Path.Combine(root, "fault")),
+                source.CheckLocalAsync, services.Queue, services.Settings, services.Logger))
+            {
+                var unexpected = await batch.ImportTextAsync("https://example.test/source/unexpected", workers: 1);
+                await batch.StartAsync(unexpected);
+                var failed = Assert.Single(unexpected.Snapshot());
+                Assert.Equal(BatchEntryStatus.Failed, failed.Status);
+                Assert.Equal("Batch.Error.Analysis", failed.ErrorKey);
+                Assert.NotNull(fault.RowOperation);
+                Assert.Equal(fault.RowOperation, failed.FailureEvidence?.Correlation);
+            }
             await services.ShutdownAsync();
             var logDirectory = services.Paths.LogDirectory;
             services.Dispose();
@@ -51,8 +84,23 @@ public sealed partial class BatchDashboardPresentationTests
             Assert.Equal(20, errors.Length);
             Assert.All(errors, row => Assert.Contains(records, tool => tool.Module == DiagnosticModule.Tools &&
                 tool.Outcome == DiagnosticOutcome.Failed && tool.ParentOperationId == row.OperationId && tool.Reason == row.Reason));
-            Assert.Single(records, item => item is { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match,
+            var warning = Assert.Single(records, item => item is { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match,
+                Outcome: DiagnosticOutcome.Failed, LogLevel: DiagnosticLevel.Warn, ExceptionType: null } &&
+                item.OperationId == incomplete.FailureEvidence?.Correlation);
+            var error = Assert.Single(records, item => item is { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match,
                 Outcome: DiagnosticOutcome.Failed, LogLevel: DiagnosticLevel.Error, ExceptionType: not null });
+            Assert.Equal(DiagnosticError.InvalidOperation, error.ExceptionType);
+            Assert.Equal(fault.RowOperation, error.OperationId);
+            var incompleteSummary = Assert.Single(records, item => item is
+                { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match, Outcome: DiagnosticOutcome.Completed,
+                    Counts: { Total: 1, Errors: 1, ApplicationErrors: 0 } });
+            var faultSummary = Assert.Single(records, item => item is
+                { Module: DiagnosticModule.Batch, Stage: DiagnosticStage.Match, Outcome: DiagnosticOutcome.Completed,
+                    Counts: { Total: 1, Errors: 1, ApplicationErrors: 1 } });
+            Assert.NotNull(incompleteSummary.OperationId);
+            Assert.NotNull(faultSummary.OperationId);
+            Assert.Equal(incompleteSummary.OperationId, warning.ParentOperationId);
+            Assert.Equal(faultSummary.OperationId, error.ParentOperationId);
             Assert.DoesNotContain(records, item => item is { Module: DiagnosticModule.Application, Stage: DiagnosticStage.None,
                 Outcome: DiagnosticOutcome.Failed });
         }

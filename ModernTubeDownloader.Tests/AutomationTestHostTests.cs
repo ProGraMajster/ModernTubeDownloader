@@ -28,7 +28,12 @@ public sealed class AutomationTestHostTests
         host.Show(form, 690, 690);
         host.ProcessPendingWork();
         var root = Assert.Single(form.Controls.OfType<Panel>());
+        Find<TextBox>(root, "AdvancedOptionSearch").Text = "--format-sort";
+        Find<Button>(root, "AdvancedOptionFind").PerformClick();
+        host.ProcessPendingWork();
         var sort = Find<TextBox>(root, "MediaOptions.Sort");
+        Assert.True(sort.Enabled);
+        Assert.Equal("res; reset; +res", sort.Text);
         var apply = Find<Button>(root, "AdvancedOptionsApply");
         sort.Text = "unknown-field";
         apply.PerformClick();
