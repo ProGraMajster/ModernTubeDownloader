@@ -97,6 +97,41 @@ const syntheticFixtures = new Map([
   ['browser-extension/tests/extension.test.cjs:credential-url', ['https://user:secret@']],
   ['ModernTubeDownloader.Tests/WebRemoteIntegrationTests.cs:private-lan-url', ['http://192.168.1.50']]
 ]);
+// Reviewed negative cases in test sources. The values identify the line and
+// the complete UTF-8 file (LF line endings). A changed source needs new review.
+// Includes rejected URL credentials, two dummy LAN endpoints and an incomplete
+// PEM header with no key bytes. Real profile paths in reports stay reportable.
+const reviewedTestSources = new Map([
+  ['ModernTubeDownloader.Core.Tests/MediaSourceAddressTests.cs:credential-url', new Set([
+    '11:0d68d4e60a07ed310fb15b95ed91ff3fffd3a685e7c8d2a7faad8e31cee69c95',
+  ])],
+  ['ModernTubeDownloader.Tests/ClientCertificateSelectionTests.cs:private-key', new Set([
+    '88:10beb9878492714a2826c3a2278803827c786451d6589fe7c13c6680a63cb0b6',
+  ])],
+  ['ModernTubeDownloader.Tests/Stage3DExpertTests.cs:credential-url', new Set([
+    '22:029298c9798466cfa87bfb8cfd7dca3b500d5eb40875077cb2e6a65aa226fdfd',
+    '25:a804cb0f0da0a9e44a1183acf92f325899c32cd23d1e2afc73d92c2e76eecaaa',
+    '23:dc5d29b03db84c9a98b3191ac1103610d0222ee38eba6e77e23f5da83adcbed9',
+  ])],
+  ['ModernTubeDownloader.Tests/Stage3UControlsTests.cs:private-lan-url', new Set([
+    '89:5ea33c440f63a105e1b0c85c55efa8f43ae2b4611b74d9c4bdb1a40d83037911',
+    '89:7a39b7be0ed7c59d0bfb5377f658c3111119ef4bba73be18b4ed928993e435fb',
+    '89:ef20c37df66777cf8af44b9d971bca07cbc2f26075bf1d2bcf4a424464a468d0',
+  ])],
+  ['ModernTubeDownloader.Tests/Stage3UEntryTests.cs:credential-url', new Set([
+    '65:3587e6a7091a84916b4b08210bfc0970b77b87c730ff908e57f86cc06d4c846b',
+    '38:5bb015ab5762f18f6e87d3bc194fcdcc8f1eb8aaf3b12713d9b90511b8471d43',
+    '38:753ee80ab65e1bfa4e7b9c9c41a7df1bcf858ae3ecb78d56b65be0fd7add48f0',
+  ])],
+  ['ModernTubeDownloader.Tests/Stage3VPolicyTests.cs:credential-url', new Set([
+    '80:512b4658d9148513fdb38b25823de6ace3a1e0afed96b9d6842ba1e9856cd2f9',
+  ])],
+  ['ModernTubeDownloader.Tests/WorkflowIntegrationTests.Network.cs:credential-url', new Set([
+    '22:421ec4441223d95d37b57ab1877695fda855c35778b0eb99c271a6a597faf6e5',
+    '22:4bbaf364dc5d7c3c471461955f6c53d5980537cd5bd5fc095b96c22d2394fd3d',
+    '22:ca759931ddb812fd1b59ee9431de6389da020b14df0bdde0d501b640384be83c',
+  ])],
+]);
 let reviewedFixtureCount = 0;
 let textCount = 0, binaryCount = 0;
 function inspect(scope, name, buffer) {
@@ -121,7 +156,16 @@ function inspect(scope, name, buffer) {
       const auditedScannerFixture = name === 'scripts/Test-PublicRepository.cjs' &&
         [...syntheticFixtures.entries()].some(([key, values]) => key.endsWith(`:${rule}`) && values.includes(normalized));
       if (syntheticFixtures.get(`${name}:${rule}`)?.includes(normalized) || auditedScannerFixture) { reviewedFixtureCount++; continue; }
-      findings.push({ scope, path: name, line: content.slice(0, match.index).split('\n').length, rule });
+      const line = content.slice(0, match.index).split('\n').length;
+      const sources = reviewedTestSources.get(`${name}:${rule}`);
+      if (sources) {
+        const digest = createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex');
+        if (sources.has(`${line}:${digest}`)) {
+          reviewedFixtureCount++;
+          continue;
+        }
+      }
+      findings.push({ scope, path: name, line, rule });
     }
   }
 }
