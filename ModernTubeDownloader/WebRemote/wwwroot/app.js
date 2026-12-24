@@ -9,6 +9,8 @@ const requiredReads = ["status.read","queue.page","live.page"];
 const versionHeader = "X-MTD-API-Versions";
 const rowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const renderedReads = new Map();
+const uncertainAdds = new Map();
+let offersAdmission = false, admissionSeen = false;
 let readVersion = null, versionAdvertised = false, negotiated = false, needsPair = false;
 let retryAfter = 0, retryDelay = 0;
 const thumbnails = new Map();
@@ -55,6 +57,7 @@ function renderMessage(){
 }
 function message(key){messageKey=key;renderMessage()}
 function resetReads(){
+  offersAdmission=false;
   sessionRevision++;
   negotiated=false;
   renderedReads.clear();
@@ -92,9 +95,10 @@ function validateRead(key,value,path){
     !Number.isSafeInteger(value.total)||value.total<0||!Array.isArray(value.items)||value.items.length>value.pageSize||
     value.items.some(item=>typeof item?.id!=="string"||!rowId.test(item.id)))throw new Error("failed");
 }
-async function api(path, method="GET", body, readKey){
+async function api(path, method="GET", body, readKey, requestId){
   const session=sessionRevision,locale=language;
   const headers = {"X-MTD-Request":"1","X-MTD-Language":language,...(body?{"Content-Type":"application/json"}:{})};
+  if(requestId)headers["Idempotency-Key"]=requestId;
   const previous=readKey&&renderedReads.get(readKey);
   if(previous&&previous.path===path&&previous.language===locale)headers["If-None-Match"]=previous.etag;
   const response = await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"same-origin",redirect:"error"});
@@ -126,6 +130,8 @@ async function negotiateReads(){
      offer.limits?.defaultPageSize!==30||!Number.isInteger(offer.limits.maxPageSize)||offer.limits.maxPageSize<30||
      !Number.isInteger(offer.limits.maxQueryLength)||offer.limits.maxQueryLength<120)
     throw new Error("failed");
+  offersAdmission=offer.capabilities.includes("queue.add");
+  if(offersAdmission)admissionSeen=true;
   negotiated=true;
 }
 function renderConnection(){
@@ -150,7 +156,10 @@ function showLogin(discardEdits=false,waitForPair=true){
     pendingPresetId=$("namedPreset").value;
     $("namedPreset").replaceChildren($("presetNone"));presetSignature=null;
   }
-  if(discardEdits){priorityDrafts.clear();pendingPresetId=null}
+  if(discardEdits){
+    priorityDrafts.clear();pendingPresetId=null;uncertainAdds.clear();
+    $("url").value="";
+  }
 }
 function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true)}
 function renderReadiness(snapshot){
@@ -379,17 +388,49 @@ try{sessionStorage.removeItem("mtdRemoteToken")}catch{}
 $("pauseButton").addEventListener("click",()=>action(paused?"/api/queue/resume":"/api/queue/pause"));
 $("rangeMode").addEventListener("change",updateRangeMode);
 for(const bound of ["from","to"])for(const unit of ["Hours","Minutes","Seconds"])$(`${bound}${unit}`).addEventListener("input",updateRangePreview);
+function admissionId(now, bytes){
+  for(let i=5;i>=0;i--){bytes[i]=now%256;now=Math.floor(now/256)}
+  bytes[6]=(bytes[6]&15)|112;
+  bytes[8]=(bytes[8]&63)|128;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
+async function submitAdmission(body){
+  if(readVersion===null||needsPair||navigator.onLine===false)throw new Error("connectionFailed");
+  if(readVersion===1&&!negotiated)await negotiateReads();
+  if(!offersAdmission){
+    if(admissionSeen)throw new Error("failed");
+    return api("/api/queue/add","POST",body);
+  }
+  // Only an explicit resubmission can repeat an uncertain command. Keep its
+  // original key across reconnects in this tab, never in browser storage.
+  const signature=JSON.stringify(body);
+  let id=uncertainAdds.get(signature);
+  if(!id){
+    if(uncertainAdds.size>=16)throw new Error("failed");
+    id=admissionId(Date.now(),crypto.getRandomValues(new Uint8Array(16)));
+    uncertainAdds.set(signature,id);
+  }
+  const response=await api("/api/v1/queue/add","POST",body,null,id);
+  if(response?.apiVersion!==1||response.requestId!==id||
+      !Number.isSafeInteger(response.added)||response.added<0||
+      !Number.isSafeInteger(response.duplicatesSkipped)||response.duplicatesSkipped<0)throw new Error("failed");
+  uncertainAdds.delete(signature);
+  return response;
+}
 $("addForm").addEventListener("submit",async event=>{
-  event.preventDefault();const submit=$("addButton");submit.disabled=true;
+  event.preventDefault();const submit=$("addButton");if(submit.disabled)return;submit.disabled=true;
   try{
     const rangeMode=$("rangeMode").value;
     const range=MTDTimeInput.range(rangeMode,timeParts("from"),timeParts("to"));
     const presetId=$("namedPreset").value||null;
-    const result=await api("/api/queue/add","POST",{url:$("url").value,presetId,
+    const url=$("url").value;
+    const result=await submitAdmission({url,presetId,
       quality:$("quality").value||(presetId?null:"best"),container:$("container").value||(presetId?null:"Auto"),rangeMode,...range,
       useSubtitleDefaults:$("useSubtitleDefaults").checked||(presetId?null:false),
       useSponsorBlockDefaults:$("useSponsorBlockDefaults").checked||(presetId?null:false)});
-    $("url").value="";await refresh();message(result?.warning||"added");
+    if($("url").value===url)$("url").value="";
+    await refresh();message(result?.warning||"added");
   }catch(error){message(error.message)}finally{submit.disabled=false}
 });
 // One polling cadence serves both the unpaired screen and dashboard.

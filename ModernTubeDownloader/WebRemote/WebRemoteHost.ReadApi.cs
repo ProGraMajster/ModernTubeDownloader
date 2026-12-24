@@ -22,7 +22,7 @@ public sealed partial class WebRemoteHost
 
     private sealed record ReadLimits(int DefaultPageSize, int MaxPageSize, int MaxQueryLength, int MaxTitleLength);
     private sealed record ReadCapabilities(int ApiVersion, string[] Capabilities, ReadLimits Limits);
-    private static readonly ReadCapabilities Capabilities = new(ReadApiVersion, ["status.read", "queue.page", "live.page"],
+    private static readonly ReadCapabilities Capabilities = new(ReadApiVersion, ["status.read", "queue.page", "live.page", "queue.add"],
         new(DefaultPageSize, DefaultPageSize, MaxQueryLength, MaxTitleLength));
 
     // Legacy clients retain their original JSON shapes. Explicit projections keep the

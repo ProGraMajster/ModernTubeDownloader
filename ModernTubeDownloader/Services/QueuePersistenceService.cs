@@ -20,15 +20,27 @@ public interface IQueuePersistence
 public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, IQueueStorageProbe? storageProbe = null) : IQueuePersistence
 {
     private const int StoreVersion = 1;
+    // Earlier readers must refuse a document whose receipts they cannot preserve.
+    // The existing array and v1 formats stay in use until a durable remote admission.
+    private const int AdmissionStoreVersion = 2;
     private static readonly JsonSerializerOptions ReadOptions = CreateReadOptions();
     private static readonly AtomicJsonFile.PathGateRegistry Gates = new();
     private readonly QueueMetadataStore metadata = new(paths.QueueFile);
     private bool? versioned;
+    private volatile QueueAdmissions admissions = QueueAdmissions.Empty;
+    internal QueueAdmissions Admissions => admissions;
     public bool LoadFailed { get; private set; }
     internal long SavedLength => new FileInfo(paths.QueueFile).Length;
     internal string LegacyBackup => paths.QueueFile + ".legacy";
 
-    private sealed record QueueDocument([property: JsonRequired] int StoreVersion, [property: JsonRequired] QueueRow[] Items);
+    private sealed record QueueDocument([property: JsonRequired] int StoreVersion, [property: JsonRequired] QueueRow[] Items)
+    {
+        public QueueAdmissions? Admissions
+        {
+            get;
+            init => field = value ?? throw new JsonException("Missing queue admission ledger.");
+        }
+    }
     private sealed record QueueRow([property: JsonRequired] DownloadQueueItem? Item, QueueMetadataReference? Metadata = null);
 
     public Task<string> ReadRawMetadataAsync(DownloadQueueItem item, CancellationToken token = default) =>
@@ -106,7 +118,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
             }
             return result;
         }
-        catch (FileNotFoundException) { versioned = false; return []; }
+        catch (FileNotFoundException) when (admissions == QueueAdmissions.Empty) { versioned = false; return []; }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             LoadFailed = true;
@@ -124,12 +136,18 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     {
         versioned = await IsVersionedAsync(stream, token).ConfigureAwait(false);
         if (versioned == false)
+        {
+            if (admissions != QueueAdmissions.Empty) throw new JsonException("Missing queue admission ledger.");
             return await JsonSerializer.DeserializeAsync<List<DownloadQueueItem?>>(stream, ReadOptions, token).ConfigureAwait(false)
                 ?? throw new JsonException("The saved queue is null.");
+        }
 
         var document = await JsonSerializer.DeserializeAsync<QueueDocument>(stream, ReadOptions, token).ConfigureAwait(false);
-        if (document is not { StoreVersion: StoreVersion, Items: not null })
+        if (document is not { Items: not null } ||
+            document.StoreVersion != (document.Admissions is null ? StoreVersion : AdmissionStoreVersion) ||
+            (document.Admissions is null && admissions != QueueAdmissions.Empty))
             throw new JsonException("The queue store version is unsupported.");
+        document.Admissions?.Validate();
         var rows = new DownloadQueueItem?[document.Items.Length];
         for (var index = 0; index < rows.Length; index++)
         {
@@ -143,6 +161,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
             }
             rows[index] = item;
         }
+        admissions = document.Admissions ?? QueueAdmissions.Empty;
         return rows;
     }
 
@@ -223,10 +242,18 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
         return item;
     }
 
-    public async Task SaveAsync(IReadOnlyList<DownloadQueueItem> items, CancellationToken cancellationToken = default)
+    public Task SaveAsync(IReadOnlyList<DownloadQueueItem> items, CancellationToken cancellationToken = default) =>
+        SaveCoreAsync(items, null, null, cancellationToken);
+
+    internal Task SaveAdmissionAsync(IReadOnlyList<DownloadQueueItem> items, QueueAdmissions proposal,
+        Action beforeCommit, CancellationToken token) => SaveCoreAsync(items, proposal, beforeCommit, token);
+
+    private async Task SaveCoreAsync(IReadOnlyList<DownloadQueueItem> items, QueueAdmissions? proposal,
+        Action? beforeCommit, CancellationToken cancellationToken)
     {
         using var operation = await Gates.AcquireAsync(paths.QueueFile, cancellationToken).ConfigureAwait(false);
         if (LoadFailed) throw new IOException("Queue could not be loaded; preserve the original file and restart after recovery.");
+        var next = proposal ?? admissions;
         if (versioned is null)
         {
             try
@@ -241,7 +268,8 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
         var payloads = items.Select(GetFilePayload).ToArray();
         // A verified backup may remain after a cut before commitment. Finish that
         // format transition even if the remaining rows no longer need blobs.
-        if (versioned == false && payloads.All(content => content is null) && !Path.Exists(LegacyBackup))
+        if (versioned == false && next == QueueAdmissions.Empty &&
+            payloads.All(content => content is null) && !Path.Exists(LegacyBackup))
         {
             await AtomicJsonFile.WriteAsync(paths.QueueFile, items, cancellationToken).ConfigureAwait(false);
             return;
@@ -261,12 +289,15 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
                 rows[index] = new(items[index].WithoutMetadata(), await metadata.PersistAsync(payload, cancellationToken).ConfigureAwait(false));
         }
 
-        var document = new QueueDocument(StoreVersion, rows);
+        var document = next == QueueAdmissions.Empty
+            ? new QueueDocument(StoreVersion, rows)
+            : new QueueDocument(AdmissionStoreVersion, rows) { Admissions = next };
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.MetadataReady);
         await WriteDocumentAsync(paths.QueueFile, ".queue-tmp", overwrite: true,
             (stream, token) => JsonSerializer.SerializeAsync(stream, document, JsonDefaults.Options, token),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, beforeCommit).ConfigureAwait(false);
         versioned = true;
+        admissions = next;
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.MetadataCommitted);
         metadata.Sweep(rows.Select(row => row.Metadata), DateTime.UtcNow);
     }
@@ -320,7 +351,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     }
 
     private static async Task WriteDocumentAsync(string destination, string extension, bool overwrite,
-        Func<FileStream, CancellationToken, Task> write, CancellationToken token)
+        Func<FileStream, CancellationToken, Task> write, CancellationToken token, Action? beforeCommit = null)
     {
         var temporary = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!,
             QueueMetadataStore.TemporaryPrefix + Guid.NewGuid().ToString("N") + extension);
@@ -335,6 +366,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
                 stream.Flush(flushToDisk: true);
                 StoreWriteTrace.Observer?.Invoke(extension, stream.Length);
             }
+            beforeCommit?.Invoke();
             File.Move(temporary, destination, overwrite);
             owned = false;
         }

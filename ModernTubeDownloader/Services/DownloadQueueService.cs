@@ -276,6 +276,29 @@ public sealed partial class DownloadQueueService
     public QueueBatchAddResult AddRangeSkippingDuplicates(IReadOnlyList<DownloadQueueItem> candidates)
     {
         ThrowIfLoadFailed();
+        var prepared = PrepareAdditions(candidates);
+        List<DownloadQueueItem> accepted;
+        lock (sync)
+        {
+            if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
+            accepted = SelectAdditions(prepared);
+            PublishAdditions(accepted);
+        }
+        var duplicates = candidates.Count - accepted.Count;
+        if (accepted.Count > 0)
+        {
+            logger.Info($"Added {accepted.Count} queue items in one batch; skipped {duplicates} duplicates.");
+            Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection, accepted[^1].Id));
+            _ = SaveSafelyAsync();
+        }
+        return new QueueBatchAddResult(accepted.Count, duplicates);
+    }
+
+    private sealed record PreparedAdditions(IReadOnlyList<DownloadQueueItem> Candidates,
+        System.Text.Json.JsonElement?[] Snapshots, string?[] Destinations);
+
+    private PreparedAdditions PrepareAdditions(IReadOnlyList<DownloadQueueItem> candidates)
+    {
         ArgumentNullException.ThrowIfNull(candidates);
         var legacy = settings?.Current.LegacyArguments;
         var snapshots = new System.Text.Json.JsonElement?[candidates.Count];
@@ -294,49 +317,48 @@ public sealed partial class DownloadQueueService
                 candidate.MediaIntent?.Workflow?.Archive is { Mode: not DownloadArchiveMode.Disabled }))
                 destinations[index] = DownloadOutputPolicy.NormalizeDirectory(candidate.OutputDirectory ?? settings.Current.FinalOutputDirectory);
         }
-        var added = 0;
-        var duplicates = 0;
-        Guid? lastAdded = null;
-        lock (sync)
+        return new(candidates, snapshots, destinations);
+    }
+
+    // Both synchronous adds and durable submissions use this eligibility policy
+    // under sync. Selection alone cannot expose new work to the processor.
+    private List<DownloadQueueItem> SelectAdditions(PreparedAdditions prepared)
+    {
+        var accepted = new List<DownloadQueueItem>();
+        var existingIds = items.Select(item => item.Id).ToHashSet();
+        var activeKeys = items
+            .Where(item => item.Status is not (DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial))
+            .Select(item => (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
+                Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
+                item.LocalSponsor?.Revision, item.LocalSponsor?.Mode, item.LocalSponsor?.Categories,
+                Media: YtDlpJobOptions.MediaForEditing(item)))
+            .ToHashSet();
+        for (var index = 0; index < prepared.Candidates.Count; index++)
         {
-            if (publishingBatch) throw new InvalidOperationException("Queue.Batch.Changed");
-            var existingIds = items.Select(item => item.Id).ToHashSet();
-            var activeKeys = items
-                .Where(item => item.Status is not (DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled or DownloadStatus.Partial))
-                .Select(item => (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
-                    Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
-                    item.LocalSponsor?.Revision, item.LocalSponsor?.Mode, item.LocalSponsor?.Categories,
-                    Media: YtDlpJobOptions.MediaForEditing(item)))
-                .ToHashSet();
-            for (var index = 0; index < candidates.Count; index++)
-            {
-                var item = candidates[index];
-                // A persisted Batch entry reuses its own queue identity. Its terminal
-                // job also counts here, so a crash between admission and link journal
-                // cannot submit the same operation twice after restart.
-                if (!existingIds.Add(item.Id)) { duplicates++; continue; }
-                var key = (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
-                    Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
-                    item.LocalSponsor?.Revision, item.LocalSponsor?.Mode, item.LocalSponsor?.Categories,
-                    Media: YtDlpJobOptions.MediaForEditing(item));
-                if (!activeKeys.Add(key)) { duplicates++; continue; }
-                if (legacy is not null) item.YtDlpOptionSnapshot = snapshots[index];
-                if (destinations[index] is { } destination) item.OutputDirectory = destination;
-                items.Add(item);
-                hasCustomPriority |= item.Priority != DownloadPriority.Normal;
-                hasOrderedGroups |= item.SelectionSequence.HasValue;
-                revision++;
-                added++;
-                lastAdded = item.Id;
-            }
+            var item = prepared.Candidates[index];
+            // A Batch task keeps its identity after a restart, even if it is terminal.
+            if (!existingIds.Add(item.Id)) continue;
+            var key = (item.VideoId, Quality: (item.QualityPresetId ?? string.Empty).ToUpperInvariant(), item.PreferredVideoContainer,
+                Range: item.RequestedRange ?? MediaTimeRange.Full, Enhancements: EnhancementKey(item.SubtitleOptions, item.SponsorBlockOptions),
+                item.LocalSponsor?.Revision, item.LocalSponsor?.Mode, item.LocalSponsor?.Categories,
+                Media: YtDlpJobOptions.MediaForEditing(item));
+            if (!activeKeys.Add(key)) continue;
+            if (prepared.Snapshots[index] is { } snapshot) item.YtDlpOptionSnapshot = snapshot;
+            if (prepared.Destinations[index] is { } destination) item.OutputDirectory = destination;
+            accepted.Add(item);
         }
-        if (added > 0)
+        return accepted;
+    }
+
+    private void PublishAdditions(List<DownloadQueueItem> accepted)
+    {
+        foreach (var item in accepted)
         {
-            logger.Info($"Added {added} queue items in one batch; skipped {duplicates} duplicates.");
-            Changed?.Invoke(this, new QueueChangedEventArgs(QueueChangeKind.Collection, lastAdded));
-            _ = SaveSafelyAsync();
+            items.Add(item);
+            hasCustomPriority |= item.Priority != DownloadPriority.Normal;
+            hasOrderedGroups |= item.SelectionSequence.HasValue;
+            revision++;
         }
-        return new QueueBatchAddResult(added, duplicates);
     }
 
     internal long LocationRevision { get; private set; }

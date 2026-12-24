@@ -80,7 +80,7 @@ public sealed class WebRemoteApiContractTests
             Authorize(app, client);
             var negotiated = await client.GetFromJsonAsync<JsonElement>(Capabilities + "?require=live.page&require=queue.page");
             AssertFields(negotiated, "apiVersion", "capabilities", "limits");
-            Assert.Equal(new[] { "status.read", "queue.page", "live.page" },
+            Assert.Equal(new[] { "status.read", "queue.page", "live.page", "queue.add" },
                 negotiated.GetProperty("capabilities").EnumerateArray().Select(value => value.GetString()));
             var limits = negotiated.GetProperty("limits");
             Assert.Equal(30, limits.GetProperty("defaultPageSize").GetInt32());
@@ -112,7 +112,9 @@ public sealed class WebRemoteApiContractTests
                 Assert.True(result.Headers.ConnectionClose);
             }
             using var write = await client.PostAsJsonAsync("/api/v1/queue/add", new { url = "https://example.test/" });
-            Assert.Equal(HttpStatusCode.NotFound, write.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, write.StatusCode);
+            using var unknown = await client.PostAsJsonAsync("/api/v1/queue/execute", new { });
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
             Assert.Empty(app.Queue.Snapshot());
             Assert.Empty(app.Live.Snapshot());
         });

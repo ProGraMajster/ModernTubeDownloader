@@ -325,6 +325,7 @@ public sealed partial class WebRemoteHost : IDisposable
             return Results.File(data.ToArray(), "image/png");
         });
         app.MapPost("/api/queue/add", AddAsync).RequireRateLimiting("mutation");
+        app.MapPost(ReadApiPrefix + "/queue/add", AddVersionedAsync).RequireRateLimiting("mutation");
         app.MapGet("/api/queue/presets", ReadPresetsAsync);
         app.MapPost("/api/queue/{id:guid}/priority", SetPriorityAsync).RequireRateLimiting("mutation");
         app.MapPost("/api/queue/{id:guid}/cancel", (Guid id, HttpContext context) => ActionResult("cancel", id,
@@ -351,7 +352,7 @@ public sealed partial class WebRemoteHost : IDisposable
             services.Live.Resume(id), context)).RequireRateLimiting("mutation");
         app.MapPost("/api/live/analyze", async (LiveAnalyzeRequest request, CancellationToken token) =>
         {
-            if (!YtDlpMetadataService.TryValidateSourceUrl(request.Url ?? string.Empty, out var url, out _))
+            if (!TryRemoteSource(request.Url, out var url))
                 return Results.BadRequest(new { error = "invalid-url" });
             await addGate.WaitAsync(token).ConfigureAwait(false);
             try
@@ -462,10 +463,13 @@ public sealed partial class WebRemoteHost : IDisposable
         return success ? Results.Ok() : Results.Conflict();
     }
 
-    private async Task<IResult> AddAsync(AddRequest request, HttpContext context, CancellationToken cancellationToken)
+    private Task<IResult> AddAsync(AddRequest request, CancellationToken cancellationToken) =>
+        PrepareAndAddAsync(request, null, cancellationToken);
+
+    private async Task<IResult> PrepareAndAddAsync(AddRequest request, AdmissionOperation? operation, CancellationToken cancellationToken)
     {
         if (request.Url is not { Length: > 0 and <= 2048 } ||
-            !YtDlpMetadataService.TryValidateSourceUrl(request.Url, out var url, out _) ||
+            !TryRemoteSource(request.Url, out var url) ||
             new Uri(url).Scheme != Uri.UriSchemeHttps ||
             !IsAllowedMediaHost(new Uri(url).Host) ||
             !TryRange(request, out var range))
@@ -483,7 +487,7 @@ public sealed partial class WebRemoteHost : IDisposable
         if (!await addGate.WaitAsync(0, cancellationToken)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         try
         {
-            QueueBatchAddResult result;
+            IReadOnlyList<DownloadQueueItem> candidates;
             var preset = QualityPreset.Find(request.Quality);
             var container = explicitContainer ?? services.Settings.Current.PreferredVideoContainer;
             var subtitles = request.UseSubtitleDefaults == true
@@ -523,9 +527,8 @@ public sealed partial class WebRemoteHost : IDisposable
             {
                 var playlist = await services.Metadata.AnalyzePlaylistAsync(url, timeout.Token);
                 var selection = new PlaylistSelection(playlist);
-                var candidates = DownloadPreparation.PreparePlaylist(selection, preset, container, range,
+                candidates = DownloadPreparation.PreparePlaylist(selection, preset, container, range,
                     subtitles, sponsorBlock, resolved, RemoteSubtitleLevel(request.UseSubtitleDefaults, resolved));
-                result = services.Queue.AddRangeSkippingDuplicates(candidates);
             }
             else
             {
@@ -536,18 +539,22 @@ public sealed partial class WebRemoteHost : IDisposable
                     return Results.BadRequest(new { error = "invalid-range" });
                 var item = DownloadPreparation.PrepareVideo(metadata, preset, container, range,
                     subtitles, sponsorBlock, resolved, RemoteSubtitleLevel(request.UseSubtitleDefaults, resolved));
-                result = services.Queue.AddRangeSkippingDuplicates([item]);
+                candidates = [item];
             }
+            var warn = DownloadOptionCompatibilityValidator.WarningKey(sponsorBlock) is not null;
+            if (operation is not null)
+                return await PublishAdmissionAsync(operation, candidates, warn, timeout.Token);
+            var result = services.Queue.AddRangeSkippingDuplicates(candidates);
             services.Logger.Event(new(DiagnosticModule.WebRemote, DiagnosticStage.Import, DiagnosticOutcome.Completed,
                 Counts: new(Items: result.Added, Duplicates: result.DuplicatesSkipped)));
             return Results.Json(new { result.Added, result.DuplicatesSkipped,
-                warning = DownloadOptionCompatibilityValidator.WarningKey(sponsorBlock) is not null
-                    ? "sponsorblock-remove-experimental" : null });
+                warning = warn ? "sponsorblock-remove-experimental" : null });
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             services.Logger.Error("Web remote add failed.", ex);
@@ -587,6 +594,9 @@ public sealed partial class WebRemoteHost : IDisposable
         range = new MediaTimeRange(MediaRangeMode.Custom, start, end);
         return range.Validate(null) is null;
     }
+
+    private static bool TryRemoteSource(string? value, out string url) =>
+        YtDlpMetadataService.TryValidateSourceUrl(value, out url, out _) && new Uri(url).UserInfo.Length == 0;
 
     private static bool IsAllowedMediaHost(string host) =>
         host.Equals("youtu.be", StringComparison.OrdinalIgnoreCase) ||

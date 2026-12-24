@@ -1,6 +1,6 @@
-# Web Remote HTTP read contract v1
+# Web Remote HTTP contract v1
 
-This is the read portion of [#120](https://github.com/ProGraMajster/ModernTubeDownloader/issues/120).
+This covers authenticated reads and durable queue admission from [#120](https://github.com/ProGraMajster/ModernTubeDownloader/issues/120).
 The desktop process owns queue, LIVE, settings and scheduling. The adapter projects the current
 desktop services and keeps no separate jobs, page cache or session history. See the
 [operator guide](../../../WEB_REMOTE.md) for private binding, TLS and pairing.
@@ -37,7 +37,7 @@ desktop services and keeps no separate jobs, page cache or session history. See 
 
 ## HTTP surface
 
-All v1 endpoints use GET without a request body. They inherit the host's exact Host and
+The read endpoints use GET without a request body. All v1 routes inherit the host's exact Host and
 Origin checks, private interface selection, authentication, rate limiting and
 `Cache-Control: no-store`. The listener is off by default. Local settings control whether
 readiness is visible, independently of client capabilities.
@@ -48,6 +48,7 @@ readiness is visible, independently of client capabilities.
 | `/api/v1/status` | `status.read` | None | `Status` |
 | `/api/v1/queue/page` | `queue.page` | `page`, optional `pageSize`, `status`, `q` | `Page<QueueEntry>` |
 | `/api/v1/live/page` | `live.page` | Same names, LIVE status values | `Page<LiveEntry>` |
+| `POST /api/v1/queue/add` | `queue.add` | None, JSON body and `Idempotency-Key` header | `AdmissionResponse` |
 
 Every page query parameter occurs at most once. Use decimal digits for integers.
 `page` is required and zero-based. `pageSize` defaults to 30 and accepts 1–30.
@@ -75,7 +76,7 @@ new response fields and unknown enum strings. Use the machine values for control
 ```ts
 type Capabilities = {
   apiVersion: 1
-  capabilities: string[] // currently status.read, queue.page, live.page
+  capabilities: string[] // currently status.read, queue.page, live.page, queue.add
   limits: { defaultPageSize: 30, maxPageSize: 30, maxQueryLength: 120, maxTitleLength: 512 }
 }
 
@@ -145,11 +146,77 @@ type LiveEntry = {
   container: string
   error: string | null
 }
+
+type AddRequest = {
+  url: string
+  rangeMode: "full" | "custom"
+  from?: string | null
+  to?: string | null
+  quality?: "best" | "2160" | "1440" | "1080" | "720" | "480" | "360" | "audio" | null
+  container?: "Auto" | "Mp4" | "Mkv" | "WebM" | null
+  useSubtitleDefaults?: boolean | null
+  useSponsorBlockDefaults?: boolean | null
+  presetId?: string | null
+}
+
+type AdmissionResponse = {
+  apiVersion: 1
+  requestId: string
+  added: number
+  duplicatesSkipped: number
+  warning: "sponsorblock-remove-experimental" | null
+}
 ```
 
 The adapter exposes localized known failure messages and omits raw diagnostics. It has no
 fields for filesystem locations, metadata blobs, command lines, tool arguments, authentication
 material or updates. Text supplied by a media provider remains untrusted.
+
+## Durable queue admission
+
+1. Require the authenticated `queue.add` capability. Send a single UUIDv7 in standard
+   hyphenated representation as `Idempotency-Key` for one user-confirmed command.
+   Generate the ID when issuing the command. Its first 48 bits carry Unix milliseconds.
+   The command ID is a correlation value and grants no access. Each delivery, including a
+   replay, requires an active credential. Browser requests also require the same origin
+   and `X-MTD-Request: 1`. Re-pair after revocation or restart.
+2. Send `Content-Type: application/json` and the typed `AddRequest` body, at most
+   8192 bytes. Unknown and duplicate JSON properties are rejected. The existing remote
+   validation and desktop preparation rules apply, including the YouTube-family HTTPS
+   restriction, 2048-character URL limit, ranges, presets and media compatibility.
+   Both queue add routes and LIVE analysis reject URLs with embedded user information.
+   Supply quality and container unless inheriting them from a named preset. Use
+   `hh:mm:ss` or `d.hh:mm:ss` for a custom bound. A custom range needs at least one
+   bound. A full-range request uses empty or absent bounds.
+3. If delivery is uncertain, repeat the **same ID and typed fields**. JSON field order
+   is irrelevant. Null and omitted optional values are equivalent, while explicitly
+   overriding an inherited setting changes the request. The desktop records a SHA-256
+   fingerprint of the ordered typed fields, the operation ID, counts and warning flag.
+   The receipt contains no URL, credential, tool argument or preset data. A response
+   reports the original outcome, even if a desktop user later removed those jobs. A
+   replay never recreates completed or deleted jobs. A second payload under that ID
+   returns 409. An unrelated ID is a new intent subject to ordinary queue deduplication.
+4. The host rejects IDs more than five minutes ahead of its clock. IDs expire after
+   24 hours, measured from the ID timestamp. After 410 inspect the desktop outcome
+   before submitting a fresh intent. Never automatically mint a replacement ID. At
+   most 4096 unexpired receipts fit in the journal. Capacity exhaustion returns 429.
+   Pruning occurs only in a subsequent successful admission and records a retirement
+   boundary to prevent clock rollback from re-enabling a pruned ID.
+
+The queue rechecks authorization, candidate eligibility and duplicates under its
+checkpoint protocol. The initial validation and media analysis may run again for
+simultaneous deliveries. The queue checks the credential and cancellation again just
+before the atomic file replacement. A successful replacement persists the complete
+queue snapshot and its receipt together before workers can see new jobs. A lost
+acknowledgement never undoes this commit. This guarantee concerns queue admission
+within one retained desktop profile. It does not cover restoring an older profile
+snapshot or exactly-once execution of an external downloader.
+
+Existing arrays and store version 1 remain readable. The first durable admission writes
+store version 2, which requires the receipt journal. The ordinary array migration keeps
+its verified legacy backup. Older readers must reject version 2 to avoid overwriting
+receipts. A missing or malformed journal in version 2 blocks queue writes pending
+recovery. Retain the queue and its metadata directory together when backing up.
 
 ## Polling and errors
 
@@ -180,9 +247,13 @@ never saves them in localStorage.
 | 401 / 403 | Authentication required or access denied. |
 | 404 / 405 | Unknown route or unsupported method. Unsupported versions have no implicit fallback. |
 | 406 | A required capability is unavailable. |
+| 409 | Command ID used with different fields or requested preset unavailable. |
+| 410 | Expired command ID. The host does not rerun preparation. |
 | 413 | Declared request body larger than the 8192-byte host limit. Smaller read bodies are also invalid. |
-| 429 | Global per-IP budget exhausted. The host permits 120 requests per minute, including other routes. |
+| 415 | The add request requires a JSON content type. |
+| 429 | Global per-IP budget, mutation budget, concurrent analysis limit or admission capacity exhausted. The host permits 120 requests per minute per IP, including other routes, and 20 mutations per minute across clients. |
 | 500 | Unexpected host failure. Clients must tolerate an empty body on errors. |
+| 503 / 504 | Queue storage unavailable or preparation timed out. Preserve the command ID on any permitted retry. |
 
 ## Qualification boundary
 
@@ -199,7 +270,15 @@ permits at most 84 requests in its first simulated minute, including bootstrap, 
 capability and preset requests, with no thumbnails or user actions. It checks zero
 requests during a subsequent hidden minute. These bounds describe the fixture only.
 
-No v1 write endpoints are advertised. Existing mutations, presets and thumbnails retain
-their unversioned routes. Do not retry an uncertain legacy mutation automatically.
-Durable command deduplication, write revisions, transport comparisons and measured mobile
-latency, CPU and traffic remain separate acceptance work for #120.
+[WebRemoteAdmissionTests](../../../ModernTubeDownloader.Tests/WebRemoteAdmissionTests.cs)
+includes loopback HTTP replay, credential checks, malformed ledgers, cancelled and
+failed writes, restart after deletion, and process termination at the pre-commit
+and post-commit checkpoints.
+
+The embedded client uses v1 reads and negotiates queue.add. An explicit resubmission
+of an identical uncertain command in the same tab reuses the UUIDv7. Up to 16
+unconfirmed submissions are retained in memory until resolved or explicitly logged
+out. No background replay, offline queue or persistence across closing the tab.
+Hosts that never advertised this capability keep their legacy action.
+Other versioned commands, optimistic write revisions, transport comparisons and
+measured mobile latency, CPU and traffic remain separate acceptance work for #120.

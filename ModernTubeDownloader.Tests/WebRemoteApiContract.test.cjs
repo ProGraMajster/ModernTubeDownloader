@@ -66,7 +66,7 @@ async function browser(initial = {}) {
   const ctx = vm.createContext({
     document, navigator: { languages: ['en-GB'] }, location: { protocol: 'https:' },
     localStorage: { getItem() {}, setItem(key, value) { writes.push({ key, value }); } },
-    sessionStorage: { removeItem() {} }, URL, URLSearchParams, fetch,
+    sessionStorage: { removeItem() {} }, URL, URLSearchParams, fetch, crypto: require('node:crypto').webcrypto,
     Date: class extends Date { static now() { return state.time; } },
     MTDTimeInput: require(path.join(assets, 'time-input.js')),
     setInterval(callback, ms) { intervals.set(ms, callback); return ms; }
@@ -84,6 +84,51 @@ async function browser(initial = {}) {
     }
   };
 }
+
+test('UUIDv7 preserves all timestamp bytes and repeats an uncertain add only on explicit resubmission', async () => {
+  const keys=[];
+  const {run,element,poll,writes}=await browser({time:0x018FABCDEF12,capabilities:[...features,'queue.add'],
+    intercept:r=>{
+      if(r.route!=='/api/v1/queue/add')return;
+      const requestId=r.options.headers['Idempotency-Key'];
+      keys.push(requestId);
+      if(keys.length===1)return Promise.reject(new Error('lost'));
+      return json({apiVersion:1,requestId,added:1,duplicatesSkipped:0});
+    }});
+  assert.equal(run('admissionId(Date.now(),new Uint8Array(16).fill(255))'),'018fabcd-ef12-7fff-bfff-ffffffffffff');
+  const send=()=>element('addForm').listeners.submit({preventDefault(){}});
+  const url='https://example.test/clip';
+  element('url').value=url;
+  await send();
+  await poll();
+  assert.equal(keys.length,1);
+  assert.equal(element('url').value,url);
+  assert.match(keys[0],/^018fabcd-ef12-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  await send();
+  assert.equal(keys[0],keys[1]);
+  assert.equal(element('url').value,'');
+  element('url').value=url;
+  await send();
+  assert.notEqual(keys[1],keys[2]);
+  assert.equal(run('uncertainAdds.size'),0);
+  assert.equal(JSON.stringify(writes).includes(url),false);
+});
+
+test('an offline submit never queues a mutation and logout discards uncertain requests', async () => {
+  const {run,element,state,poll}=await browser({capabilities:[...features,'queue.add']});
+  const send=()=>element('addForm').listeners.submit({preventDefault(){}});
+  element('url').value='https://example.test/clip';
+  run('navigator.onLine=false');
+  await send();
+  run('navigator.onLine=true');
+  await poll();
+  assert.equal(state.requests.filter(r=>r.options.method==='POST').length,0);
+  await send();
+  assert.equal(run('uncertainAdds.size'),1);
+  await element('logout').listeners.click();
+  assert.equal(run('uncertainAdds.size'),0);
+  assert.equal(element('url').value,'');
+});
 
 test('a headerless legacy host keeps its original paged contract, including explicit anonymous mode', async () => {
   for (const required of [true, false]) {

@@ -75,6 +75,8 @@ function createPage() {
   });
   vm.runInContext(fs.readFileSync(path.join(assetDirectory, 'i18n.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(assetDirectory, 'app.js'), 'utf8'), context);
+  // This form-only fixture suppresses polling. Establish a legacy host before submitting.
+  vm.runInContext('selectReadApi([], { authenticationRequired: true })', context);
   const changeMode = mode => { element('rangeMode').value = mode; element('rangeMode').listeners.change(); };
   const submit = () => element('addForm').listeners.submit({ preventDefault() {} });
   return { element, requests, context, changeMode, submit };

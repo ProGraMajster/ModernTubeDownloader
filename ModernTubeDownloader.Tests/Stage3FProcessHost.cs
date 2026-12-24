@@ -20,6 +20,8 @@ internal static class Stage3FProcessHost
 
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["--remote-admission-cut", var fixture, var stage, var requestId, var channel])
+            return await WebRemoteAdmissionTests.CutAsync(fixture, stage, requestId, channel);
         if (args is ["--stage3p-cut", var skipHome, var skipPoint])
             return await Stage3PFileTests.ChildAsync(skipHome, skipPoint);
         if (args is ["--stage3m-cache-child", var expertProfile, var cacheMode])
@@ -186,7 +188,7 @@ internal static class Stage3FProcessHost
         finally { DownloadRecoveryCheckpoint.Observer = null; }
     }
 
-    private static async Task AcknowledgeCutAsync(NamedPipeClientStream pipe, DownloadRecoveryPoint expected, CancellationToken token,
+    internal static async Task AcknowledgeCutAsync(NamedPipeClientStream pipe, DownloadRecoveryPoint expected, CancellationToken token,
         Action<DownloadRecoveryPoint>? observe = null)
     {
         await pipe.ConnectAsync(token);
