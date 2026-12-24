@@ -70,7 +70,21 @@ public sealed partial class WorkflowIntegrationTests
                             await Task.Delay(25, timeout.Token);
                 }
                 var completedPlan = await services.Organizer.BuildPlanAsync(lists, settings.Current.FinalOutputDirectory, true);
-                Assert.Equal(OrganizerMatchStatus.Found, Assert.Single(completedPlan.Matches).Status);
+                var match = Assert.Single(completedPlan.Matches);
+                Assert.Equal("Organizer.Reason.Verified", match.ReasonKey);
+                Assert.Equal(OrganizerMatchStatus.Found, match.Status);
+                var sidecar = Assert.Single(match.Files, file => file.Source.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain("example.test", await File.ReadAllTextAsync(sidecar.Source));
+                Assert.Contains(services.History.Snapshot(), row => row.Artifacts?.Any(artifact =>
+                    artifact.Path == sidecar.Source && artifact.Sha256 == sidecar.Sha256.ToLowerInvariant() && artifact.Bytes == sidecar.Length) == true);
+                var originalSidecar = await File.ReadAllBytesAsync(sidecar.Source);
+                var modified = originalSidecar.ToArray();
+                modified[^1] ^= 1;
+                await File.WriteAllBytesAsync(sidecar.Source, modified);
+                var stale = Assert.Single((await services.Organizer.BuildPlanAsync(lists, settings.Current.FinalOutputDirectory, true)).Matches);
+                Assert.Equal(OrganizerMatchStatus.Attention, stale.Status);
+                Assert.Equal("Organizer.Error.Changed", stale.ReasonKey);
+                await File.WriteAllBytesAsync(sidecar.Source, originalSidecar);
                 Assert.False(Directory.Exists(destination)); // Dry run never moves files.
                 outputPaths = services.Queue.Snapshot().Select(value => value.FinalFile!).ToArray();
                 Assert.All(outputPaths, path => Assert.True(File.Exists(path)));

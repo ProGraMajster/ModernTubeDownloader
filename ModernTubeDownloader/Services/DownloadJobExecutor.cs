@@ -94,7 +94,8 @@ public sealed class DownloadJobExecutor(
             saved.TryGetProperty("schemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number &&
             schema.TryGetInt32(out var version) && (version is >= 4 and <= YtDlpJobOptions.CurrentSchema ||
                 version is 2 or 3 && MediaPackaging.Applies(YtDlpJobOptions.MediaForEditing(item)));
-        if ((directOriginal || mediaJournal || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin) &&
+        var listDestination = !string.IsNullOrEmpty(item.OutputDirectory);
+        if ((directOriginal || mediaJournal || listDestination || item.PlaylistPublicationId.HasValue || item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin) &&
             await publisher.ResumeAsync(item, cancellationToken, mediaJournal &&
                 saved.TryGetProperty("media", out var mediaSnapshot) && mediaSnapshot.ValueKind == JsonValueKind.Object &&
                 mediaSnapshot.TryGetProperty("keepVideo", out var originalChoice) && originalChoice.ValueKind == JsonValueKind.True)
@@ -647,7 +648,11 @@ public sealed class DownloadJobExecutor(
                 await VerifyTypedMediaAsync(preparedFile, media, cancellationToken).ConfigureAwait(false);
             var verifyPackage = MediaPackaging.Applies(media);
             if (approval is not null) await RecheckAsync().ConfigureAwait(false);
-            var usesJournal = approval is not null || directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
+            // Public JSON omits arbitrary source URLs. Bind the sidecar to the list job by
+            // publishing it with the media and retaining both digests for the Organizer.
+            var writeSidecar = item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar;
+            var listSidecar = listDestination && writeSidecar && !string.IsNullOrWhiteSpace(rawMetadata);
+            var usesJournal = listSidecar || approval is not null || directOriginal || (verifyPackage && mediaJournal) || item.PlaylistPublicationId.HasValue ||
                 item.SelectionSequence.HasValue || item.VerifyForPlaylistJoin ||
                 verifiedSource is not null || typedOutput is not null || archiveReceipt is not null ||
                 media?.KeepVideo is not null || media?.Workflow?.Streams?.Multiple == true ||
@@ -656,6 +661,12 @@ public sealed class DownloadJobExecutor(
             string finalPath;
             if (usesJournal)
             {
+                if (listDestination) DownloadOutputPolicy.NormalizeDirectory(outputDirectory);
+                if (listSidecar && preflightMetadata is null)
+                {
+                    try { preflightMetadata = YtDlpMetadataReader.ReadVideo([rawMetadata], item.SourceUrl); }
+                    catch (InvalidDataException) { }
+                }
                 if (typedOutput?.PreserveMtime == true)
                     File.SetLastWriteTimeUtc(preparedFile, File.GetLastWriteTimeUtc(preparedAudio?.Original.Source ?? sourceForName));
                 // Keep the probed bytes stable through planning, hashing and publication.
@@ -685,7 +696,7 @@ public sealed class DownloadJobExecutor(
                 var commentResult = typedOutput?.Comments == true && item.PlaylistId is null && !partial
                     ? await comments.FetchAsync(item, cancellationToken, legacy).ConfigureAwait(false) : null;
                 var inputs = await DownloadOutputArtifacts.PrepareAsync(item, typedOutput ?? new(),
-                    item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar,
+                    writeSidecar,
                     preflightMetadata, attemptDirectory, preparedFile, keepSubtitleSidecars ? subtitleFiles : [],
                     cancellationToken, commentResult).ConfigureAwait(false);
                 if (facts is not null || preparedAudio is not null)
@@ -710,9 +721,6 @@ public sealed class DownloadJobExecutor(
                 var sidecarSuffixes = keepSubtitleSidecars
                     ? subtitleFiles.Select(file => Path.GetFileName(file)["subtitle.".Length..]).ToArray()
                     : [];
-                if (item.OutputDirectory is not null && (item.OutputOptions?.WriteSidecar ?? settings.Current.SaveMetadataJsonSidecar) &&
-                    !string.IsNullOrWhiteSpace(rawMetadata))
-                    sidecarSuffixes = [.. sidecarSuffixes, "json"];
                 if (item.OutputDirectory is not null) DownloadOutputPolicy.NormalizeDirectory(outputDirectory);
                 var conflict = item.OutputOptions is not null && (settings.Current.OverwriteExistingFiles ||
                     settings.Current.ConflictBehavior == Settings.FileConflictBehavior.Overwrite)

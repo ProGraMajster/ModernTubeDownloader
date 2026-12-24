@@ -41,9 +41,15 @@ public sealed partial class WorkflowIntegrationTests
             Assert.Equal(item.OutputDirectory, Path.GetDirectoryName(completed.FinalFile));
             Assert.Equal(extension, Path.GetExtension(completed.FinalFile));
             Assert.True(File.Exists(completed.FinalFile));
-            Assert.Contains("unknown_future_field", await File.ReadAllTextAsync(Path.ChangeExtension(completed.FinalFile!, ".json")));
+            using (var sidecar = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.ChangeExtension(completed.FinalFile!, ".json"))))
+            {
+                Assert.Equal("sample123", sidecar.RootElement.GetProperty("id").GetString());
+                Assert.False(sidecar.RootElement.TryGetProperty("unknown_future_field", out _));
+                Assert.False(sidecar.RootElement.TryGetProperty("formats", out _));
+            }
             Assert.Equal(completed.FinalFile, Assert.Single(services.History.Snapshot()).FinalPath);
-            Assert.True(File.Exists(Path.Combine(paths.MetadataDirectory, "sample123.json")));
+            using (var metadataCache = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(paths.MetadataDirectory, "sample123.json"))))
+                Assert.True(metadataCache.RootElement.GetProperty("unknown_future_field").GetProperty("preserved").GetBoolean());
             if (quality != "audio") Assert.True(File.Exists(Path.ChangeExtension(completed.FinalFile, ".en.srt")));
             await services.Batch.RefreshQueueAsync(batch);
             Assert.Equal(ModernTubeDownloader.Batch.BatchWorkflowPhase.Completed, batch.WorkflowPhase);
