@@ -197,7 +197,17 @@ public sealed class Stage3GPlaylistTests : IDisposable
         var description = await File.ReadAllTextAsync(Path.Combine(destination, plan.BaseName + " (2).description"));
         Assert.DoesNotContain("secret", description);
         Assert.DoesNotContain("private.txt", description);
-        using var cover = SKCodec.Create(Path.Combine(destination, plan.BaseName + " (2).png"));
+        // Verify that publication released the file before handing a copy to
+        // the native decoder. The decoder must never own the fixture path.
+        var imagePath = Path.Combine(destination, plan.BaseName + " (2).png");
+        byte[] imageBytes;
+        using (var file = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            imageBytes = new byte[checked((int)file.Length)];
+            file.ReadExactly(imageBytes);
+        }
+        using var data = SKData.CreateCopy(imageBytes);
+        using var cover = SKCodec.Create(data);
         Assert.Equal(SKEncodedImageFormat.Png, cover.EncodedFormat);
     }
 
