@@ -1,0 +1,50 @@
+# 1.5.0 release goal
+
+Scope from [milestone 3](https://github.com/ProGraMajster/ModernTubeDownloader/milestone/3), [epic #108](https://github.com/ProGraMajster/ModernTubeDownloader/issues/108), its 29 children, the [roadmap](IMPLEMENTATION-ROADMAP.md), [test strategy](TEST-STRATEGY.md) and the owner goal. All 35 milestone items are open. Dependencies below use the current GitHub graph. Evidence through entry `6596f8b` is historical. Each row tracks the whole issue, including its linked acceptance tests. Android qualification is independent of #129. MFN 2.0 migration is a later decision.
+
+| Source | Platform | Acceptance | Status | Depends on | Evidence | Remaining work / next step |
+| --- | --- | --- | --- | --- | --- | --- |
+| [#109](https://github.com/ProGraMajster/ModernTubeDownloader/issues/109) | Windows | Service boundaries, queue, LIVE, Batch, History, Organizer | partial | — | Stages 1, 2A, 3C | Check cross-shell lifetime and field regressions |
+| [#110](https://github.com/ProGraMajster/ModernTubeDownloader/issues/110) | Core | Parser, help, identity, drift and signed policy | partial | — | 3E, 3V, reviewed releases | Repeat executable comparison and verify trust inputs |
+| [#111](https://github.com/ProGraMajster/ModernTubeDownloader/issues/111) | Core/Windows | Resolver, precedence, snapshot, leases, redaction | partial | #109, #110 | 2B, 3D, 3U.1 | Check legacy migration and all admission paths |
+| [#112](https://github.com/ProGraMajster/ModernTubeDownloader/issues/112) | Windows | Basic, Advanced, Expert, presets, search, reset | partial | #111 | 3D, 3E, 3Q.2, 3V | Full catalog, 16 languages, native focus and DPI |
+| [#113](https://github.com/ProGraMajster/ModernTubeDownloader/issues/113) | Windows | Selection, mux, encoding, chapters, SponsorBlock | partial | #111 | 3F, 3I, 3N.1, 3Q.3 | Check remaining grammar and decoded samples |
+| [#114](https://github.com/ProGraMajster/ModernTubeDownloader/issues/114) | Windows | Search, list selection, archive, input, stop, join | partial | #111 | 3G, 3H, 3J.1, 3P | Repeat 53-item selection, restart and retry |
+| [#115](https://github.com/ProGraMajster/ModernTubeDownloader/issues/115) | Windows | Pacing, resume, HTTP, DASH, HLS, LIVE | partial | #111 | 3C, 3E, 3R–3R.2 | Check interruption and unqualified protocols |
+| [#116](https://github.com/ProGraMajster/ModernTubeDownloader/issues/116) | Windows | Templates, paths, sidecars, metadata, subtitles | partial | #111 | 3B, 3I, 3K, 3L, 3R | Recheck collisions, refresh and publication |
+| [#117](https://github.com/ProGraMajster/ModernTubeDownloader/issues/117) | Windows | Network, auth, extractors, signed runtime, JS | partial | #111 | 3C, 3O, 3T, 3U.1 | Repeat route matrix, audit 12 auth groups and EJS |
+| [#118](https://github.com/ProGraMajster/ModernTubeDownloader/issues/118) | Windows | Local utility, config, aliases, output, privacy | in progress | #111 | 3P, 3S, 3T, 3V | 3W title and paragraph direction, then repeat regressions |
+| [#119](https://github.com/ProGraMajster/ModernTubeDownloader/issues/119) | Windows | All groups, names, effects and restrictions | partial | #112, #113, #114, #115, #116, #117, #118 | 3V ledger 187 (46 partial), 32 baseline, 14 pending, 17 unavailable | Reconcile every route with real effects and policy |
+| [#120](https://github.com/ProGraMajster/ModernTubeDownloader/issues/120) | Remote | Version, paging, grants, retries, idempotency | in progress | #109 | [Read contract](REMOTE-API.md) | Verify bounded reads, then durable admission replay |
+| [#121](https://github.com/ProGraMajster/ModernTubeDownloader/issues/121) | Remote | Stable TLS origin, pairing, revocation, rotation | not started | #109 | WEB_REMOTE.md | Review host identity, trust, permissions and CSRF |
+| [#122](https://github.com/ProGraMajster/ModernTubeDownloader/issues/122) | PWA | Manifest, icons, static cache, install, offline | not started | #120, #121 | Embedded web UI | Implement lifecycle and test installed clients |
+| [#123](https://github.com/ProGraMajster/ModernTubeDownloader/issues/123) | PWA | Mobile views, paging, accessibility, notifications | not started | #120, #121 | #17 baseline | Measure polling and test phone layouts and grants |
+| [#82](https://github.com/ProGraMajster/ModernTubeDownloader/issues/82) | Windows | Persistent thumbnail budgets, privacy, ownership | partial | #109 | [Retention](THUMBNAIL-RETENTION.md), 3U.1 | Verify settings, disk maintenance UI and protected paths |
+| [#103](https://github.com/ProGraMajster/ModernTubeDownloader/issues/103) | Windows | Diagnostics, timing, retention, support bundle | partial | #109, #111 | 1.4.1 diagnostics | Add correlation and measure redaction and overhead |
+| [#126](https://github.com/ProGraMajster/ModernTubeDownloader/issues/126) | Windows | Disk inventory, dry run, leases, revalidation | not started | #82, #109 | #63 baseline | Map store owners and test stale plans |
+| [#127](https://github.com/ProGraMajster/ModernTubeDownloader/issues/127) | Windows | Portable manifest, quiescence, restore, rollback | not started | #109 | Architecture audit | Define verified snapshot and transaction recovery |
+| [#19](https://github.com/ProGraMajster/ModernTubeDownloader/issues/19) | Windows | Opt-in watch, bounded polling, approved scope | not started | #109, #111, #114 | 3H selection | Add durable discovery and notify-only default |
+| [#128](https://github.com/ProGraMajster/ModernTubeDownloader/issues/128) | Windows | Reconcile saved lists, missing media, retry | not started | #19, #114 | #66 baseline | Match History and approve selective admission |
+| [#129](https://github.com/ProGraMajster/ModernTubeDownloader/issues/129) | Windows/PWA | Migration, rollback, security, UI, performance, packages | not started | #19, #82, #103, #109, #110, #111, #112, #113, #114, #115, #116, #117, #118, #119, #120, #121, #122, #123, #126, #127, #128 | Test strategy | Run candidate gates after implementation, record decisions |
+| [#130](https://github.com/ProGraMajster/ModernTubeDownloader/issues/130) | Core | Portable targets, resolver, identity, recovery | partial | #109, #110 | 2A, 2B, Alpha C | Check contracts and reference closure across hosts |
+| [#124](https://github.com/ProGraMajster/ModernTubeDownloader/issues/124) | Android | Dual-mode ADR, standalone feasibility | partial | #109, #110 | 2C, Alpha B | Review Remote architecture after trust contract |
+| [#131](https://github.com/ProGraMajster/ModernTubeDownloader/issues/131) | Android | Packaged Python, yt-dlp, FFmpeg, JS, ABI | partial | #110 | 2C.2, Alpha B/C | Verify licenses, ARM64 and actual page sizes |
+| [#132](https://github.com/ProGraMajster/ModernTubeDownloader/issues/132) | Android | Worker, scheduler, storage, recovery | partial | #130, #131 | Alpha C | Alpha D background, History, presets and SAF |
+| [#133](https://github.com/ProGraMajster/ModernTubeDownloader/issues/133) | Android | Native Local UI, target choice, accessibility | partial | #132 | Alpha C | Complete Local flows and device UX |
+| [#125](https://github.com/ProGraMajster/ModernTubeDownloader/issues/125) | Android | Paired PC client and independent Local jobs | not started | #120, #121, #124 | Alpha E | Use trusted API with scoped identity and retries |
+| [#134](https://github.com/ProGraMajster/ModernTubeDownloader/issues/134) | Android | Signed APK/AAB, physical qualification | partial | #125, #133 | Alpha C emulator | Alpha F physical tests with separate authorization |
+| #8, #9, #23, #78, #79, #98 | Windows | Framework, startup, memory, updater, physical QA, Batch warnings | partial | #109 | 1.4.1 stabilization | Reproduce and qualify on isolated profiles, retain field gaps |
+| #11, #12, #13, #17, #63, #66 | Windows/Remote | Presets, relink, FFprobe, mobile controls, cleanup, missing media | partial | #109 | Closed baseline issues | Repeat affected regressions |
+| Goal §4.A | Windows | 3W and 12 sequences of 3U.1 with decoded A/V | in progress | #117, #118 | [3U.1 repeat](STAGE-3U1-QUALIFICATION.md) c897a87 | Finish Expert qualification and update ledger |
+| Goal §4.B | Windows | 12 credential and certificate groups, consent, redaction | in progress | #117 | Authentication architecture, 3X guards | Verify stdin and provider boundaries before activation |
+| Goal §6 | Windows/PWA/Android | Voluntary support link, explicit activation, failure and copy | partial | — | [Support](SUPPORT-DEVELOPMENT.md) | Verify embedded assets, physical and mobile gates |
+| Goal §7 | Windows | Reproduce and report confirmed MFN 1.12.1 defects | in progress | #8 | [MFN #864](https://github.com/ProGraMajster/ModernFormsNext/issues/864) | Test nested levels and cursor positions after correction |
+| Goal §8 | Windows/PWA | Release notes, manifests, hashes, isolated updater, Orionis scope | not started | #129 | Local packaging scripts | Verify distribution contract and prepare unsigned candidate |
+
+## Resume
+
+Use the existing `work/1.5.0` checkout. Keep the two pre-existing untracked documents, 3F.5 copies and previous labs. Local master and the release tag resolve to `adb46a5`. Remote master is `70dc229` with funding metadata. Check `git status --short --branch` before each checkpoint. Follow [risk register](RISK-REGISTER.md) stop criteria. No publication or MTD issue changes.
+
+3W evidence is under `%TEMP%/MTD-1.5.0-Stage3W-Q1`. Baseline 47 passed. Both binaries completed the source, redirected and private console probes. The 12 network lanes passed with 20 decoded jobs. Preserve the logs and profiles. Check the w06, w12, v06 and v12 TRX files and server stop markers before a rerun. Finish mixed-script and timeout coverage, Expert regressions and the ledger. [Local AI review](LOCAL-AI-REVIEW.md)
+
+The local Codex app-server initially returned a null goal. After setting the requested objective for this conversation via thread/goal/set, a new thread/goal/get and a read-only status check returned active. The counters were still zero at readback. Keep the durable tracker as the resumption point. No owner deferrals or release authorization recorded.

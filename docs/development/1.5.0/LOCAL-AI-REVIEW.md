@@ -1,0 +1,21 @@
+# Local AI review log
+
+All requests use the local Ollama loopback API at `127.0.0.1:11434/api/generate`. The inputs are scoped source excerpts and synthetic cases. The model has no tools or repository write access. Results require independent verification.
+
+| Stage | Model | Task | Result | Verification |
+| --- | --- | --- | --- | --- |
+| 3W entry | qwen3-coder:30b | Inspect the utility form's asynchronous lifecycle | Suggested overlapping runs, cancellation and config races | Existing active guard excludes overlap. Version selection can change during listing. Added cancellation, revision checks and disposal handling. |
+| 3W trial 1 | qwen3-coder:30b | Evaluate six title states | Completed, 4/6 correct. Incorrectly predicted an active title for null and cancelled attempts. | Compiled the C# predicate and executed all six cases. Only the two live, enabled attempts displayed activity. |
+| 3W trial 2 | qwen3-coder:30b | Predict display of mixed Hebrew, Arabic combining marks, a direction override and a terminal escape | Completed, 4/4 correct | Executed the actual VisibleText method on the same strings. Natural text survived and the controls appeared as literal Unicode escapes. |
+| 3W benchmark | qwen3-coder:30b | C# preview escaper and four tests | 6.47 s total, 5.17 s load, 284 generated tokens in 0.94 s | Rejected. Escaped CR, missed C1, no tests. |
+| 3W benchmark | qwen4:35b-a3b | Identical prompt | 29.10 s total, 18.84 s load, 480 tokens in 4.49 s | Correct control ranges but invalid StringInfo.EnumerateRunes API and truncated tests. Kept the reviewed UTF-16 implementation. |
+| 3W placement | qwen3-coder:30b | Implement UAX #9 L2 for shaped runs | Collapsed equal levels and stalled at the first odd level | Rejected on inspection. |
+| 3W placement | qwen4:35b-a3b | Implement L2 from an explicit algorithm and propose vectors | Contiguous span scanning usable. Unsigned decrement by two skips levels and underflows. Only 1/3 expected arrays correct. | Adapted the scan with signed one-level steps and Array.Reverse. Recomputed all cases. Four placement vectors and four ICU/FriBidi comparisons passed in joint1, including hit tests. |
+| 3X parser | qwen3-coder:30b | Generate six credential rejection tests | Supplied normal forms but missed abbreviation and attached clusters | Retained three exact rows. Corrected the short clusters and added an abbreviated provider ID. Test legacy composition, migration, Expert and config aliases. |
+| #82 | qwen3-coder:30b | Look for incorrect retention and quota behavior in the beginning of ThumbnailRetention.cs | Suspected receipt, consumption and quota bugs | ReadExactly, receipt equality and Interlocked.Exchange refute two. Publish rechecks original file admission. A separate notification quota race found during review needs a test. |
+
+Ollama listed the 18 GB coding model `06c1097efce0`. Both trials reported 100% GPU in `ollama ps` with a 4096-token context. The RTX 5090 reported 26,832 MiB used in the first trial and 26,795 MiB in the second. GPU utilization is device-wide. The trial requests used a 55-second timeout, 420 output tokens and a 30-second keep-alive.
+
+The comparison used sequential requests, context 4096, seed 1, temperature 0, a 480-token output ceiling, 100-second timeout and 15-second keep-alive. Both runners reported 100% GPU on the RTX 5090. The installed Qwen4 ID was 2590105c1e3f. The measured generation rates were about 301 and 107 tokens/s, respectively. Prefer the coder for short reviews and focused tests, Qwen4 for an independent implementation when the coder fails. This small sample does not establish a general quality ranking. Local evidence is under %TEMP%/MTD-1.5.0-Stage3W-Q1/check-qwen*.json and q-*.json.
+
+Native agents had disjoint ownership. Support handled Windows and Web actions and tests, then the auth channel audit. Remote handled the versioned HTTP read API, client negotiation and contract tests. Thumbnails handled disk admission, retention, settings and tests. The coordinator owns integration, resources, builds, test evidence and commits. The joint1 assembly built cleanly. Of 108 reported results, 106 passed, one HTTP connection failed after 413, and one opt-in theory was skipped without a lab lane. Do not count this as an all-pass run.
