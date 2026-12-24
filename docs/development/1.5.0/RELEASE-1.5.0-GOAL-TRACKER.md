@@ -12,13 +12,13 @@ Scope from [milestone 3](https://github.com/ProGraMajster/ModernTubeDownloader/m
 | [#114](https://github.com/ProGraMajster/ModernTubeDownloader/issues/114) | Windows | Search, list selection, archive, input, stop, join | partial | #111 | 3G, 3H, 3J.1, 3P | Repeat 53-item selection, restart and retry |
 | [#115](https://github.com/ProGraMajster/ModernTubeDownloader/issues/115) | Windows | Pacing, resume, HTTP, DASH, HLS, LIVE | partial | #111 | 3C, 3E, 3R–3R.2 | Check interruption and unqualified protocols |
 | [#116](https://github.com/ProGraMajster/ModernTubeDownloader/issues/116) | Windows | Templates, paths, sidecars, metadata, subtitles | partial | #111 | 3B, 3I, 3K, 3L, 3R | Recheck collisions, refresh and publication |
-| [#117](https://github.com/ProGraMajster/ModernTubeDownloader/issues/117) | Windows | Network, auth, extractors, signed runtime, JS | partial | #111 | 3C, 3O, 3T, 3U.1 | Repeat route matrix, audit 12 auth groups and EJS |
-| [#118](https://github.com/ProGraMajster/ModernTubeDownloader/issues/118) | Windows | Local utility, config, aliases, output, privacy | in progress | #111 | 3P, 3S, 3T, 3V | 3W title and paragraph direction, then repeat regressions |
-| [#119](https://github.com/ProGraMajster/ModernTubeDownloader/issues/119) | Windows | All groups, names, effects and restrictions | partial | #112, #113, #114, #115, #116, #117, #118 | 3V ledger 187 (46 partial), 32 baseline, 14 pending, 17 unavailable | Reconcile every route with real effects and policy |
-| [#120](https://github.com/ProGraMajster/ModernTubeDownloader/issues/120) | Remote | Version, paging, grants, retries, idempotency | in progress | #109 | [Read contract](REMOTE-API.md) | Verify bounded reads, then durable admission replay |
-| [#121](https://github.com/ProGraMajster/ModernTubeDownloader/issues/121) | Remote | Stable TLS origin, pairing, revocation, rotation | not started | #109 | WEB_REMOTE.md | Review host identity, trust, permissions and CSRF |
-| [#122](https://github.com/ProGraMajster/ModernTubeDownloader/issues/122) | PWA | Manifest, icons, static cache, install, offline | not started | #120, #121 | Embedded web UI | Implement lifecycle and test installed clients |
-| [#123](https://github.com/ProGraMajster/ModernTubeDownloader/issues/123) | PWA | Mobile views, paging, accessibility, notifications | not started | #120, #121 | #17 baseline | Measure polling and test phone layouts and grants |
+| [#117](https://github.com/ProGraMajster/ModernTubeDownloader/issues/117) | Windows | Network, auth, extractors, signed runtime, JS | partial | #111 | 3C, 3O, 3T, [3U.1](STAGE-3U1-QUALIFICATION.md), [3X](STAGE-3X-AUTH-CHANNELS.md) | Verify credential boundaries and EJS |
+| [#118](https://github.com/ProGraMajster/ModernTubeDownloader/issues/118) | Windows | Local utility, config, aliases, output, privacy | in progress | #111 | 3P, 3S, 3T, 3V, [3W](STAGE-3W-QUALIFICATION.md) | Reconcile remaining contracts with #119 |
+| [#119](https://github.com/ProGraMajster/ModernTubeDownloader/issues/119) | Windows | All groups, names, effects and restrictions | partial | #112, #113, #114, #115, #116, #117, #118 | 3W ledger 189 (48 partial), 32 baseline, 12 pending, 17 unavailable | Reconcile every route with real effects and policy |
+| [#120](https://github.com/ProGraMajster/ModernTubeDownloader/issues/120) | Remote | Version, paging, grants, retries, idempotency | in progress | #109 | [API](REMOTE-API.md) 9e57f96, be49e7b | Qualify remaining commands and independent host grants |
+| [#121](https://github.com/ProGraMajster/ModernTubeDownloader/issues/121) | Remote | Stable TLS origin, pairing, revocation, rotation | in progress | #109 | WEB_REMOTE.md | Review host identity, trust, permissions and CSRF |
+| [#122](https://github.com/ProGraMajster/ModernTubeDownloader/issues/122) | PWA | Manifest, icons, static cache, install, offline | partial | #120, #121 | [PWA](REMOTE-PWA.md) 02dceed | Trusted installation, update and physical clients |
+| [#123](https://github.com/ProGraMajster/ModernTubeDownloader/issues/123) | PWA | Mobile views, paging, accessibility, notifications | partial | #120, #121 | Headless Chrome 320–430 CSS px | Physical layouts, accessibility and grants |
 | [#82](https://github.com/ProGraMajster/ModernTubeDownloader/issues/82) | Windows | Persistent thumbnail budgets, privacy, ownership | partial | #109 | [Retention](THUMBNAIL-RETENTION.md), 3U.1 | Verify settings, disk maintenance UI and protected paths |
 | [#103](https://github.com/ProGraMajster/ModernTubeDownloader/issues/103) | Windows | Diagnostics, timing, retention, support bundle | partial | #109, #111 | 1.4.1 diagnostics | Add correlation and measure redaction and overhead |
 | [#126](https://github.com/ProGraMajster/ModernTubeDownloader/issues/126) | Windows | Disk inventory, dry run, leases, revalidation | not started | #82, #109 | #63 baseline | Map store owners and test stale plans |
@@ -35,16 +35,49 @@ Scope from [milestone 3](https://github.com/ProGraMajster/ModernTubeDownloader/m
 | [#134](https://github.com/ProGraMajster/ModernTubeDownloader/issues/134) | Android | Signed APK/AAB, physical qualification | partial | #125, #133 | Alpha C emulator | Alpha F physical tests with separate authorization |
 | #8, #9, #23, #78, #79, #98 | Windows | Framework, startup, memory, updater, physical QA, Batch warnings | partial | #109 | 1.4.1 stabilization | Reproduce and qualify on isolated profiles, retain field gaps |
 | #11, #12, #13, #17, #63, #66 | Windows/Remote | Presets, relink, FFprobe, mobile controls, cleanup, missing media | partial | #109 | Closed baseline issues | Repeat affected regressions |
-| Goal §4.A | Windows | 3W and 12 sequences of 3U.1 with decoded A/V | in progress | #117, #118 | [3U.1 repeat](STAGE-3U1-QUALIFICATION.md) c897a87 | Finish Expert qualification and update ledger |
-| Goal §4.B | Windows | 12 credential and certificate groups, consent, redaction | in progress | #117 | Authentication architecture, 3X guards | Verify stdin and provider boundaries before activation |
-| Goal §6 | Windows/PWA/Android | Voluntary support link, explicit activation, failure and copy | partial | — | [Support](SUPPORT-DEVELOPMENT.md) | Verify embedded assets, physical and mobile gates |
-| Goal §7 | Windows | Reproduce and report confirmed MFN 1.12.1 defects | in progress | #8 | [MFN #864](https://github.com/ProGraMajster/ModernFormsNext/issues/864) | Test nested levels and cursor positions after correction |
+| Goal §4.A | Windows | 3W and 12 sequences of 3U.1 with decoded A/V | qualified in lab | #117, #118 | [3U.1](STAGE-3U1-QUALIFICATION.md) c897a87, [3W](STAGE-3W-QUALIFICATION.md) 46ced84 | Repeat affected lanes at candidate |
+| Goal §4.B | Windows | 12 credential and certificate groups, consent, redaction | in progress | #117 | [One-shot checks](STAGE-3X-AUTH-CHANNELS.md) a0c51d4 | Verify native pipe diagnostics, residual risks and ledger |
+| Goal §6 | Windows/PWA/Android | Voluntary support link, explicit activation, failure and copy | partial | — | [Support](SUPPORT-DEVELOPMENT.md) 23cda29 | Physical, installed and Android gates |
+| Goal §7 | Windows | Reproduce and report confirmed MFN 1.12.1 defects | in progress | #8 | [MFN #864](https://github.com/ProGraMajster/ModernFormsNext/issues/864) | Nested levels and hit tests passed in TestHost, verify rendered desktop |
 | Goal §8 | Windows/PWA | Release notes, manifests, hashes, isolated updater, Orionis scope | not started | #129 | Local packaging scripts | Verify distribution contract and prepare unsigned candidate |
 
 ## Resume
 
+### Windows integration on 2026-12-24
+
+All changes remain local. The PWA and credential checkpoints are `02dceed` and
+`a0c51d4`. Work on #121 is next. Trackers and test reports use the evidence
+root below. The uncommitted trees used in the experiments are identified by
+build CSV hashes, since their source revisions preceded the local commits.
+
+- `progress1` was interrupted after three minutes without new test results.
+  Windows reported 2,433 passed, 26 failed and 58 skipped. A running Expert
+  window test was listed on exit. This alone did not identify a cause.
+  Core had 30 passed and one missing BCL reference allowance. Core repeated
+  successfully with 31/31. Preserve the blame sequence and TRX.
+- `f62a226` and `9b55ddb` cover probe fixtures, scroll restoration, portable
+  reference checks, thumbnail initialization and layouts. `fix1` passed 56/57.
+  The remaining Organizer failure reproduced in `fix2` (18/19) because the
+  sanitized JSON omitted the input address. `daa9cc7` binds it to the list job
+  using the publication journal. `fix3` passed 100/101 including the Expert
+  window. The new digest check compared different hexadecimal cases.
+  `fix4` passed all 10 with normalized casing, same-length sidecar tampering,
+  three Batch formats, real Kestrel and the isolated Chrome worker.
+- `progress3` split Windows into non-overlapping filters. The two TRX files
+  contain 2,645 distinct test IDs with zero duplicates. 2,570 passed, 73
+  skipped and two failed. Investigate `BatchReportsExpectedToolFailuresAndCorrelatesUnexpectedMetadataErrors`
+  and `AdvancedMediaEditorValidatesAndAppliesAnOrderedNativeSort` before the next
+  regression. The Experience split finished 263 passed and 51 skipped.
+  Core passed all 31. Node `node-pwa2.log` passed 58/58, plus the separate
+  320–430 CSS pixel keyboard, reconnect, priority and support test.
+- Native task owners handled disjoint files. Support updated the probe
+  fixture and scroll assertions. Thumbnails corrected both views. Remote
+  prepared the static shell and worker. The coordinator reviewed the diffs,
+  wired the application, added negative and browser cases and ran the builds.
+  Prior results are separate runs and do not establish candidate readiness.
+
 Use the existing `work/1.5.0` checkout. Keep the two pre-existing untracked documents, 3F.5 copies and previous labs. Local master and the release tag resolve to `adb46a5`. Remote master is `70dc229` with funding metadata. Check `git status --short --branch` before each checkpoint. Follow [risk register](RISK-REGISTER.md) stop criteria. No publication or MTD issue changes.
 
-3W evidence is under `%TEMP%/MTD-1.5.0-Stage3W-Q1`. Baseline 47 passed. Both binaries completed the source, redirected and private console probes. The 12 network lanes passed with 20 decoded jobs. Preserve the logs and profiles. Check the w06, w12, v06 and v12 TRX files and server stop markers before a rerun. Finish mixed-script and timeout coverage, Expert regressions and the ledger. [Local AI review](LOCAL-AI-REVIEW.md)
+3W evidence is under `%TEMP%/MTD-1.5.0-Stage3W-Q1`. Baseline 47 passed. Both binaries completed the source, redirected and private console probes. The 12 network lanes passed with 20 decoded jobs. Preserve the logs and profiles. Check the w06, w12, v06 and v12 TRX files and server stop markers before a rerun. See [3W qualification](STAGE-3W-QUALIFICATION.md) for mixed-script, timeout and Expert regression evidence. [Local AI review](LOCAL-AI-REVIEW.md)
 
 The local Codex app-server initially returned a null goal. After setting the requested objective for this conversation via thread/goal/set, a new thread/goal/get and a read-only status check returned active. The counters were still zero at readback. Keep the durable tracker as the resumption point. No owner deferrals or release authorization recorded.
