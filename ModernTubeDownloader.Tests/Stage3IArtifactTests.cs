@@ -206,15 +206,11 @@ public sealed class Stage3IArtifactTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Throws<YtDlpJobOptionException>(() => YtDlpJobOptions.Read(item, legacy));
     }
 
-    [Fact]
+    [OptInFact("MTD_STAGE3I_YTDLP")]
     [Trait("Fixture", "Stage3IOnline")]
     public async Task RealPublicCommentsThroughTypedApplicationRunner()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3I_YTDLP") is not { Length: > 0 } ytDlp)
-        {
-            output.WriteLine("Set MTD_STAGE3I_YTDLP to the reviewed runtime for this opt-in qualification.");
-            return;
-        }
+        var ytDlp = OptInFactAttribute.Require("MTD_STAGE3I_YTDLP");
         var directory = Directory.CreateTempSubdirectory("mtd-3i-online-");
         try
         {
@@ -232,16 +228,12 @@ public sealed class Stage3IArtifactTests(Xunit.Abstractions.ITestOutputHelper ou
         finally { directory.Delete(recursive: true); }
     }
 
-    [Fact]
+    [OptInFact("MTD_STAGE3I_FFMPEG", "MTD_STAGE3I_FFPROBE")]
     [Trait("Fixture", "Stage3IMkv")]
     public async Task LocalExpertMkvRetainsStreamsChaptersAndAttachmentsAndVerifiesCleanBytes()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3I_FFMPEG") is not { Length: > 0 } ffmpeg ||
-            Environment.GetEnvironmentVariable("MTD_STAGE3I_FFPROBE") is not { Length: > 0 } ffprobe)
-        {
-            output.WriteLine("Set MTD_STAGE3I_FFMPEG and MTD_STAGE3I_FFPROBE for this opt-in qualification.");
-            return;
-        }
+        var ffmpeg = OptInFactAttribute.Require("MTD_STAGE3I_FFMPEG");
+        var ffprobe = OptInFactAttribute.Require("MTD_STAGE3I_FFPROBE");
         var directory = Directory.CreateTempSubdirectory("mtd-3i-mkv-");
         try
         {

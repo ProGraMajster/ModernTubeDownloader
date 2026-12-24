@@ -866,15 +866,11 @@ public sealed class DownloadsDashboardPresentationTests(Xunit.Abstractions.ITest
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Fact]
+    [OptInFact("MTD_STAGE3H_ONLINE_YTDLP")]
     [Trait("Fixture", "Stage3HOnline")]
     public async Task PublicYoutubeSearchThroughTheApplicationRuntime()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3H_ONLINE_YTDLP") is not { Length: > 0 } executable)
-        {
-            output.WriteLine("Online qualification requires MTD_STAGE3H_ONLINE_YTDLP.");
-            return;
-        }
+        var executable = OptInFactAttribute.Require("MTD_STAGE3H_ONLINE_YTDLP");
         var directory = Directory.CreateTempSubdirectory("mtd-3h-online-").FullName;
         try
         {

@@ -225,15 +225,10 @@ public sealed class OrganizerPathRegressionTests(ITestOutputHelper output)
         finally { if (!removed) await SubstAsync(letter, "/D"); }
     }
 
-    [Fact]
+    [OptInFact("MTD_TEST_ORGANIZER_SECOND_VOLUME")]
     public async Task PhysicalCrossVolumeMoveAndUndoWhenSecondFixtureVolumeIsConfigured()
     {
-        var configured = Environment.GetEnvironmentVariable("MTD_TEST_ORGANIZER_SECOND_VOLUME");
-        if (string.IsNullOrEmpty(configured))
-        {
-            output.WriteLine("Physical copy fixture requires MTD_TEST_ORGANIZER_SECOND_VOLUME.");
-            return;
-        }
+        var configured = OptInFactAttribute.Require("MTD_TEST_ORGANIZER_SECOND_VOLUME");
         await using var f = new Fixture();
         Assert.False(OrganizerPathSafety.Comparer.Equals(Path.GetPathRoot(f.Source), Path.GetPathRoot(configured)));
         Assert.True(Directory.Exists(configured));
