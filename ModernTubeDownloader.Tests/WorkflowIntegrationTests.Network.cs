@@ -28,7 +28,8 @@ public sealed partial class WorkflowIntegrationTests
         var network = new YtDlpNetworkIntent(Proxy: YtDlpProxyMode.Direct, SocketTimeout: 5, SleepDownload: 1.5m,
             SleepSubtitles: 2, WithoutCredentials: true, Extractor: YtDlpExtractorProfile.Generic);
         Assert.True(CommandLineArgumentTokenizer.UsesMediaOptions("-4 --proxy http://localhost", workflow: new(Network: network)));
-        Assert.True(CommandLineArgumentTokenizer.UsesMediaOptions("--no-check-certificates", workflow: new(Network: network)));
+        Assert.Equal("managed:--no-check-certificates", Assert.Throws<CustomArgumentException>(() =>
+            CommandLineArgumentTokenizer.UsesMediaOptions("--no-check-certificates", workflow: new(Network: network))).Reason);
         var download = YtDlpNetworkPolicy.Arguments(network, YtDlpOperation.Vod);
         Assert.Contains("--sleep-interval", download);
         Assert.DoesNotContain("--sleep-subtitles", download);

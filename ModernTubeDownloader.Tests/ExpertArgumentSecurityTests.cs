@@ -9,6 +9,12 @@ public sealed class ExpertArgumentSecurityTests
     {
         var owned = new Dictionary<string, string>
         {
+            ["--ap-mso"] = "--ap-mso", ["--ap-ms"] = "--ap-mso",
+            ["--no-check-certificates"] = "--no-check-certificates", ["--no-check-cert"] = "--no-check-certificates",
+            ["--legacy-server-connect"] = "--legacy-server-connect", ["--prefer-insecure"] = "--prefer-insecure",
+            ["--prefer-unsecure"] = "--prefer-insecure", ["--xattrs"] = "--xattrs", ["--xattr"] = "--xattrs",
+            ["--no-windows-filenames"] = "--no-windows-filenames",
+            ["--bidi-workaround"] = "--bidi-workaround", ["--console-title"] = "--console-title",
             ["--cookies"] = "--cookies", ["--cookies-from-browser"] = "--cookies-from-browser", ["--username"] = "--username",
             ["--password"] = "--password", ["--twofactor"] = "--twofactor", ["--video-password"] = "--video-password",
             ["--netrc"] = "--netrc", ["--netrc-location"] = "--netrc-location", ["--netrc-cmd"] = "--netrc-cmd",
@@ -38,6 +44,7 @@ public sealed class ExpertArgumentSecurityTests
             ("--retries 3 --cookies x --cookies y", "managed:--cookies"),
             ("--add-header 'Cookie: fixture'", "credential-header"), ("--add-h='authorization: fixture'", "credential-header"),
             ("--add-headers '  Proxy-Authorization : fixture'", "credential-header"),
+            ("--add-header='x-peertube-video-password: fixture'", "credential-header"),
             ("--PASSWORD fixture", "unknown-option"), ("--Cookies fixture", "unknown-option"),
             ("--net fixture", "ambiguous-option"), ("-- --cookies fixture", "end-of-options"),
             ("https://example.test/another", "positional-argument"), ("--retries", "missing-value"),
@@ -45,7 +52,7 @@ public sealed class ExpertArgumentSecurityTests
         }) yield return [input, reason];
         foreach (var input in new[] { "--retries 3", "--retries=3 --retries 4", "--user-agent 'Modern Tube Downloader'",
             "--add-header='X-Example: safe'", "-q --socket-timeout 10", "--limit-rate 1M", "--user-agent '--password'",
-            "--referer=https://example.test/", "--retry-sleep 2", "--no-check-certificates", "-r1M", "--user-ag=test", "--proxy ''" })
+            "--referer=https://example.test/", "--retry-sleep 2", "-r1M", "--user-ag=test", "--proxy ''" })
             yield return [input, "allow"];
     }
 

@@ -17,7 +17,11 @@ public static class CommandLineArgumentTokenizer
         // Auth owns credentials and diagnostics. Optparse aliases/abbreviations must not bypass it.
         "--alias", "--preset-alias", "-t", "--netrc-cmd", "--netrc", "-n", "--netrc-location",
         "--username", "-u", "--password", "-p", "--twofactor", "-2", "--video-password",
-        "--ap-username", "--ap-password", "--client-certificate", "--client-certificate-key", "--client-certificate-password",
+        "--ap-mso", "--ap-username", "--ap-password", "--client-certificate", "--client-certificate-key", "--client-certificate-password",
+        // Never weaken transport or file ownership, including through optparse synonyms.
+        "--legacy-server-connect", "--no-check-certificates", "--prefer-insecure", "--no-windows-filenames", "--xattrs",
+        // The redirected Windows process cannot own the title or load the POSIX pty module.
+        "--console-title", "--bidi-workaround",
         "--print-traffic", "--dump-pages", "--write-pages", "--verbose", "-v",
         "--downloader", "--external-downloader", "--downloader-args", "--external-downloader-args",
         "--postprocessor-args", "--ppa", "--plugin-dirs", "--use-postprocessor",
@@ -60,7 +64,8 @@ public static class CommandLineArgumentTokenizer
             if (value?.Any(char.IsControl) == true) throw Reject("invalid-header");
             var name = (value ?? "").Split(':', 2)[0].Trim();
             if (name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase)) throw Reject("credential-header");
+                name.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("X-PeerTube-Video-Password", StringComparison.OrdinalIgnoreCase)) throw Reject("credential-header");
             if (name.Equals("Ytdl-Request-Proxy", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("X-Forwarded-For", StringComparison.OrdinalIgnoreCase)) throw Reject("routing-header");
         }
