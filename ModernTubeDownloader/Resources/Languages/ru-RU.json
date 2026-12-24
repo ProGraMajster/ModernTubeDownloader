@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Проверить HTTPS-доступ",
+  "Access.User": "Имя пользователя",
+  "Access.Password": "Пароль",
+  "Access.Check": "Проверить один раз",
+  "Access.Confirm": "Отправить учетные данные только для",
+  "Access.KeyNotice": "Windows может временно хранить закрытый ключ на диске.",
+  "Access.Available": "Доступ разрешен",
+  "Access.Denied": "Доступ запрещен",
+  "Access.Failed": "Ошибка проверки. Проверьте адрес, учетные данные и настройки cookie.",
   "RemoteWeb.navAbout": "О приложении",
   "RemoteWeb.supportAction": "Поддержать разработку",
   "RemoteWeb.supportFailed": "Не удалось открыть браузер. Скопируйте адрес ниже.",

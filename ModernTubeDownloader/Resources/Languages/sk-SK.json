@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Skontrolovať HTTPS prístup",
+  "Access.User": "Meno používateľa",
+  "Access.Password": "Heslo",
+  "Access.Check": "Skontrolovať raz",
+  "Access.Confirm": "Odoslať poverenia iba na",
+  "Access.KeyNotice": "Windows môže dočasne ukladať privátny kľúč na disk.",
+  "Access.Available": "Prístup povolený",
+  "Access.Denied": "Prístup zamietnutý",
+  "Access.Failed": "Kontrola zlyhala. Overte adresu, poverenia a nastavenia cookie.",
   "RemoteWeb.navAbout": "O aplikácii",
   "RemoteWeb.supportAction": "Podporiť vývoj",
   "RemoteWeb.supportFailed": "Prehliadač sa nedá otvoriť. Skopírujte adresu nižšie.",

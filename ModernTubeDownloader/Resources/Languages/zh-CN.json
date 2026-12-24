@@ -1,4 +1,13 @@
 {
+  "Access.Title": "检查 HTTPS 访问权限",
+  "Access.User": "用户名",
+  "Access.Password": "密码",
+  "Access.Check": "仅检查一次",
+  "Access.Confirm": "仅向以下地址发送凭据",
+  "Access.KeyNotice": "Windows 可能会临时将私钥存储在磁盘上。",
+  "Access.Available": "访问已获许可",
+  "Access.Denied": "访问被拒绝",
+  "Access.Failed": "检查失败。请验证地址、凭据和 cookie 设置。",
   "RemoteWeb.navAbout": "关于",
   "RemoteWeb.supportAction": "支持开发",
   "RemoteWeb.supportFailed": "无法打开浏览器。请复制下方的地址。",

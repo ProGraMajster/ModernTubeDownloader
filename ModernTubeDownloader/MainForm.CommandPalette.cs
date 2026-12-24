@@ -72,6 +72,8 @@ public sealed partial class MainForm
             new(text["Other.Batch.Title"], text["Batch.Path"], () => _ = OpenBatchAsync(), Icon: AppIconKind.Queue),
             new(text["Organizer.Title"], text["Organizer.Source"], () => _ = OpenOrganizerAsync(), () => !organizerOpen, AppIconKind.Folder),
             new("yt-dlp Expert CLI", text["Expert.Catalog"], () => _ = OpenExpertAsync(), () => !expertOpen),
+            new(text["Access.Title"], "HTTPS mTLS PeerTube --netrc --netrc-location --username --password --video-password --client-certificate --client-certificate-key --client-certificate-password",
+                () => _ = OpenSourceAccessAsync(), () => !expertOpen),
             NavigateTo("Nav.Settings", AppPageId.Settings, "Dashboard.InterfaceStyle", AppIconKind.Settings),
             new(text["Dashboard.SettingsSearch"], text["Nav.Settings"], () =>
             {
@@ -93,6 +95,20 @@ public sealed partial class MainForm
                 historyPage.Value.FocusSearch();
             }, () => currentView == (historyPage.IsValueCreated ? historyPage.Value : null))
         ];
+    }
+
+    internal Func<SourceAccessForm, Task>? PresentAccess { get; set; }
+    private async Task OpenSourceAccessAsync()
+    {
+        if (expertOpen || shutdownStarted) return;
+        expertOpen = true;
+        try
+        {
+            using var dialog = new SourceAccessForm(services);
+            if (PresentAccess is not null) await PresentAccess(dialog);
+            else await dialog.ShowDialog(this);
+        }
+        finally { expertOpen = false; }
     }
 
     private async Task OpenExpertAsync()

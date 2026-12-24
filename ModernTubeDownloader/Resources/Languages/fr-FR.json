@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Vérifier l'accès HTTPS",
+  "Access.User": "Nom d'utilisateur",
+  "Access.Password": "Mot de passe",
+  "Access.Check": "Vérifier une fois",
+  "Access.Confirm": "Envoyer les identifiants uniquement à",
+  "Access.KeyNotice": "Windows peut stocker temporairement la clé privée sur le disque.",
+  "Access.Available": "Accès autorisé",
+  "Access.Denied": "Accès refusé",
+  "Access.Failed": "Échec de la vérification. Vérifiez l'adresse, les identifiants et les paramètres des cookies.",
   "RemoteWeb.navAbout": " À propos",
   "RemoteWeb.supportAction": "Soutenir le développement",
   "RemoteWeb.supportFailed": "Impossible d’ouvrir le navigateur. Copiez l’adresse ci-dessous.",

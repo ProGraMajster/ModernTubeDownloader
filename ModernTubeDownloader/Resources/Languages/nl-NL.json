@@ -1,4 +1,13 @@
 {
+  "Access.Title": "HTTPS-toegang controleren",
+  "Access.User": "Gebruikersnaam",
+  "Access.Password": "Wachtwoord",
+  "Access.Check": "Eenmaal controleren",
+  "Access.Confirm": "Referenties alleen verzenden naar",
+  "Access.KeyNotice": "Windows kan de privésleutel tijdelijk op schijf opslaan.",
+  "Access.Available": "Toegang verleend",
+  "Access.Denied": "Toegang geweigerd",
+  "Access.Failed": "Controle mislukt. Controleer het adres, referenties en cookie-instellingen.",
   "RemoteWeb.navAbout": "Info",
   "RemoteWeb.supportAction": "Ondersteun de ontwikkeling",
   "RemoteWeb.supportFailed": "De browser kon niet worden geopend. Kopieer het adres hieronder.",

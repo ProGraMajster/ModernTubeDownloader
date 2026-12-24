@@ -1,4 +1,13 @@
 {
+  "Access.Title": "HTTPS erişimini kontrol et",
+  "Access.User": "Kullanıcı adı",
+  "Access.Password": "Parola",
+  "Access.Check": "Bir kez kontrol et",
+  "Access.Confirm": "Kimlik bilgilerini yalnızca şuraya gönder",
+  "Access.KeyNotice": "Windows, özel anahtarı geçici olarak diskte saklayabilir.",
+  "Access.Available": "Erişime izin verildi",
+  "Access.Denied": "Erişim reddedildi",
+  "Access.Failed": "Kontrol başarısız oldu. Adresi, kimlik bilgilerini ve çerez ayarlarını kontrol edin.",
   "RemoteWeb.navAbout": "Hakkında",
   "RemoteWeb.supportAction": "Geliştirmeyi destekle",
   "RemoteWeb.supportFailed": "Tarayıcı açılamadı. Aşağıdaki adresi kopyalayın.",

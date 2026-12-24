@@ -1,4 +1,13 @@
 {
+  "Access.Title": "HTTPS 액세스 확인",
+  "Access.User": "사용자 이름",
+  "Access.Password": "암호",
+  "Access.Check": "한 번만 확인",
+  "Access.Confirm": "자격 증명을 보내는 대상",
+  "Access.KeyNotice": "Windows는 임시로 개인 키를 디스크에 저장할 수 있습니다.",
+  "Access.Available": "액세스가 허용됨",
+  "Access.Denied": "액세스가 거부됨",
+  "Access.Failed": "체크에 실패했습니다. 주소, 자격 증명 및 쿠키 설정을 확인하세요.",
   "RemoteWeb.navAbout": "정보",
   "RemoteWeb.supportAction": "개발 후원",
   "RemoteWeb.supportFailed": "브라우저를 열 수 없습니다. 아래 주소를 복사하세요.",

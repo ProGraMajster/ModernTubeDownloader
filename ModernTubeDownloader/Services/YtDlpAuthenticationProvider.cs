@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace ModernTubeDownloader.Services;
 
 /// <summary>One auth source, one ownership scope per logical attempt; no browser database access.</summary>
-public sealed class YtDlpAuthenticationProvider(AppPaths paths, SettingsService settings, TimeProvider? refreshClock = null)
+public sealed partial class YtDlpAuthenticationProvider(AppPaths paths, SettingsService settings, TimeProvider? refreshClock = null)
 {
     private readonly SettingsService configuration = settings;
     private readonly AsyncLocal<Session?> active = new();

@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Check HTTPS access",
+  "Access.User": "User name",
+  "Access.Password": "Password",
+  "Access.Check": "Check once",
+  "Access.Confirm": "Send credentials only to",
+  "Access.KeyNotice": "Windows may temporarily store the private key on disk.",
+  "Access.Available": "Access granted",
+  "Access.Denied": "Access denied",
+  "Access.Failed": "Check failed. Verify the address, credentials and cookie settings.",
   "RemoteWeb.navAbout": "About",
   "RemoteWeb.supportAction": "Support development",
   "RemoteWeb.supportFailed": "Could not open the browser. Copy the address below.",

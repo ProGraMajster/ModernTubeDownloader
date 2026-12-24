@@ -1,4 +1,13 @@
 {
+  "Access.Title": "HTTPS hozzáférés ellenőrzése",
+  "Access.User": "Felhasználónév",
+  "Access.Password": "Jelszó",
+  "Access.Check": "Egyszeri ellenőrzés",
+  "Access.Confirm": "Hitelesítő adatok küldése csak ide",
+  "Access.KeyNotice": "A Windows ideiglenesen tárolhatja a privát kulcsot a lemezen.",
+  "Access.Available": "Hozzáférés engedélyezve",
+  "Access.Denied": "Hozzáférés megtagadva",
+  "Access.Failed": "Az ellenőrzés sikertelen. Ellenőrizze a címet, hitelesítő adatokat és cookie-beállításokat.",
   "RemoteWeb.navAbout": "Névjegy",
   "RemoteWeb.supportAction": "Fejlesztés támogatása",
   "RemoteWeb.supportFailed": "A böngésző nem nyitható meg. Másolja az alábbi címet.",

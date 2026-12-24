@@ -1,4 +1,13 @@
 {
+  "Access.Title": "HTTPS-Zugriff prüfen",
+  "Access.User": "Benutzername",
+  "Access.Password": "Passwort",
+  "Access.Check": "Einmal prüfen",
+  "Access.Confirm": "Anmeldeinformationen nur senden an",
+  "Access.KeyNotice": "Windows kann den privaten Schlüssel vorübergehend auf der Festplatte speichern.",
+  "Access.Available": "Zugriff gewährt",
+  "Access.Denied": "Zugriff verweigert",
+  "Access.Failed": "Prüfung fehlgeschlagen. Überprüfen Sie die Adresse, Anmeldeinformationen und Cookie-Einstellungen.",
   "RemoteWeb.navAbout": "Über:",
   "RemoteWeb.supportAction": "Entwicklung unterstützen",
   "RemoteWeb.supportFailed": "Browser konnte nicht geöffnet werden. Kopieren Sie die Adresse unten.",

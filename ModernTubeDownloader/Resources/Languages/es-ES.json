@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Comprobar acceso HTTPS",
+  "Access.User": "Nombre de usuario",
+  "Access.Password": "Contraseña",
+  "Access.Check": "Comprobar una vez",
+  "Access.Confirm": "Enviar credenciales solo a",
+  "Access.KeyNotice": "Windows puede almacenar temporalmente la clave privada en el disco.",
+  "Access.Available": "Acceso permitido",
+  "Access.Denied": "Acceso denegado",
+  "Access.Failed": "Error en la comprobación. Verifique la dirección, las credenciales y la configuración de cookies.",
   "RemoteWeb.navAbout": "Acerca de",
   "RemoteWeb.supportAction": "Apoyar el desarrollo",
   "RemoteWeb.supportFailed": "No se pudo abrir el navegador. Copia la dirección de abajo.",

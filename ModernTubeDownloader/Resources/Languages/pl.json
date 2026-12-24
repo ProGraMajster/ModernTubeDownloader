@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Sprawdź dostęp HTTPS",
+  "Access.User": "Nazwa użytkownika",
+  "Access.Password": "Hasło",
+  "Access.Check": "Sprawdź raz",
+  "Access.Confirm": "Wyślij dane uwierzytelniające tylko do",
+  "Access.KeyNotice": "Windows może tymczasowo zapisać klucz prywatny na dysku.",
+  "Access.Available": "Dostęp przyznany",
+  "Access.Denied": "Odmowa dostępu",
+  "Access.Failed": "Nie udało się sprawdzić dostępu. Sprawdź adres, dane logowania i ustawienia plików cookie.",
   "RemoteWeb.navAbout": "O aplikacji",
   "RemoteWeb.supportAction": "Wesprzyj rozwój",
   "RemoteWeb.supportFailed": "Nie udało się otworzyć przeglądarki. Skopiuj poniższy adres.",

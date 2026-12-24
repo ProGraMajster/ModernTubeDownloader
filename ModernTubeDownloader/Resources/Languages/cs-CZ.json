@@ -1,4 +1,13 @@
 {
+  "Access.Title": "Ověřit přístup přes HTTPS",
+  "Access.User": "Uživatelské jméno",
+  "Access.Password": "Heslo",
+  "Access.Check": "Ověřit jednou",
+  "Access.Confirm": "Odeslat přihlašovací údaje pouze na",
+  "Access.KeyNotice": "Windows může dočasně uložit soukromý klíč na disk.",
+  "Access.Available": "Přístup povolen",
+  "Access.Denied": "Přístup odepřen",
+  "Access.Failed": "Kontrola selhala. Ověřte adresu, přihlašovací údaje a nastavení cookies.",
   "RemoteWeb.navAbout": "O aplikaci",
   "RemoteWeb.supportAction": "Podpořit vývoj",
   "RemoteWeb.supportFailed": "Prohlížeč nelze otevřít. Zkopírujte adresu níže.",

@@ -1,4 +1,13 @@
 {
+  "Access.Title": "HTTPS アクセスの確認",
+  "Access.User": "ユーザー名",
+  "Access.Password": "パスワード",
+  "Access.Check": "一度だけ確認",
+  "Access.Confirm": "認証情報を送信する先",
+  "Access.KeyNotice": "Windows は一時的にプライベート キーをディスクに格納することがあります。",
+  "Access.Available": "アクセスが許可されました",
+  "Access.Denied": "アクセスが拒否されました",
+  "Access.Failed": "チェックに失敗しました。アドレス、認証情報、およびクッキー設定を確認してください。",
   "RemoteWeb.navAbout": "新着情報",
   "RemoteWeb.supportAction": "開発を支援",
   "RemoteWeb.supportFailed": "ブラウザーを開けませんでした。以下のアドレスをコピーしてください。",
