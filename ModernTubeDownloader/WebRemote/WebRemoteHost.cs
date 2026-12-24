@@ -244,7 +244,7 @@ public sealed partial class WebRemoteHost : IDisposable
             context.Response.Headers["X-Frame-Options"] = "DENY";
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
             context.Response.Headers["Cache-Control"] = "no-store";
-            context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+            context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
             var expectedOrigin = $"{(certificate is null ? "http" : "https")}://{bindIp}:{port}";
             if (!string.Equals(context.Request.Host.Host, bindIp.ToString(), StringComparison.Ordinal) ||
                 context.Request.Host.Port != port ||
@@ -284,15 +284,7 @@ public sealed partial class WebRemoteHost : IDisposable
             }
             await next(context);
         });
-        app.MapGet("/", () => Asset("index.html", "text/html; charset=utf-8"));
-        app.MapGet("/app.css", () => Asset("app.css", "text/css; charset=utf-8"));
-        app.MapGet("/remote-queue.css", () => Asset("remote-queue.css", "text/css; charset=utf-8"));
-        app.MapGet("/time-input.css", () => Asset("time-input.css", "text/css; charset=utf-8"));
-        app.MapGet("/time-input.js", () => Asset("time-input.js", "text/javascript; charset=utf-8"));
-        app.MapGet("/app.js", () => Asset("app.js", "text/javascript; charset=utf-8"));
-        app.MapGet("/support.js", () => Asset("support.js", "text/javascript; charset=utf-8"));
-        app.MapGet("/i18n.js", () => Asset("i18n.js", "text/javascript; charset=utf-8"));
-        app.MapGet("/locales.json", () => Results.Json(RemoteLocalizationCatalog.Current.Value));
+        MapPublicShell(app);
         app.MapPost("/api/pair", (PairRequest request, HttpContext context) =>
         {
             if (!services.Settings.Current.WebRemoteRequireAuthentication) return Results.Conflict(new { error = "pairing-disabled" });
@@ -632,16 +624,6 @@ public sealed partial class WebRemoteHost : IDisposable
         var bytes = address.GetAddressBytes();
         return bytes[0] == 10 || bytes[0] == 192 && bytes[1] == 168 ||
                bytes[0] == 172 && bytes[1] is >= 16 and <= 31;
-    }
-
-    private static IResult Asset(string name, string contentType)
-    {
-        var assembly = typeof(WebRemoteHost).Assembly;
-        var resourceName = $"ModernTubeDownloader.WebRemote.wwwroot.{name}";
-        using var stream = assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Missing web remote resource: {name}");
-        using var reader = new StreamReader(stream);
-        return Results.Text(reader.ReadToEnd(), contentType);
     }
 
     private void SettingsChanged(object? sender, EventArgs e) => _ = ReconcileAsync();

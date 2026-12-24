@@ -15,7 +15,7 @@ const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(
 // Run the embedded scripts and actual browser handlers with a deterministic clock.
 // Only fetch, the document and browser storage are synthetic.
 async function browser(initial = {}) {
-  const elements = new Map(), intervals = new Map(), writes = [];
+  const elements = new Map(), intervals = new Map(), writes = [], listeners = {}, registrations = [];
   function node() {
     return {
       dataset: {}, listeners: {}, options: Array.from({ length: 8 }, () => ({})),
@@ -64,7 +64,10 @@ async function browser(initial = {}) {
   }
   const document = { documentElement: {}, hidden: false, getElementById: element, createElement: node, querySelectorAll: () => [] };
   const ctx = vm.createContext({
-    document, navigator: { languages: ['en-GB'] }, location: { protocol: 'https:' },
+    document, navigator: { languages: ['en-GB'], serviceWorker: {
+      async register(path, options) { registrations.push([path, options.scope, options.updateViaCache]); }
+    } }, location: { protocol: state.protocol || 'https:' }, isSecureContext: state.secure ?? true,
+    addEventListener(name, callback) { listeners[name] = callback; },
     localStorage: { getItem() {}, setItem(key, value) { writes.push({ key, value }); } },
     sessionStorage: { removeItem() {} }, URL, URLSearchParams, fetch, crypto: require('node:crypto').webcrypto,
     Date: class extends Date { static now() { return state.time; } },
@@ -75,7 +78,7 @@ async function browser(initial = {}) {
   for (const script of ['i18n.js', 'app.js']) run(fs.readFileSync(path.join(assets, script), 'utf8'));
   await tick();
   return {
-    element, state, document, writes, run, poll: () => run('poll()'),
+    element, state, document, writes, run, listeners, registrations, poll: () => run('poll()'),
     timer: async () => { state.time += 3000; intervals.get(3000)(); await tick(); },
     pair: async () => {
       element('pairingCode').value = 'test-code';
@@ -114,6 +117,25 @@ test('UUIDv7 preserves all timestamp bytes and repeats an uncertain add only on 
   assert.equal(JSON.stringify(writes).includes(url),false);
 });
 
+test('validation rejections release only new keys and a later conflict never counts as success',async()=>{
+  const seen=[];
+  let reject=400;
+  const {run,element}=await browser({capabilities:[...features,'queue.add'],intercept:r=>{
+    if(r.route!=='/api/v1/queue/add')return;
+    seen.push(r.options.headers['Idempotency-Key']);
+    return reject ? json({},reject) : Promise.reject(new Error('lost'));
+  }});
+  const send=()=>element('addForm').listeners.submit({preventDefault(){}});
+  for(let i=0;i<20;i++){element('url').value='invalid'+i;await send()}
+  assert.equal(run('uncertainAdds.size'),0);
+  element('url').value='https://example.test/clip';
+  for(reject of [0,400,409])await send();
+  assert.equal(seen.length,23);
+  assert.equal(new Set(seen.slice(-3)).size,1);
+  assert.equal(run('uncertainAdds.size'),1);
+  assert.equal(element('url').value,'https://example.test/clip');
+});
+
 test('an offline submit never queues a mutation and logout discards uncertain requests', async () => {
   const {run,element,state,poll}=await browser({capabilities:[...features,'queue.add']});
   const send=()=>element('addForm').listeners.submit({preventDefault(){}});
@@ -128,6 +150,33 @@ test('an offline submit never queues a mutation and logout discards uncertain re
   await element('logout').listeners.click();
   assert.equal(run('uncertainAdds.size'),0);
   assert.equal(element('url').value,'');
+});
+
+test('only secure HTTPS registers the worker and losing connectivity gates all commands until negotiation', async () => {
+  for (const options of [{secure:false},{protocol:'http:'}]) assert.deepEqual((await browser(options)).registrations,[]);
+  const {registrations,listeners,run,element,state,poll,pair}=await browser();
+  assert.deepEqual(registrations,[['/sw.js','/','none']]);
+  run('navigator.onLine=false');
+  listeners.offline();
+  const previous=state.requests.length;
+  assert.equal(run('renderedReads.size'),0);
+  for(const id of ['addButton','pauseButton','connectButton','logout'])assert.equal(element(id).disabled,true);
+  await run('action("/api/queue/resume")');
+  await run('action("/api/queue/item","DELETE")');
+  await run('setPriority("item","High")');
+  await pair();await poll();
+  run('navigator.onLine=true');
+  await run('action("/api/queue/resume")');
+  assert.equal(state.requests.length,previous);
+  listeners.online();
+  await tick();
+  const resumed=state.requests.slice(previous);
+  assert.deepEqual(resumed.slice(0,2).map(r=>r.route),['/api/auth-mode','/api/v1/capabilities']);
+  assert.ok(resumed.every(r=>!r.options.method||r.options.method==='GET'));
+  assert.equal(element('pauseButton').disabled,false);
+  element('queueSearch').value=element('liveSearch').value='sensitive';
+  await element('logout').listeners.click();
+  for(const id of ['queueSearch','liveSearch','pairingCode'])assert.equal(element(id).value,'');
 });
 
 test('a headerless legacy host keeps its original paged contract, including explicit anonymous mode', async () => {

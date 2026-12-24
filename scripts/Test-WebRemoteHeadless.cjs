@@ -74,6 +74,55 @@ async function eventually(check, timeout = 10000) {
     throw new Error('The requested headless state did not arrive.');
 }
 
+// A disposable Kestrel host supplies a synthetic, one-time pairing code via stdin.
+// Chromium permits a worker on loopback. Register it explicitly for this test,
+// keeping the product's HTTPS-only registration rule unchanged.
+async function exerciseShell(origin, send, run) {
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/);
+    let code = '';
+    for await (const chunk of process.stdin) code += chunk;
+    await send('Network.enable');
+    await send('Page.navigate', {url: origin + '/'});
+    await eventually(() => run("document.getElementById('connectButton')?.disabled === false"));
+    assert.equal(await run('!!navigator.serviceWorker.controller'), false);
+    await run("navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).then(()=>true)");
+    await eventually(() => run('!!navigator.serviceWorker.controller'));
+    const cachePaths = () => run(`(async()=>{
+        const names=await caches.keys();
+        if(names.length!==1||!/^mtd-remote-shell-[a-f0-9]{64}$/.test(names[0]))return [];
+        return (await (await caches.open(names[0])).keys()).map(r=>r.url.slice(location.origin.length)).sort();
+    })()`);
+    const expected = ['/', '/app.css', '/app.js', '/i18n.js', '/support.js', '/time-input.css', '/time-input.js',
+        '/remote-queue.css', '/locales.json', '/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable-512.png'].sort();
+    assert.deepEqual(await cachePaths(),expected);
+    const pair = value => run(`$('pairingCode').value=${JSON.stringify(value)}; $('loginForm').requestSubmit()`);
+    await pair('invalid');
+    await eventually(()=>run("!!$('message').textContent && !$('connectButton').disabled"));
+    assert.equal(await run("$('dashboard').hidden"),true);
+    await pair(code.trim());
+    code = '';
+    await eventually(()=>run("!$('dashboard').hidden && connected && negotiated"));
+    await run("$('url').value='https://example.test/never-send'; $('queueSearch').value='private-marker';");
+    const network = offline => send('Network.emulateNetworkConditions', {
+        offline, latency:0, downloadThroughput:-1, uploadThroughput:-1
+    });
+    await network(true);
+    await eventually(()=>run("!navigator.onLine && $('addButton').disabled && $('pauseButton').disabled"));
+    await run("$('addForm').requestSubmit();$('pauseButton').click()");
+    await send('Page.reload');
+    await eventually(()=>run("typeof connected==='boolean' && !navigator.onLine && !connected && $('url').value==='' && $('dashboard').hidden"));
+    assert.deepEqual(await cachePaths(),expected);
+    await network(false);
+    await eventually(()=>run("!$('dashboard').hidden && connected && negotiated"));
+    await run("$('logout').click()");
+    await eventually(()=>run("$('dashboard').hidden && renderedReads.size===0 && uncertainAdds.size===0"));
+    assert.equal(await run("fetch('/api/v1/status',{cache:'no-store'}).then(r=>r.status)"),401);
+    assert.deepEqual(await cachePaths(),expected);
+    assert.equal(await run("Object.keys(sessionStorage).length===0 && Object.keys(localStorage).every(k=>k==='mtdRemoteLanguage')"),true);
+    assert.equal(await run('navigator.serviceWorker.getRegistration().then(r=>r.unregister())'),true);
+    console.log('public shell 13/13, offline reload, reconnect and logout passed');
+}
+
 async function main() {
     const executable = process.argv[2];
     if (!executable) throw new Error('Pass the absolute path to the Chromium executable.');
@@ -117,6 +166,11 @@ async function main() {
         }
         const widthResults = [];
         await send('Page.enable');
+        if (process.argv[3]) {
+            await exerciseShell(process.argv[3], send, run);
+            await send('Browser.close').catch(() => undefined);
+            return;
+        }
         await send('Page.addScriptToEvaluateOnNewDocument', { source: `
             window.supportRecorder = { attempts: 0, opened: [], copied: [], blocked: false };
             window.open = (url, target) => {

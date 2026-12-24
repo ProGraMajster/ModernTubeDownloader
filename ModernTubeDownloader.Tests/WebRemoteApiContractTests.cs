@@ -18,6 +18,86 @@ public sealed class WebRemoteApiContractTests
     private const string LivePage = "/api/v1/live/page?page=0";
     private static readonly string[] Protected = [Capabilities, Status, QueuePage, LivePage];
 
+    private sealed class BrowserFactAttribute : FactAttribute
+    {
+        public BrowserFactAttribute()
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTD_PWA_BROWSER")))
+                Skip = "Set MTD_PWA_BROWSER to an installed Chromium executable for isolated browser qualification.";
+        }
+    }
+
+    [BrowserFact, Trait("Fixture", "PwaBrowser")]
+    public Task StaticWorkerInIsolatedBrowser() =>
+        WithHostAsync(async (app, client) =>
+        {
+            var browser = Environment.GetEnvironmentVariable("MTD_PWA_BROWSER")!;
+            var script = Path.Combine(AppContext.BaseDirectory, "Test-WebRemoteHeadless.cjs");
+            Assert.True(Path.IsPathFullyQualified(browser) && File.Exists(browser) && File.Exists(script),
+                "Check the copied script and absolute browser path.");
+            var start = new System.Diagnostics.ProcessStartInfo("node")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                ArgumentList = { script, browser, client.BaseAddress!.GetLeftPart(UriPartial.Authority) }
+            };
+            using var process = System.Diagnostics.Process.Start(start)!;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            try
+            {
+                var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
+                var error = process.StandardError.ReadToEndAsync(deadline.Token);
+                await process.StandardInput.WriteLineAsync(app.WebRemote.Pairing.Snapshot.Code);
+                process.StandardInput.Close();
+                await process.WaitForExitAsync(deadline.Token);
+                Assert.True(process.ExitCode == 0, await error);
+                Assert.Contains("public shell 13/13, offline reload, reconnect and logout passed", await output);
+                Assert.Empty(app.Queue.Snapshot());
+            }
+            finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        });
+
+    [Fact]
+    public Task PublicShellRevisionCoversStaticResourcesOnly() =>
+        WithHostAsync(async (app, client) =>
+        {
+            const string revisionHeader = "X-MTD-Public-Revision";
+            using var worker = await client.GetAsync("/sw.js");
+            worker.EnsureSuccessStatusCode();
+            Assert.True(worker.Headers.CacheControl?.NoCache);
+            Assert.Equal("text/javascript", worker.Content.Headers.ContentType?.MediaType);
+            var source = await worker.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("__MTD_PUBLIC_REVISION__", source);
+            var revision = System.Text.RegularExpressions.Regex.Match(source, "const revision = \"([0-9a-f]{64})\";").Groups[1].Value;
+            Assert.Equal(64, revision.Length);
+            string[] assets = ["/", "/app.css", "/remote-queue.css", "/time-input.css", "/time-input.js",
+                "/i18n.js", "/support.js", "/app.js", "/locales.json", "/manifest.webmanifest",
+                "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+            foreach (var path in assets)
+            {
+                using var response = await client.GetAsync(path);
+                response.EnsureSuccessStatusCode();
+                Assert.Equal(revision, Assert.Single(response.Headers.GetValues(revisionHeader)));
+                Assert.True(response.Headers.CacheControl?.Public);
+                Assert.True(response.Headers.CacheControl?.MustRevalidate);
+                Assert.False(response.Headers.Contains("Set-Cookie"));
+                Assert.Contains($"[\"{path}\", \"{response.Content.Headers.ContentType?.MediaType}\"]", source);
+                if (!path.EndsWith(".png", StringComparison.Ordinal)) continue;
+                using var image = SkiaSharp.SKBitmap.Decode(await response.Content.ReadAsByteArrayAsync());
+                Assert.NotNull(image);
+                Assert.Equal(path == "/icon-192.png" ? 192 : 512, image.Width);
+                Assert.Equal(image.Width, image.Height);
+                if (path.Contains("maskable", StringComparison.Ordinal)) Assert.Equal(255, image.GetPixel(0, 0).Alpha);
+            }
+            Authorize(app, client);
+            foreach (var path in new[] { "/api/auth-mode", Status, QueuePage, "/app.js?hint=1", "/missing" })
+            {
+                using var response = await client.GetAsync(path);
+                Assert.False(response.Headers.Contains(revisionHeader));
+                Assert.True(response.Headers.CacheControl?.NoStore);
+            }
+        });
+
     [Fact]
     public Task BootstrapPreservesLegacyShapeAndAllVersionedReadsEnforceSessionAndOrigin() =>
         WithHostAsync(async (app, client) =>

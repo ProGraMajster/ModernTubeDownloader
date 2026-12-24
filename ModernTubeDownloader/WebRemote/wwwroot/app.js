@@ -5,6 +5,7 @@ let messageKey = "", polling = false, queueSignature = null, liveSignature = nul
 function setText(node,value){if(node.textContent!==value)node.textContent=value}
 let language = i18n.language, paused = false, timer = null, refreshing = false, authenticationRequired = true, admissionDeadline = 0;
 let connected = false, readiness = null;
+let hostAvailable = false, adding = false, pairing = false;
 const requiredReads = ["status.read","queue.page","live.page"];
 const versionHeader = "X-MTD-API-Versions";
 const rowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -77,8 +78,8 @@ function selectReadApi(versions,config){
   if(readVersion!==version){resetReads();readVersion=version}
 }
 function readFailure(){
-  negotiated=false;
-  renderedReads.clear();
+  hostAvailable=false;
+  resetReads();
   retryDelay=Math.min(30000,retryDelay?retryDelay*2:3000);
   retryAfter=Date.now()+retryDelay;
   setConnected(false);
@@ -96,6 +97,8 @@ function validateRead(key,value,path){
     value.items.some(item=>typeof item?.id!=="string"||!rowId.test(item.id)))throw new Error("failed");
 }
 async function api(path, method="GET", body, readKey, requestId){
+  if(navigator.onLine===false || (method!=="GET" && (path==="/api/pair" ? !hostAvailable : !connected)))
+    throw new Error("connectionFailed");
   const session=sessionRevision,locale=language;
   const headers = {"X-MTD-Request":"1","X-MTD-Language":language,...(body?{"Content-Type":"application/json"}:{})};
   if(requestId)headers["Idempotency-Key"]=requestId;
@@ -109,7 +112,9 @@ async function api(path, method="GET", body, readKey, requestId){
     const payload=response.headers.get("content-type")?.includes("application/json")?await response.json().catch(()=>null):null;
     const code=payload?.error;
     const known={"incompatible-options":"incompatible","sponsorblock-mark-requires-mkv":"sponsorblock-mark-requires-mkv","cookie-file-missing":"cookie-file-missing","cookie-file-unreadable":"cookie-file-unreadable","cookie-file-unsupported":"cookie-file-unsupported","cookie-file-rejected":"cookie-file-rejected","live-open-in-app":"liveDesktop"};
-    throw new Error(known[code] || (i18n.resources.en[code]?code:response.status===400 && code!=="analysis-failed"?"invalid":"failed"));
+    const error=new Error(known[code] || (i18n.resources.en[code]?code:response.status===400 && code!=="analysis-failed"?"invalid":"failed"));
+    error.status=response.status;
+    throw error;
   }
   const value=response.status===204?null:response.headers.get("content-type")?.includes("application/json")?await response.json():null;
   if(session!==sessionRevision)throw new Error("auth");
@@ -135,6 +140,13 @@ async function negotiateReads(){
   negotiated=true;
 }
 function renderConnection(){
+  $("connectButton").disabled=pairing||!hostAvailable;
+  $("addButton").disabled=adding||!connected;
+  $("pauseButton").disabled=$("logout").disabled=!connected;
+  for(const control of document.querySelectorAll("[data-command]")){
+    if(!connected&&!control.disabled){control.dataset.paused="1";control.disabled=true}
+    else if(connected&&control.dataset.paused){delete control.dataset.paused;control.disabled=false}
+  }
   const connection=$("connection");
   connection.dataset.state=connected?"online":"offline";
   setText(connection,t(connected?"online":"offline"));
@@ -150,6 +162,7 @@ function showLogin(discardEdits=false,waitForPair=true){
   resetReads();needsPair=waitForPair;
   $("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;
   setConnected(false);retainThumbnails([]);
+  admissionDeadline=0;updateCountdown();
   for(const id of ["queue","completedQueue","liveActive","liveScheduled","livePartial"])$(id).textContent="";
   for(const id of ["completedSummary","queuePage","livePage","readinessEngine","readinessTools","readinessStorage"])setText($(id),"");
   if(presetSignature!==null){
@@ -158,7 +171,10 @@ function showLogin(discardEdits=false,waitForPair=true){
   }
   if(discardEdits){
     priorityDrafts.clear();pendingPresetId=null;uncertainAdds.clear();
-    $("url").value="";
+    $("url").value=$("pairingCode").value=$("queueSearch").value=$("liveSearch").value="";
+    queueView={page:0,status:"",q:""};liveView={page:0,status:"",q:""};
+    $("queueStatus").value=$("liveStatus").value="";
+    $("addForm").reset?.();updateRangeMode();
   }
 }
 function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true)}
@@ -174,7 +190,7 @@ function renderReadiness(snapshot){
   setText($("readinessTools"),`yt-dlp: ${ready(snapshot.ytDlp)} · FFmpeg: ${ready(snapshot.ffmpeg)} · Deno: ${ready(snapshot.deno)}`);
   setText($("readinessStorage"),t(reason[snapshot.queueBlock]||(snapshot.storageBlocked?"readinessPersistence":"readinessStorageClear")));
 }
-function button(label,handler){const element=document.createElement("button");element.type="button";element.textContent=label;element.addEventListener("click",handler);return element}
+function button(label,handler){const element=document.createElement("button");element.type="button";element.dataset.command="1";element.textContent=label;element.addEventListener("click",handler);return element}
 function duration(seconds){const total=Math.max(0,Math.floor(seconds||0));return [Math.floor(total/3600),Math.floor(total%3600/60),total%60].map(value=>String(value).padStart(2,"0")).join(":")}
 async function action(path,method="POST"){
   try{await api(path,method);message("");await refresh()}catch(error){message(error.message)}
@@ -239,7 +255,7 @@ function renderItem(item,compact){
   if(!["Waiting","DownloadingVideo","DownloadingAudio","Merging","Finalizing"].includes(item.status))actions.append(button(t("remove"),()=>action(base,"DELETE")));
   if(item.status==="Queued"){
     actions.append(button(t("up"),()=>action(base+"/up")));actions.append(button(t("down"),()=>action(base+"/down")));
-    const priority=document.createElement("select");priority.setAttribute("aria-label",t("priorityLabel"));
+    const priority=document.createElement("select");priority.dataset.command="1";priority.setAttribute("aria-label",t("priorityLabel"));
     const editor=document.createElement("div");editor.className="actions";editor.dataset.priorityEditor="1";
     for(const value of ["High","Normal","Low"]){
       const option=document.createElement("option");option.value=value;option.textContent=t("priority"+value);priority.append(option);
@@ -250,7 +266,7 @@ function renderItem(item,compact){
       apply.disabled=priority.disabled=true;
       priorityMutations.add(item.id);
       try{if(await setPriority(item.id,priority.value))priorityDrafts.delete(item.id)}
-      finally{priorityMutations.delete(item.id);priority.disabled=false;apply.blur();queueSignature=null;void refresh()}
+      finally{priorityMutations.delete(item.id);priority.disabled=false;renderConnection();apply.blur();queueSignature=null;void refresh()}
     });
     apply.disabled=priority.value===item.priority;
     priority.addEventListener("change",()=>{
@@ -310,7 +326,7 @@ function renderLive({items:sessions,page,pageSize,total}){
 
 function updateCountdown(){const seconds=Math.max(0,Math.ceil((admissionDeadline-Date.now())/1000));const label=$("admissionCountdown");label.hidden=seconds===0;label.textContent=seconds?`${t("next")} ${seconds} ${t("seconds")}`:""}
 async function refresh(){
-  if(document.hidden||refreshing||readVersion===null||needsPair)return;
+  if(document.hidden||refreshing||readVersion===null||needsPair||!hostAvailable||navigator.onLine===false)return;
   refreshing=true;
   const requestedLanguage=language,requestedSession=sessionRevision,requestedQueue=queueView,requestedLive=liveView;
   try{
@@ -372,13 +388,13 @@ function changeLivePage(offset){
 $("livePrevious").addEventListener("click",()=>changeLivePage(-1));
 $("liveNext").addEventListener("click",()=>changeLivePage(1));
 $("loginForm").addEventListener("submit",async event=>{
-  event.preventDefault();const submit=$("connectButton");submit.disabled=true;
+  event.preventDefault();if(pairing||!hostAvailable)return;pairing=true;renderConnection();
   try{
     await api("/api/pair","POST",{code:$("pairingCode").value.trim()});
     $("pairingCode").value="";message("");resetReads();needsPair=false;
     if(readVersion===null)await poll();else await refresh();
   }
-  catch(error){message(error.message)}finally{submit.disabled=false}
+  catch(error){message(error.message)}finally{pairing=false;renderConnection()}
 });
 $("logout").addEventListener("click",async()=>{try{await api("/api/logout","POST");showLogin(true);message("")}catch(error){message(error.message)}});
 $("language").value=i18n.preference;
@@ -396,7 +412,7 @@ function admissionId(now, bytes){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
 async function submitAdmission(body){
-  if(readVersion===null||needsPair||navigator.onLine===false)throw new Error("connectionFailed");
+  if(readVersion===null||needsPair||!connected||navigator.onLine===false)throw new Error("connectionFailed");
   if(readVersion===1&&!negotiated)await negotiateReads();
   if(!offersAdmission){
     if(admissionSeen)throw new Error("failed");
@@ -406,20 +422,29 @@ async function submitAdmission(body){
   // original key across reconnects in this tab, never in browser storage.
   const signature=JSON.stringify(body);
   let id=uncertainAdds.get(signature);
+  const firstAttempt=!id;
   if(!id){
     if(uncertainAdds.size>=16)throw new Error("failed");
     id=admissionId(Date.now(),crypto.getRandomValues(new Uint8Array(16)));
     uncertainAdds.set(signature,id);
   }
-  const response=await api("/api/v1/queue/add","POST",body,null,id);
+  let response;
+  try { response=await api("/api/v1/queue/add","POST",body,null,id) }
+  catch(error){
+    // A validation rejection can release a fresh key. A previous lost reply
+    // still needs its original key even if a subsequent request is rejected.
+    if(firstAttempt&&[400,413,415,422].includes(error.status)&&uncertainAdds.get(signature)===id)
+      uncertainAdds.delete(signature);
+    throw error;
+  }
   if(response?.apiVersion!==1||response.requestId!==id||
       !Number.isSafeInteger(response.added)||response.added<0||
       !Number.isSafeInteger(response.duplicatesSkipped)||response.duplicatesSkipped<0)throw new Error("failed");
-  uncertainAdds.delete(signature);
+  if(uncertainAdds.get(signature)===id)uncertainAdds.delete(signature);
   return response;
 }
 $("addForm").addEventListener("submit",async event=>{
-  event.preventDefault();const submit=$("addButton");if(submit.disabled)return;submit.disabled=true;
+  event.preventDefault();if(adding||!connected)return;adding=true;renderConnection();
   try{
     const rangeMode=$("rangeMode").value;
     const range=MTDTimeInput.range(rangeMode,timeParts("from"),timeParts("to"));
@@ -431,31 +456,38 @@ $("addForm").addEventListener("submit",async event=>{
       useSponsorBlockDefaults:$("useSponsorBlockDefaults").checked||(presetId?null:false)});
     if($("url").value===url)$("url").value="";
     await refresh();message(result?.warning||"added");
-  }catch(error){message(error.message)}finally{submit.disabled=false}
+  }catch(error){message(error.message)}finally{adding=false;renderConnection()}
 });
 // One polling cadence serves both the unpaired screen and dashboard.
 async function poll(){
-  if(document.hidden||polling)return;
+  if(document.hidden||polling||navigator.onLine===false)return;
+  const session=sessionRevision;
   polling=true;
   try{
     const response=await fetch("/api/auth-mode",{cache:"no-store",credentials:"same-origin",redirect:"error"});
+    if(session!==sessionRevision)return;
     const advertised=response.headers.has?.(versionHeader);
     if(advertised)versionAdvertised=true;
-    if(response.status===401||response.status===403)showLogin();
+    if(response.status===401||response.status===403){showLogin();return}
     if(!response.ok)throw new Error("failed");
     const config=await response.json();
-    if(document.hidden)return;
+    if(document.hidden||session!==sessionRevision||navigator.onLine===false)return;
     selectReadApi(advertised?response.headers.get(versionHeader).split(",").map(value=>value.trim()):[],config);
+    hostAvailable=true;renderConnection();
     const previousLanguage=language,previousAuthentication=authenticationRequired;
     authenticationRequired=config.authenticationRequired===true;
     if(!authenticationRequired)needsPair=false;
     language=i18n.setDesktopLanguage(config.desktopLanguage);
     if(language!==previousLanguage||authenticationRequired!==previousAuthentication)applyLanguage();
     await refresh();
-  }catch{readFailure()}
+  }catch{if(session===sessionRevision||readVersion===null)readFailure()}
   finally{polling=false}
 }
 async function bootstrap(){
+  if(globalThis.isSecureContext && location.protocol==="https:" && navigator.serviceWorker){
+    try { void navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"}).catch(()=>{}) }
+    catch { /* Installation may be disabled. The online UI remains available. */ }
+  }
   try{
     const response=await fetch("/locales.json",{credentials:"same-origin"});
     if(response.ok&&i18n.installCatalog(await response.json())){
@@ -466,4 +498,6 @@ async function bootstrap(){
   }catch{/* Static EN/PL fallback remains usable if the resource request fails. */}
   await poll();if(!timer)timer=setInterval(()=>{if(Date.now()>=retryAfter)void poll()},3000)
 }
+globalThis.addEventListener?.("offline",readFailure);
+globalThis.addEventListener?.("online",()=>{retryDelay=retryAfter=0;void poll()});
 updateRangeMode();applyLanguage();setInterval(()=>{if(!document.hidden&&!$("dashboard").hidden)updateCountdown()},1000);bootstrap();
