@@ -36,7 +36,17 @@ internal sealed partial class DownloadsView
     {
         addressNetwork.Visible = !SearchMode;
         ordinaryNetwork.Visible = routeSummary.Visible = routeLocked && !SearchMode;
-        if (SearchMode) return top;
+        // Hidden route controls still contribute to the scroll canvas in both shells.
+        if (!routeLocked || SearchMode)
+        {
+            ordinaryNetwork.SetBounds(0, 0, 0, 0);
+            routeSummary.SetBounds(0, 0, 0, 0);
+        }
+        if (SearchMode)
+        {
+            addressNetwork.SetBounds(0, 0, 0, 0);
+            return top;
+        }
         addressNetwork.Text = addressNetwork.AccessibleName = text["Network.ForAddress"];
         ordinaryNetwork.Text = ordinaryNetwork.AccessibleName = text["Network.Ordinary"];
         addressNetwork.Enabled = !routeDialog && !quickPending && !string.IsNullOrWhiteSpace(urlInput.Text);

@@ -584,6 +584,22 @@ public sealed class DownloadsDashboardPresentationTests(Xunit.Abstractions.ITest
                 var geometry = string.Join("; ", view.Controls.Select(control => $"{control.GetType().Name}/{control.AccessibleAutomationId}: visible={control.Visible} bounds={control.Bounds}"));
                 Assert.False(scroll.Horizontal.IsScrollable, geometry);
                 Assert.All(sharedControls.Where(control => !control.Visible), control => Assert.Equal(System.Drawing.Rectangle.Empty, control.Bounds));
+                var mode = Find<ComboBox>(view, "DownloadInputMode");
+                var address = Find<Button>(view, "AddressNetwork");
+                Assert.True(address.Visible && address.Width > 0);
+                host.Dispatcher.Post(() => mode.SelectedIndex = 1);
+                host.ProcessPendingWork();
+                host.Dispatcher.ThrowUnhandledExceptions();
+                Assert.All(new Control[] { address, Find<Button>(view, "OrdinaryNetwork"), Find<Label>(view, "AnalysisRoutes") },
+                    control =>
+                    {
+                        Assert.False(control.Visible);
+                        Assert.Equal(System.Drawing.Rectangle.Empty, control.Bounds);
+                    });
+                host.Dispatcher.Post(() => mode.SelectedIndex = 0);
+                host.ProcessPendingWork();
+                host.Dispatcher.ThrowUnhandledExceptions();
+                Assert.True(address.Visible && address.Width > 0 && address.Height > 0);
             }
             await services.ShutdownAsync();
         }

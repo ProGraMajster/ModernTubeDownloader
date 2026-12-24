@@ -36,6 +36,7 @@ internal sealed partial class SettingsView
             rows.Check(enableInterDownloadDelay); rows.Field(Caption("Settings.MinimumInterDownloadDelay"), minimumInterDownloadDelay);
             rows.Field(Caption("Settings.MaximumInterDownloadDelay"), maximumInterDownloadDelay);
             rows.Check(resumeInterruptedDownloads); rows.Check(preservePartialDownloads); rows.Check(autoResumeAfterRestart);
+            rows.Check(allowMetadataOnlyAnalysis);
         });
         Section(liveCard, rows =>
         {

@@ -71,7 +71,9 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
         if (Budget == 0) return null;
         try
         {
-            using var pin = Hold(create: false);
+            // First ordinary lookup establishes the validated cache root, even
+            // if the server response subsequently fails validation.
+            using var pin = Hold(create: !notification);
             var identity = FolderIdentity();
             foreach (var suffix in new[] { Original, Repair, ".img" })
             {
