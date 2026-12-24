@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 15,
-    "inventoried": 31,
-    "managed-partial": 46,
+    "inventoried": 29,
+    "managed-partial": 48,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 35
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 46,
-    "pending": 14,
+    "partial managed equivalent": 48,
+    "pending": 12,
     "qualified scoped Expert": 13,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -63,12 +63,13 @@
     "3S": 2,
     "3T": 1,
     "3U": 2,
-    "3V": 2
+    "3V": 2,
+    "3W": 2
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 14,
+  "pendingImplementation": 12,
   "pendingByRoute": {
-    "Local": 14
+    "Local": 12
   },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
@@ -2971,20 +2972,24 @@
         "--bidi-workaround"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Console option depends on external rendering tools and platform availability. Do not promise Windows playback or managed output support.",
       "requiredTest": "L1 console and no side effects",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3W",
+      "values": "Auto, LTR or RTL paragraph direction for both Expert streams, using RichTextKit shaping and local correction of nested runs.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Presentation only. Preserve logical results and explicit export.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Native pty setup fails before HTTP on Windows. The managed view needs no native switch.",
+      "evidence": [
+        "STAGE-3W-REPORT.md",
+        "STAGE-3W-QUALIFICATION.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "No bidiv or fribidi process. Escape terminal and direction controls in the view. System ICU needed for nested placement correction. MFN issue 864."
     },
     "--sleep-requests": {
       "spellings": [
@@ -3453,20 +3458,24 @@
         "--console-title"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "pass",
       "contract": "Console presentation or explicit upstream session control, without an MTD progress/History contract.",
       "requiredTest": "L1 console and no side effects",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3W",
+      "values": "Per-window, initially off. Show localized activity in the Expert title for the current utility attempt. Clear on termination or cancellation.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Search by option or label. No process argument.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Native progress changed a private console title, redirected simulations did not.",
+      "evidence": [
+        "STAGE-3W-REPORT.md",
+        "STAGE-3W-QUALIFICATION.md",
+        "EXPERT-CLI-SECURITY.md"
+      ],
+      "limits": "Activity only, no fabricated progress, user content, external console ownership or queue effect."
     },
     "--progress-template": {
       "spellings": [

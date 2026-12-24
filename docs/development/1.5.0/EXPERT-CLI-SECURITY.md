@@ -1,5 +1,7 @@
 # Expert CLI security boundary
 
+[Presentation controls](STAGE-3W-REPORT.md) never execute arguments. The window title uses localized state only. The view exposes terminal and directional controls as escapes. Explicit raw export preserves them, so inspect it as untrusted text. The legacy tokenizer also rejects both presentation options, raw provider identity, PeerTube password headers, insecure TLS toggles, unsafe Windows filenames and xattrs, including resolved aliases. Stored values remain available for local correction.
+
 Only a local dialog Run action can start execution. The profile admits an explicit allowlist with exact canonical spellings, one source where required, bounded arguments and a bounded print grammar. The app supplies simulation and config/cache/plugin/remote component/cookie/JavaScript controls. A controlled empty folder prevents ordinary FFmpeg discovery. The process uses a 45-second deadline, bounded console capture and the process-tree cancellation owner.
 
 The working directory is a scope and a place to inspect outputs. It provides no OS sandbox. The approved utility subprocess runs with the application's user privileges. External work folders must be local and outside the application profile. Exports create new files only.

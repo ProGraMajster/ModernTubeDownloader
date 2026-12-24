@@ -4,6 +4,7 @@ The [implementation overlay](YTDLP-OPTION-IMPLEMENTATION.json) and [generated pe
 
 | Group | Upstream contract and remaining work |
 |---|---|
+| `--console-title`, `--bidi-workaround` | [Windows 3W](STAGE-3W-REPORT.md) manages utility activity in the Expert title and Auto/LTR/RTL presentation in the two output panes. [Qualification](STAGE-3W-QUALIFICATION.md) distinguishes a private native console, redirected EXE failures and actual rendered positions. Neither control adds a switch. |
 | `--dump-pages` | [Windows 3V](STAGE-3V-REPORT.md) uses the real flag in a separate approved local simulation. The result is a bounded set of framed response bytes. No traffic transcript, header capture or raw editor access. |
 | `--write-pages` | Managed partial. Export selected records from the same `--dump-pages` invocation to new neutral files. No native file command, automatic output, replay compatibility or overwrite. [Native and application comparison](STAGE-3V-QUALIFICATION.md) |
 | `--force-write-archive`, `--force-write-download-archive`, `--force-download-archive` | [Windows 3P](STAGE-3P-REPORT.md) qualifies one scoped Expert group. Each explicit simulation uses a private native archive for one public YouTube video. Exported selections skip matching IDs in fresh processes on both reviewed versions. No raw file argument, flat traversal, automatic import or publication claim. [Measurements](STAGE-3P-QUALIFICATION.md) |

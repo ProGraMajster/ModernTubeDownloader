@@ -118,7 +118,7 @@ internal sealed partial class YtDlpExpertForm : Form
         {
             runtimeRevision++;
             active?.Cancel();
-            if (active is not null) facts.Text = T("Expert.Cancelled");
+            if (active is not null) facts.Text = T(listing ? "Expert.ClientListNeeded" : "Expert.Cancelled");
             UpdateTitle();
             pages?.InvalidateVersion();
             config = null;

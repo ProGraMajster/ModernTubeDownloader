@@ -8,6 +8,28 @@
   ],
   "implementation": [
     {
+      "groups": "--console-title",
+      "status": "managed-partial",
+      "stage": "3W",
+      "values": "Per-window, initially off. Show localized activity in the Expert title for the current utility attempt. Clear on termination or cancellation.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Search by option or label. No process argument.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Native progress changed a private console title, redirected simulations did not.",
+      "evidence": ["STAGE-3W-REPORT.md", "STAGE-3W-QUALIFICATION.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "Activity only, no fabricated progress, user content, external console ownership or queue effect."
+    },
+    {
+      "groups": "--bidi-workaround",
+      "status": "managed-partial",
+      "stage": "3W",
+      "values": "Auto, LTR or RTL paragraph direction for both Expert streams, using RichTextKit shaping and local correction of nested runs.",
+      "context": "Local Windows Expert in Classic and Modern Dashboard. Presentation only. Preserve logical results and explicit export.",
+      "platform": "Windows",
+      "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Native pty setup fails before HTTP on Windows. The managed view needs no native switch.",
+      "evidence": ["STAGE-3W-REPORT.md", "STAGE-3W-QUALIFICATION.md", "EXPERT-CLI-SECURITY.md"],
+      "limits": "No bidiv or fribidi process. Escape terminal and direction controls in the view. System ICU needed for nested placement correction. MFN issue 864."
+    },
+    {
       "groups": "--dump-pages",
       "status": "expert-local-reviewed",
       "stage": "3V",
