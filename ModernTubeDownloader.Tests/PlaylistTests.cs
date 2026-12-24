@@ -266,8 +266,9 @@ public sealed class PlaylistPreviewHostTests
 
         var next = Assert.Single(preview.Controls.OfType<Button>(), button => button.AccessibleAutomationId == "PlaylistNextPageButton");
         Assert.True(list.VerticalScrollProperties.Maximum > 0);
-        list.VerticalScrollProperties.Value = Math.Min(500, list.VerticalScrollProperties.Maximum);
-        Assert.True(list.VerticalScrollProperties.Value > 0);
+        var firstOffset = Math.Min(500, list.VerticalScrollProperties.Maximum);
+        list.VerticalScrollProperties.Value = firstOffset;
+        Assert.Equal(firstOffset, list.VerticalScrollProperties.Value);
         next.PerformClick();
         host.ProcessPendingWork();
         Assert.Equal(40, list.Controls.OfType<PlaylistEntryRow>().Count());
@@ -277,11 +278,29 @@ public sealed class PlaylistPreviewHostTests
         preview.SetBounds(0, 0, 600, 300);
         host.ProcessPendingWork();
         Assert.InRange(list.VerticalScrollProperties.Value, list.VerticalScrollProperties.Minimum, list.VerticalScrollProperties.Maximum);
-        list.VerticalScrollProperties.Value = Math.Min(400, list.VerticalScrollProperties.Maximum);
+        var secondOffset = Math.Min(400, list.VerticalScrollProperties.Maximum);
+        Assert.True(secondOffset > 0);
+        Assert.NotEqual(firstOffset, secondOffset);
+        list.VerticalScrollProperties.Value = secondOffset;
+        Assert.Equal(secondOffset, list.VerticalScrollProperties.Value);
         var previous = Assert.Single(preview.Controls.OfType<Button>(), button => button.AccessibleAutomationId == "PlaylistPreviousPageButton");
         previous.PerformClick();
         host.ProcessPendingWork();
         Assert.Equal("PlaylistEntryToggle1", Assert.IsType<PlaylistEntryRow>(list.Controls[0]).Selector.AccessibleAutomationId);
+        Assert.Equal(firstOffset, list.VerticalScrollProperties.Value);
+        next.PerformClick();
+        host.ProcessPendingWork();
+        Assert.Equal("PlaylistEntryToggle41", Assert.IsType<PlaylistEntryRow>(list.Controls[0]).Selector.AccessibleAutomationId);
+        Assert.Equal(secondOffset, list.VerticalScrollProperties.Value);
+
+        // Offsets belong to one preview. A replacement must start both pages at the top.
+        preview.ShowPlaylist(new PlaylistMetadata("PLnew", "Another playlist", null, "https://example.test/playlist/PLnew", null, entries), "720");
+        host.ProcessPendingWork();
+        Assert.Equal("PlaylistEntryToggle1", Assert.IsType<PlaylistEntryRow>(list.Controls[0]).Selector.AccessibleAutomationId);
+        Assert.Equal(0, list.VerticalScrollProperties.Value);
+        next.PerformClick();
+        host.ProcessPendingWork();
+        Assert.Equal("PlaylistEntryToggle41", Assert.IsType<PlaylistEntryRow>(list.Controls[0]).Selector.AccessibleAutomationId);
         Assert.Equal(0, list.VerticalScrollProperties.Value);
     }
 }

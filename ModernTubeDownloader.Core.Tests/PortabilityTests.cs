@@ -17,10 +17,14 @@ public sealed class PortabilityTests
         {
             "System.Runtime", "System.Collections", "System.Collections.Immutable", "System.Linq",
             "System.Text.Json", "System.Text.RegularExpressions", "System.Memory", "System.Net.Primitives",
+            // The portable yt-dlp client catalog validates complete normalized rows via SHA256.HashData.
+            "System.Security.Cryptography",
             // Collection expression lowering can reference managed interop helpers.
             "System.Runtime.InteropServices"
         };
         Assert.All(core.GetReferencedAssemblies(), reference => Assert.Contains(reference.Name!, allowed));
+        var digest = Assert.Single(core.GetReferencedAssemblies(), reference => reference.Name == "System.Security.Cryptography");
+        Assert.Equal(typeof(System.Security.Cryptography.SHA256).Assembly.GetName().FullName, digest.FullName);
         foreach (var type in core.GetTypes())
         {
             Assert.Empty(type.GetCustomAttributes<SupportedOSPlatformAttribute>());

@@ -642,21 +642,31 @@ if (arguments.Contains("-f"))
     return 0;
 }
 
-if (arguments.Contains("-show_entries") && ValueAfter(arguments, "-show_entries") == "format=duration,start_time,format_name:stream=codec_type")
+if (ValueAfter(arguments, "-show_entries") ==
+    "format=duration,start_time,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate:stream_tags=language,title:stream_disposition=attached_pic,default,forced")
 {
     var file = arguments[^1];
     var contents = File.Exists(file) ? File.ReadAllText(file) : string.Empty;
-    if (contents.Contains("fake-opaque-invalid-media", StringComparison.Ordinal))
+    if (contents.Length == 0 || contents.Contains("fake-opaque-invalid-media", StringComparison.Ordinal))
     {
         Console.Error.WriteLine("Invalid data found when processing input");
         return 1;
     }
     var videoOnly = file.Contains(".f137.", StringComparison.Ordinal) || contents.Contains("fake-opaque-silent-media", StringComparison.Ordinal);
     var audioOnly = file.Contains(".f140.", StringComparison.Ordinal);
+    var disposition = new { attached_pic = 0, @default = 1, forced = 0 };
+    var streams = new List<object>();
+    if (!audioOnly)
+        streams.Add(new { index = 0, codec_type = "video", codec_name = "h264", width = 1280, height = 720,
+            avg_frame_rate = "30/1", disposition });
+    if (!videoOnly)
+        streams.Add(new { index = streams.Count, codec_type = "audio", codec_name = "aac", avg_frame_rate = "0/0",
+            tags = new { language = "eng" }, disposition });
+    var duration = audioOnly || contents.Contains("duration=6", StringComparison.Ordinal) ? "6.0" : "8.0";
+    var formatName = Path.GetExtension(file).ToLowerInvariant() is ".mp4" or ".m4a" ? "mov,mp4" : "matroska";
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new {
-        streams = videoOnly ? new[] { new { codec_type = "video" } } : audioOnly ? new[] { new { codec_type = "audio" } }
-            : new[] { new { codec_type = "video" }, new { codec_type = "audio" } },
-        format = new { duration = audioOnly || File.Exists(file) && File.ReadAllText(file).Contains("duration=6", StringComparison.Ordinal) ? "6.0" : "8.0", start_time = "0.0", format_name = "matroska" }
+        streams,
+        format = new { duration, start_time = "0.0", format_name = formatName }
     }));
     return 0;
 }
