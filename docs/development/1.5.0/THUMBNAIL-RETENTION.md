@@ -6,6 +6,29 @@ The [thumbnail service](../../../ModernTubeDownloader/Services/ThumbnailCacheSer
 inventory and deletion checks with [#126](https://github.com/ProGraMajster/ModernTubeDownloader/issues/126).
 Maintenance clients should call the service instead of deleting paths themselves.
 
+## Desktop maintenance
+
+Open the command palette with its configured shortcut (Ctrl+K by default) in
+Classic or Modern. Choose **Thumbnail storage**. Enter a limit in MiB and
+choose **Save** to change the policy. The policy governs subsequent admissions.
+Saving a limit does not execute a cleanup plan. The default is 256 MiB.
+
+Choose **Review cleanup** to count cached originals and notification images,
+other files, candidates, skips, logical byte totals and elapsed time. The
+notification count is included in storage. Counts classify filenames for
+inventory. Only revalidated ownership receipts authorize removal.
+Check the result and use **Remove reviewed files** to confirm the bounded
+batch. A partial result can require another review. Cancellation does not
+undo already completed removals. The cache owner checks each target again
+before marking the pinned file for deletion. A changed budget, cancelled
+confirmation or used plan requires a new review. This page does not manage
+downloads, History, tools or third-party files.
+
+The `cache1.trx` Release selection passed 64 tests including command-palette
+entry in both shells, a narrow 200% window, 0 and 4096 MiB, failed settings
+save, delayed confirmation, protected notification images, readers, skipped
+entries, restart and explicit confirmation. No user cache was tested.
+
 ## Policy
 
 | Setting or resource | Behavior |

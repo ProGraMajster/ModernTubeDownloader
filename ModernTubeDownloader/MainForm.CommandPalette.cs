@@ -85,6 +85,8 @@ public sealed partial class MainForm
             new(text["Support.Action"], "Ko-fi", () => _ = OpenSupportAsync(), Icon: AppIconKind.Link),
             new(text["Sources.Title"], text["Sources.GenericHint"], () => OpenSupportedSources(this, EventArgs.Empty)),
             new(text["Diagnostics.Center.Title"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticsCenterAsync()),
+            new(text["Maintenance.Title"], text["Maintenance.Budget"] + " · " + text["ExpertCache.Review"],
+                () => _ = OpenMaintenanceAsync(), () => !maintenanceOpen, AppIconKind.Folder),
             new(text["Settings.OpenLogs"], text["Settings.Category.Diagnostics"], () => _ = OpenSettings("Diagnostics").OpenDiagnosticLogsAsync(),
                 () => !settingsPage.IsValueCreated || settingsPage.Value.CanOpenDiagnosticLogs),
             new(text["Updates.Check"], text["Updates.Title"], () => _ = OpenSettings("Updates").CheckApplicationUpdatesAsync(),
@@ -95,6 +97,30 @@ public sealed partial class MainForm
                 historyPage.Value.FocusSearch();
             }, () => currentView == (historyPage.IsValueCreated ? historyPage.Value : null))
         ];
+    }
+
+    private bool maintenanceOpen;
+    internal Func<DiskMaintenanceForm, Task>? PresentMaintenance { get; set; }
+    private async Task OpenMaintenanceAsync()
+    {
+        if (maintenanceOpen || shutdownStarted) return;
+        maintenanceOpen = true;
+        try
+        {
+            using var dialog = new DiskMaintenanceForm(services)
+            {
+#if DEBUG
+                RegisterDialog = automation is null ? null : automation.RegisterWindow
+#endif
+            };
+#if DEBUG
+            using var registration = automation?.RegisterWindow(dialog);
+#endif
+            if (PresentMaintenance is not null) await PresentMaintenance(dialog);
+            else await dialog.ShowDialog(this);
+        }
+        catch (Exception ex) { services.Logger.Error("Could not open thumbnail maintenance.", ex); }
+        finally { maintenanceOpen = false; }
     }
 
     internal Func<SourceAccessForm, Task>? PresentAccess { get; set; }

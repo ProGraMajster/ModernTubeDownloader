@@ -11,7 +11,8 @@ namespace ModernTubeDownloader.Services;
 
 internal sealed record ThumbnailRetentionStats(long BudgetBytes, long StoredBytes, long NotificationBytes,
     long UnmanagedBytes, long CandidateBytes, long ReclaimedBytes, int SkippedCount, bool Complete, TimeSpan Elapsed,
-    int CandidateCount = 0, int ReclaimedCount = 0, DateTime? OldestCandidateUtc = null);
+    int CandidateCount = 0, int ReclaimedCount = 0, DateTime? OldestCandidateUtc = null,
+    int StoredCount = 0, int NotificationCount = 0, int UnmanagedCount = 0);
 
 internal sealed class ThumbnailRetentionReview(ThumbnailRetention owner, PublicationFileIdentity? directory,
     ThumbnailRetentionStats stats, IReadOnlyList<ThumbnailRetention.Candidate> candidates)
@@ -51,6 +52,8 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
         internal readonly Dictionary<string, (long Bytes, DateTime Modified)> Entries = new(StringComparer.Ordinal);
         internal readonly DateTime Created = DateTime.UtcNow;
         internal long Stored, Notifications, Unmanaged;
+        internal int NotificationCount, UnmanagedCount;
+        internal int StoredCount => Entries.Count + NotificationCount;
         internal int Skipped, Count;
         internal bool Complete = true;
         internal bool CheckedAge;
@@ -231,7 +234,7 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
             published = true;
             state.Stored += output.Length;
             state.Count++;
-            if (!original) state.Notifications += output.Length;
+            if (!original) { state.Notifications += output.Length; state.NotificationCount++; }
             else
             {
                 var now = DateTime.UtcNow;
@@ -269,9 +272,9 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
             }
             var name = file.Name;
             var suffix = Suffix(name);
-            if (suffix == Notification) state.Notifications += file.Length;
+            if (suffix == Notification) { state.Notifications += file.Length; state.NotificationCount++; }
             else if (suffix is Original or Repair) state.Entries.Add(name, (file.Length, file.LastWriteTimeUtc));
-            else { state.Unmanaged += file.Length; continue; }
+            else { state.Unmanaged += file.Length; state.UnmanagedCount++; continue; }
             state.Stored += file.Length;
         }
         if (state.Complete)
@@ -321,7 +324,8 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
             }
         }
         return new(this, state.Identity, new(budget, state.Stored, state.Notifications, state.Unmanaged, approved,
-            0, skipped, complete, default, candidates.Count, OldestCandidateUtc: candidates.FirstOrDefault()?.Used),
+            0, skipped, complete, default, candidates.Count, OldestCandidateUtc: candidates.FirstOrDefault()?.Used,
+            StoredCount: state.StoredCount, NotificationCount: state.NotificationCount, UnmanagedCount: state.UnmanagedCount),
             candidates.AsReadOnly());
     }
 
@@ -362,6 +366,7 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
             catch (Exception error) when (IsCacheError(error)) { skipped++; }
         }
         return stats with { StoredBytes = state.Stored, NotificationBytes = state.Notifications,
+            StoredCount = state.StoredCount, NotificationCount = state.NotificationCount, UnmanagedCount = state.UnmanagedCount,
             UnmanagedBytes = state.Unmanaged, ReclaimedBytes = removed, ReclaimedCount = removedCount, SkippedCount = skipped };
     }
 

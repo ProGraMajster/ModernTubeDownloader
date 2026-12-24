@@ -137,6 +137,10 @@ public sealed class ThumbnailRetentionTests(ITestOutputHelper output) : IDisposa
         var result = await reopened.ApplyRetentionAsync(plan);
         Assert.Equal(3 * Cost, result.ReclaimedBytes);
         Assert.Equal(result.NotificationBytes, result.StoredBytes);
+        Assert.Equal(3 + plan.Stats.NotificationCount, plan.Stats.StoredCount);
+        Assert.True(result.NotificationCount > 0);
+        Assert.Equal(plan.Stats.NotificationCount, result.NotificationCount);
+        Assert.Equal(result.NotificationCount, result.StoredCount);
         Assert.Equal(original, File.ReadAllBytes(path));
         Assert.Equal(path, reopened.GetCachedNotificationPath(Url(1)));
         Assert.Equal(3, source.Calls);
@@ -173,6 +177,8 @@ public sealed class ThumbnailRetentionTests(ITestOutputHelper output) : IDisposa
         var review = await owner.InspectAsync(default);
         Assert.Equal(6 * Cost, review.Stats.CandidateBytes);
         Assert.True(review.Stats.UnmanagedBytes > Image.Length);
+        Assert.True(review.Stats.UnmanagedCount >= 3);
+        Assert.Equal(11, review.Stats.StoredCount + review.Stats.UnmanagedCount);
         Assert.Equal(11, Directory.GetFiles(Folder).Length);
 
         using var active = File.Open(Original(1), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -364,12 +370,14 @@ public sealed class ThumbnailRetentionTests(ITestOutputHelper output) : IDisposa
         var plan = await owner.InspectAsync(default);
         Assert.Equal(budget, plan.Stats.CandidateBytes);
         Assert.Equal(count / 2, plan.Stats.CandidateCount);
+        Assert.Equal(count, plan.Stats.StoredCount);
         Assert.NotNull(plan.Stats.OldestCandidateUtc);
         var result = await owner.ApplyAsync(plan, default);
         var after = Directory.GetFiles(Folder).Sum(path => new FileInfo(path).Length);
         Assert.Equal(budget, after);
         Assert.Equal(before - after, result.ReclaimedBytes);
         Assert.Equal(plan.Stats.CandidateCount, result.ReclaimedCount);
+        Assert.Equal(count / 2, result.StoredCount);
         Assert.Equal(after, result.StoredBytes);
         Assert.Equal(0, result.SkippedCount);
         output.WriteLine($"Synthetic originals={count} fill_ms={fillTime.TotalMilliseconds:F2} before_bytes={before} " +
