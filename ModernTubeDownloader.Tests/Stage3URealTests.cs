@@ -25,9 +25,14 @@ public sealed partial class ExperiencePresentationTests
     private sealed class NoNetwork : HttpMessageHandler
     {
         public int Thumbnails, Unexpected;
+        public byte[]? Cover;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            if (request.RequestUri?.AbsoluteUri == "http://127.0.0.1:1/cover.jpg") Interlocked.Increment(ref Thumbnails);
+            if (request.RequestUri?.AbsoluteUri == "http://127.0.0.1:1/cover.jpg")
+            {
+                Interlocked.Increment(ref Thumbnails);
+                if (Cover is not null) return Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(Cover) });
+            }
             else Interlocked.Increment(ref Unexpected);
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden));
         }
@@ -457,11 +462,19 @@ public sealed partial class ExperiencePresentationTests
             Assert.Equal(before, lab.Events().Length);
             Assert.True(Find<Button>(view, "OrdinaryNetwork").Visible);
             Click(host, view, "OrdinaryNetwork");
+            using var bitmap = new SkiaSharp.SKBitmap(64, 36);
+            bitmap.Erase(SkiaSharp.SKColors.Blue);
+            using var png = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            lab.Net.Cover = png.ToArray();
+            var picture = (PictureBox)typeof(DownloadsView).GetField("previewImage",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(view)!;
             StartLocalAnalysis(host, view, modern, page);
-            WaitForTool(host, () => ObservedMetadata(view) is not null && lab.Net.Thumbnails == 1);
+            WaitForTool(host, () => ObservedMetadata(view) is not null && lab.Net.Thumbnails == 1 && picture.Visible && picture.Image is not null);
             Assert.Equal("DDDD", Sequence(before));
             ApproveAnalysis(host, view, lab, true, lab.Endpoints["G"], earlier: true);
             WaitForTool(host, () => ObservedMetadata(view) is not null);
+            Assert.Null(picture.Image);
+            Assert.False(picture.Visible);
             Assert.Equal("DDDDMGMM", Sequence(before));
             Click(host, view, "AdvancedOptionsButton");
             TestWindowHost? Dialog() => host.Windows.FirstOrDefault(w => !w.IsClosed && w.FormRoot is AdvancedDownloadOptionsForm);

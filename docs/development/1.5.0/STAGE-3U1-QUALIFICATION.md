@@ -60,3 +60,27 @@ The version-bound catalog regression suite passed on the read-only 2026.12.06 ca
 The accepted selection has 25 new TRX files, 144 passed executions, 91 unique test IDs and names, no failures or skips. This includes 70 boundary/UI/regression checks, 35 final guard checks, 12 lab sequences, five runtime/network cases (including two transport receipts and two real-network receipts), eight 3S/T cases, four 3Q.3 cases, four 3R.1 cases and six 3R.2 cases. The controls include authentication, migration, Remote, presets and scheduling. Use the 3U regression filters for checks, network, c, expert, sponsor, http and segments. The check class now includes the two previously separate boundary checks. No previous-stage result was counted.
 
 All 33 new TRX files together contain 185 executions, 91 unique IDs and names, 183 passes, two failed executions described above and zero skips. Earlier or superseded evidence accounts for 41 executions including both failures. The CLI and TLS cases and the loops inside each test are excluded from TRX counts.
+
+## Repeat after the preview guard, 24 December 2026
+
+The 3W entry build included the guard from `cfafdcd` on top of the 3V baseline `6596f8b`. The uncommitted Expert presentation work was present. This measurement predates the #82 persistent cache changes. The test now loads a real synthetic blue PNG on D, waits for a visible non-null image, then observes the image become null and hidden after protected analysis. The request counter stays at one across that transition.
+
+Release SHA-256 from `%TEMP%/MTD-1.5.0-Stage3W-Q1/build-network.csv`
+
+| Assembly | SHA-256 |
+| --- | --- |
+| Product | `FE3CB3C7D3E26431EC7B6DAD6CED3AE72E215A43679C263156893298B199E1EE` |
+| Tests | `BE1AEDA679F0CC1D644CEA540D3CA1E4021906743208F9899A7FAF7776A08174` |
+| FakeTool | `A12792C81510D1A8CB6FC991598B7DB6E1C71959D9C9ED1CBF8D6CCB8FCCDF8A` |
+
+Same procedure as above. Fresh lanes `net{06,12}-{0,1}-{0,1,f}` select the reviewed executable, Classic/Modern and the ordinary, fault or discovery-fault case respectively. All 12 TRX files contain one executed pass each, with 12 server stop markers. The five successful variants across four combinations produced 20 jobs. The test compared SHA-256 of both decoded tracks against the lane reference via FFmpeg and checked queue, History and archive after reopening.
+
+| Variant | Discovery with XFF | Job with XFF | Job routes |
+| --- | --- | --- | --- |
+| baseline | 16/16 | 24/24 | M 24 |
+| never | 0/16 | 0/40 | M 40 |
+| second | 16/16 | 40/40 | M 32, G 8 |
+| both | 0/16 | 0/40 | M 32, G 8 |
+| clear | 16/16 | 24/24 | M 24 |
+
+Independent aggregation of the lane profiles' `routes.json` in `route-review.log` confirms **0/32** and **0/80** for never plus both. No recorded cookie or secret. Protected paths attempted zero thumbnail requests. The discovery controls observed DDDD followed by MGMM. Main and secondary refusal, cancellation, timeout, invalidation, missing/changed state and retry controls passed separately. The isolated Windows lab used synthetic services and both approved executables. No public provider or physical UI result is inferred.
