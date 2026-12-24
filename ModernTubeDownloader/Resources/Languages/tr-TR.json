@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Başlıkta durum",
+  "Expert.Direction": "Metin yönü",
+  "Expert.DirectionAuto": "Otomatik",
+  "Expert.ActivityHelp": "Durumu pencere başlığında göster. yt-dlp’ye bağımsız değişken gönderilmez.",
+  "Expert.DirectionHelp": "İki çıktının okuma yönünü seçin. yt-dlp’ye bağımsız değişken gönderilmez.",
   "Refresh.Action": "JSON’u yenile",
   "Refresh.Confirm": "JSON’u değiştir",
   "Refresh.Search": "--no-overwrites indirmeleri korur. --no-force-overwrites için İndirmeler → Ayrıntılar → JSON’u yenile yolunu izleyin.",

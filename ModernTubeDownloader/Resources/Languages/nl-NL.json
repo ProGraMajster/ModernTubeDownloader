@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Status in titel",
+  "Expert.Direction": "Tekstrichting",
+  "Expert.DirectionAuto": "Automatisch",
+  "Expert.ActivityHelp": "Toon de status in de venstertitel. Geen argument voor yt-dlp.",
+  "Expert.DirectionHelp": "Kies de leesrichting van beide uitvoerstromen. Geen argument voor yt-dlp.",
   "Refresh.Action": "JSON vernieuwen",
   "Refresh.Confirm": "JSON vervangen",
   "Refresh.Search": "--no-overwrites beschermt downloads. Kies voor --no-force-overwrites Downloads → Details → JSON vernieuwen.",

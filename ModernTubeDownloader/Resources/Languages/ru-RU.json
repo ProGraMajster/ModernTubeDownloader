@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Статус в заголовке",
+  "Expert.Direction": "Направление текста",
+  "Expert.DirectionAuto": "Автоматически",
+  "Expert.ActivityHelp": "Показывать состояние в заголовке окна. Аргументы в yt-dlp не передаются.",
+  "Expert.DirectionHelp": "Выберите направление чтения обоих потоков. Аргументы в yt-dlp не передаются.",
   "Refresh.Action": "Обновить JSON",
   "Refresh.Confirm": "Заменить JSON",
   "Refresh.Search": "--no-overwrites защищает загрузки. Для --no-force-overwrites выберите Загрузки → Сведения → Обновить JSON.",

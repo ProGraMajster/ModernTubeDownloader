@@ -3,7 +3,7 @@ using ModernFormsNext;
 namespace ModernTubeDownloader.Theming;
 
 /// <summary>Refreshes the native editor's own text cache after application theme bindings settle.</summary>
-internal sealed class AppThemeTextBox : TextBox
+internal class AppThemeTextBox : TextBox
 {
     private bool disposed;
     public AppThemeTextBox()

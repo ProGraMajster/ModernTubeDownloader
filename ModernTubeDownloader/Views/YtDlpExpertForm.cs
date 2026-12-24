@@ -13,7 +13,7 @@ internal sealed partial class YtDlpExpertForm : Form
     private readonly TextBox command = new AppThemeTextBox { Text = "--help", MultiLine = true, ScrollBars = ScrollBars.Both,
         AccessibleAutomationId = "ExpertArguments" };
     private readonly TextBox preview = new AppThemeTextBox { ReadOnly = true, MultiLine = true, ScrollBars = ScrollBars.Both };
-    private readonly TextBox stdout = ConsoleBox("ExpertStdout"), stderr = ConsoleBox("ExpertStderr");
+    private readonly ExpertConsoleBox stdout = ConsoleBox("ExpertStdout"), stderr = ConsoleBox("ExpertStderr");
     private readonly TextBox search = new AppThemeTextBox { AccessibleAutomationId = "ExpertOptionSearch" };
     private readonly ToolTip optionHelp = new() { InitialDelay = 350, AutoPopDelay = 15000 };
     private readonly TextBox consoleSearch = new AppThemeTextBox { AccessibleAutomationId = "ExpertConsoleSearch" };
@@ -50,7 +50,7 @@ internal sealed partial class YtDlpExpertForm : Form
     {
         this.services = services;
         expert = service ?? new(services.Paths, services.Tools, skipListRunner: skipListRunner);
-        Text = "yt-dlp Expert CLI";
+        Text = WindowTitle;
         AccessibilityObject.AutomationId = "ExpertCliWindow";
         Size = new(1000, 862);
         MinimumSize = new(660, 732);
@@ -87,6 +87,7 @@ internal sealed partial class YtDlpExpertForm : Form
         LabelButton(cache, "ExpertCache.Title");
         LabelButton(skipList, "SkipList.Title");
         InitializeClients();
+        InitializePresentation();
         skipList.Click += async (_, _) =>
         {
             if (!skipList.Enabled || SelectedVersion is not { } version) return;
@@ -108,6 +109,7 @@ internal sealed partial class YtDlpExpertForm : Form
         run.AccessibleAutomationId = "ExpertRun";
         export.AccessibleAutomationId = "ExpertExport";
         cancel.AccessibleAutomationId = "ExpertCancel";
+        find.AccessibleAutomationId = "ExpertFind";
         runtime.AccessibleAutomationId = "ExpertRuntime";
         add.AccessibleAutomationId = "ExpertInsert";
         command.TextChanged += (_, _) => { config = null; clientRows.SelectedIndex = -1; Review(); };
@@ -115,6 +117,9 @@ internal sealed partial class YtDlpExpertForm : Form
         runtime.SelectedIndexChanged += (_, _) =>
         {
             runtimeRevision++;
+            active?.Cancel();
+            if (active is not null) facts.Text = T("Expert.Cancelled");
+            UpdateTitle();
             pages?.InvalidateVersion();
             config = null;
             SetClients(null);
@@ -124,9 +129,10 @@ internal sealed partial class YtDlpExpertForm : Form
         catalog.SelectedIndexChanged += (_, _) =>
         {
             var item = catalog.SelectedItem as CatalogItem;
-            var help = item?.Definition.Name is "--dump-pages" or "--write-pages" ? T("Pages.Scope") :
+            var help = PresentationHelp(item?.Definition.Name) ??
+                (item?.Definition.Name is "--dump-pages" or "--write-pages" ? T("Pages.Scope") :
                 item?.Definition.Name == YtDlpClientCatalog.Option ? T("Expert.ClientEffect") :
-                item is { Hint.Length: > 0 } ? $"{item.Definition.Name}\n{RestrictionText(item.Definition, "Effect")}" : "";
+                item is { Hint.Length: > 0 } ? $"{item.Definition.Name}\n{RestrictionText(item.Definition, "Effect")}" : "");
             catalog.AccessibleName = help.Length == 0 ? T("Expert.Catalog") : help;
             optionHelp.SetToolTip(catalog, help);
         };
@@ -142,7 +148,7 @@ internal sealed partial class YtDlpExpertForm : Form
         };
         add.Click += (_, _) => InsertSelected();
         run.Click += async (_, _) => await RunAsync();
-        cancel.Click += (_, _) => active?.Cancel();
+        cancel.Click += (_, _) => { active?.Cancel(); UpdateTitle(); };
         export.Click += async (_, _) => await ExportAsync();
         find.Click += (_, _) => FindConsole();
         paneSize.Click += (_, _) => { layoutMode = (layoutMode + 1) % 3; Arrange(); };
@@ -189,10 +195,10 @@ internal sealed partial class YtDlpExpertForm : Form
             }
             if (!closed) Review();
         };
-        Closed += (_, _) => { closed = true; active?.Cancel(); pages?.InvalidateVersion(); };
+        Closed += (_, _) => StopPresentation();
         surface.Controls.AddRange([explanation, runtime, browse, workingDirectory, import, recheck, forget, deno, search, catalog, add,
             readClients, clientRows, useClient, clearClient, command, preview, run, cancel, export,
-            consoleSearch, find, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode, skipList]);
+            consoleSearch, find, showActivity, direction, paneSize, outputHeading, errorHeading, stdout, stderr, facts, mkv, videoMetadata, cache, cacheMode, skipList]);
         Controls.Add(surface);
         surface.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -202,7 +208,11 @@ internal sealed partial class YtDlpExpertForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) optionHelp.Dispose();
+        if (disposing)
+        {
+            StopPresentation();
+            optionHelp.Dispose();
+        }
         base.Dispose(disposing);
     }
 
@@ -210,6 +220,7 @@ internal sealed partial class YtDlpExpertForm : Form
     {
         var term = search.Text.Trim();
         catalog.Items.Clear();
+        AddPresentationOptions(term);
         foreach (var flag in new[] { "--dump-pages", "--write-pages" })
             if (term.Length > 0 && (flag.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 T("Pages.Title").Contains(term, StringComparison.CurrentCultureIgnoreCase)) &&
@@ -244,6 +255,8 @@ internal sealed partial class YtDlpExpertForm : Form
     {
         if (active is not null || reviewing || catalog.SelectedItem is null) return;
         var name = (catalog.SelectedItem as CatalogItem)?.Definition.Name;
+        if (name == TitleFlag) { showActivity.Select(); return; }
+        if (name == DirectionFlag) { direction.Select(); return; }
         if (name is "--dump-pages" or "--write-pages")
         {
             if (pages is not null || SelectedVersion is not { } version)
@@ -324,7 +337,7 @@ internal sealed partial class YtDlpExpertForm : Form
                 $"{item.Option.Name} · {item.Origin}\n{RestrictionText(item.Option, "Effect")}\n"));
             var client = plan.Client is null ? "" :
                 $"--impersonate {plan.Client} · CLI · yt-dlp {plan.Client.Release.Version}\n{T("Expert.ClientEffect")}\n";
-            preview.Text = client + restrictions + effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources;
+            preview.Text = ExpertConsoleBox.VisibleText(client + restrictions + effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources);
             workingDirectory.Text = plan.WritesReport || deno.Checked && plan.HasSource ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
             run.Enabled = active is null && !reviewing && SelectedVersion is not null && (plan.Presets is null || plan.HasSource);
         }
@@ -416,6 +429,7 @@ internal sealed partial class YtDlpExpertForm : Form
         listing = listOnly || reviewedListing;
         using var attempt = new CancellationTokenSource();
         active = attempt;
+        UpdateTitle();
         if (listing)
         {
             SetClients(null);
@@ -434,24 +448,25 @@ internal sealed partial class YtDlpExpertForm : Form
             attempt.Token.ThrowIfCancellationRequested();
             if (revision != runtimeRevision) { facts.Text = T("Expert.ClientListNeeded"); return; }
             latest = result;
-            stdout.Text = result.Process.StandardOutputText;
-            if (result.Report is { } report) stdout.Text += $"\n\n{YtDlpExpertPolicy.ReportName}\n{report}";
-            stderr.Text = result.Process.StandardErrorText;
+            var output = result.Process.StandardOutputText;
+            if (result.Report is { } report) output += $"\n\n{YtDlpExpertPolicy.ReportName}\n{report}";
+            stdout.Text = ExpertConsoleBox.VisibleText(output);
+            stderr.Text = ExpertConsoleBox.VisibleText(result.Process.StandardErrorText);
             facts.Text = string.Format(services.Localization.Culture, T("Expert.Result"), result.Version,
                 result.Process.ExitCode, result.Process.Duration.TotalSeconds, result.Files.Count) +
                 (result.Process.OutputTruncated ? " · " + T("Expert.Truncated") : "") +
-                (result.Files.Count > 0 ? "\n" + string.Join(", ", result.Files) : "");
+                (result.Files.Count > 0 ? "\n" + ExpertConsoleBox.VisibleText(string.Join(", ", result.Files)) : "");
             if (result.ListsClients)
             {
                 SetClients(result.Clients);
                 if (clients is null) facts.Text += "\n" + T("Expert.ClientInvalid");
             }
         }
-        catch (OperationCanceledException) { if (!closed) facts.Text = T("Expert.Cancelled"); }
+        catch (OperationCanceledException) { if (!closed && revision == runtimeRevision) facts.Text = T("Expert.Cancelled"); }
         catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or
             InvalidDataException or TimeoutException or Infrastructure.ExternalProcessException)
         {
-            if (!closed)
+            if (!closed && revision == runtimeRevision)
             {
                 if (error is InvalidOperationException && error.Message == "Expert.ConfigChanged") config = null;
                 if (error.Message == "Expert.RuntimeUnavailable") { config = null; SetClients(null); }
@@ -460,7 +475,12 @@ internal sealed partial class YtDlpExpertForm : Form
                     error.Message == "Storage.LowSpace" ? "ExpertCache.LowSpace" : "Expert.Failed");
             }
         }
-        finally { active = null; listing = false; if (!closed) Review(); }
+        finally
+        {
+            active = null;
+            listing = false;
+            if (!closed) { UpdateTitle(); Review(); }
+        }
     }
 
     private async Task<string?> PickConsoleFileAsync(Form owner)
@@ -486,7 +506,7 @@ internal sealed partial class YtDlpExpertForm : Form
         if (term.Length == 0) return;
         foreach (var pane in new[] { stdout, stderr })
         {
-            var index = pane.Text.IndexOf(term, StringComparison.CurrentCultureIgnoreCase);
+            var index = pane.Text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
             if (index < 0) continue;
             pane.Select();
             pane.SelectionStart = index;
@@ -498,7 +518,7 @@ internal sealed partial class YtDlpExpertForm : Form
     }
 
     private string T(string key) => services.Localization[key];
-    private static TextBox ConsoleBox(string id) => new AppThemeTextBox
+    private static ExpertConsoleBox ConsoleBox(string id) => new()
         { MultiLine = true, ReadOnly = true, ScrollBars = ScrollBars.Both, AccessibleAutomationId = id };
 
     private void LabelButton(Button button, string key) { button.Text = T(key); AppUi.Secondary(button); }
@@ -537,18 +557,20 @@ internal sealed partial class YtDlpExpertForm : Form
         useClient.SetBounds(width - 24 - 2 * editWidth, 256, editWidth, 32);
         clearClient.SetBounds(width - 16 - editWidth, 256, editWidth, 32);
         command.SetBounds(16, 297, width - 32, 52);
-        var actions = 438 + Math.Clamp((height - 663) / 2, 0, 100);
+        var actions = 404 + Math.Clamp((height - 622) / 2, 0, 120);
         preview.SetBounds(16, 358, width - 32, actions - 368);
         run.SetBounds(16, actions, 87, 35);
         cancel.SetBounds(113, actions, 95, 35);
         export.SetBounds(218, actions, 170, 35);
         consoleSearch.SetBounds(398, actions, width - 520, 35);
         find.SetBounds(width - 112, actions, 96, 35);
-        paneSize.SetBounds(width - 147, actions + 40, 131, 30);
-        outputHeading.SetBounds(16, actions + 44, outputWidth, 24);
-        errorHeading.SetBounds(split, actions + 44, Math.Max(36, errorWidth - 131), 24);
-        stdout.SetBounds(16, actions + 75, outputWidth, height - actions - 140);
-        stderr.SetBounds(split, actions + 75, errorWidth, height - actions - 140);
+        showActivity.SetBounds(16, actions + 40, width - 368, 34);
+        direction.SetBounds(width - 342, actions + 40, 185, 34);
+        paneSize.SetBounds(width - 147, actions + 40, 131, 34);
+        outputHeading.SetBounds(16, actions + 78, outputWidth, 24);
+        errorHeading.SetBounds(split, actions + 78, errorWidth, 24);
+        stdout.SetBounds(16, actions + 104, outputWidth, height - actions - 169);
+        stderr.SetBounds(split, actions + 104, errorWidth, height - actions - 169);
         facts.SetBounds(16, height - 56, width - 32, 52);
     }
 

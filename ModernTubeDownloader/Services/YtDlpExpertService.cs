@@ -104,7 +104,7 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
                     ["DENO_DIR"] = Path.Combine(workspace, "deno-cache"), ["DENO_NO_UPDATE_CHECK"] = "1"
                 }
             }, limit.Token).ConfigureAwait(false);
-            if (plan.ListsClients || plan.Client is not null) limit.Token.ThrowIfCancellationRequested();
+            limit.Token.ThrowIfCancellationRequested();
             if (cached is not null)
             {
                 if (result.IsSuccess && !result.OutputTruncated)

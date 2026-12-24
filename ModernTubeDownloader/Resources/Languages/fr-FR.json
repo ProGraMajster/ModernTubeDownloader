@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "État dans le titre",
+  "Expert.Direction": "Sens du texte",
+  "Expert.DirectionAuto": "Automatique",
+  "Expert.ActivityHelp": "Afficher l’état dans le titre de la fenêtre. Aucun argument envoyé à yt-dlp.",
+  "Expert.DirectionHelp": "Choisir le sens de lecture des deux sorties. Aucun argument envoyé à yt-dlp.",
   "Refresh.Action": "Actualiser le JSON",
   "Refresh.Confirm": "Remplacer le JSON",
   "Refresh.Search": "--no-overwrites protège les téléchargements. Pour --no-force-overwrites, choisissez Téléchargements → Détails → Actualiser le JSON.",

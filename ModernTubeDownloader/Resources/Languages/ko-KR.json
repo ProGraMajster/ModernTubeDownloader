@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "제목에 상태 표시",
+  "Expert.Direction": "텍스트 방향",
+  "Expert.DirectionAuto": "자동",
+  "Expert.ActivityHelp": "이 창의 제목에 실행 상태를 표시합니다. yt-dlp에 인수를 보내지 않습니다.",
+  "Expert.DirectionHelp": "두 출력의 읽기 방향을 선택합니다. yt-dlp에 인수를 보내지 않습니다.",
   "Refresh.Action": "JSON 새로 고침",
   "Refresh.Confirm": "JSON 교체",
   "Refresh.Search": "--no-overwrites는 다운로드를 보호합니다. --no-force-overwrites는 다운로드 → 세부 정보 → JSON 새로 고침을 선택하세요.",

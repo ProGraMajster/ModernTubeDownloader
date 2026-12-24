@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Stav v titulku",
+  "Expert.Direction": "Směr textu",
+  "Expert.DirectionAuto": "Automaticky",
+  "Expert.ActivityHelp": "Zobrazit stav v titulku okna. Do yt-dlp se neposílá žádný argument.",
+  "Expert.DirectionHelp": "Zvolte směr čtení obou výstupů. Do yt-dlp se neposílá žádný argument.",
   "Refresh.Action": "Obnovit JSON",
   "Refresh.Confirm": "Nahradit JSON",
   "Refresh.Search": "--no-overwrites chrání stažené soubory. Pro --no-force-overwrites vyberte Stahování → Podrobnosti → Obnovit JSON.",

@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "タイトルに状態を表示",
+  "Expert.Direction": "文字の方向",
+  "Expert.DirectionAuto": "自動",
+  "Expert.ActivityHelp": "このウィンドウのタイトルに実行状態を表示します。yt-dlp に引数は渡しません。",
+  "Expert.DirectionHelp": "両方の出力の読み方向を選びます。yt-dlp に引数は渡しません。",
   "Refresh.Action": "JSON を更新",
   "Refresh.Confirm": "JSON を置換",
   "Refresh.Search": "--no-overwrites はダウンロードを保護します。--no-force-overwrites にはダウンロード → 詳細 → JSON を更新を選びます。",

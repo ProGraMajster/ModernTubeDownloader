@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Állapot a címsorban",
+  "Expert.Direction": "Szövegirány",
+  "Expert.DirectionAuto": "Automatikus",
+  "Expert.ActivityHelp": "Az állapot megjelenítése az ablak címsorában. Az yt-dlp nem kap argumentumot.",
+  "Expert.DirectionHelp": "Mindkét kimenet olvasási iránya. Az yt-dlp nem kap argumentumot.",
   "Refresh.Action": "JSON frissítése",
   "Refresh.Confirm": "JSON cseréje",
   "Refresh.Search": "A --no-overwrites védi a letöltéseket. A --no-force-overwrites megfelelője a Letöltések → Részletek → JSON frissítése.",

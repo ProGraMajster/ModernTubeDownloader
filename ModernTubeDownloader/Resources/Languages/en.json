@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Show activity in title",
+  "Expert.Direction": "Text direction",
+  "Expert.DirectionAuto": "Auto direction",
+  "Expert.ActivityHelp": "Show the running state in this window. No argument is sent to yt-dlp.",
+  "Expert.DirectionHelp": "Set the reading direction for both streams. No argument is sent to yt-dlp.",
   "Refresh.Action": "Refresh JSON",
   "Refresh.Confirm": "Replace JSON",
   "Refresh.Search": "--no-overwrites protects downloads. For --no-force-overwrites use Downloads → Details → Refresh JSON.",

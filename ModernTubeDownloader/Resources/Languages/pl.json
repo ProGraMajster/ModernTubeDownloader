@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Stan pracy w tytule",
+  "Expert.Direction": "Kierunek tekstu",
+  "Expert.DirectionAuto": "Automatycznie",
+  "Expert.ActivityHelp": "Pokaż stan pracy w tytule tego okna. Aplikacja nie przekazuje argumentu do yt-dlp.",
+  "Expert.DirectionHelp": "Wybierz kierunek czytania obu strumieni. Aplikacja nie przekazuje argumentu do yt-dlp.",
   "Refresh.Action": "Odśwież JSON",
   "Refresh.Confirm": "Zastąp JSON",
   "Refresh.Search": "--no-overwrites chroni pobrane pliki. Dla --no-force-overwrites wybierz Pobieranie → Szczegóły → Odśwież JSON.",

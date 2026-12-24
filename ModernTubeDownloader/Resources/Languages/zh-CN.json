@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "在标题中显示状态",
+  "Expert.Direction": "文本方向",
+  "Expert.DirectionAuto": "自动",
+  "Expert.ActivityHelp": "在此窗口的标题中显示运行状态。不会向 yt-dlp 传递参数。",
+  "Expert.DirectionHelp": "选择两个输出流的阅读方向。不会向 yt-dlp 传递参数。",
   "Refresh.Action": "刷新 JSON",
   "Refresh.Confirm": "替换 JSON",
   "Refresh.Search": "--no-overwrites 保护下载文件。要使用 --no-force-overwrites，请选择下载 → 详情 → 刷新 JSON。",

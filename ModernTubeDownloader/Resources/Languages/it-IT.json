@@ -1,4 +1,9 @@
 {
+  "Expert.ShowActivity": "Stato nel titolo",
+  "Expert.Direction": "Direzione del testo",
+  "Expert.DirectionAuto": "Automatica",
+  "Expert.ActivityHelp": "Mostra lo stato nel titolo della finestra. Nessun argomento inviato a yt-dlp.",
+  "Expert.DirectionHelp": "Scegli la direzione di lettura delle due uscite. Nessun argomento inviato a yt-dlp.",
   "Refresh.Action": "Aggiorna JSON",
   "Refresh.Confirm": "Sostituisci JSON",
   "Refresh.Search": "--no-overwrites protegge i download. Per --no-force-overwrites scegli Download → Dettagli → Aggiorna JSON.",
