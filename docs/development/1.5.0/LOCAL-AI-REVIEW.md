@@ -19,6 +19,18 @@ All requests use the local Ollama loopback API at `127.0.0.1:11434/api/generate`
 | #122 q-shell-test | qwen3-coder:30b | Generate HTTP and icon tests | Truncated, wrong 32-digit revision, extraneous SKImageInfo disposal | Kept endpoint loop and PNG assertions, corrected to 64 digits. Kestrel contract and Chrome passed in fix4. |
 | #120 q-pwa-disconnect | qwen3-coder:30b | Review uncertain idempotent admission versus definitive rejection | Incorrectly treated 409 as a successful duplicate and dropped previous keys | Rejected. Tests for 20 independent invalid requests and lost reply followed by 400 and 409 passed. |
 | #121 q-session-loc0/1/2 | qwen3-coder:30b | Translate ten session and LAN strings into 14 languages | All 140 values supplied | Reviewed, corrected counts, pairing, consent, LAN phrasing and Japanese HTTP, compared placeholders programmatically. Native language review remains open. |
+| #82, #126 q-maintenance0/1/2/3 | qwen3-coder:30b | Localize the disk budget, review and confirmation dialog into 14 languages | Four local responses, plus coordinator-authored English and Polish | Corrected the Hungarian instruction about checking originals before deletion, revised Czech, German, Russian, Slovak and the Japanese, Korean and Turkish limit text. Checked format arguments and both shells in the 64-case cache1 run. Native review remains open. |
+| #129 q-audit-review | qwen3-coder:30b | Check synthetic fixture exemptions and propose negative tests | Suggested binding to a full file digest and source line. The truncated example used an incompatible result type. | Applied the narrow scope to seven reviewed files. Replaced the examples with 42 local assertions covering LF, CRLF, new paths, edits, nearby findings and profile paths. The actual history scan still reported eight real paths. |
+| #129 q-qualification-fact | qwen3-coder:30b | Implement a reusable xUnit v2 opt-in fact and execution guard | Proposed an attribute with a missing-variable predicate but used a weaker empty-string predicate at execution | Made whitespace handling consistent, kept diagnostics to variable names, replaced four silent returns. The default discovery skipped all four. An incomplete MKV configuration skipped, the verified pair passed. |
+
+During the next integration, Remote implemented pairing and revocation tests.
+Support checked the credential store, protected files and compatibility.
+Thumbnails implemented session and disk maintenance forms with disjoint tests.
+The coordinator reviewed their changes, integrated the settings and palette,
+checked limits, localized the controls, added tests and corrected an asynchronous
+revocation assertion. See the [checkpoint](1.5.0-RELEASE-READINESS.md) for the
+independent trust4, cache1 and broader regression evidence. No external AI
+endpoint was used as a fallback for Ollama.
 
 Ollama listed the 18 GB coding model `06c1097efce0`. Both trials reported 100% GPU in `ollama ps` with a 4096-token context. The RTX 5090 reported 26,832 MiB used in the first trial and 26,795 MiB in the second. GPU utilization is device-wide. The trial requests used a 55-second timeout, 420 output tokens and a 30-second keep-alive.
 

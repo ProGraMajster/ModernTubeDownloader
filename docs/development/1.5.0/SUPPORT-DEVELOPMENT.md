@@ -4,7 +4,7 @@ The only destination is `https://ko-fi.com/programajsterofficial`. No app data, 
 
 - In Classic and Modern Dashboard, open Help or About from the command palette. The dashboard also has sidebar entries. Choose **Support development** (**Wesprzyj rozwój** in Polish), or press **Ctrl+K**, search for **Ko-fi** and press **Enter**. A customized palette shortcut also works.
 - In the Web Remote dashboard, find **About** below the add-media form. The button opens a separate tab on user activation. The script detaches the opener before navigation and the page sets a no-referrer policy. It never requests Ko-fi as an asset.
-- If the browser cannot open, choose **Copy address** or dismiss the Windows dialog. Web Remote shows a selectable address for manual copying when clipboard access is unavailable, including plain LAN HTTP.
+- If the browser cannot open, choose **Copy address** or dismiss the Windows dialog. Web Remote shows a selectable address for manual copying when clipboard access is unavailable. LAN connections require HTTPS and pairing.
 
 ## Verification on 2026-12-24
 
