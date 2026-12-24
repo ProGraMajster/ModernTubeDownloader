@@ -4,6 +4,10 @@ The [implementation overlay](YTDLP-OPTION-IMPLEMENTATION.json) and [generated pe
 
 | Group | Upstream contract and remaining work |
 |---|---|
+| `-u`, `--username`, `-p`, `--password`, `-n`, `--netrc`, `--netrc-location` | [Windows 3X](STAGE-3X-AUTH-CHANNELS.md) supports a single approved HTTPS resource check after a Basic challenge, with either mandatory manual pair or one explicitly selected single-machine file. Four partial managed groups. |
+| `--video-password` | One approved PeerTube API resource and one video-password header, through response headers only. Synthetic loopback only. No account login or link traversal. |
+| `--client-certificate`, `--client-certificate-key`, `--client-certificate-password` | The [3X operation](STAGE-3X-AUTH-CHANNELS.md) can present an approved PEM identity including encrypted key material. Synthetic mTLS passed. The Windows temporary key and incomplete retention evidence are disclosed. |
+| `-2`, `--twofactor`, `--ap-mso`, `--ap-username`, `--ap-password` | Still pending. No verified provider challenge or operator-specific transaction exists. Global native flags can reach multiple hosts and expose values through diagnostics. The operator-list utility does not qualify as authentication. |
 | `--console-title`, `--bidi-workaround` | [Windows 3W](STAGE-3W-REPORT.md) manages utility activity in the Expert title and Auto/LTR/RTL presentation in the two output panes. [Qualification](STAGE-3W-QUALIFICATION.md) distinguishes a private native console, redirected EXE failures and actual rendered positions. Neither control adds a switch. |
 | `--dump-pages` | [Windows 3V](STAGE-3V-REPORT.md) uses the real flag in a separate approved local simulation. The result is a bounded set of framed response bytes. No traffic transcript, header capture or raw editor access. |
 | `--write-pages` | Managed partial. Export selected records from the same `--dump-pages` invocation to new neutral files. No native file command, automatic output, replay compatibility or overwrite. [Native and application comparison](STAGE-3V-QUALIFICATION.md) |

@@ -8,6 +8,58 @@
   ],
   "implementation": [
     {
+      "groups": "--username --password",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "One printable ASCII username without a colon and one nonempty password. Send only after a Basic challenge for the approved resource.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. No general extractor account, password prompts, account assertion or automatic retry."
+    },
+    {
+      "groups": "--netrc --netrc-location",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "Select one bounded file with a single matching machine, login and password. Revalidate file identity and contents before use.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "Same challenge as the manual pair. No default discovery, macros, shell or cross-host selection."
+    },
+    {
+      "groups": "--video-password",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "One printable ASCII password sent in the PeerTube video-password header to an approved video UUID endpoint.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "One HTTPS GET through response headers. No returned link, playlist or media requests. No real instance qualified."
+    },
+    {
+      "groups": "--client-certificate --client-certificate-key --client-certificate-password",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "PEM client certificate with matching embedded or separate key. Encrypted PKCS#8 keys require the matching password.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. Temporary Windows user key may use disk. No persistent client enrollment, queue delegation or claim about crash cleanup."
+    },
+    {
       "groups": "--console-title",
       "status": "managed-partial",
       "stage": "3W",

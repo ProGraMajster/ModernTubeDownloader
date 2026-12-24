@@ -8,8 +8,8 @@
     "baseline-scoped": 32,
     "expert-local-integration": 15,
     "expert-local-reviewed": 15,
-    "inventoried": 29,
-    "managed-partial": 48,
+    "inventoried": 21,
+    "managed-partial": 56,
     "managed-real-representative": 33,
     "typed-integration": 43,
     "typed-real-representative": 35
@@ -18,8 +18,8 @@
     "baseline workflow": 32,
     "managed equivalent with representative effects": 33,
     "native Expert utility": 2,
-    "partial managed equivalent": 48,
-    "pending": 12,
+    "partial managed equivalent": 56,
+    "pending": 4,
     "qualified scoped Expert": 13,
     "scoped Expert integration": 15,
     "typed integration": 43,
@@ -64,12 +64,13 @@
     "3T": 1,
     "3U": 2,
     "3V": 2,
-    "3W": 2
+    "3W": 2,
+    "3X": 8
   },
   "plannedUnavailable": 17,
-  "pendingImplementation": 12,
+  "pendingImplementation": 4,
   "pendingByRoute": {
-    "Local": 12
+    "Local": 4
   },
   "reviewedExecutables": [
     "Windows x64 stable 2026.12.06",
@@ -1525,20 +1526,22 @@
         "--username"
       ],
       "parserArgument": "1 × string `USERNAME` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Conflicts with netrc/netrc-cmd. Upstream can prompt if a password is absent; avoid hidden interactive waits.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "One printable ASCII username without a colon and one nonempty password. Send only after a Basic challenge for the approved resource.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. No general extractor account, password prompts, account assertion or automatic retry."
     },
     "--password": {
       "spellings": [
@@ -1546,20 +1549,22 @@
         "--password"
       ],
       "parserArgument": "1 × string `PASSWORD` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Requires username upstream. Secure local input design must account for native process argv visibility.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "One printable ASCII username without a colon and one nonempty password. Send only after a Basic challenge for the approved resource.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. No general extractor account, password prompts, account assertion or automatic retry."
     },
     "--twofactor": {
       "spellings": [
@@ -1588,40 +1593,44 @@
         "--netrc"
       ],
       "parserArgument": "switch · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Conflicts with username and netrc-cmd. Native credential file stays local and out of shared profiles.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "Select one bounded file with a single matching machine, login and password. Revalidate file identity and contents before use.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "Same challenge as the manual pair. No default discovery, macros, shell or cross-host selection."
     },
     "--netrc-location": {
       "spellings": [
         "--netrc-location"
       ],
       "parserArgument": "1 × string `PATH` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Netrc path matters when netrc authentication is enabled. Resolve filesystem scope before use.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "Select one bounded file with a single matching machine, login and password. Revalidate file identity and contents before use.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "Same challenge as the manual pair. No default discovery, macros, shell or cross-host selection."
     },
     "--netrc-cmd": {
       "spellings": [
@@ -1648,20 +1657,22 @@
         "--video-password"
       ],
       "parserArgument": "1 × string `PASSWORD` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Source-specific native authentication requires explicit local session and reviewed credential input. Exclude from persistent presets, logs, history and Remote.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "One printable ASCII password sent in the PeerTube video-password header to an approved video UUID endpoint.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "One HTTPS GET through response headers. No returned link, playlist or media requests. No real instance qualified."
     },
     "--ap-mso": {
       "spellings": [
@@ -1751,60 +1762,66 @@
         "--client-certificate"
       ],
       "parserArgument": "1 × string `CERTFILE` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "PEM certificate and compatible handler/server. Test wrong path, expired cert and missing key.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "PEM client certificate with matching embedded or separate key. Encrypted PKCS#8 keys require the matching password.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. Temporary Windows user key may use disk. No persistent client enrollment, queue delegation or claim about crash cleanup."
     },
     "--client-certificate-key": {
       "spellings": [
         "--client-certificate-key"
       ],
       "parserArgument": "1 × string `KEYFILE` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Depends on the certificate and compatible PEM key. Has no effect without certificate setup.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "PEM client certificate with matching embedded or separate key. Encrypted PKCS#8 keys require the matching password.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. Temporary Windows user key may use disk. No persistent client enrollment, queue delegation or claim about crash cleanup."
     },
     "--client-certificate-password": {
       "spellings": [
         "--client-certificate-password"
       ],
       "parserArgument": "1 × string `PASSWORD` · last value",
-      "support": "pending",
+      "support": "partial managed equivalent",
       "targetRoute": "Local",
       "targetContext": "Standalone desktop",
       "legacy141": "blocked",
       "contract": "Depends on encrypted certificate/key material and request backend. Keep the secret outside persistent argv presentation.",
       "requiredTest": "N2 masked auth, process exposure and consent",
-      "status": "inventoried",
-      "stage": null,
-      "values": null,
-      "context": null,
-      "platform": null,
-      "runtime": null,
-      "evidence": [],
-      "limits": "See the referenced matrix row and its qualification card."
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "PEM client certificate with matching embedded or separate key. Encrypted PKCS#8 keys require the matching password.",
+      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md"
+      ],
+      "limits": "HTTPS HEAD. Temporary Windows user key may use disk. No persistent client enrollment, queue delegation or claim about crash cleanup."
     },
     "--format": {
       "spellings": [

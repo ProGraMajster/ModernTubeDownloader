@@ -1,6 +1,6 @@
 # Stage 3X credential channels
 
-Source and architecture audit, 2026-12-24, owner goal §4.B and [#117](https://github.com/ProGraMajster/ModernTubeDownloader/issues/117). The twelve credential groups require a dedicated local owner. This audit grants no raw CLI permissions and makes no ledger promotion.
+Source and architecture audit, 2026-12-24, owner goal §4.B and [#117](https://github.com/ProGraMajster/ModernTubeDownloader/issues/117). The ledger records eight partial managed checks. Four provider-specific groups remain pending. No raw CLI permissions have been added.
 
 ## Current Windows operation
 
@@ -42,6 +42,32 @@ outside the transport. Crash cleanup and TLS key caching remain unqualified.
 The overlapping joint runs iso3x4 (119/119) and iso3x5 (134/134) included
 loopback authorization, substitution checks, certificate and netrc handling,
 and presentation tests. They are separate snapshots, never additive.
+
+## Native pipe reproduction
+
+[Qualify-CredentialPipe.py](../../../scripts/Qualify-CredentialPipe.py) uses the
+capability-free Windows AppContainer, both hash-checked binaries, fresh random
+markers and an anonymous stdin pipe. Run with `py -3.10 -I -B scripts/Qualify-CredentialPipe.py <lab-root>`
+after provisioning the existing Windows offline fixture with y06.exe and y12.exe.
+There is no URL. The expected parser exit is 2. First attempts failed to start
+the AppContainer with WinError 203 because the stripped environment omitted
+Windows profile variables. Restoring those launcher variables with a scratch HOME
+allowed the isolated process to start. The final evidence is `auth-pipe6.jsonl`.
+
+| Generated stdin values | Normal stderr | Verbose stderr |
+| --- | --- | --- |
+| username, password, twofactor, video-password | No markers | twofactor |
+| netrc with explicit location | No markers | netrc-location |
+| test AP username and password, known operator ID | No markers | No markers |
+| certificate, key and passphrase | No markers | All three |
+
+Both binaries agreed on all four sets in both modes. All 16 invocations reached
+the expected missing-URL diagnostic. No generated value occurred in constructed
+arguments or stdout. The probe records field names and counts only. This does
+not cover live accounts, later extractor output, arbitrary operator exchanges
+or inspection of process memory. A pipe alone cannot isolate these secrets.
+The app's check uses none of the native options. Real provider authentication,
+full backup sink verification and crash retention remain open.
 
 ## Evidence and scope
 
