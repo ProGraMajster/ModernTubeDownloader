@@ -182,7 +182,8 @@ public sealed class AppServices : IDisposable
         var liveScheduler = new LiveRecordingScheduler(live,
             new LiveRecordingExecutor(settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety),
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
-        var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail, thumbnailClient);
+        var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail, thumbnailClient,
+            diskBudgetBytes: () => settings.Current.ThumbnailDiskBudgetMiB * 1024L * 1024);
         var services = new AppServices(paths, logger, settings, localization, appearance, tools, metadata, queue, processor, history, thumbnails, httpClient);
         services.PlaylistJoin = new(paths, settings, queue, history, tools, logger);
         downloader.PlaylistJoin = services.PlaylistJoin;

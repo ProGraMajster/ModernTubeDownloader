@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using ModernTubeDownloader.Infrastructure;
 using SkiaSharp;
 
@@ -7,7 +5,7 @@ namespace ModernTubeDownloader.Services;
 
 public sealed class ThumbnailCacheService : IDisposable
 {
-    private readonly AppPaths paths;
+    private readonly ThumbnailRetention disk;
     private readonly IAppLogger logger;
     private readonly HttpClient client;
     private readonly bool ownsClient;
@@ -38,9 +36,10 @@ public sealed class ThumbnailCacheService : IDisposable
 
     private readonly record struct DisplayKey(string Url, int MaximumDimension);
 
-    private sealed class Entry(SKBitmap bitmap)
+    private sealed class Entry(SKBitmap bitmap, string url)
     {
         internal readonly SKBitmap Bitmap = bitmap;
+        internal readonly string DiskKey = ThumbnailRetention.Key(url);
         internal readonly long Bytes = (long)bitmap.RowBytes * bitmap.Height;
         internal int References = 1; // The in-flight request retains it until every waiter leaves.
         internal LinkedListNode<DisplayKey>? Node;
@@ -54,16 +53,35 @@ public sealed class ThumbnailCacheService : IDisposable
     }
 
     public ThumbnailCacheService(AppPaths paths, IAppLogger logger, Func<bool>? isEnabled = null, HttpClient? client = null,
-        long memoryBudgetBytes = 32 * 1024 * 1024, int maximumParallelLoads = 4)
+        long memoryBudgetBytes = 32 * 1024 * 1024, int maximumParallelLoads = 4,
+        Func<long>? diskBudgetBytes = null)
     {
         if (memoryBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(memoryBudgetBytes));
         if (maximumParallelLoads is < 1 or > 16) throw new ArgumentOutOfRangeException(nameof(maximumParallelLoads));
-        this.paths = paths; this.logger = logger; this.isEnabled = isEnabled;
+        disk = new ThumbnailRetention(paths, logger, diskBudgetBytes);
+        this.logger = logger; this.isEnabled = isEnabled;
         memoryBudget = memoryBudgetBytes; workers = new SemaphoreSlim(maximumParallelLoads);
         this.client = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         ownsClient = client is null;
         if (!this.client.DefaultRequestHeaders.UserAgent.Any())
             this.client.DefaultRequestHeaders.UserAgent.ParseAdd("ModernTubeDownloader/1.0");
+    }
+
+    internal Task<ThumbnailRetentionReview> InspectDiskAsync(CancellationToken token = default) =>
+        RunMaintenanceAsync(disk.InspectAsync, token);
+
+    internal Task<ThumbnailRetentionStats> ApplyRetentionAsync(ThumbnailRetentionReview review, CancellationToken token = default) =>
+        RunMaintenanceAsync(cancellation => disk.ApplyAsync(review, cancellation), token);
+
+    private async Task<T> RunMaintenanceAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken token)
+    {
+        CancellationTokenSource linked;
+        lock (lifetimeSync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetimeCancellation.Token);
+        }
+        using (linked) return await operation(linked.Token).ConfigureAwait(false);
     }
 
     /// <summary>Returns a bounded, caller-owned bitmap. Dispose it after detaching it from any UI.
@@ -83,6 +101,7 @@ public sealed class ThumbnailCacheService : IDisposable
             if (memory.TryGetValue(key, out var cached))
             {
                 lru.Remove(cached.Node!); lru.AddFirst(cached.Node!);
+                disk.Touch(cached.DiskKey);
                 return cached.Bitmap.Copy();
             }
             if (!pending.TryGetValue(key, out request!))
@@ -173,7 +192,7 @@ public sealed class ThumbnailCacheService : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (bitmap is not null && !disposed && request.Waiters > 0)
                 {
-                    var entry = new Entry(bitmap); bitmap = null;
+                    var entry = new Entry(bitmap, key.Url); bitmap = null;
                     residentBytes += entry.Bytes;
                     request.Entry = entry;
                     entry.References++; entry.Node = lru.AddFirst(key); memory.Add(key, entry); cachedBytes += entry.Bytes;
@@ -213,15 +232,14 @@ public sealed class ThumbnailCacheService : IDisposable
 
     private async Task<SKBitmap?> LoadBitmapAsync(string url, CancellationToken cancellationToken, int maximumDimension)
     {
-        Directory.CreateDirectory(paths.ThumbnailCacheDirectory);
-        var cacheFile = CachePath(url);
-        var cached = await ReadCachedAsync().ConfigureAwait(false);
+        var key = ThumbnailRetention.Key(url);
+        var cached = ReadCached();
         if (cached is not null) return cached;
 
         // On a miss or invalid entry, serialize fetching across size variants
         // and export. Recheck after acquiring the gate in case it was repaired.
-        using var download = await downloads.AcquireAsync(cacheFile, cancellationToken).ConfigureAwait(false);
-        cached = await ReadCachedAsync().ConfigureAwait(false);
+        using var download = await downloads.AcquireAsync(disk.OriginalPath(key), cancellationToken).ConfigureAwait(false);
+        cached = ReadCached();
         if (cached is not null) return cached;
 
         using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -233,28 +251,17 @@ public sealed class ThumbnailCacheService : IDisposable
         var bitmap = Decode(bytes, maximumDimension);
         try
         {
-            var temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, cacheFile, true);
-            }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            disk.Store(key, bytes, cancellationToken);
             return bitmap;
         }
         catch { bitmap.Dispose(); throw; }
 
-        async Task<SKBitmap?> ReadCachedAsync()
+        SKBitmap? ReadCached()
         {
             try
             {
-                // Allow the atomic publisher to replace a bad entry while a
-                // different size variant finishes reading the previous bytes.
-                await using var stream = new FileStream(cacheFile, FileMode.Open, FileAccess.Read,
-                    FileShare.Read | FileShare.Delete, 16384, true);
-                if (stream.Length > EncodedLimit) return null;
-                var existing = await ReadBoundedAsync(stream, cancellationToken).ConfigureAwait(false);
+                var existing = disk.Read(key, EncodedLimit, cancellationToken);
+                if (existing is null) return null;
                 cancellationToken.ThrowIfCancellationRequested();
                 return Decode(existing, maximumDimension);
             }
@@ -300,9 +307,6 @@ public sealed class ThumbnailCacheService : IDisposable
         return buffer.ToArray();
     }
 
-    private string CachePath(string url) => Path.Combine(paths.ThumbnailCacheDirectory,
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".img");
-
     private const int NotificationImageLimit = 3 * 1024 * 1024;
     private const long NotificationPixelLimit = 4 * 1024 * 1024;
 
@@ -311,34 +315,33 @@ public sealed class ThumbnailCacheService : IDisposable
     public string? GetCachedNotificationPath(string? url)
     {
         if (disposed || isEnabled?.Invoke() == false || string.IsNullOrWhiteSpace(url)) return null;
-        var file = CachePath(url);
+        var key = ThumbnailRetention.Key(url);
         try
         {
             // Serializes creation with disposal and concurrent notification lookups. No network I/O.
             lock (lifetimeSync)
             {
                 if (disposed || pending.Keys.Any(key => key.Url == url)) return null;
-                var exists = File.Exists(file);
-                var size = exists ? new FileInfo(file).Length : 0;
-                logger.Info($"Notification thumbnail cache: key={Path.GetFileNameWithoutExtension(file)}, path={file}, exists={exists}, extension={Path.GetExtension(file)}, bytes={size}.");
-                if (!exists || size is <= 0 or > NotificationImageLimit) return null;
+                var output = disk.NotificationPath(key);
+                var existingBytes = disk.ReadNotification(key, NotificationImageLimit);
+                if (existingBytes is not null)
+                {
+                    using var existingData = SKData.CreateCopy(existingBytes);
+                    using var existing = SKCodec.Create(existingData);
+                    if (existing?.EncodedFormat == SKEncodedImageFormat.Png && existing.Info.Width <= 512 && existing.Info.Height <= 512)
+                        return output;
+                    return null;
+                }
                 // SKFileStream uses an inheritable CRT file handle on Windows. A concurrent
                 // child-process launch can inherit it even after codec disposal here.
                 // Managed FileStream is non-inheritable; close it BEFORE entering Skia.
-                using var sourceData = ReadNotificationData(file);
-                if (sourceData is null) return null;
+                var bytes = disk.Read(key, NotificationImageLimit, default, notification: true);
+                if (bytes is null) return null;
+                using var sourceData = SKData.CreateCopy(bytes);
                 using var codec = SKCodec.Create(sourceData);
                 if (codec is null) { logger.Warning("Notification thumbnail rejected: invalid image header."); return null; }
                 logger.Info($"Notification thumbnail decoded header: format={codec.EncodedFormat}, width={codec.Info.Width}, height={codec.Info.Height}.");
                 if (codec.Info.Width <= 0 || codec.Info.Height <= 0 || (long)codec.Info.Width * codec.Info.Height > NotificationPixelLimit) return null;
-                var output = Path.ChangeExtension(file, ".notification.png");
-                if (File.Exists(output) && new FileInfo(output).Length is > 0 and <= NotificationImageLimit)
-                {
-                    using var existingData = ReadNotificationData(output);
-                    using var existing = existingData is null ? null : SKCodec.Create(existingData);
-                    if (existing?.EncodedFormat == SKEncodedImageFormat.Png && existing.Info.Width <= 512 && existing.Info.Height <= 512)
-                        return output;
-                }
                 using var bitmap = SKBitmap.Decode(codec);
                 if (bitmap is null) return null;
                 var scale = Math.Min(1d, 512d / Math.Max(bitmap.Width, bitmap.Height));
@@ -347,28 +350,13 @@ public sealed class ThumbnailCacheService : IDisposable
                 using var image = SKImage.FromBitmap(resized ?? bitmap);
                 using var png = image.Encode(SKEncodedImageFormat.Png, 100);
                 if (png is null || png.Size > NotificationImageLimit) return null;
-                var pendingFile = output + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    using (var stream = File.Create(pendingFile)) png.SaveTo(stream);
-                    File.Move(pendingFile, output, overwrite: true);
-                }
-                finally { if (File.Exists(pendingFile)) File.Delete(pendingFile); }
-                logger.Info($"Notification thumbnail normalized: path={output}, extension=.png, format=Png, bytes={new FileInfo(output).Length}; persistent application-owned cache.");
+                if (!disk.StoreNotification(key, png.ToArray())) return null;
+                logger.Info($"Notification thumbnail normalized to PNG ({png.Size} bytes).");
                 return output;
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { logger.Warning($"Notification thumbnail cache unavailable: {error.GetType().Name}."); return null; }
-    }
-
-    private static SKData? ReadNotificationData(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length is <= 0 or > NotificationImageLimit) return null;
-        var bytes = new byte[(int)stream.Length];
-        stream.ReadExactly(bytes);
-        return SKData.CreateCopy(bytes);
     }
 
     public void Dispose()

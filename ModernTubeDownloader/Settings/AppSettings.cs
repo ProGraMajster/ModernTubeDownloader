@@ -113,6 +113,9 @@ public sealed class AppSettings : IJsonOnDeserializing, IJsonOnDeserialized
     public bool SetFileCreationTimeFromMediaPublishDate { get; set; } = true;
     public bool SaveMetadataJsonSidecar { get; set; } = true;
     public bool DownloadThumbnail { get; set; } = true;
+    internal const int DefaultThumbnailDiskBudgetMiB = 256;
+    internal const int MaximumThumbnailDiskBudgetMiB = 4096;
+    public int ThumbnailDiskBudgetMiB { get; set; } = DefaultThumbnailDiskBudgetMiB;
     public string CustomYtDlpArguments
     {
         get => LegacyArguments.Value;

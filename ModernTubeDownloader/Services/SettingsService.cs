@@ -125,6 +125,7 @@ public sealed class SettingsService(AppPaths paths, IAppLogger logger)
         if (!Enum.IsDefined(settings.PreferredVideoContainer))
             settings.PreferredVideoContainer = Models.PreferredVideoContainer.Auto;
         settings.MaxSimultaneousDownloads = Math.Clamp(settings.MaxSimultaneousDownloads, 1, 3);
+        settings.ThumbnailDiskBudgetMiB = Math.Clamp(settings.ThumbnailDiskBudgetMiB, 0, AppSettings.MaximumThumbnailDiskBudgetMiB);
         settings.MaxSimultaneousLiveRecordings = Math.Clamp(settings.MaxSimultaneousLiveRecordings, 1, 3);
         settings.WebRemotePort = Math.Clamp(settings.WebRemotePort, 1024, 65535);
         settings.WebRemoteBindAddress = string.IsNullOrWhiteSpace(settings.WebRemoteBindAddress)
