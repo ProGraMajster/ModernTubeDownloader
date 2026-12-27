@@ -75,7 +75,9 @@ internal sealed partial class YtDlpExpertService
         var native = root.TryGetProperty("extractor_key", out _) || root.TryGetProperty("extractor", out _) ||
             root.TryGetProperty("_version", out _) || root.TryGetProperty("formats", out _) || root.TryGetProperty("_type", out _);
         if (native && (type is not (null or "video") ||
-            PublicVideoMetadata.ReadString(root, "extractor_key") is null) ||
+            PublicVideoMetadata.ReadString(root, "extractor_key") is null &&
+                !(type == "video" && PublicVideoMetadata.ReadString(root, "extractor") is { Length: > 0 } &&
+                  PublicVideoMetadata.ReadString(root, "id") is { Length: > 0 } && PublicVideoMetadata.ReadString(root, "title") is { Length: > 0 })) ||
             !native && (!root.TryGetProperty("title", out _) ||
                 !(root.TryGetProperty("id", out _) || root.TryGetProperty("channel", out _) || root.TryGetProperty("uploader", out _))))
             throw new InvalidDataException("ExpertVideo.Schema");
@@ -110,7 +112,7 @@ internal sealed partial class YtDlpExpertService
              !string.Equals(PublicVideoMetadata.ReadString(root, "extractor"), "youtube", StringComparison.OrdinalIgnoreCase)))
             return (null, "ExpertVideo.Identity");
         if ((native || root.TryGetProperty("availability", out _)) && PublicVideoMetadata.ReadString(root, "availability") != "public" ||
-            PublicVideoMetadata.ReadString(root, "live_status") is "is_live" or "is_upcoming")
+            !PublicVideoMetadata.IsVideoOrUnspecified(root))
             return (null, "ExpertVideo.Availability");
         return (LocalVodSearch.YoutubeUrl(id), null);
     }

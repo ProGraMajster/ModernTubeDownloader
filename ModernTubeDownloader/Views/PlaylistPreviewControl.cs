@@ -341,8 +341,9 @@ internal sealed class PlaylistPreviewControl : UserControl
             selectedCount.Text = text.Get("Discovery.CheckSummary", admissible, selection.SelectedCount - admissible);
         addSelected.Enabled = !archiveBusy && !scopeBusy && checking is null && (scope is null ? admissible > 0 : summary?.Accepted > 0);
         join.Enabled = !scopeBusy && checking is null && selection.SelectedCount > 0;
-        checkSelected.Enabled = checking is null && selection.SelectedCount > 0;
-        checkNext.Enabled = checking is null && selection.HasNextChecks;
+        var checksReady = checking is null && !scopeBusy && (scope is null || summary.HasValue);
+        checkSelected.Enabled = checksReady && selection.SelectedCount > 0;
+        checkNext.Enabled = checksReady && selection.HasNextChecks;
         cancelCheck.Enabled = checking is not null;
     }
 
@@ -370,7 +371,8 @@ internal sealed class PlaylistPreviewControl : UserControl
             if (historySources.Contains(identity)) status = Decorate(status, text["Selection.InHistory"]);
             if (archived.Contains(entry.Id) && (selection.IsSearch || LocalVodSearch.IsYoutubeUrl(entry.SourceUrl, entry.Id)))
                 status = Decorate(status, text["Discovery.InArchive"]);
-            var canRetry = checking is null && state.State is PlaylistCheckState.Failed or PlaylistCheckState.Cancelled;
+            var canRetry = checking is null && !scopeBusy && selection.InCheckScope(row.Ordinal) &&
+                state.State is PlaylistCheckState.Failed or PlaylistCheckState.Cancelled;
             row.SetDetails(state.Details is not null || canRetry, text[state.Details is not null ? "Common.Details" : "Common.Retry"]);
             row.SetText(text[entry.MetadataOnly ? "Batch.Status.MetadataOnly" : entry.ErrorReason == "Analysis.Incomplete" ?
                 "Analysis.Incomplete" : "Playlist.Unavailable"], status, showFacts: selection.IsSearch);
@@ -439,7 +441,7 @@ internal sealed class PlaylistPreviewControl : UserControl
         if (target.CheckAt(ordinal).Details is { } details)
         {
             using var form = new VideoDetailsForm(details.ForDisplay(target.Playlist.Entries[ordinal].SourceUrl), text, thumbnails,
-                canRetryAnalysis: checking is null);
+                canRetryAnalysis: checking is null && !scopeBusy && target.InCheckScope(ordinal));
             var generation = reviewGeneration;
             if (await ShowPlaylistDialog(form, owner) != DialogResult.Retry || generation != reviewGeneration ||
                 !ReferenceEquals(selection, target)) return;
@@ -449,9 +451,11 @@ internal sealed class PlaylistPreviewControl : UserControl
 
     private async Task CheckAsync(bool selectedOnly, int? retryOrdinal = null)
     {
-        if (!HasChecks || checking is not null || selection is not { } target || inspect is null) return;
+        if (!HasChecks || checking is not null || selection is not { } target || inspect is null ||
+            scopeBusy || scope is not null && target.ScopeSummary is null ||
+            retryOrdinal is { } retry && !target.InCheckScope(retry)) return;
         int[] ordinals = retryOrdinal is { } ordinal ? [ordinal]
-            : selectedOnly ? target.SelectedOrdinals.Where(index => target.Playlist.Entries[index].IsAvailable).ToArray()
+            : selectedOnly ? target.SelectedOrdinals.Where(index => target.InCheckScope(index) && target.Playlist.Entries[index].IsAvailable).ToArray()
                 : target.NextCheckBatch();
         if (ordinals.Length == 0) return;
         var range = text.Get("Discovery.CheckRange", target.Playlist.Entries[ordinals[0]].PlaylistIndex,

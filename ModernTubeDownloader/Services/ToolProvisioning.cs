@@ -192,7 +192,12 @@ public sealed class ProcessToolBinaryValidator(AsyncProcessRunner processRunner)
     public async Task<string> ValidateAsync(ExternalToolKind kind, string executablePath, string? ffprobePath, CancellationToken cancellationToken = default)
     {
         if (!File.Exists(executablePath)) throw new FileNotFoundException("Tool executable was not found.", executablePath);
-        var arguments = kind == ExternalToolKind.Ffmpeg ? new[] { "-version" } : new[] { "--version" };
+        string[] arguments = kind switch
+        {
+            ExternalToolKind.Ffmpeg => ["-version"],
+            ExternalToolKind.YtDlp => ["--ignore-config", .. YtDlpRuntimeVerifier.RuntimeRestrictions, "--version"],
+            _ => ["--version"]
+        };
         var result = await processRunner.RunAsync(new ProcessRunRequest(executablePath, arguments), cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess) throw new InvalidDataException($"{Path.GetFileName(executablePath)} validation exited with code {result.ExitCode}.");
         if (kind == ExternalToolKind.Ffmpeg)

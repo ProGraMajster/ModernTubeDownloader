@@ -38,7 +38,8 @@ public sealed class YtDlpProcessRunner(
         }
         if (request.Network is { } network)
         {
-            if (network.Extractor == YtDlpExtractorProfile.Generic || network.RequiresRouteReview) throw new ArgumentException("Refresh.Scope");
+            if (!LocalVideoComments.SupportsRoute(network)) throw new ArgumentException("Refresh.Scope");
+            ValidateLocalAddress(network);
             // No credentials are acquired on this path. Preserve the route and language within the bounded probe.
             var routing = YtDlpNetworkPolicy.Arguments(network with { Extractor = YtDlpExtractorProfile.Automatic,
                 ExtractorRetries = null, SleepRequests = Math.Max(.35m, network.SleepRequests ?? 0),
@@ -54,7 +55,7 @@ public sealed class YtDlpProcessRunner(
         return await Invocations.RunAsync(new ProcessRunRequest(executable.ExecutablePath, args)
         {
             CaptureCharactersPerStream = LocalVideoComments.CaptureLimit,
-            StopOnCaptureLimit = true
+            StopOnCaptureLimit = true, EnvironmentOverrides = new Dictionary<string, string> { ["PATH"] = "" }
         }, token).ConfigureAwait(false);
     }
 
@@ -72,7 +73,10 @@ public sealed class YtDlpProcessRunner(
                  "--encoding", "utf-8", "--socket-timeout", "6", "--retries", "0", "--extractor-retries", "0",
                  "--use-extractors", "youtube:search,youtube", "--playlist-end", LocalVodSearch.ResultLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
                  "--", $"ytsearch{LocalVodSearch.ResultLimit}:{phrase}"])
-                { CaptureCharactersPerStream = LocalVodSearch.CaptureLimit }, limit.Token).ConfigureAwait(false);
+                {
+                    CaptureCharactersPerStream = LocalVodSearch.CaptureLimit,
+                    EnvironmentOverrides = new Dictionary<string, string> { ["PATH"] = "" }
+                }, limit.Token).ConfigureAwait(false);
             if (!result.IsSuccess || result.OutputTruncated)
                 throw new InvalidDataException(LocalVodSearch.InvalidResult);
             return result.StandardOutputText;
@@ -98,12 +102,13 @@ public sealed class YtDlpProcessRunner(
             cancellationToken, requireFfmpeg, arguments.Contains("--dump-single-json"));
     }
 
-    internal async Task<VideoMetadata> ResolveHlsAsync(string source, YtDlpMediaInvocation media, CancellationToken token)
+    internal async Task<VideoMetadata> ResolveHlsAsync(string source, YtDlpMediaInvocation media, CancellationToken token,
+        YtDlpNetworkIntent? network = null)
     {
         string[] args = ["--ignore-config", "--no-playlist", "--simulate", "--dump-single-json",
             "--clean-info-json", "--encoding", "utf-8", "--", source];
         var result = await RunWithAuthenticationAsync(args, args.Length - 2, source, null, null, token,
-            true, true, media: media, context: YtDlpOperation.Vod).ConfigureAwait(false);
+            true, true, media: media, network: network, context: YtDlpOperation.Vod).ConfigureAwait(false);
         if (result.OutputTruncated) throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
         return YtDlpMetadataReader.ReadVideo(result.StandardOutput, source);
     }
@@ -178,12 +183,12 @@ public sealed class YtDlpProcessRunner(
             ? await AcquireAsync(ExternalToolKind.Ffmpeg, typedInvocation, cancellationToken).ConfigureAwait(false) : null;
         using var auth = sourceUrl is not null && YtDlpNetworkPolicy.UsesCredentials(network) ? authentication?.Prepare(sourceUrl) : null;
         var authenticated = arguments.ToList();
-        var reviewedRuntime = false;
+        var restrictToolSearch = tool.Managed;
         await using var executable = typedInvocation && tool.RuntimeEvidence is null ? YtDlpRuntimeVerifier.OpenLeasedExecutable(tool) : null;
         if (typedInvocation)
         {
             var runtime = tool.RuntimeEvidence ?? await runtimeVerifier.InspectAsync(tool, executable!, cancellationToken).ConfigureAwait(false);
-            reviewedRuntime = runtime.Status == YtDlpReviewStatus.Reviewed;
+            restrictToolSearch |= runtime.Status == YtDlpReviewStatus.Reviewed;
             if (network?.RequiresRouteReview == true && !YtDlpReviewedReleases.Allows(runtime.Identity, YtDlpNetworkPolicy.Id))
                 throw new YtDlpJobOptionException(YtDlpJobOptionError.RuntimeUnsupported);
             var available = YtDlpToolRequirement.YtDlp | YtDlpToolRequirement.JavaScript;
@@ -230,11 +235,12 @@ public sealed class YtDlpProcessRunner(
         }
         Action<string>? safeError = standardErrorLine is null ? null : line => standardErrorLine(auth?.Redact(line) ?? line);
         Action<string>? safeOutput = standardOutputLine is null ? null : line => standardOutputLine(auth?.SanitizeOutput(line) ?? line);
-        var effectiveArguments = BuildEffectiveArguments(javaScriptRuntime.ExecutablePath, authenticated, reviewedRuntime);
+        var effectiveArguments = BuildEffectiveArguments(javaScriptRuntime.ExecutablePath, authenticated);
         var prefix = ffmpeg is null ? null : Path.GetDirectoryName(ffmpeg.ExecutablePath);
         if (prefix is not null) effectiveArguments = ["--ffmpeg-location", prefix, .. effectiveArguments];
         return await RunProcessAsync(tool.ExecutablePath, effectiveArguments, safeOutput, safeError, cancellationToken,
-            auth, structuredOutput, prefix, context == YtDlpOperation.Vod && YoutubeHttpContinuity.Applies(sourceUrl),
+            auth, structuredOutput, prefix, restrictToolSearch && context == YtDlpOperation.Vod,
+            context == YtDlpOperation.Vod && YoutubeHttpContinuity.Applies(sourceUrl),
             network is { RequiresRouteReview: true } ? network : null).ConfigureAwait(false);
     }
 
@@ -345,13 +351,16 @@ public sealed class YtDlpProcessRunner(
 
     private async Task<ProcessRunResult> RunProcessAsync(string executablePath, IReadOnlyList<string> effectiveArguments,
         Action<string>? standardOutputLine, Action<string>? standardErrorLine, CancellationToken cancellationToken,
-        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix, bool guardHttp,
+        AuthenticationInvocation? auth, bool structuredOutput, string? searchPathPrefix, bool restrictToolSearch, bool guardHttp,
         YtDlpNetworkIntent? route = null)
     {
         var request = new ProcessRunRequest(executablePath, effectiveArguments, StandardOutputLine: standardOutputLine,
             StandardErrorLine: standardErrorLine)
         {
             OutputMode = structuredOutput ? ProcessOutputMode.Structured : ProcessOutputMode.Stream,
+            // AsyncProcessRunner applies the FFmpeg directory after the environment override.
+            // Deno is always selected by its full path. Do not inherit unrelated tools for managed VOD.
+            EnvironmentOverrides = restrictToolSearch ? new Dictionary<string, string> { ["PATH"] = "" } : null,
             SearchPathPrefix = searchPathPrefix
         };
         if (route is not null) request = LocalRouteOutput.Protect(request, route);
@@ -377,14 +386,11 @@ public sealed class YtDlpProcessRunner(
         return result;
     }
 
-    internal static IReadOnlyList<string> BuildEffectiveArguments(string denoPath, IReadOnlyList<string> arguments,
-        bool reviewedRuntime = false)
+    // The compatibility path must never silently discover plugins, runtimes or remote components.
+    // A binary too old to recognize the switches must fail without an unrestricted fallback.
+    internal static IReadOnlyList<string> BuildEffectiveArguments(string denoPath, IReadOnlyList<string> arguments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(denoPath);
-        var effective = new List<string>(arguments.Count + 5);
-        if (reviewedRuntime) effective.AddRange(["--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes"]);
-        effective.AddRange(["--js-runtimes", $"deno:{denoPath}"]);
-        effective.AddRange(arguments);
-        return effective;
+        return [.. YtDlpRuntimeVerifier.RuntimeRestrictions, "--js-runtimes", $"deno:{denoPath}", .. arguments];
     }
 }

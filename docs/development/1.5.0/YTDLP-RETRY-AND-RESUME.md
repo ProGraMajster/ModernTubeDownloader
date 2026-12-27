@@ -1,5 +1,11 @@
 # VOD retry and resume
 
+## Managed transfer in 1.5.0, step 03
+
+An explicit single-file desktop job may opt into 0–20 HTTP retries per file and 64 KiB–64 MiB chunks on the verified direct route. A single-object TS HLS playlist with contiguous byte ranges permits 0–20 retries per range. HTTP chunks and HLS ranges require consistent 206 responses and a strong ETag. HLS restarts from the beginning after interruption. The queue checks the saved policy identity and destination job settings again before use. Applying a preset or reopening an older job does not activate dormant values. See the [transfer evidence and exclusions](ytdlp-03/transfer.json).
+
+## Earlier native transfer evidence
+
 [3R.2 segment continuity](STAGE-3R2-REPORT.md) keeps interrupted HLS and DASH attempts separate. Retain the old attempt and start a manual retry at the first required object, including initialization. The saved Continue choice never authorizes reuse of native fragment files. The single-object HLS range path has no resume receipt. A range contradiction remains fatal with skip enabled. A native download that succeeds with explicit missing-fragment permission remains Partial and cannot confirm the archive.
 
 The Windows worker starts native VOD in a fresh attempt and retains old partial files. [3E.1](YTDLP-TRANSFER-INTEGRITY.md) permits verified direct HTTP continuation under explicit conditions. [3R.1](STAGE-3R1-REPORT.md) covers an extractor default that could split a single native download even with retry and continuation disabled. The Stage 3C observations below describe the earlier behavior and saved schema.

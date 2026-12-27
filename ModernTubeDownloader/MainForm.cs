@@ -164,6 +164,7 @@ public sealed partial class MainForm : Form
 
         shellHost = new AppShellHost(content, text, services.Logger);
         shellHost.Navigate += (_, page) => Navigate(page);
+        shellHost.SupportRequested += async (_, _) => await OpenSupportAsync();
         shellHost.ThemeRequested += async (_, _) => await services.Appearance.SetModeAsync(
             services.Appearance.EffectiveVariant == ThemeVariant.Dark ? Settings.AppThemeMode.Light : Settings.AppThemeMode.Dark);
         shellHost.UpdateRequested += (_, _) => { Navigate(AppPageId.Settings); settingsPage.Value.ShowCategory("Updates"); };

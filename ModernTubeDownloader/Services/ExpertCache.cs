@@ -73,11 +73,14 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
             { return new(ExpertCacheState.Unsafe, [], null); }
         }, token);
 
-    internal Task<ExpertCacheClearResult> ClearAsync(ClearPlan plan, CancellationToken token) =>
+    internal Task<ExpertCacheClearResult> ClearAsync(ClearPlan plan, CancellationToken token, Guid? selected = null) =>
         Task.Run(async () =>
         {
             if (!OrganizerPathSafety.Comparer.Equals(paths.RootDirectory, plan.Profile) || !plan.Take())
                 return new ExpertCacheClearResult(ExpertCacheState.Unsafe, []);
+            // Restrict the one-use approval, never re-resolve by position after the review.
+            var entries = plan.Approved.Where(pair => selected is null || pair.Entry.Key == selected).ToArray();
+            if (entries.Length == 0) return new ExpertCacheClearResult(ExpertCacheState.Unsafe, []);
             var results = new List<ExpertCacheRow>();
             try
             {
@@ -87,7 +90,7 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
                 var receipts = owner.State.Entries.ToDictionary(entry => entry.Key);
                 using (var verifiedManifest = owner.ProtectManifest())
                 {
-                    foreach (var (entry, number) in plan.Approved)
+                    foreach (var (entry, number) in entries)
                     {
                         var state = token.IsCancellationRequested ? ExpertCacheEntryState.Cancelled :
                             receipts.GetValueOrDefault(entry.Key) != entry ? ExpertCacheEntryState.Changed :
@@ -99,7 +102,7 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
                 }
                 // Reopen uses the original manifest if the host is interrupted here. A missing
                 // object can never be reused or counted as a deletion in the next confirmation.
-                var removed = plan.Approved.Where((_, index) => results[index].State == ExpertCacheEntryState.Removed)
+                var removed = entries.Where((_, index) => results[index].State == ExpertCacheEntryState.Removed)
                     .Select(pair => pair.Entry.Key).ToHashSet();
                 if (removed.Count > 0)
                     await owner.SaveAsync(owner.State.Entries.Where(entry => !removed.Contains(entry.Key)).ToArray(), CancellationToken.None)

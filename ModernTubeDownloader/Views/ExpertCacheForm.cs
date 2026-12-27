@@ -13,12 +13,14 @@ internal sealed class ExpertCacheForm : Form
     private readonly Panel content = new() { Dock = DockStyle.Fill };
     private readonly Label summary = AppUi.Muted(), details = AppUi.Muted(), status = AppUi.Muted();
     private readonly ComboBox mode = new() { AccessibleAutomationId = "ExpertCacheMode" };
+    private readonly ComboBox selection = new() { AccessibleAutomationId = "ExpertCacheSelection", Enabled = false };
     private readonly TextBox inventory = new AppThemeTextBox
         { AccessibleAutomationId = "ExpertCacheInventory", ReadOnly = true, MultiLine = true, ScrollBars = ScrollBars.Both };
     private readonly Button review = new() { AccessibleAutomationId = "ExpertCacheReview" };
     private readonly Button clear = new() { AccessibleAutomationId = "ExpertCacheConfirm" };
     private readonly Button close = new(), cancel = new();
     private ExpertCache.ClearPlan? approved;
+    private ExpertCacheReview? reviewedInventory;
     private CancellationTokenSource? active;
     private bool closed;
 
@@ -44,6 +46,10 @@ internal sealed class ExpertCacheForm : Form
         mode.Items.Add(text["ExpertCache.Private"]);
         mode.SelectedIndex = enabled ? 1 : 0;
         AppUi.Input(mode);
+        AppUi.Input(selection);
+        selection.AccessibleName = text["ExpertCache.Clear"];
+        selection.Items.Add(text["Expert.SelectionApproved"]);
+        selection.SelectedIndex = 0;
         AppUi.Input(inventory);
         inventory.AccessibleName = text["ExpertCache.Review"];
         ButtonText(review, "ExpertCache.Review");
@@ -54,11 +60,21 @@ internal sealed class ExpertCacheForm : Form
         cancel.Enabled = false;
         Shown += async (_, _) => await LoadAsync(reviewed: false);
         review.Click += async (_, _) => await LoadAsync(reviewed: true);
+        selection.SelectedIndexChanged += (_, _) =>
+        {
+            if (approved is not { } plan || reviewedInventory is not { } review) return;
+            if (selection.SelectedIndex <= 0) UpdateSummary(review);
+            else
+            {
+                var chosen = plan.Approved[selection.SelectedIndex - 1].Entry;
+                details.Text = text.Get("ExpertCache.Size", 1, chosen.Bytes, review.Rows.Count - 1);
+            }
+        };
         clear.Click += async (_, _) => await ClearAsync();
         cancel.Click += (_, _) => active?.Cancel();
         close.Click += (_, _) => Close();
         Closed += (_, _) => { closed = true; approved = null; active?.Cancel(); };
-        content.Controls.AddRange([summary, mode, details, inventory, status, review, clear, cancel, close]);
+        content.Controls.AddRange([summary, mode, selection, details, inventory, status, review, clear, cancel, close]);
         Controls.Add(content);
         content.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -74,6 +90,9 @@ internal sealed class ExpertCacheForm : Form
             if (reviewed && result.Plan is not null)
             {
                 approved = result.Plan;
+                reviewedInventory = result;
+                foreach (var (entry, number) in approved.Approved)
+                    selection.Items.Add($"#{number} [{entry.Key.ToString("N")[..8]}]  ·  {entry.Bytes:N0} B");
                 status.Text = text["ExpertCache.Confirm"];
             }
         });
@@ -81,10 +100,11 @@ internal sealed class ExpertCacheForm : Form
 
     private async Task ClearAsync()
     {
-        if (approved is not { } plan) return;
+        if (approved is not { } plan || selection.SelectedIndex < 0 || selection.SelectedIndex > plan.Approved.Count) return;
+        Guid? receipt = selection.SelectedIndex == 0 ? null : plan.Approved[selection.SelectedIndex - 1].Entry.Key;
         await ExecuteAsync(async token =>
         {
-            var result = await cache.ClearAsync(plan, token);
+            var result = await cache.ClearAsync(plan, token, receipt);
             if (closed) return;
             // Report the attempted entries even when cancellation prevents another inspection.
             inventory.Text = Rows(result.Rows);
@@ -111,6 +131,10 @@ internal sealed class ExpertCacheForm : Form
         using var request = new CancellationTokenSource();
         active = request;
         approved = null;
+        reviewedInventory = null;
+        selection.Items.Clear();
+        selection.Items.Add(text["Expert.SelectionApproved"]);
+        selection.SelectedIndex = 0;
         UpdateButtons();
         try { await work(request.Token); }
         catch (OperationCanceledException) { if (!closed) status.Text = text["Expert.Cancelled"]; }
@@ -144,6 +168,7 @@ internal sealed class ExpertCacheForm : Form
     {
         review.Enabled = mode.Enabled = active is null;
         clear.Enabled = active is null && approved is not null;
+        selection.Enabled = clear.Enabled;
         cancel.Enabled = active is not null;
     }
 
@@ -155,6 +180,7 @@ internal sealed class ExpertCacheForm : Form
         var height = Math.Max(435, content.ClientSize.Height);
         summary.SetBounds(18, 12, width - 36, 76);
         mode.SetBounds(18, 88, 244, 36);
+        selection.SetBounds(274, 88, width - 292, 36);
         details.SetBounds(18, 132, width - 36, 45);
         inventory.SetBounds(18, 180, width - 36, height - 303);
         status.SetBounds(18, height - 118, width - 36, 65);

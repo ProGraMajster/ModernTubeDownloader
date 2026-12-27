@@ -477,7 +477,54 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         Assert.Equal("Join.Incompatible", error.Message);
         Assert.Contains(field, error.Details);
         Assert.False(File.Exists(Path.Combine(plan.Directory, plan.FileName)));
+        // Both staged copies predate the concat script. A failed retry must
+        // not leave another set of inputs in a different workspace either.
+        Assert.Empty(Directory.GetFiles(Path.Combine(home, "work"), "part-*", SearchOption.AllDirectories));
+        var retry = await Assert.ThrowsAsync<PlaylistJoinException>(() => app.PlaylistJoin.ExecuteAsync(job, (_, _) => { }, token));
+        Assert.Equal("Join.Incompatible", retry.Message);
+        Assert.Empty(Directory.GetFiles(Path.Combine(home, "work"), "part-*", SearchOption.AllDirectories));
         await app.ShutdownAsync();
+    }
+
+    [Stage3JMediaFact, Trait("Fixture", "Stage3JMedia")]
+    public async Task Ytdlp03TransferJoinKeepsForeignScratchAndPublishesTheApprovedParts()
+    {
+        var home = CreateFixture(Stage3JQualification.RequireEvidence(), "scratch-collision");
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = limit.Token;
+        var paths = await MakeProfileAsync(home, token);
+        var media = await GenerateAsync(home, token);
+        using var app = AppServices.Create(paths, deferWorkStart: true);
+        try
+        {
+            var import = Guid.NewGuid();
+            var plan = Plan(app.Settings.Current.FinalOutputDirectory, import, [
+                await RecordPrimaryAsync(app, PartJob(53, import, "https://example.test/"), media[53], token),
+                await RecordPrimaryAsync(app, PartJob(21, import, "https://example.test/"), media[21], token),
+                await RecordPrimaryAsync(app, PartJob(47, import, "https://example.test/"), media[47], token)
+            ]);
+            var id = await app.Queue.AddPlaylistJoinAsync("Fixture", plan, [], token);
+            var work = Directory.CreateDirectory(Path.Combine(home, "work", "playlist-joins",
+                app.Queue.Find(id)!.JobSessionId.ToString("N"))).FullName;
+            string[] names = ["part-000.mp4", "parts.ffconcat", "joined.mp4"];
+            foreach (var name in names) await File.WriteAllTextAsync(Path.Combine(work, name), "previous-" + name, token);
+            // Even the approved bytes at the right index are insufficient
+            // evidence that this pre-existing file belongs to this join.
+            var foreign = Path.Combine(work, "part-001.mp4");
+            File.Copy(media[21], foreign);
+            var wrongProof = new byte[32];
+            await File.WriteAllBytesAsync(foreign + ".mtd", wrongProof, token);
+            app.Queue.SetPaused(false);
+            await app.StartWorkAsync();
+            var completed = await WaitAsync(app.Queue, id, DownloadStatus.Completed, token);
+            foreach (var name in names)
+                Assert.Equal("previous-" + name, await File.ReadAllTextAsync(Path.Combine(work, name), token));
+            Assert.Equal(await File.ReadAllBytesAsync(media[21], token), await File.ReadAllBytesAsync(foreign, token));
+            Assert.Equal(wrongProof, await File.ReadAllBytesAsync(foreign + ".mtd", token));
+            Assert.Single(app.History.Snapshot(), row => row.IsPlaylistJoin);
+            await CheckBoundariesAsync(home, completed.FinalFile!, token);
+        }
+        finally { await app.ShutdownAsync(); }
     }
 
     [Stage3JMediaTheory]
@@ -776,7 +823,20 @@ public sealed class Stage3JPlaylistJoinTests(Xunit.Abstractions.ITestOutputHelpe
         while (true)
         {
             var item = queue.Find(id);
-            if (item?.Status == expected) return item;
+            if (item?.Status == expected)
+            {
+                if (expected is DownloadStatus.Failed or DownloadStatus.Cancelled)
+                {
+                    // A terminal status can precede the durable save and release of admission.
+                    // Wait for that boundary under the original timeout, without issuing Retry.
+                    var selected = new HashSet<Guid> { id };
+                    QueueBatchSkip RetryState() => Assert.Single(queue.PreviewBatch(
+                        QueueBatchAction.Retry, item.Priority, selected).Entries).Skip;
+                    while (RetryState() == QueueBatchSkip.Active) await Task.Delay(20, token);
+                    Assert.Equal(QueueBatchSkip.None, RetryState());
+                }
+                return item;
+            }
             if (item?.Status is DownloadStatus.Failed or DownloadStatus.Completed or DownloadStatus.Cancelled)
                 throw new InvalidOperationException($"{item.VideoId}: {item.Status}, {item.FailureMessageKey}, {item.FailureTechnicalSummary}");
             await Task.Delay(20, token);

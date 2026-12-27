@@ -1,0 +1,529 @@
+[
+  {
+    "id": 1,
+    "before": "Wyłączenie szybkiego zatrzymania dopuszczało kolejne zadania. Po osiągnięciu osobnego limitu pozostawał w grupie wpis przerwany.",
+    "after": "Po pierwszej porażce kolejna pozycja może być kontynuowana. Po wyczerpaniu limitu przerwane zadanie także traci możliwość automatycznego wejścia do pracy.",
+    "values": "AbortOnError=false. Bez limitu błędów albo z odrębnym progiem 1–100 na wejście. Jawne ustawienia zadania zastępują ustawienia multimediów z presetu.",
+    "excluded": "Bez ignorowania błędów wewnątrz jednego pliku i bez zmiany zasad zgody dla niesprawdzonych pozycji.",
+    "route": "PlaylistSelection.CreateQueueItems → SelectionErrorLimit → DownloadQueueService.Update",
+    "ui": "Selekcja i playlista → zatrzymanie po pierwszym błędzie → wyłączone",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03OnlyFinalFailuresConsumeTheBudgetAcrossRestart"
+    ],
+    "limitation": "Próba budżetu ręcznie ustawia stany kolejki. Nie wywołuje kolejnego ekstraktora na nieznanej pozycji.",
+    "next": "Połączyć awarię usługi ze sprawdzeniem jeszcze nieprzeanalizowanego następnego filmu.",
+    "effects": [
+      "Łączny · w edytorze wyłączono szybki stop przy progu 3 i odczytano zapisany preset.",
+      "Kolejka · przy progu 2 po pierwszej porażce następne zadanie czeka, po drugiej pozostałe są anulowane także po restarcie."
+    ]
+  },
+  {
+    "id": 2,
+    "before": "Szybkie zatrzymanie przy pierwszym Failed pomijało pozycje Interrupted w grupie bez numeracji dwóch wejść.",
+    "after": "Po ostatecznym błędzie zatrzymywane są również przerwane pozycje tego samego zakresu. Niezależne zadanie pozostaje dostępne po otwarciu kolejki.",
+    "values": "--abort-on-error i --no-ignore-errors wskazują tę samą opcję. Włączenie wymusza próg 1 przed StopAfterErrors.",
+    "excluded": "Bez przerywania innych wejść, procesów w toku ani liczenia prób zakończonych ponowieniem jako Failed.",
+    "route": "PlaylistSelection.CreateQueueItems → DownloadQueueService.Update → SaveAsync i LoadAsync",
+    "ui": "Selekcja i playlista → zatrzymanie po pierwszym końcowym błędzie",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03OnlyFinalFailuresConsumeTheBudgetAcrossRestart",
+      "ScopedFailFastSerializesOnlyItsOwnPlaylist"
+    ],
+    "limitation": "Sterowanie dotyczy końcowych stanów zadań playlisty, nie każdego komunikatu narzędzia.",
+    "next": "Powtórzyć na dwóch wejściach z awarią i równolegle działającym LIVE.",
+    "effects": [
+      "Kolejka · włączenie przy limicie 2 zatrzymało grupę już po jednej porażce. Przetrwało to odczyt z dysku.",
+      "Łączny · niezależne zadanie może ruszyć. Test okna znajduje alias i wybiera wyłączenie."
+    ]
+  },
+  {
+    "id": 7,
+    "before": "Obsługiwano pozycje i zakresy z dwukropkiem. Sprawdzanie formatów mogło opuścić zakres pozycji.",
+    "after": "Doszedł zapis 1-4. Sprawdzanie następnych pozycji i wskazanych indeksów respektuje zakres oraz ograniczenie lazy. Zatwierdzona kolejność i luki pozostają w kolejce.",
+    "values": "-I i --playlist-items. Pozycje od 1, zakres a-b z dodatnimi końcami lub a:b:k włącznie, także krok ujemny. Do 32 składników oddzielonych przecinkiem, 512 znaków, moduł indeksu i kroku 1–50 000. Pierwsze wystąpienie wygrywa.",
+    "excluded": "Bez zera i pustych składników. Indeksy od końca i cofanie od domyślnego końca wymagają kompletnej listy. Zaznaczenie użytkownika nadal zawęża wynik.",
+    "route": "YtDlpSelectionPolicy.Expand → PlaylistSelection.PrepareScopeAsync → Preview → CreateQueueItems",
+    "ui": "Selekcja i playlista → pozycje playlisty → sprawdzanie i zatwierdzenie podglądu",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03SizeSyntaxOnlyAcceptsExactBytes",
+      "Selection03ScopedChecksNeverExpandLazyReviewAndPreserveUnknownPolicy",
+      "ApprovedOrderUsesIndicesRangesReverseAndStableQueueIds",
+      "Selection03RandomOrderLimitAndDuplicateGapSurviveRestartBetweenInputs",
+      "SelectedLatePositionsCheckThroughTheProcessAndSurviveQueueReopen"
+    ],
+    "limitation": "Sprawdzenie formatów jest ograniczone pozycjami i trybem lazy. Nie zastępuje filtrów metadanych.",
+    "next": "Sprawdzić dalsze formy zakresów na identycznych listach częściowych.",
+    "effects": [
+      "Pozytywny · zakres z myślnikiem, krok odwrotny, powtórzenie pozycji, ręczne odznaczenie i kolejka po restarcie.",
+      "Odmowa · 0, zerowy krok, 50 001, 513 znaków i indeks od końca listy częściowej.",
+      "Regresja 3H · pozycje 21, 47 i 53 na liście 53 po ponownym otwarciu kolejki."
+    ]
+  },
+  {
+    "id": 8,
+    "before": "Próg minimalny wpisywano jako całkowitą liczbę bajtów.",
+    "after": "Edytor przelicza także jednostki binarne na dokładne bajty. Ten sam próg działa w podglądzie playlisty i ocenie pojedynczego materiału.",
+    "values": "Od 1 do 9 223 372 036 854 775 807 B włącznie. Bez jednostki, B, K/M/G/T lub KiB/MiB/GiB/TiB, kropka i do trzech cyfr części ułamkowej przy pełnych bajtach. Równość przechodzi.",
+    "excluded": "Bez zaokrąglania, ułamka bajtu, jednostek dziesiętnych MB ani użycia filesize_approx. Brak danych daje Unknown.",
+    "route": "YtDlpSelectionPolicy.ParseSize → Freeze → EvaluateFacts dla playlisty lub EvaluateVideo dla VOD",
+    "ui": "Selekcja i playlista → minimalny znany rozmiar",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03SizeSyntaxOnlyAcceptsExactBytes",
+      "Selection03InclusiveBoundsAgeEstimatesAndUnknown"
+    ],
+    "limitation": "To porównanie dostępnych metadanych, bez gwarancji rzeczywistego rozmiaru po obróbce.",
+    "next": "Przetestować przekazywanie wielkości z kolejnych ekstraktorów, oddzielając oszacowania.",
+    "effects": [
+      "Pozytywny · edytor przechowuje 1.5KiB jako 1536 B. Równe progi przyjmują dokładną wartość.",
+      "Odmowa · ułamek bajtu i przepełnienie. Łączna próba playlisty i VOD rozróżnia szacunek od dokładnej wartości."
+    ]
+  },
+  {
+    "id": 9,
+    "before": "Górną granicę określała dodatnia liczba bajtów.",
+    "after": "Można wpisać np. 2M, a preset zachowa 2 097 152 B. Nadal obowiązuje walidacja obu granic przed użyciem.",
+    "values": "1–9 223 372 036 854 775 807 B włącznie. Bez jednostki lub B, K/M/G/T, KiB/MiB/GiB/TiB. Do trzech miejsc po kropce, wynik całkowity. Maksimum może być równe minimum.",
+    "excluded": "Maksimum niższe od minimum odrzucane. Szacunek nie dowodzi spełnienia progu. Brak dokładnego rozmiaru daje Unknown.",
+    "route": "YtDlpSelectionPolicy.ParseSize → Freeze → EvaluateFacts i EvaluateVideo",
+    "ui": "Selekcja i playlista → maksymalny znany rozmiar",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03SizeSyntaxOnlyAcceptsExactBytes",
+      "Selection03InclusiveBoundsAgeEstimatesAndUnknown"
+    ],
+    "limitation": "Limit dotyczy metadanych, nie narzuca limitu transferu ani miejsca na dysku.",
+    "next": "Sprawdzić granice rozmiaru osobnych strumieni po wyborze formatu.",
+    "effects": [
+      "Pozytywny · 2M przechodzi przez zapis presetu. Przypadek równych progów 1536 B.",
+      "Odmowa · maksimum 1535 B przy minimum 1536 B i wartości powyżej Int64. Łączna kontrola VOD bez dokładnego rozmiaru."
+    ]
+  },
+  {
+    "id": 10,
+    "before": "Rozpoznawano yyyyMMdd oraz today z opcjonalnym przesunięciem o dni.",
+    "after": "Dodatkowe punkty odniesienia i przesunięcia kalendarzowe po zapisaniu zachowują tę samą datę po północy.",
+    "values": "yyyyMMdd albo today, yesterday, now, opcjonalnie znak + lub -, 1–4 cyfry oraz day, week, month lub year z opcjonalnym s. Używana jest zapisana data, w nowym edytorze dzień UTC.",
+    "excluded": "Bez łączenia z granicami od i do. Bez przeliczania starszego zapisu względnego pozbawionego daty odniesienia. Brak daty materiału daje Unknown.",
+    "route": "YtDlpSelectionPolicy.Freeze → ReadDate → EvaluateFacts",
+    "ui": "Selekcja i playlista → dokładna data publikacji",
+    "tests": [
+      "Selection03DateFrozenAtApprovalAcrossMidnight",
+      "Selection03InclusiveBoundsAgeEstimatesAndUnknown"
+    ],
+    "limitation": "now ma dokładność dnia. Dodawanie miesięcy i lat stosuje reguły kalendarza DateOnly.",
+    "next": "Porównać granice miesiąca i roku z wynikami poszczególnych wersji CLI.",
+    "effects": [
+      "Pozytywny · odczyt JSON z datą odniesienia po zmianie dnia. Warianty 29 lutego, tygodnia, miesiąca, roku i yesterday.",
+      "Odmowa · brak daty odniesienia oraz połączenie dokładnej daty z zakresem."
+    ]
+  },
+  {
+    "id": 11,
+    "before": "Górny próg włącznie przyjmował stałą datę lub today z przesunięciem o dni.",
+    "after": "Rozszerzony wspólny odczyt dat obejmuje także górną granicę. Zapisany punkt odniesienia ma pierwszeństwo przed dniem ponownego odczytu.",
+    "values": "yyyyMMdd lub today, yesterday, now z opcjonalnym przesunięciem ze znakiem i 1–4 cyframi w day, week, month, year także w liczbie mnogiej. Dzień graniczny jest dopuszczony.",
+    "excluded": "Bez dokładnej daty równocześnie, odwróconych granic, braku punktu odniesienia dla wartości względnej lub daty spoza kalendarza.",
+    "route": "YtDlpSelectionPolicy.Freeze → ReadDate(DateBefore) → EvaluateFacts",
+    "ui": "Selekcja i playlista → publikacja do tej daty włącznie",
+    "tests": [
+      "Selection03InclusiveBoundsAgeEstimatesAndUnknown",
+      "Selection03DateFrozenAtApprovalAcrossMidnight"
+    ],
+    "limitation": "Próba północy sprawdza wspólną funkcję na polu Date. Samo DateBefore ma próbę równości i odwróconego zakresu.",
+    "next": "Dodać osobny odczyt przechowanego DateBefore po zmianie dnia w działającym oknie.",
+    "effects": [
+      "Łączny · 20240229 po obu stronach przedziału. Odmowa ustawienia wczoraj jako końca przy początku dzisiaj.",
+      "Pośredni · ponowny odczyt względnej daty dokładnej z JSON po zmianie dnia."
+    ]
+  },
+  {
+    "id": 12,
+    "before": "Dolny próg włącznie uwzględniał yyyyMMdd oraz today z przesunięciem o dni.",
+    "after": "Edytor przyjmuje np. today-1week i zachowuje odniesienie w zapisanym presecie. Nadal odrzuca odwrócony zakres.",
+    "values": "yyyyMMdd albo today, yesterday, now z opcjonalnym przesunięciem ze znakiem i 1–4 cyframi w day, week, month, year także w liczbie mnogiej. Granica włącznie.",
+    "excluded": "Brak daty odniesienia w dawnym zapisie względnym wyklucza zastosowanie bez ponownego zatwierdzenia. Bez jednoczesnego Date.",
+    "route": "AdvancedDownloadOptionsForm → YtDlpSelectionPolicy.Freeze → ReadDate(DateAfter) → EvaluateFacts",
+    "ui": "Selekcja i playlista → publikacja od tej daty włącznie",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03InclusiveBoundsAgeEstimatesAndUnknown",
+      "Selection03DateFrozenAtApprovalAcrossMidnight",
+      "UnknownMetadataAndBreakBehaviorAreExplicit"
+    ],
+    "limitation": "Kontrola starszej wartości bez odniesienia działa na modelu. Nie migruje plików istniejącego profilu.",
+    "next": "Dodać próbę pełnego odczytu starszego pliku presetu z niekompletną regułą.",
+    "effects": [
+      "Pozytywny · edytor, zapis i odczyt today-1week. Równość granic 29 lutego.",
+      "Odmowa · today-7days bez odniesienia i przedział od dzisiaj do wczoraj."
+    ]
+  },
+  {
+    "id": 13,
+    "before": "Dziewięć pól z porównaniami liczbowymi, tekstowymi =, != i ~ oraz opcjonalnym brakiem danych.",
+    "after": "Doszło sprawdzanie obecności i braku pola, dosłownego początku, końca, fragmentu i ich negacji. Typ operatora jest weryfikowany przed oceną wpisów.",
+    "values": "duration, filesize, age_limit, upload_date z =, !=, <, <=, >, >=. title, channel, uploader, id, availability z =, !=, ~, *=, ^=, $=, !*=, !^=, !$= bez rozróżniania wielkości liter. Pole lub !pole sprawdza obecność. ? po nazwie dopuszcza brak. Do 8 alternatyw | po 8 warunków &, 512 znaków.",
+    "excluded": "Bez dowolnych pól, wyrażeń regularnych i operatorów tekstowych dla liczb. Nieznany wynik nie przyjmuje pozycji. Prawdziwa alternatywa wystarcza, fałsz w koniunkcji wygrywa z brakiem danych.",
+    "route": "YtDlpSelectionPolicy.ParseFilters → Predicate.Test → EvaluateFilters → EvaluateFacts",
+    "ui": "Selekcja i playlista → zachowaj pasujące pozycje",
+    "tests": [
+      "Selection03ThreeValuedFiltersAndStopBoundary",
+      "UnknownMetadataAndBreakBehaviorAreExplicit"
+    ],
+    "limitation": "Tekst dopasowywany dosłownie. Brak cytowania separatorów i pełnej składni parsera yt-dlp.",
+    "next": "Porównać macierz operatorów i wartości pustych z wynikami obu wersji narzędzia.",
+    "effects": [
+      "Pozytywny · prefiks, sufiks, fragment, negacje, istnienie i brak pola oraz mieszane alternatywy z nieznanym kanałem.",
+      "Odmowa · filesize*=1 i !cookie. Łączna próba odróżnia pominięcie od zatrzymania."
+    ]
+  },
+  {
+    "id": 14,
+    "before": "Wpis off wyłączał filtr dopasowania. Brak osobnej wskazówki wyszukiwarki dla opcji ujemnej.",
+    "after": "Wyszukanie --no-match-filters wskazuje pole. Jawne off zastępuje filtr presetu i pozostaje po jego ponownym zapisaniu.",
+    "values": "Dosłowne off w polu Match. BreakMatch pozostaje niezależny. Jawne multimedia zastępują cały zestaw z presetu.",
+    "excluded": "Bez automatycznego wyłączania progów, archiwum, warunku stop ani kontroli dostępności.",
+    "route": "AdvancedDownloadOptionsForm → DownloadPresetLibrary.Resolve → YtDlpSelectionPolicy.ParseFilters",
+    "ui": "Selekcja i playlista → zachowaj pasujące pozycje → off",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03ThreeValuedFiltersAndStopBoundary"
+    ],
+    "limitation": "Wyszukanie przełącznika przenosi fokus. Użytkownik musi wpisać off i zatwierdzić.",
+    "next": "Rozważyć osobne ustawienie wyłączenia przy zachowaniu obecnej reprezentacji presetu.",
+    "effects": [
+      "Pozytywny · Classic i Modern w PL/EN, ponowny odczyt presetu oraz zachowanie oryginalnego title=x.",
+      "Łączny · Match=off z aktywnym filtrem zatrzymania nadal przerywa przy niepowodzeniu."
+    ]
+  },
+  {
+    "id": 15,
+    "before": "Filtr przerwania zatrzymywał dalszy wybór po wyniku negatywnym lub nieznanym.",
+    "after": "Warunek stop korzysta z nowych testów obecności, początku, końca i fragmentu tekstu z negacją. Wykonuje się przed zwykłym filtrem.",
+    "values": "Pola duration, filesize, age_limit, upload_date z porównaniami liczbowymi oraz title, channel, uploader, id, availability z =, !=, ~, *=, ^=, $= i negacjami *=, ^=, $=. Obecność, brak i opcjonalne dane jak w Match. Limit 8 × 8, 512 znaków.",
+    "excluded": "Bez przekraczania granicy przy Unknown. Niedostępny wpis nie uruchamia warunku stop. Zakres drugiej listy zależy od BreakPerInput.",
+    "route": "YtDlpSelectionPolicy.Prepare → EvaluateFilters → PlaylistSelection.Preview → ApprovedPlaylistInputs.SecondStopReason",
+    "ui": "Selekcja i playlista → zatrzymaj przy pierwszym niedopasowaniu lub nieznanym wyniku",
+    "tests": [
+      "Selection03ThreeValuedFiltersAndStopBoundary",
+      "UnknownMetadataAndBreakBehaviorAreExplicit",
+      "ApprovedIdsMatchTheNativeFilterAndLimitFixtures",
+      "FilterStopsAndAcceptedLimitsChooseTheirScope"
+    ],
+    "limitation": "Próba porównuje wynik zatwierdzenia dwóch list. Nie potwierdza wstrzymania wstępnej analizy drugiej listy.",
+    "next": "Zmierzyć na kontrolowanej usłudze liczbę żądań wstępnej analizy drugiej listy.",
+    "effects": [
+      "Pozytywny · przy aktywnym warunku dalsze wpisy otrzymują Break także po braku rozstrzygnięcia.",
+      "Łączny · id!=A-2 pozostawia A-1 lub A-1 z drugą listą zależnie od zakresu."
+    ]
+  },
+  {
+    "id": 16,
+    "before": "Wpis off wyłączał warunek przerwania wyboru.",
+    "after": "Opcja --no-break-match-filters jest wyszukiwalna. Po zastąpieniu presetu wyłączony warunek jest zapisany i odczytywany niezależnie od Match.",
+    "values": "BreakMatch=off. Zwykły filtr może nadal pominąć pozycję i przejść do następnej.",
+    "excluded": "Bez wyłączania limitu przyjęć, zatrzymania przez archiwum ani progu błędów.",
+    "route": "AdvancedDownloadOptionsForm → DownloadPresetLibrary.Resolve → YtDlpSelectionPolicy.Prepare",
+    "ui": "Selekcja i playlista → warunek zatrzymania → off",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03ThreeValuedFiltersAndStopBoundary"
+    ],
+    "limitation": "Wyłączenie jest jawną wartością w edytorze. Nie ma ścieżki surowego CLI.",
+    "next": "Dodać próbę samego wyłączenia stop przy zachowaniu filtra z presetu w obu oknach.",
+    "effects": [
+      "Pozytywny · edytor w obu interfejsach odczytuje zapisane off po zmianie title=z.",
+      "Łączny · aktywny Match przy BreakMatch=off daje Rejected lub Unknown bez przerwania."
+    ]
+  },
+  {
+    "id": 17,
+    "before": "Próg wieku porównywano z metadanymi. Brak klasyfikacji dawał Unknown.",
+    "after": "Zachowano próg w obu ścieżkach i rozliczono jego wpływ wraz z datą i dokładnym rozmiarem. Klasyfikację można też sprawdzić w filtrze obecności.",
+    "values": "Całkowite 0–120 włącznie, równość dopuszczona. Osobne pole age_limit w regułach dopasowania.",
+    "excluded": "Klasyfikacja powyżej progu daje Rejected, brak danych daje Unknown. Brak logowania i obchodzenia ograniczeń źródła.",
+    "route": "YtDlpSelectionPolicy.Freeze → EvaluateFacts w Prepare i EvaluateVideo",
+    "ui": "Selekcja i playlista → maksymalna klasyfikacja wiekowa",
+    "tests": [
+      "Selection03InclusiveBoundsAgeEstimatesAndUnknown"
+    ],
+    "limitation": "Dane pochodzą z metadanych. Próba nie weryfikuje zachowania rzeczywistego dostawcy.",
+    "next": "Rozszerzyć próby o skrajne poprawne wartości i rozbieżne metadane po ponownej analizie.",
+    "effects": [
+      "Łączny · wiek 12 przy progu 12, przekroczenie do 13, brak wieku oraz odrzucenie ustawienia 121."
+    ]
+  },
+  {
+    "id": 18,
+    "before": "Archiwum profilu rozróżniało import od potwierdzonej publikacji i identyfikowało materiał przez dostawcę i ID.",
+    "after": "Zachowano rozróżnienie po dwóch ponownych otwarciach. Zmiana trybu poza pomijanie zarchiwizowanych usuwa sprzeczne zatrzymanie.",
+    "values": "Nazwa 1–32 znaków ASCII, pierwszy znak alfanumeryczny, dalej także _ i -. Nazwa i dostawca zapisywane małymi literami. SkipExisting lub DownloadAgain. Klucz dostawcy do 64 i ID do 128 znaków.",
+    "excluded": "Bez nazw urządzeń, dowolnej ścieżki archiwum, niezweryfikowanej tożsamości i wpisu po częściowym transferze. Zakaz wymuszania wpisów.",
+    "route": "YtDlpArchivePolicy.Freeze i Identify → DownloadJobExecutor → DownloadArchiveService → potwierdzenie publikacji",
+    "ui": "Archiwum pobrań → nazwa, użycie archiwum i zarządzanie",
+    "tests": [
+      "Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts",
+      "VerifiedPublicationReplaysArchiveIdempotentlyAndImportKeepsItsOrigin",
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff"
+    ],
+    "limitation": "Wpis importowany może istnieć bez pliku lokalnego i nie stanowi dowodu publikacji.",
+    "next": "Zweryfikować odrębne identyfikatory wariantów u kolejnych dostawców.",
+    "effects": [
+      "Łączny · lokalne multimedia i rzeczywiste narzędzia. Wpis importowany bez lokalnego pliku i odrębne potwierdzenia zakończonych zadań po dwóch odczytach.",
+      "Pozytywny · powtórzenie zapisu potwierdzenia nie mnoży wpisów."
+    ]
+  },
+  {
+    "id": 19,
+    "before": "Wyłączone archiwum omijało odczyt i zapis. Pozostawienie zaznaczonego stop po zmianie trybu powodowało konflikt.",
+    "after": "Wyłączenie archiwum odznacza i blokuje stop. Pobranie pomimo importu nie tworzy nowego wpisu po ponownym otwarciu.",
+    "values": "Tryb Disabled także jako jawne zastąpienie ustawienia presetu. Bez StopOnExisting. Przechowywana nazwa nadal podlega walidacji.",
+    "excluded": "Bez kasowania wcześniejszych wpisów, wyłączania deduplikacji kolejki lub ochrony plików.",
+    "route": "AdvancedDownloadOptionsForm.UpdateArchiveStop → DownloadPresetLibrary.Resolve → DownloadJobExecutor",
+    "ui": "Archiwum pobrań → użycie archiwum → wyłączone",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts"
+    ],
+    "limitation": "Testuje wyłączenie przy konkretnej nazwie i lokalnych danych, bez zmian globalnego archiwum.",
+    "next": "Objąć odrębnym sprawdzeniem ponowne włączenie po wyłączeniu w kilku presetach.",
+    "effects": [
+      "Pozytywny · przełączenie SkipExisting na Disabled usuwa stop w obu oknach.",
+      "Łączny · trzy lokalne publikacje mimo importu pozycji 21, zero nowych wpisów potwierdzonej publikacji i zachowany import."
+    ]
+  },
+  {
+    "id": 20,
+    "before": "Limit stosowano przed deduplikacją do liczby przyjętych pozycji.",
+    "after": "Potwierdzono brak dobierania pozycji po odrzuceniu duplikatu. Limit pozostaje powiązany z zatwierdzonymi wejściami po ponownym otwarciu kolejki.",
+    "values": "1–50 000 przyjętych pozycji. W parze osobny limit na wejście lub pomniejszenie puli drugiego o liczbę przyjętych z pierwszego. Zatrzymanie po filtrach i zaznaczeniu.",
+    "excluded": "Bez uzupełniania luk i bez liczenia wyłącznie zakończonych publikacji. Niezależny od liczby błędów.",
+    "route": "PlaylistSelection.Preview → ApprovedPlaylistInputs.SecondPolicy → Bind → DownloadQueueService.AddRangeSkippingDuplicates",
+    "ui": "Selekcja i playlista → limit przyjętych pozycji i reguły zatrzymania dla dwóch wejść",
+    "tests": [
+      "Selection03RandomOrderLimitAndDuplicateGapSurviveRestartBetweenInputs",
+      "ApprovedIdsMatchTheNativeFilterAndLimitFixtures",
+      "FilterStopsAndAcceptedLimitsChooseTheirScope"
+    ],
+    "limitation": "Limit jest ustalany przy zatwierdzeniu. Nie ogranicza wstępnego odczytu źródła.",
+    "next": "Dodać próbę graniczną limitu przyjęć na dwóch pełnych listach po 50 000 wpisów.",
+    "effects": [
+      "Łączny · przy limicie 5 wybrano 3+5 lub 3+2. Po odrzuceniu duplikatu pozostaje odpowiednio 7 lub 4. Zachowano numerację drugiego wejścia po restarcie.",
+      "Pozytywny · oddzielny scenariusz limitu wyczerpanego przez pierwszą listę."
+    ]
+  },
+  {
+    "id": 21,
+    "before": "Zatrzymywanie było możliwe wyłącznie w trybie SkipExisting. W edytorze można było pozostawić niezgodne zaznaczenie.",
+    "after": "Pole jest aktywne tylko przy pomijaniu zarchiwizowanych. Trafienie na początku lub końcu listy zatrzymuje właściwy zakres także przy samym imporcie bez pliku.",
+    "values": "StopOnExisting=true z trybem SkipExisting. W zatwierdzonej parze BreakPerInput wyznacza granicę zatrzymania.",
+    "excluded": "Bez stop w Disabled i DownloadAgain. Trafienie w archiwum nie oznacza porażki w budżecie błędów.",
+    "route": "DownloadJobExecutor → Archive.Existing → DownloadQueueService.Update → Selection.GroupArchiveStop",
+    "ui": "Archiwum pobrań → pomiń zarchiwizowane materiały → zaznacz zatrzymanie",
+    "tests": [
+      "Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts",
+      "ApprovedOrderAndArchiveStopSurviveReopenAndPermitOtherWork",
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff"
+    ],
+    "limitation": "Weryfikacja tożsamości samego trafienia może wymagać analizy źródła. Nie obiecuje braku całego ruchu sieciowego.",
+    "next": "Zapewnić dalsze próby z różnymi dostawcami i tym samym ID.",
+    "effects": [
+      "Łączny · lokalne materiały 21 i 47 w pierwszym wejściu, 53 w drugim. Trafienia dla 21 i 47 przy obu zakresach zatrzymania.",
+      "Odmowa · anulowane przez stop kolejne pozycje nie wysyłają żądań pliku, zmiana trybu usuwa stop."
+    ]
+  },
+  {
+    "id": 22,
+    "before": "Po pominięciu trafienia kolejne pozycje mogły być wykonane bez zatrzymania zakresu.",
+    "after": "Ujemna opcja wskazuje pole stop. Odznaczenie pozostawia SkipExisting. Zmiana trybu na wyłączony czyści stop niezależnie.",
+    "values": "StopOnExisting=false. W SkipExisting pomijany jest sam zarchiwizowany materiał.",
+    "excluded": "Bez cofania filtrów, deduplikacji, limitów przyjęcia lub późniejszego zatrzymania po błędach.",
+    "route": "AdvancedDownloadOptionsForm → YtDlpArchivePolicy.Freeze → DownloadJobExecutor → DownloadQueueService.Update",
+    "ui": "Archiwum pobrań → pomiń zarchiwizowane materiały → odznacz zatrzymanie",
+    "tests": [
+      "Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts",
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03RandomOrderLimitAndDuplicateGapSurviveRestartBetweenInputs"
+    ],
+    "limitation": "Scenariusz bez stop obejmuje trafienie na pierwszej pozycji. Deduplikację sprawdzono oddzielnie.",
+    "next": "Dodać połączenie trafienia i aktywnego duplikatu w jednej operacji sieciowej.",
+    "effects": [
+      "Pozytywny · zaimportowano 21. Po jego pominięciu opublikowano 47 i 53, potwierdzono ponownym odczytem.",
+      "Łączny · wyszukanie opcji w obu oknach i odrębna próba pozostawienia luki po duplikacie."
+    ]
+  },
+  {
+    "id": 23,
+    "before": "Dwie listy mogły mieć niezależne zatrzymanie, numerację i limit.",
+    "after": "Potwierdzono, że po zatrzymaniu pierwszej listy przez archiwum druga może ruszyć. Po ponownym otwarciu między wejściami zachowane są przyjęte pozycje i ich numery.",
+    "values": "BreakPerInput=true w zatwierdzonej parze. Druga lista dostaje pełny limit i numerację od 1. SelectionSequence jest wspólna. Próg błędów dotyczy wejścia.",
+    "excluded": "Nie dotyczy dowolnej serii URL. Obie listy są analizowane przed zatwierdzeniem, także gdy pierwszą kończy filtr.",
+    "route": "ApprovedPlaylistInputs.SecondStopReason → SecondPolicy → Bind → DownloadQueueService",
+    "ui": "Selekcja i playlista → reguły zatrzymania dla dwóch wejść → zatrzymaj bieżące wejście i przejdź do następnego",
+    "tests": [
+      "Selection03RandomOrderLimitAndDuplicateGapSurviveRestartBetweenInputs",
+      "Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts",
+      "ApprovedOrderAndArchiveStopSurviveReopenAndPermitOtherWork",
+      "ApprovedIdsMatchTheNativeFilterAndLimitFixtures",
+      "NamedPresetRoundTripsTheInputRuleAndPlaylistWriter"
+    ],
+    "limitation": "Obie listy muszą zostać przejrzane. Przypadki błędów końcowych mają odrębną próbę jednej listy.",
+    "next": "Zbadać błąd końcowy w pierwszej liście przy jednoczesnym trafieniu w archiwum drugiej.",
+    "effects": [
+      "Pozytywny · po trafieniu w archiwum pierwszej listy pozycja 53 drugiej listy jest opublikowana jako numer 1.",
+      "Łączny · przerwa między listami, losowanie, osobny limit, luka po duplikacie i zachowanie ustawienia w presecie."
+    ]
+  },
+  {
+    "id": 24,
+    "before": "Możliwe było zatwierdzenie pary ze wspólnym zatrzymaniem i numeracją.",
+    "after": "Potwierdzono odtworzenie wspólnej puli i ustalonej numeracji po restarcie między listami. Trafienie także na końcu pierwszej listy może zatrzymać drugą.",
+    "values": "BreakPerInput=false. Limit pomniejszany o przyjęte pozycje pierwszego wejścia. Filtr stop, wyczerpanie limitu lub zatrzymanie przez archiwum może wykluczyć drugie wejście.",
+    "excluded": "Bez sumowania budżetów końcowych błędów obu list. Druga lista jest odczytywana przed zatwierdzeniem. Bez ponownego numerowania po deduplikacji.",
+    "route": "ApprovedPlaylistInputs.SecondStopReason → SecondPolicy → Bind → DownloadQueueService.Update",
+    "ui": "Selekcja i playlista → reguły zatrzymania dla dwóch wejść → zatrzymaj resztę zatwierdzonej grupy",
+    "tests": [
+      "Selection03RandomOrderLimitAndDuplicateGapSurviveRestartBetweenInputs",
+      "Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts",
+      "ApprovedOrderAndArchiveStopSurviveReopenAndPermitOtherWork",
+      "ApprovedIdsMatchTheNativeFilterAndLimitFixtures",
+      "FilterStopsAndAcceptedLimitsChooseTheirScope"
+    ],
+    "limitation": "Zakres obejmuje zatwierdzoną parę, nie dowolną liczbę wejść ani wczesne zakończenie ich pobierania.",
+    "next": "Rozważyć osobne zezwolenie na odczyt kolejnego wejścia po zakończeniu poprzedniego.",
+    "effects": [
+      "Pozytywny · limit 5 rozłożony na 3 i 2, po restarcie kolejność i numery drugiej listy zachowane pomimo duplikatu.",
+      "Odmowa · trafienie w archiwum na pozycji 21 lub 47 blokuje 53. Filtr i wyczerpany limit sprawdzone niezależnie."
+    ]
+  },
+  {
+    "id": 25,
+    "before": "Budżet bazował na liczbie zadań w Failed. Członek Interrupted w osobnej playliście nie był anulowany przy osiągnięciu progu.",
+    "after": "Osiągnięcie progu zatrzymuje także przerwane zadania zakresu bez numeracji grupowej. Po zapisie i odczycie niezależna pozycja nadal może działać.",
+    "values": "1–100 ostatecznych porażek w tym samym zakresie i indeksie wejścia. AbortOnError=true ma pierwszeństwo i ustawia próg 1.",
+    "excluded": "Bez doliczania anulowania, oczekiwania, przerwania i powtórzenia tej samej aktualizacji Failed. Nie jest to limit prób HTTP.",
+    "route": "PlaylistSelection.CreateQueueItems → SelectionErrorLimit → DownloadQueueService.Update",
+    "ui": "Selekcja i playlista → liczba końcowych błędów zatrzymujących zakres",
+    "tests": [
+      "Selection03OnlyFinalFailuresConsumeTheBudgetAcrossRestart",
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "ScopedFailFastSerializesOnlyItsOwnPlaylist"
+    ],
+    "limitation": "Licznik wynika z aktualnych stanów zadań. Próba nie obejmuje usuwania historii porażek przez użytkownika.",
+    "next": "Zweryfikować politykę ręcznego wznowienia błędnego zadania lub jego usunięcia z grupy.",
+    "effects": [
+      "Pozytywny · dwie odrębne porażki, powtórzenie statusu, Waiting, Queued i anulowanie. Po restarcie potwierdzono anulowanie także Interrupted.",
+      "Łączny · próg 3 w edytorze oraz nadpisanie progu 2 przez szybki stop w kolejce."
+    ]
+  },
+  {
+    "id": 37,
+    "before": "Losowana była kolejność w zakresie wyboru, w tym skróconej liście lazy.",
+    "after": "Wyszukiwarka kieruje do pola losowania. Wykazano zgodność kolejności podglądu, zatwierdzenia i kolejki po ponownym otwarciu między wejściami.",
+    "values": "Randomize=true. Tasowanie rozwiniętej listy indeksów po usunięciu powtórzeń i przed filtrami oraz limitem. Kolejka zachowuje wynik, a dla pary także sekwencję i numery.",
+    "excluded": "Bez zapisywania ziarna. Nowe przygotowanie innego zakresu może wylosować inną kolejność. Brak obietnicy kolejności ukończenia niezależnych zadań.",
+    "route": "YtDlpSelectionPolicy.Prepare → PlaylistSelection.Preview → CreateQueueItems → ApprovedPlaylistInputs.Bind",
+    "ui": "Selekcja i playlista → wylosuj kolejność zatwierdzonych pozycji",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03ScopedChecksNeverExpandLazyReviewAndPreserveUnknownPolicy",
+      "Selection03RandomOrderLimitAndDuplicateGapSurviveRestartBetweenInputs"
+    ],
+    "limitation": "Aplikacja dopuszcza tasowanie skróconego zakresu lazy niezależnie od ograniczeń natywnego parsera.",
+    "next": "Sprawdzić stabilność przy ponownym przejściu między kilkoma niezatwierdzonymi zakresami.",
+    "effects": [
+      "Pozytywny · ponowne zaznaczenie pozycji nie zmienia kolejności przy tym samym zakresie.",
+      "Łączny · limit na grupę lub wejście, duplikat, zapis i odczyt drugiej listy. Sprawdzono zgodność kolejności, bez oceny rozkładu losowań."
+    ]
+  },
+  {
+    "id": 38,
+    "before": "Podgląd obejmował maksymalnie 200 pozycji. Sprawdzanie formatów mogło wyjść poza ten zakres.",
+    "after": "Następna partia, pozycje wybrane i ponowne sprawdzenie ograniczono do dostępnych pozycji w zakresie lazy i -I. Licznik pomija pozycje poza zakresem.",
+    "values": "Lazy=true. Pierwsze min(200, liczba pozycji) przed rozwinięciem -I. Partia sprawdzeń do 20, maksymalnie dwie kontrole równocześnie. Dozwolone lokalne losowanie.",
+    "excluded": "Bez dalszych sprawdzeń poza zakresem. Przy liście częściowej bez odwołań do końca. Brak pobierania strumieniowego lub gwarancji ograniczenia wstępnego ruchu.",
+    "route": "YtDlpSelectionPolicy.Prepare → PlaylistSelection.InCheckScope → NextCheckBatch i CheckEntriesAsync → PlaylistPreviewControl",
+    "ui": "Selekcja i playlista → ogranicz zakres do pierwszych 200 wykrytych pozycji",
+    "tests": [
+      "Selection03ScopedChecksNeverExpandLazyReviewAndPreserveUnknownPolicy",
+      "LargePreviewRemainsBoundedAndPartialModeHasNoEndRelativeRange",
+      "ChecksLimitParallelismCancelAndRetryWithoutLosingSelectionOrKnownRestrictions"
+    ],
+    "limitation": "Próba 230 pozycji używa atrapy sprawdzania formatów. Zakres kontroli to indeksy, a zgodę na kolejkę nadal ograniczają oddzielne filtry.",
+    "next": "Zmierzyć na lokalnym źródle poszczególne żądania wstępnej analizy i sprawdzania formatów.",
+    "effects": [
+      "Atrapa · z 198-220,201,1 na 230 wpisach sprawdzono tylko 1, 198, 199 i 200. Wpis 201 pozostaje niesprawdzony.",
+      "Odmowa · 198 bez formatów nie trafia do kolejki. Przy 50 000 pozycji indeks od końca jest odrzucony."
+    ]
+  },
+  {
+    "id": 39,
+    "before": "Zwykły tryb przywracał pełny dostępny zakres do 50 000 wpisów.",
+    "after": "Wyszukanie --no-lazy-playlist pozwala jawnie zastąpić tryb lazy presetu. Standardowy zakres wciąż uwzględnia -I i faktyczną kompletność źródła.",
+    "values": "Lazy=false. Do 50 000 pozycji. Na kompletnej liście dopuszczalne indeksy od końca i ujemny krok.",
+    "excluded": "Wyłączenie ograniczenia do 200 nie zmienia listy częściowej w pełną. Nie rozszerza ręcznego zaznaczenia.",
+    "route": "AdvancedDownloadOptionsForm → DownloadPresetLibrary.Resolve → YtDlpSelectionPolicy.Expand → PlaylistSelection",
+    "ui": "Selekcja i playlista → ograniczenie do 200 pozycji → wyłączone",
+    "tests": [
+      "Selection03EditorAppliesAndRestoresPresetAndExplicitOff",
+      "Selection03ScopedChecksNeverExpandLazyReviewAndPreserveUnknownPolicy",
+      "ApprovedOrderUsesIndicesRangesReverseAndStableQueueIds",
+      "SelectedLatePositionsCheckThroughTheProcessAndSurviveQueueReopen"
+    ],
+    "limitation": "Odtworzenie presetu potwierdza jawne false, nie gwarantuje zwrócenia przez dostawcę całej listy.",
+    "next": "Porównać w oknie wpisy 200 i 201 po zmianie trybu na pełnej liście 50 000 pozycji.",
+    "effects": [
+      "Pozytywny · w obu interfejsach odczyt wyłączenia po presecie Lazy=true. Prawidłowa kolejność indeksów od końca pełnej listy.",
+      "Odmowa · przy Lazy=false indeks -1 na źródle częściowym nadal odrzucony."
+    ]
+  },
+  {
+    "id": 41,
+    "before": "Analiza z dopuszczeniem samych metadanych umożliwiała podgląd i ponowienie. Znany brak formatów blokował dodanie.",
+    "after": "Zachowano blokadę także przy ograniczonym sprawdzaniu. Ponowienie respektuje aktualny zakres wyboru. Nieskuteczne sprawdzenie nie usuwa znanego braku formatów.",
+    "values": "AllowMetadataOnlyAnalysis=true. Dla odpowiedniego materiału z ID i tytułem bez formatów i bez URL multimediów dostępne są szczegóły. Sprawdzane pozycje playlisty wymagają Ready.",
+    "excluded": "Bez użycia samych metadanych do pobrania. Brak tożsamości, materiał prywatny i niepełny wynik mają osobne reguły.",
+    "route": "YtDlpMetadataService → YtDlpMetadataReader → PlaylistSelection.CheckEntriesAsync i CanAdmit → DownloadPreparation",
+    "ui": "Ustawienia → zezwalaj na analizę samych metadanych → szczegóły i ponowna analiza",
+    "tests": [
+      "MetadataOnlyIsScopedAndHasNoAdmissionRoute",
+      "MetadataOnlyAnalysisKeepsDetailsAndRetryButCannotAdd",
+      "MetadataOnlyBatchRowCanBeInspectedAndReanalyzedBeforeAdmission",
+      "PlaylistCheckedAdmissionThroughDetailsRetryAndReview",
+      "ChecksLimitParallelismCancelAndRetryWithoutLosingSelectionOrKnownRestrictions",
+      "Selection03ScopedChecksNeverExpandLazyReviewAndPreserveUnknownPolicy"
+    ],
+    "limitation": "Próby kontrolują modele i odpowiedzi testowe. Nie oznaczają obsługi każdego serwisu zwracającego puste formaty.",
+    "next": "Sprawdzić przejście od samych metadanych do gotowego materiału na wskazanym autoryzowanym źródle.",
+    "effects": [
+      "Pozytywny · szczegóły i ponowienie w obu interfejsach oraz w imporcie zbiorczym.",
+      "Odmowa · znany brak formatów wyklucza dodanie. Atrapa potwierdza blokadę przy skróconym zakresie i ponowieniu."
+    ]
+  },
+  {
+    "id": 42,
+    "before": "Jawnie wyłączona analiza samych metadanych przekazywała ścisłą opcję dla pojedynczej analizy. Niesprawdzony wpis listy podlegał osobnym regułom. Po sukcesie procesu możliwy był jednak podgląd pustego wideo bez URL i formatów.",
+    "after": "Dodatkowa odmowa Analysis.Incomplete po kodzie 0 i pustym wyniku zwykłego wideo bez URL w ścisłej analizie lokalnej. Odrębna kontrola listy zachowuje KnownNoFormats.",
+    "values": "AllowMetadataOnlyAnalysis=false → --no-ignore-no-formats-error w lokalnej analizie. Wewnętrzny brak wyboru nie dopisuje flagi. Pozycja płaskiej listy może czekać na właściwą analizę.",
+    "excluded": "Bez automatycznego uznania niesprawdzonej pozycji za znany brak formatów i bez obchodzenia blokady KnownNoFormats.",
+    "route": "YtDlpMetadataService.AnalyzeCoreAsync → YtDlpMetadataReader → MediaAvailabilityPolicy, osobno CheckPlaylistEntryAsync i PlaylistSelection.CanAdmit",
+    "ui": "Ustawienia → zezwalaj na analizę samych metadanych → wyłączone",
+    "tests": [
+      "Selection03StrictSingleRejectsSuccessfulEmptyVideoAndKeepsPlaylistDenial",
+      "MetadataOnlyIsScopedAndHasNoAdmissionRoute",
+      "MixedReviewedPlaylistSeparatesMetadataFromPartialAndRunnableEntries",
+      "ChecksLimitParallelismCancelAndRetryWithoutLosingSelectionOrKnownRestrictions",
+      "PlaylistCheckedAdmissionThroughDetailsRetryAndReview"
+    ],
+    "limitation": "Kontrola procesowa z FakeTool. Odrębne reguły dla LIVE, ograniczeń, odtwarzaczy, podglądu źródła i Remote.",
+    "next": "Sprawdzić ścisłą analizę kontrolowanego źródła bez formatów na obu narzędziach, w tym poprawny kod procesu z pustym wynikiem formatów.",
+    "effects": [
+      "Odmowa · proces testowy zwraca pustą listę i kod 0. Kontrole dodatnie obejmują URL bezpośredni, odtwarzacz, LIVE, tryb podglądu. Kolejka i historia pozostają puste.",
+      "Pośredni · dla false sprawdzono argument procesu i interpretację JSON. Dla null brak obu flag.",
+      "Łączny · na mieszanej liście do pracy trafia jedynie gotowy wpis. Ponowienie nie usuwa rozpoznanego braku formatów przy błędzie."
+    ]
+  }
+]

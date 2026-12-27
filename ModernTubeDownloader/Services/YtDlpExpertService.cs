@@ -77,7 +77,7 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             await using var lease = await tools.AcquireReviewedYtDlpAsync(YtDlpExpertPolicy.Id,
                 new YtDlpRuntimeVerifier(processes), limit.Token, release.Sha256).ConfigureAwait(false) ??
                 throw new InvalidOperationException("Expert.RuntimeUnavailable");
-            await using var deno = enableDeno && plan.HasSource
+            await using var deno = plan.UsesDeno(enableDeno)
                 ? await tools.AcquireOwnedDenoAsync(limit.Token).ConfigureAwait(false) : null;
             var root = plan.WritesReport || deno is not null ? Path.Combine(paths.RootDirectory, "expert-results") :
                 approvedFolder is null ? Path.Combine(paths.RootDirectory, "expert-cli") : ValidateExternalFolder(approvedFolder);
@@ -94,15 +94,18 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             if (plan.Client is not null)
                 VerifyClientRelease(release, await SelectReleaseAsync(version, limit.Token).ConfigureAwait(false));
             plan.VerifyRestrictions(arguments);
+            var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["PATH"] = "" };
+            if (deno is not null)
+            {
+                environment["DENO_DIR"] = Path.Combine(workspace, "deno-cache");
+                environment["DENO_NO_UPDATE_CHECK"] = "1";
+            }
             var result = await (utilityRunner ?? processes).RunAsync(new ProcessRunRequest(lease.ExecutablePath,
                 ["--ffmpeg-location", workspace, .. arguments])
             {
                 WorkingDirectory = workspace,
                 CaptureCharactersPerStream = 512 * 1024,
-                EnvironmentOverrides = deno is null ? null : new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["DENO_DIR"] = Path.Combine(workspace, "deno-cache"), ["DENO_NO_UPDATE_CHECK"] = "1"
-                }
+                EnvironmentOverrides = environment
             }, limit.Token).ConfigureAwait(false);
             limit.Token.ThrowIfCancellationRequested();
             if (cached is not null)
@@ -159,18 +162,18 @@ internal sealed partial class YtDlpExpertService(AppPaths paths, ToolManager too
             !line.Contains(directory, StringComparison.OrdinalIgnoreCase) &&
             !line.Contains("expert-cache-work", StringComparison.OrdinalIgnoreCase))];
 
-    internal async Task ExportAsync(string destination, ExpertUtilityResult result, CancellationToken token)
-    {
-        var path = OrganizerPathSafety.LocalPath(destination);
-        ValidateExternalFolder(Path.GetDirectoryName(path)!);
-        OrganizerPathSafety.CheckAncestors(path);
-        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true);
-        await using var writer = new StreamWriter(output);
-        await writer.WriteAsync($"yt-dlp {result.Version} · exit {result.Process.ExitCode}\n\nstdout\n{result.Process.StandardOutputText}\n\nstderr\n{result.Process.StandardErrorText}".AsMemory(), token)
-            .ConfigureAwait(false);
-        if (result.Report is { } report)
-            await writer.WriteAsync($"\n\n{YtDlpExpertPolicy.ReportName}\n{report}".AsMemory(), token).ConfigureAwait(false);
-    }
+    internal Task ExportAsync(string destination, ExpertUtilityResult result, CancellationToken token) =>
+        Task.Run(() =>
+        {
+            var path = OrganizerPathSafety.LocalPath(destination);
+            var folder = ValidateExternalFolder(Path.GetDirectoryName(path)!);
+            using var held = OrganizerPathSafety.HoldDirectory(folder, false, "Expert.ExportFailed");
+            VerifyExternalFolderIdentity(folder);
+            if (OrganizerPathSafety.CheckAncestors(path) is not null) throw new IOException("Expert.ExportFailed");
+            var log = $"yt-dlp {result.Version} · exit {result.Process.ExitCode}\n\nstdout\n{result.Process.StandardOutputText}\n\nstderr\n{result.Process.StandardErrorText}";
+            if (result.Report is { } report) log += $"\n\n{YtDlpExpertPolicy.ReportName}\n{report}";
+            if (!PublishPayload(folder, path, Encoding.UTF8.GetBytes(log), token)) throw new IOException("Expert.ExportFailed");
+        }, token);
 
     private static async Task<string> ReadReportAsync(string path, CancellationToken token)
     {

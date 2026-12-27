@@ -34,10 +34,14 @@ internal sealed partial class AdvancedDownloadOptionsForm
         profileAddress = MediaInput("SponsorServer.Address", 1304, null);
         var save = new Button { Text = text["SponsorServer.Save"], AccessibleAutomationId = "SponsorServer.Save" };
         var revoke = new Button { Text = text["SponsorServer.Revoke"], AccessibleAutomationId = "SponsorServer.Revoke" };
+        var reload = new Button { Text = text["Expert.ReloadServers"], AccessibleAutomationId = "SponsorServer.Reload" };
+        reload.AccessibleName = reload.Text;
+        AppUi.Secondary(reload);
         AppUi.Secondary(save);
         AppUi.Secondary(revoke);
         save.SetBounds(20, 1370, 360, 36);
         revoke.SetBounds(20, 1414, 540, 36);
+        reload.SetBounds(20, 1458, 540, 36);
         var notice = sponsorNotice = AppUi.Muted();
         notice.AccessibleAutomationId = "SponsorCut.Notice";
         notice.Multiline = true;
@@ -45,7 +49,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         consent = Check(text["SponsorCut.Allow"], 1062, "SponsorServer.Consent");
         reencode = Check(text["SponsorCut.Encode"], 1098, "SponsorServer.Reencode");
         keepFull = Check(text["SponsorCut.Keep"], 1134, "SponsorServer.Keep");
-        content.Controls.AddRange([save, revoke, notice, consent, reencode, keepFull]);
+        content.Controls.AddRange([save, revoke, reload, notice, consent, reencode, keepFull]);
         var title = MediaInput("PostOptions.SponsorChapterName", 1172, postSponsorTitle.Text);
         title.TextChanged += (_, _) => { if (postSponsorTitle.Text != title.Text) postSponsorTitle.Text = title.Text; };
         postSponsorTitle.TextChanged += (_, _) => { if (postSponsorTitle.Text != title.Text) title.Text = postSponsorTitle.Text; };
@@ -109,10 +113,11 @@ internal sealed partial class AdvancedDownloadOptionsForm
 
         void LoadProfiles(Guid? selected)
         {
+            var available = store.ReadAsync(CancellationToken.None).GetAwaiter().GetResult();
             serverPicker.Items.Clear();
             serverPicker.Items.Add(text["Advanced.UseDefaults"] + " · " + SponsorServer.DefaultOrigin);
             serverPicker.SelectedIndex = 0;
-            foreach (var row in store.ReadAsync(CancellationToken.None).GetAwaiter().GetResult()) serverPicker.Items.Add(row);
+            foreach (var row in available) serverPicker.Items.Add(row);
             Select(serverPicker, value => value is SponsorServer server && server.Revision == selected);
             RefreshChoice(false);
         }
@@ -121,7 +126,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         {
             var old = serverPicker.SelectedItem as SponsorServer;
 
-            save.Enabled = revoke.Enabled = accept.Enabled = false;
+            save.Enabled = revoke.Enabled = reload.Enabled = accept.Enabled = false;
             try
             {
                 if (deleting && old is null)
@@ -143,7 +148,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
             { feedback.Text = text[e.Message == "SponsorServer.Address" ? e.Message : "SponsorServer.Changed"]; }
             finally
             {
-                save.Enabled = accept.Enabled = true;
+                save.Enabled = reload.Enabled = accept.Enabled = true;
                 revoke.Enabled = true;
             }
         }
@@ -156,8 +161,32 @@ internal sealed partial class AdvancedDownloadOptionsForm
         sponsorCategories.TextChanged += (_, _) => UpdateNotice();
         title.TextChanged += (_, _) => UpdateNotice();
         acceptLanguage.TextChanged += (_, _) => UpdateNotice();
-        profileAddress.TextChanged += (_, _) => consent.Checked = false;
-        profileName.TextChanged += (_, _) => consent.Checked = false;
+        profileAddress.TextChanged += (_, _) => consent.Checked = reencode.Checked = keepFull.Checked = false;
+        profileName.TextChanged += (_, _) => consent.Checked = reencode.Checked = keepFull.Checked = false;
+        reload.Click += (_, _) =>
+        {
+            var previous = serverPicker.SelectedItem as SponsorServer;
+            var isolated = IsIsolated;
+            LocalSponsor = null;
+            consent.Checked = reencode.Checked = keepFull.Checked = false;
+            try
+            {
+                LoadProfiles(previous?.Revision);
+                if (previous is null && isolated) processor.SelectedIndex = 1;
+                if (previous is not null && !Equals(serverPicker.SelectedItem, previous))
+                {
+                    Select(sponsorMode, value => value is LocalizedOption<Models.SponsorBlockMode?> { Value: Models.SponsorBlockMode.Off });
+                    feedback.Text = text["SponsorServer.Changed"];
+                }
+                else feedback.Text = "";
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or
+                System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                Select(sponsorMode, value => value is LocalizedOption<Models.SponsorBlockMode?> { Value: Models.SponsorBlockMode.Off });
+                feedback.Text = text["SponsorServer.Changed"];
+            }
+        };
         save.Click += async (_, _) => await SaveAsync(false);
         revoke.Click += async (_, _) => await SaveAsync(true);
         try { LoadProfiles(initial?.Server.Revision); }

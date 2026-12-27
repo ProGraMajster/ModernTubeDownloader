@@ -1,0 +1,336 @@
+[
+  {
+    "id": 3,
+    "before": "Przełącznik wymuszany w Expert i wybranych trasach sprawdzonego VOD. Pomijany na ścieżce zgodności.",
+    "after": "Expert akceptuje jawne --no-plugin-dirs również w .conf i aliasie. Wyłączenie obejmuje też wywołania zgodności i sondy wersji.",
+    "values": "Jedna flaga bez wartości. Powtórzenie nie zmienia efektu.",
+    "excluded": "Własny katalog, automatyczny import dodatków i ponowienie bez ograniczeń.",
+    "route": "YtDlpExpertPolicy → YtDlpExpertService. YtDlpProcessRunner.BuildEffectiveArguments oraz YtDlpRuntimeVerifier.",
+    "ui": "Expert → wyszukaj --no-plugin-dirs lub importuj .conf.",
+    "tests": [
+      "Stage03ExpertExplicitRestrictionIsIdempotentInConfigAndCli",
+      "Stage03ExpertCompatibilityPathHasOneExplicitRuntime",
+      "Stage03ExpertReviewedRuntimeHonoursOptOutBeforeAcquiringDeno"
+    ],
+    "limitation": "Starsze narzędzie bez obsługi flagi może odmówić uruchomienia. Bez gwarancji dla zmodyfikowanych EXE.",
+    "next": "Kontrolować wykaz przełączników i brak wykrywania dodatków przy kolejnych wersjach.",
+    "effects": [
+      "Pozytywny · rzeczywiste narzędzie na loopback z jedną flagą.",
+      "Odmowa · flaga z wartością.",
+      "Pośredni · końcowe argumenty starszej ścieżki bez kwalifikacji obcego EXE."
+    ]
+  },
+  {
+    "id": 4,
+    "before": "Expert czyścił listę i dodawał Deno według przełącznika okna. Brak wyłączenia z polecenia.",
+    "after": "Jawne --no-js-runtimes w Expert i konfiguracji ma pierwszeństwo przed polem Deno. Nie jest pobierana dzierżawa Deno. Podgląd pokazuje wyłączenie.",
+    "values": "Jedna flaga bez wartości. Bez flagi Expert wymaga świadomego włączenia zarządzanego Deno dla źródła.",
+    "excluded": "Ścieżki użytkownika, automatyczne PATH, nadpisanie reguły VOD przez Expert.",
+    "route": "YtDlpExpertPlan.UsesDeno → Review i RunVerifiedAsync. Osobne operacje publicznych komentarzy, wyszukiwania, stron i listy pominięć.",
+    "ui": "Expert → Deno i polecenie lub .conf.",
+    "tests": [
+      "Stage03ExpertSelectsOneReceiptAndDisablesDenoInPreview",
+      "Stage03ExpertReviewedRuntimeHonoursOptOutBeforeAcquiringDeno",
+      "Stage03ExpertCompatibilityPathHasOneExplicitRuntime"
+    ],
+    "limitation": "Standardowy wykonawca VOD nadal potrzebuje wskazanego Deno po wyczyszczeniu listy.",
+    "next": "Powtórzyć próby zewnętrzne po uzyskaniu zatwierdzonego źródła.",
+    "effects": [
+      "Łączny · zaznaczone Deno i cache, jawne wyłączenia po aliasie, lokalne MP4 w obu wersjach.",
+      "UI · pole Deno wraca do zaznaczenia po usunięciu flagi w PL i EN.",
+      "Brak środowiska · zewnętrzne próby wymagające JavaScript."
+    ]
+  },
+  {
+    "id": 5,
+    "before": "Blokada zdalnych składników w Expert i zaufanych planach.",
+    "after": "Jawne --no-remote-components w CLI i .conf. Ta sama blokada obejmuje sondy i wykonanie bez typowanego planu.",
+    "values": "Bez wartości. Bez pobierania zdalnych składników przez yt-dlp.",
+    "excluded": "--remote-components, instalacja EJS na żądanie, automatyczna naprawa.",
+    "route": "YtDlpExpertPolicy.Resolve → YtDlpExpertService. YtDlpRuntimeVerifier.RuntimeRestrictions → wykonanie.",
+    "ui": "Expert → wyszukaj --no-remote-components.",
+    "tests": [
+      "Stage03ExpertExplicitRestrictionIsIdempotentInConfigAndCli",
+      "Stage03ExpertCompatibilityPathHasOneExplicitRuntime",
+      "Stage03ExpertReviewedRuntimeHonoursOptOutBeforeAcquiringDeno"
+    ],
+    "limitation": "Lokalna odpowiedź MP4 nie wymaga EJS. Nie wykazuje rozwiązania zadania JavaScript usługodawcy.",
+    "next": "Po uzyskaniu zatwierdzonego źródła sprawdzić rzeczywiste wyzwanie zewnętrzne.",
+    "effects": [
+      "Pozytywny · końcowy proces z wymuszoną blokadą przy odczycie lokalnego źródła.",
+      "Pozytywny · odrębna sonda EJS 0.9.0 z lokalną funkcją testową i Deno w obu zestawach.",
+      "Odmowa · parametr przypisany do flagi.",
+      "Brak środowiska · test rozwiązania zewnętrznego wyzwania."
+    ]
+  },
+  {
+    "id": 6,
+    "before": "Pięć nazw, -t NAZWA i --preset-alias NAZWA. Zapis łączny niedostępny w stałym aliasie .conf.",
+    "after": "Działa też -tNAZWA oraz --preset-alias=NAZWA w stałym aliasie. Rozwinięcie podlega tym samym limitom i kolejności.",
+    "values": "mp3, aac, mp4, mkv, sleep. Maks. 8 rozwinięć i 48 tokenów. Ostatnie nadpisanie danego pola wygrywa, sortowanie się kumuluje.",
+    "excluded": "Dowolny skrót, obca nazwa, argumenty poza listą, wykonywanie pobierania przez Expert.",
+    "route": "YtDlpExpertConfiguration → YtDlpExpertPolicy → YtDlpBuiltInPresets. Osobno ForVideo w edytorze.",
+    "ui": "Expert i import .conf. Wbudowane opcje yt-dlp są odrębne od zapisanych presetów użytkownika.",
+    "tests": [
+      "Stage03ExpertCompactPresetAndFixedAliasProjectSameAnalysis",
+      "Stage03ExpertReviewedRuntimeHonoursOptOutBeforeAcquiringDeno",
+      "PresetEffectsRetainOrderedSortAndOverrideOnlyTouchedFields",
+      "InvalidPresetCannotBecomeExecutable"
+    ],
+    "limitation": "Expert nadal symuluje analizę. VOD stosuje zgodny podzbiór, po walidacji opcji.",
+    "next": "Przy zmianie wydania porównać nazwy i całe rozwinięcia, łącznie z opóźnieniami.",
+    "effects": [
+      "Łączny · rzeczywista analiza lokalnego źródła z aliasem mp4, wydruk ID i wybranego formatu.",
+      "Pozytywny · odrębny zapisany preset mp4, jawne wyłączenia skrótu, komentarzy i SponsorBlock zachowane w migawce.",
+      "Pośredni · pięć nazw, obie pisownie i zmiany w obu wydaniach.",
+      "Odmowa · zbyt długie rozwinięcia, obca nazwa lub ponowna zmiana pliku."
+    ]
+  },
+  {
+    "id": 40,
+    "before": "Auto, LTR i RTL w oknie. Eksport mógł zostawić pusty plik po anulowaniu.",
+    "after": "Eksport konsoli zachowuje logiczną kolejność i znaki sterujące w potwierdzonym pliku. Przed publikacją weryfikuje bajty i usuwa wyłącznie swój plik roboczy.",
+    "values": "Auto, LTR, RTL. Dwa strumienie i raport. Interfejs pokazuje znaki sterujące w postaci jawnej.",
+    "excluded": "Proces POSIX, wymuszanie kolejności w źródle i natywna flaga Expert.",
+    "route": "ExpertConsoleBox → YtDlpExpertForm → YtDlpExpertService.ExportAsync → PublishPayload.",
+    "ui": "Expert → kierunek tekstu i eksport konsoli.",
+    "tests": [
+      "Stage03ExpertCancelledReportLeavesNothingAndExportPreservesLogicalCharacters",
+      "Stage03ExpertTitleAndPrivatePagesStayBoundToTheActiveDialog",
+      "RenderedConsoleOrder",
+      "PresentationFlagsStayOutsideExpertArguments"
+    ],
+    "limitation": "Renderowanie w hoście testowym ModernFormsNext nie zastępuje niezależnej próby natywnej.",
+    "next": "Powtórzyć z rzeczywistym czytnikiem ekranu i długimi akapitami.",
+    "effects": [
+      "Pozytywny · wielojęzyczna treść, sterowanie kierunkiem i porównanie oryginału z plikiem UTF-8.",
+      "Odmowa · anulowanie przed utworzeniem i kolizja bez zmiany pliku.",
+      "Atrapa · mieszany akapit zwrócony przez proces i wyrenderowany w obu oknach."
+    ]
+  },
+  {
+    "id": 43,
+    "before": "Opcjonalny wskaźnik aktywności tylko w tytule okna Expert.",
+    "after": "Zachowany zakres. Dodany test aktywności, anulowania, zmiany wersji i zignorowania spóźnionego wyniku.",
+    "values": "Włącz lub wyłącz status działania. Sama stała nazwa okna w spoczynku.",
+    "excluded": "Tytuł konsoli systemowej, argumenty, URL, tytuł filmu i zmiana okna nadrzędnego.",
+    "route": "YtDlpExpertForm.UpdateTitle, RunAsync, zmiana wersji i przycisk anulowania.",
+    "ui": "Expert → --console-title kieruje do ustawienia prezentacji.",
+    "tests": [
+      "Stage03ExpertTitleAndPrivatePagesStayBoundToTheActiveDialog",
+      "PresentationFlagsStayOutsideExpertArguments",
+      "PresentationOptionsAndSearch"
+    ],
+    "limitation": "Zastępcza prezentacja w oknie aplikacji. Brak równoważności z określaniem tytułu terminala.",
+    "next": "Sprawdzić zachowanie paska zadań i czytnika ekranu w niesymulowanym oknie.",
+    "effects": [
+      "Atrapa · opóźniony wynik, jawne anulowanie i zmiana wersji, brak danych wejściowych w tytule.",
+      "Odmowa · niedozwolona surowa flaga."
+    ]
+  },
+  {
+    "id": 44,
+    "before": "Eksport wybranych prywatnych rekordów z osobną zgodą. Po kolizji pozostawał cały zaznaczony zestaw.",
+    "after": "Po częściowym sukcesie pozostają wybrane wyłącznie niezapisane rekordy. Ponowienie wymaga przeglądu katalogu i nie powtarza symulacji.",
+    "values": "1–16 rekordów, do 196608 B na rekord i 327680 B łącznie, neutralne nazwy .dump.",
+    "excluded": "Domyślny zrzut wszystkich odpowiedzi, dodatkowy GET przy zapisie i nadpisanie.",
+    "route": "ExpertPagesForm → CapturePagesAsync → ReviewPageFolder → PageDestination.Save → PublishPayload.",
+    "ui": "Expert → wyszukaj --write-pages → zgoda na symulację, wybór rekordów, folder, zapis.",
+    "tests": [
+      "Stage03ExpertPageCollisionAndRetryUseOnlyApprovedBytes",
+      "Stage03ExpertTitleAndPrivatePagesStayBoundToTheActiveDialog"
+    ],
+    "limitation": "Test powtórki korzysta z przygotowanych odpowiedzi procesu, bez zewnętrznego dostawcy.",
+    "next": "Powtórzyć pełny zapis przy zmianie natywnego formatu diagnostyki.",
+    "effects": [
+      "Pozytywny · plik powstały obok kolizji i ponowienie tylko brakującego rekordu w nowym katalogu.",
+      "Odmowa · katalog profilu, anulowanie, zachowanie obcego pliku.",
+      "Atrapa · jeden proces dla symulacji, wyboru i ponownego eksportu."
+    ]
+  },
+  {
+    "id": 45,
+    "before": "Odświeżenie własnego JSON wymagało oddzielnego potwierdzenia po podglądzie zmian.",
+    "after": "Przed wymianą można sprawdzić rozmiar i SHA-256 dokładnych bajtów UTF-8. Błędna deklaracja typu lub stanu LIVE blokuje odświeżenie.",
+    "values": "Wyłącznie ukończone pojedyncze lokalne VOD z potwierdzoną publikacją, tym samym ID i ustawieniami źródła.",
+    "excluded": "Dowolne ścieżki, brak dowodu, zastępowanie wideo i pozostałych plików.",
+    "route": "JsonRefreshForm → DownloadArtifactPublisher.JsonRefresh.PreviewAsync → kontrola danych → CommitAsync po odrębnej zgodzie.",
+    "ui": "Szczegóły ukończonego zadania → Odśwież JSON.",
+    "tests": [
+      "Stage03ExpertMalformedDeclarationsCannotRefreshOrExport",
+      "Stage03ExpertWindowsUrlAndJsonFingerprintAreShownBeforeCommit",
+      "EmptyDiscussionRequiresPositiveEvidence",
+      "CustomArgumentsCannotOverrideProtection",
+      "OnlyAnApprovedRefreshSurvivesProcessDeath",
+      "RepairOfPublishedJsonReplaysReceiptEvenAfterSourceChanges",
+      "RefreshPublishedDiscussionInDownloads",
+      "RefuseUnconfirmedChangesAndPreserveLocalEvidence"
+    ],
+    "limitation": "Nowe testy podglądu nie przeprowadzają wymiany po awarii. Nadal wymagane oryginalne potwierdzenie i zgodne odwołania.",
+    "next": "Przy dostępie do środowiska 3R powtórzyć kompletną transakcję i odtwarzanie po przerwaniu.",
+    "effects": [
+      "Pozytywny · rzutowanie kompletnych publicznych danych zachowuje czas nagrania.",
+      "Odmowa · błędne deklaracje typu lub LIVE oraz surowe opcje nadpisania.",
+      "Atrapa · podgląd z weryfikacją skrótu i anulowanie bez zapisu."
+    ]
+  },
+  {
+    "id": 47,
+    "before": "Lokalne pliki yt-dlp wymagały extractor_key nawet do odczytu.",
+    "after": "Podgląd pojedynczego _type=video z extractor, id i title także bez klucza. Taki plik nie może dostarczyć celu skrótu.",
+    "values": "Lokalny JSON do 2 MiB, głębokość 32, do 160000 tokenów. Stałe pola publiczne.",
+    "excluded": "Playlisty, sieć, odtwarzanie, import formatów, poświadczeń i komentarzy.",
+    "route": "YtDlpExpertForm → ExpertVideoMetadataForm → OpenVideoMetadataAsync → ReviewVideoMetadata.",
+    "ui": "Expert → otwieranie JSON lub wyszukaj --load-info-json.",
+    "tests": [
+      "Stage03ExpertPartialExtractorPreviewCannotCreateLinks",
+      "Stage03ExpertMalformedDeclarationsCannotRefreshOrExport",
+      "RefusesOtherShapesBrokenDataAndDuplicateIdentityKeys",
+      "ReviewedNativeInfoJsonSuppliesFactsAndCanonicalShortcutSource",
+      "ExpertMetadataAndShortcutsRunWithoutHttpOrNewProcesses"
+    ],
+    "limitation": "Podgląd działa z lokalnymi metadanymi. Nie odtwarza oryginalnego żądania yt-dlp.",
+    "next": "Sprawdzić kolejne warianty plików natywnych bez poszerzania listy danych wrażliwych.",
+    "effects": [
+      "Pozytywny · odczyt tytułu z niepełnego opisu extractora.",
+      "Odmowa · brak adresu oraz komentarzy w podglądzie, odrzucenie duplikatów i innych struktur.",
+      "Próba łączna · monitorowana operacja na danych lokalnych. Dwa skróty, zero nowych procesów i żądań. Także odczyt przygotowanych wcześniej plików obu wersji."
+    ]
+  },
+  {
+    "id": 48,
+    "before": "Cache rozdzielony według profilu i SHA-256 wydania.",
+    "after": "Wyszukiwanie --cache-dir w Expert otwiera ustawienia cache. Jawne wyłączenie w poleceniu ma pierwszeństwo także po aliasie presetu.",
+    "values": "Wyłączony lub prywatny cache wybranego wydania. Weryfikowane nazwy i wpisy z manifestu.",
+    "excluded": "Ścieżka dostarczona jako argument, współdzielenie między profilami i obce wpisy.",
+    "route": "YtDlpExpertPlan.UsesPrivateCache → ExpertCache.BeginUseAsync → Configure → CommitAsync.",
+    "ui": "Expert → ustawienia cache oraz --no-cache-dir.",
+    "tests": [
+      "Stage03ExpertCacheSelectionIsBoundToOneReceiptOneProfileAndOneBuild",
+      "Stage03ExpertReviewedRuntimeHonoursOptOutBeforeAcquiringDeno",
+      "ReopenKeepsVerifiedEntriesSeparateFromAnotherRuntimeAndUnknownScratch",
+      "VerifiedBinaryStoresAndReusesARealCacheEntryThroughThePrivateAdapter"
+    ],
+    "limitation": "Dopuszczone tylko rozpoznane pozycje. Zawartość zależy od ekstraktora.",
+    "next": "Kontrolować reguły rozpoznawania przy kolejnych zmianach mechanizmu cache yt-dlp.",
+    "effects": [
+      "Pozytywny · oddzielne wpisy obu wersji i powtórne otwarcie tego samego profilu.",
+      "Odmowa · obcy profil i niepotwierdzony wpis.",
+      "Łączny · włączone ustawienie, ale brak katalogu po jawnym wyłączeniu.",
+      "Pozytywny · rzeczywiste narzędzie i lokalna usługa z syntetycznym wpisem cache. W obu wersjach 4 żądania na zimno, 2 po otwarciu, 4 bez cache i 4 po usunięciu."
+    ]
+  },
+  {
+    "id": 49,
+    "before": "W jednym potwierdzeniu można było rozliczyć wyłącznie cały zatwierdzony zbiór.",
+    "after": "Po przeglądzie można wybrać jeden wpis według identyfikatora lub wszystkie zatwierdzone. Potwierdzenie jednorazowe i ponowna kontrola plików.",
+    "values": "Wybrany wpis spośród zweryfikowanych albo wszystkie. Aktywny odczyt blokuje czyszczenie.",
+    "excluded": "Dowolne usuwanie katalogu, obce wpisy, inny profil i ponowne użycie zgody.",
+    "route": "ExpertCacheForm → InspectAsync → ClearPlan → ClearAsync z ograniczeniem do identyfikatora.",
+    "ui": "Expert → --rm-cache-dir → przegląd → wybór → potwierdzenie.",
+    "tests": [
+      "Stage03ExpertCacheSelectionIsBoundToOneReceiptOneProfileAndOneBuild",
+      "Stage03ExpertSelectsOneReceiptAndDisablesDenoInPreview",
+      "PlanRemovesOnlyTwoUnchangedEntriesAndRejectsItsSecondUse",
+      "VerifiedBinaryStoresAndReusesARealCacheEntryThroughThePrivateAdapter"
+    ],
+    "limitation": "Brak usuwania globalnego cache i samowolnego czyszczenia obcych plików.",
+    "next": "Sprawdzić długotrwałe równoległe sesje i wznowienie po przerwaniu operacji porządkowej.",
+    "effects": [
+      "UI · Classic i Modern w PL i EN usuwają jeden z dwóch wpisów.",
+      "Odmowa · czynna sesja, wpis spoza przeglądu, powtórna zgoda i obca tożsamość.",
+      "Pozytywny · rzeczywiste narzędzie i lokalna usługa z syntetycznym wpisem cache. W obu wersjach 4 żądania na zimno, 2 po otwarciu, 4 bez cache i 4 po usunięciu."
+    ]
+  },
+  {
+    "id": 50,
+    "before": "Skrót publicznego wideo w VOD. Podgląd Expert udostępniał tylko .desktop i .webloc.",
+    "after": "Podgląd Expert obsługuje także .url na Windows. Zatwierdzenie folderu wiąże jego tożsamość do chwili publikacji.",
+    "values": "YouTube z jednoznacznym id i publiczną tożsamością. Można wskazać .url niezależnie od .desktop i .webloc.",
+    "excluded": "Niespójny identyfikator, nieznany dostawca, LIVE i niepełny extractor.",
+    "route": "ReviewShortcutSource → ReviewShortcutsAsync → PublishShortcut → PublishPayload. VOD zachowuje DownloadOutputArtifacts.",
+    "ui": "Expert → --write-link i podgląd JSON. W VOD opcja skrótu w ustawieniach wyjścia.",
+    "tests": [
+      "Stage03ExpertDirectorySubstitutionInvalidatesShortcutApproval",
+      "Stage03ExpertWindowsUrlAndJsonFingerprintAreShownBeforeCommit",
+      "VODStillWritesTheCanonicalWindowsShortcut",
+      "ShowsSafeFactsAndBlocksUnprovenShortcutSources",
+      "ReviewedNativeInfoJsonSuppliesFactsAndCanonicalShortcutSource",
+      "ExpertMetadataAndShortcutsRunWithoutHttpOrNewProcesses"
+    ],
+    "limitation": "Windows odczytuje pole URL w formacie INI. Nie sprawdzano indywidualnego skojarzenia powłoki ani uruchomienia przeglądarki.",
+    "next": "Osobno zweryfikować obsługę rozszerzeń w izolowanej powłoce bez dostępu do rzeczywistych profili.",
+    "effects": [
+      "Pozytywny · kanoniczna zawartość .url, Win32 odczytuje URL.",
+      "Odmowa · podstawienie katalogu, błędna domena i dane prywatne.",
+      "Próba łączna · monitorowana operacja na danych lokalnych. Dwa skróty, zero nowych procesów i żądań. Także odczyt przygotowanych wcześniej plików obu wersji."
+    ]
+  },
+  {
+    "id": 51,
+    "before": ".url dostępny w wariancie VOD, niedostępny z podglądu lokalnego JSON.",
+    "after": "Opcja .url w Expert jest domyślnie odznaczona i ma odrębny podgląd celu. Weryfikacja bajtów i publikacja z uchwytu bez nadpisywania.",
+    "values": "Jeden plik [InternetShortcut] z URL w postaci kanonicznej, zakończenia CRLF.",
+    "excluded": "Obce domeny, surowe URI, inne klucze w pliku, zastąpienie istniejącej ścieżki.",
+    "route": "ExpertVideoMetadataForm → ReviewShortcutsAsync → EncodeShortcut(Url) → PublishPayload.",
+    "ui": "Expert → --write-url-link → lokalny JSON → .url → przegląd → eksport.",
+    "tests": [
+      "Stage03ExpertWindowsShortcutIsCanonicalAndNeverOverwrites",
+      "Stage03ExpertWindowsUrlAndJsonFingerprintAreShownBeforeCommit",
+      "Stage03ExpertLiveFlagBlocksShortcutEvenWithAPublicVideoId",
+      "ReviewedNativeInfoJsonSuppliesFactsAndCanonicalShortcutSource"
+    ],
+    "limitation": "Podgląd nie pobiera wideo i nie weryfikuje bieżącej dostępności w sieci.",
+    "next": "Sprawdzić właściwości powłoki na osobnym profilu testowym.",
+    "effects": [
+      "Pozytywny · wynik odczytany przez Win32 w obu trybach okna i dwóch językach.",
+      "Odmowa · anulowanie, kolizja i LIVE mimo publicznego ID."
+    ]
+  },
+  {
+    "id": 55,
+    "before": "Lokalne profile HTTPS i osobna zgoda na usuwanie. Odświeżenie listy wymagało ponownego otwarcia okna.",
+    "after": "Można ponownie odczytać profile w edytorze. Zniknięcie wybranej rewizji wyłącza tryb, a przeładowanie i zmiana danych cofają zaznaczone zgody.",
+    "values": "Wbudowany adres lub jawnie zatwierdzony profil HTTPS bez ścieżki. Mark i Remove zgodnie z kontekstem zadania.",
+    "excluded": "Dowolny CLI, przeniesienie zgody, dowolne domeny z importu lub użycie profilu do innych żądań.",
+    "route": "AdvancedDownloadOptionsForm.Sponsor → SponsorServers → SponsorSelection.Plan → walidacja SponsorGrant.",
+    "ui": "Zaawansowane → SponsorBlock → --sponsorblock-api → odśwież listę.",
+    "tests": [
+      "Stage03ExpertReloadsSponsorProfileWithoutCarryingConsent",
+      "StrictOriginsAndAddressFamilies",
+      "ApprovalAndIdentityCannotBeRebound",
+      "DefaultNativeProcessorAndLocalProfileHaveDifferentAuthorization"
+    ],
+    "limitation": "Próba nowego przepływu UI korzysta z pliku profilu testowego bez połączenia z serwerem.",
+    "next": "Przy kwalifikacji kolejnego wydania powtórzyć pełny test przetwarzania filmu i niezależnej zgody.",
+    "effects": [
+      "UI · zmiana adresu pod tą samą nazwą nie przenosi poprzedniej zgody i wyłącza starą rewizję.",
+      "Odmowa · niezgodny adres, nieprawidłowa trasa i niepełna zgoda."
+    ]
+  },
+  {
+    "id": 56,
+    "before": "Tylko ograniczone argumenty komentarzy YouTube. Osobny odczyt komentarzy pomijał ustawienia sieci zamrożone w zadaniu.",
+    "after": "Odczyt komentarzy korzysta ze zgodnych zapisanych ustawień. Generic i trasa wymagająca odrębnej zgody nie mogą uruchomić własnych opcji komentarzy.",
+    "values": "YouTube, sortowanie domyślne/top/new, 1–100 łącznie i 0–5 odpowiedzi na wątek.",
+    "excluded": "Inne ekstraktory, dowolne argumenty, poświadczenia oraz automatyczne rozszerzenie zgody dla trasy.",
+    "route": "AdvancedDownloadOptionsForm → YtDlpJobOptions.Capture/Read → LocalVideoComments.FetchAsync → ReadLocalCommentsAsync.",
+    "ui": "Zaawansowane → --extractor-args → komentarze i profil extractora.",
+    "tests": [
+      "Stage03ExpertCommentsNeverSilentlyDiscardTheFrozenExtractorOrRoute",
+      "OnlyPublicBoundSnapshotsReachTheReader",
+      "FilterPreservesProviderOrderAndEveryRemainingParentIndex",
+      "PortablePresetsAndDirectCallsValidateTheCompleteChoice",
+      "OrderAndReplyLimitsSurvivePresetEditsAndRestart",
+      "BatchReadsCommentsOnlyForTheApprovedRows",
+      "PublicationAndRecoveryUseTheAdmittedOrder"
+    ],
+    "limitation": "Zachowuje ograniczenia po stronie klienta. Zewnętrzny porządek i kompletność odpowiedzi dostawcy pozostają niezweryfikowane.",
+    "next": "Odtworzyć autoryzowaną kontrolowaną odpowiedź dostawcy z różnymi sortowaniami.",
+    "effects": [
+      "Atrapa · osobny odczyt po przywróceniu snapshotu ma wybrane sortowanie, trasę i język.",
+      "Odmowa · Generic przy niestandardowych opcjach, obcy ID oraz nieprawidłowe granice.",
+      "Pozytywny · filtrowanie syntetycznych komentarzy zachowuje limity i przypisania odpowiedzi."
+    ]
+  }
+]

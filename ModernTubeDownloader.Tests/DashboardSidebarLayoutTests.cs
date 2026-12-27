@@ -34,7 +34,8 @@ public sealed class DashboardSidebarLayoutTests
             shell.Apply(AppInterfaceMode.ModernDashboard);
             host.Show(shell, 1650, 927); host.ProcessPendingWork();
             var sidebar = Descendants(shell).OfType<Panel>().Single(control => control.AccessibleAutomationId == "NavigationSidebar");
-            var buttons = sidebar.Controls.OfType<Button>().ToDictionary(button =>
+            var support = Assert.Single(sidebar.Controls.OfType<Button>(), button => button.AccessibleAutomationId == "NavSupport");
+            var buttons = sidebar.Controls.OfType<Button>().Where(button => button != support).ToDictionary(button =>
                 Enum.Parse<AppPageId>(button.AccessibleAutomationId![3..]));
             Assert.Equal(Enum.GetValues<AppPageId>().Order(), buttons.Keys.Order());
 
@@ -50,6 +51,15 @@ public sealed class DashboardSidebarLayoutTests
                     Assert.True(sidebar.AutoScroll); // Keep the actual vertical scrolling contract.
                     if (height == 420) Assert.True(scroll.Vertical.IsScrollable);
                     var compact = mode == DashboardSidebarMode.Compact || mode == DashboardSidebarMode.Auto && (width < 1280 || scale > 125);
+                    Assert.Equal(text["Nav.Support"], support.AccessibleName);
+                    Assert.Equal(compact ? "" : support.AccessibleName, support.Text);
+                    Assert.True(support.Top > buttons[AppPageId.Settings].Bottom);
+                    Assert.Equal(support.Bottom + 6, buttons[AppPageId.Help].Top);
+                    Assert.True(support.AccessibilityObject.PerformAction(AccessibleActions.ScrollIntoView));
+                    host.ProcessPendingWork();
+                    scroll = Assert.IsType<AccessibleScrollInfo>(sidebar.AccessibilityObject.ScrollInfo);
+                    Assert.True(scroll.ViewportBounds.Contains(support.AccessibilityObject.Bounds));
+                    Assert.False(scroll.Horizontal.IsScrollable);
                     foreach (var (page, button) in buttons)
                     {
                         Assert.Same(button, sidebar.Controls.OfType<Button>().Single(candidate => candidate.AccessibleAutomationId == "Nav" + page));

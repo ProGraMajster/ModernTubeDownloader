@@ -45,6 +45,11 @@ internal static class DownloadPreparation
         preset?.ApplyOutput(item);
         if (hasExplicitMedia) item.MediaIntent = effectiveMedia;
         if (hasExplicitMedia) item.MediaProvenance = YtDlpConfigurationLevel.Job;
+        item.LocalVerifiedTransfer = localDownloads && hasExplicitMedia && VerifiedHttpTransfer.HasOptions(effectiveMedia);
+        if (item.LocalVerifiedTransfer && (metadata.IsLive == true || metadata.MetadataOnly ||
+            metadata.MediaType is "playlist" or "multi_video" ||
+            !VerifiedHttpTransfer.AcceptsOptions(effectiveMedia!, item, item.SubtitleOptions, "")))
+            throw new ArgumentException("Transfer.ControlledScope");
         if (effectiveMedia?.Workflow?.Network?.RequiresRouteReview == true)
         {
             item.LocalRouteApproval = LocalRouteApproval.Create(item, effectiveMedia);

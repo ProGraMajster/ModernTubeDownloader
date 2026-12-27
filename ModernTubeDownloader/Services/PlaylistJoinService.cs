@@ -146,8 +146,8 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         var publisher = new DownloadArtifactPublisher(paths, queue.Storage, space);
         if (await publisher.ResumeAsync(job, token).ConfigureAwait(false) is { } recovered)
         {
-            await CompleteAsync(job, plan, recovered, update, token).ConfigureAwait(false);
-            CleanScratch(workspace, plan, preserveCompletion: true);
+            await CompleteAsync(job, plan, recovered, update, token, workspace, job.PlaylistJoinPrepared, token)
+                .ConfigureAwait(false);
             return;
         }
         if (job.PlaylistJoinPrepared is { } finished)
@@ -156,7 +156,16 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
             return;
         }
 
-        CleanScratch(workspace, plan, preserveCompletion: false);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(PlaylistJoinSpace.LocalWorkTimeout);
+        var cancellation = limit.Token;
+        await CleanScratchAsync(workspace, plan, null, cancellation).ConfigureAwait(false);
+        // The conventional name alone is no proof of ownership. A previous
+        // incomplete file or an unexpected occupant stays where we found it.
+        if (OrganizerPathSafety.CheckAncestors(workspace, directoriesOnly: true) is not null &&
+            Directory.EnumerateFileSystemEntries(workspace).Any())
+            workspace = Path.Combine(settings.Current.TemporaryDirectory, Guid.NewGuid().ToString("N"),
+                "playlist-joins", job.JobSessionId.ToString("N"));
         var inputs = plan.Parts.Select(part => Resolve(plan, part)).ToArray();
         if (inputs.Any(input => input.Part.Receipt is null))
         {
@@ -170,9 +179,6 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         var adopt = WindowsStorageVolume.CanRename(workspace, plan.Directory);
         space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, 0, adopt));
         using var owned = OrganizerPathSafety.HoldDirectory(workspace, true, "OutputOptions.UnsafePath");
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(PlaylistJoinSpace.LocalWorkTimeout);
-        var cancellation = limit.Token;
         await using var ffmpeg = await tools.AcquireAsync(ExternalToolKind.Ffmpeg, cancellation).ConfigureAwait(false);
         var ffprobe = ffmpeg.FfprobePath ?? throw new PlaylistJoinException("Join.Tools");
         update(item =>
@@ -188,37 +194,55 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
         double duration = 0;
         long copied = 0;
         PlaylistJoinMedia? first = null;
-        for (var index = 0; index < inputs.Length; index++)
-        {
-            var name = $"part-{index:D3}.mp4";
-            files.Add(name);
-            var copy = Path.Combine(workspace, name);
-            var inspected = await InspectFileAsync(ffprobe, inputs[index], copy, cancellation).ConfigureAwait(false);
-            if (first?.Differences(inspected) is { Length: > 0 } differences)
-                throw new PlaylistJoinException("Join.Incompatible", inputs[index].Part.Position, string.Join(", ", differences));
-            first ??= inspected;
-            duration += inspected.Seconds;
-            PlaylistJoinSpace.CheckDuration(duration);
-            copied += inputs[index].Receipt.Bytes;
-            space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, copied, adopt));
-            timing.Add((inspected.Seconds, await ScanPacketsAsync(ffprobe, copy, expected, inputs[index].Part.Position, cancellation).ConfigureAwait(false)));
-        }
-        var script = new List<string> { "ffconcat version 1.0" };
-        for (var index = 0; index < files.Count; index++)
-        {
-            script.Add($"file '{files[index]}'");
-            if (index + 1 == files.Count) continue;
-            var minimum = Enumerable.Range(0, 2).Max(stream => (timing[index].Ranges[stream].End -
-                timing[index + 1].Ranges[stream].Start) * first!.TimeBase(stream));
-            var additional = Math.Max(0, minimum - timing[index].Duration);
-            if (additional > 0.075)
-                throw new PlaylistJoinException("Join.Incompatible", inputs[index + 1].Part.Position, "packet timing");
-            var offset = Math.Ceiling((timing[index].Duration + additional) * 1_000_000) / 1_000_000;
-            script.Add("duration " + offset.ToString("F6", CultureInfo.InvariantCulture));
-            duration += offset - timing[index].Duration;
-        }
         var manifest = Path.Combine(workspace, "parts.ffconcat");
-        await File.WriteAllLinesAsync(manifest, script, Encoding.ASCII, cancellation).ConfigureAwait(false);
+        try
+        {
+            for (var index = 0; index < inputs.Length; index++)
+            {
+                var name = $"part-{index:D3}.mp4";
+                files.Add(name);
+                var copy = Path.Combine(workspace, name);
+                var inspected = await InspectFileAsync(ffprobe, inputs[index], copy, cancellation).ConfigureAwait(false);
+                if (first?.Differences(inspected) is { Length: > 0 } differences)
+                    throw new PlaylistJoinException("Join.Incompatible", inputs[index].Part.Position, string.Join(", ", differences));
+                first ??= inspected;
+                duration += inspected.Seconds;
+                PlaylistJoinSpace.CheckDuration(duration);
+                copied += inputs[index].Receipt.Bytes;
+                space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, copied, adopt));
+                timing.Add((inspected.Seconds, await ScanPacketsAsync(ffprobe, copy, expected, inputs[index].Part.Position, cancellation).ConfigureAwait(false)));
+            }
+            var script = new List<string> { "ffconcat version 1.0" };
+            for (var index = 0; index < files.Count; index++)
+            {
+                script.Add($"file '{files[index]}'");
+                if (index + 1 == files.Count) continue;
+                var minimum = Enumerable.Range(0, 2).Max(stream => (timing[index].Ranges[stream].End -
+                    timing[index + 1].Ranges[stream].Start) * first!.TimeBase(stream));
+                var additional = Math.Max(0, minimum - timing[index].Duration);
+                if (additional > 0.075)
+                    throw new PlaylistJoinException("Join.Incompatible", inputs[index + 1].Part.Position, "packet timing");
+                var offset = Math.Ceiling((timing[index].Duration + additional) * 1_000_000) / 1_000_000;
+                script.Add("duration " + offset.ToString("F6", CultureInfo.InvariantCulture));
+                duration += offset - timing[index].Duration;
+            }
+
+            var commands = Encoding.ASCII.GetBytes(string.Join("\n", script) + "\n");
+            var marker = Encoding.ASCII.GetBytes($"# MTD {job.JobSessionId:N} {Convert.ToHexString(SHA256.HashData(commands))}\n");
+            await using (var file = new FileStream(manifest, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
+            {
+                await file.WriteAsync(commands, cancellation).ConfigureAwait(false);
+                await file.WriteAsync(marker, cancellation).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Do not turn cancellation into an unbounded re-read of all inputs.
+            // A retry can still verify any copies that did not fit this budget.
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await CleanScratchAsync(workspace, plan, null, cleanup.Token, bestEffort: true).ConfigureAwait(false);
+            throw;
+        }
         var prepared = Path.Combine(workspace, "joined.mp4");
         adopt = WindowsStorageVolume.CanRename(workspace, plan.Directory);
         space.Refresh(PlaylistJoinSpace.ForJoin(workspace, plan.Directory, total, total, adopt));
@@ -286,32 +310,89 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
             [new(DownloadArtifactKind.PrimaryMedia, "mp4", Path.Combine(ready.Workspace, "joined.mp4"), Required: true,
                 MediaProbe: new("mp4", "h264", "aac", ready.Seconds))], false, settings.Current.ConflictBehavior, token)
             .ConfigureAwait(false);
-        await CompleteAsync(job, plan, result, update, CancellationToken.None).ConfigureAwait(false);
-        CleanScratch(ready.Workspace, plan, preserveCompletion: true);
+        await CompleteAsync(job, plan, result, update, CancellationToken.None, ready.Workspace, ready, token)
+            .ConfigureAwait(false);
     }
 
-    private void CleanScratch(string workspace, PlaylistJoinPlan plan, bool preserveCompletion)
+    private async Task CleanScratchAsync(string workspace, PlaylistJoinPlan plan, PreparedPlaylistJoin? ready,
+        CancellationToken token, bool bestEffort = false)
     {
         try
         {
             if (OrganizerPathSafety.CheckAncestors(workspace, directoriesOnly: true) is null) return;
             using var directory = OrganizerPathSafety.HoldDirectory(workspace, false, "OutputOptions.UnsafePath");
-            var parts = Enumerable.Range(0, plan.Parts.Length).Select(index => $"part-{index:D3}.mp4");
-            foreach (var file in parts.Append("parts.ffconcat").Append("joined.mp4"))
+            // Explicit retries reset the attempt counter. Require evidence in
+            // this directory before acting on even an identically named copy.
+            var manifest = await RemoveAsync("parts.ffconcat", null, null).ConfigureAwait(false);
+            for (var index = 0; index < plan.Parts.Length; index++)
             {
-                var scratch = Path.Combine(workspace, file);
-                if (OrganizerPathSafety.CheckAncestors(scratch) is { } attributes && (attributes & FileAttributes.Directory) == 0)
-                    File.Delete(scratch);
+                if (plan.Parts[index].Receipt is { } part)
+                    await RemoveAsync($"part-{index:D3}.mp4", part.Bytes, part.Sha256, part).ConfigureAwait(false);
             }
+            if (manifest && ready is not null)
+                await RemoveAsync("joined.mp4", ready.Bytes, ready.Sha256).ConfigureAwait(false);
         }
-        catch (Exception error) when (preserveCompletion && error is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException ||
+            error is OperationCanceledException && bestEffort)
         {
             logger.Warning($"Playlist join scratch cleanup failed ({error.GetType().Name}).");
         }
+
+        async Task<bool> RemoveAsync(string name, long? size, string? digest, PlaylistJoinReceipt? receipt = null)
+        {
+            token.ThrowIfCancellationRequested();
+            var path = Path.Combine(workspace, name);
+            using var handle = OrganizerPathSafety.CreateFile(path, 0x80010000, 1, IntPtr.Zero, 3,
+                0x00200000, IntPtr.Zero);
+            if (handle.IsInvalid || !ToolCleanupFile.HasSingleLink(handle) ||
+                (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) return false;
+            using var file = new FileStream(handle, FileAccess.Read, 81920);
+            // Copies can exist before FFmpeg has a manifest. Bind each to the
+            // original file object as well as the approved bytes and session.
+            if (receipt is not null && OrganizerPathSafety.CheckAncestors(path + ".mtd") is null) return false;
+            using var proof = receipt is null ? null : new FileStream(
+                ToolCleanupFile.Open(path + ".mtd", directory: false), FileAccess.Read);
+            if (proof is not null)
+            {
+                if (proof.Length != 32 || !ToolCleanupFile.HasSingleLink(proof.SafeFileHandle)) return false;
+                var bytes = new byte[32];
+                await proof.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                if (!bytes.AsSpan().SequenceEqual(CopyProof(path, file, receipt!))) return false;
+            }
+            if (digest is not null)
+            {
+                if (file.Length != size || !string.Equals(digest,
+                    Convert.ToHexString(await SHA256.HashDataAsync(file, token).ConfigureAwait(false)),
+                    StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            else
+            {
+                if (file.Length is <= 0 or > 8192) return false;
+                var data = new byte[file.Length];
+                await file.ReadExactlyAsync(data, token).ConfigureAwait(false);
+                var marker = Encoding.ASCII.GetBytes($"# MTD {Path.GetFileName(workspace)} ");
+                var split = data.Length - marker.Length - 65;
+                if (split <= 0 || !data.AsSpan().StartsWith("ffconcat version 1.0\n"u8) ||
+                    !data.AsSpan(split).StartsWith(marker) || data[^1] != '\n' ||
+                    Encoding.ASCII.GetString(data, split + marker.Length, 64) !=
+                        Convert.ToHexString(SHA256.HashData(data.AsSpan(0, split)))) return false;
+            }
+            ToolCleanupFile.MarkForDeletion(handle);
+            if (proof is not null) ToolCleanupFile.MarkForDeletion(proof.SafeFileHandle);
+            return true;
+        }
+    }
+
+    private static byte[] CopyProof(string path, FileStream copy, PlaylistJoinReceipt receipt)
+    {
+        var id = PublicationFileIdentity.Read(copy.SafeFileHandle) ?? throw new InvalidDataException("Join.Changed");
+        return SHA256.HashData(Encoding.ASCII.GetBytes(
+            $"MTD1/{Path.GetFileName(Path.GetDirectoryName(path))}/{Path.GetFileName(path)}/{id.VolumeSerial:X}/{id.FileIdLow:X}/{id.FileIdHigh:X}/{receipt.Sha256}"));
     }
 
     private async Task CompleteAsync(DownloadQueueItem job, PlaylistJoinPlan plan, DownloadArtifact[] artifacts,
-        Action<Action<DownloadQueueItem>, bool> update, CancellationToken token)
+        Action<Action<DownloadQueueItem>, bool> update, CancellationToken token,
+        string workspace, PreparedPlaylistJoin? ready, CancellationToken cleanupToken)
     {
         var primary = artifacts.Single();
         if (primary is not { Kind: DownloadArtifactKind.PrimaryMedia, State: DownloadArtifactState.Published, Path: { } path,
@@ -328,6 +409,9 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
                 .ConfigureAwait(false);
             DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HistorySaved);
         }
+        // A consumer may shut down as soon as it observes Completed. Keep the
+        // worker alive through verified cleanup, including on journal recovery.
+        await CleanScratchAsync(workspace, plan, ready, cleanupToken, bestEffort: true).ConfigureAwait(false);
         update(item =>
         {
             item.FinalFile = path;
@@ -351,18 +435,35 @@ internal sealed class PlaylistJoinService(AppPaths paths, SettingsService settin
             await using var original = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
             if (original.Length != input.Receipt.Bytes) throw new PlaylistJoinException("Join.Changed", input.Part.Position);
             using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var staged = copy is null ? null : new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            await using (var staged = copy is null ? null : ToolCleanupFile.CreateExclusive(copy))
             {
-                var buffer = new byte[81920];
-                int length;
-                while ((length = await original.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+                try
                 {
-                    digest.AppendData(buffer.AsSpan(0, length));
-                    if (staged is not null) await staged.WriteAsync(buffer.AsMemory(0, length), token).ConfigureAwait(false);
+                    var buffer = new byte[81920];
+                    int length;
+                    while ((length = await original.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+                    {
+                        digest.AppendData(buffer.AsSpan(0, length));
+                        if (staged is not null) await staged.WriteAsync(buffer.AsMemory(0, length), token).ConfigureAwait(false);
+                    }
+                    if (!string.Equals(Convert.ToHexString(digest.GetHashAndReset()), input.Receipt.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new PlaylistJoinException("Join.Changed", input.Part.Position);
+                    if (staged is not null)
+                    {
+                        await staged.FlushAsync(token).ConfigureAwait(false);
+                        var stamp = CopyProof(copy!, staged, input.Receipt);
+                        using var proof = ToolCleanupFile.CreateExclusive(copy! + ".mtd");
+                        proof.Write(stamp);
+                        proof.Flush(true);
+                    }
+                }
+                catch
+                {
+                    if (staged is not null && ToolCleanupFile.HasSingleLink(staged.SafeFileHandle))
+                        PublicationFileIdentity.MarkForDeletion(staged.SafeFileHandle);
+                    throw;
                 }
             }
-            if (!string.Equals(Convert.ToHexString(digest.GetHashAndReset()), input.Receipt.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw new PlaylistJoinException("Join.Changed", input.Part.Position);
             return await ProbeAsync(ffprobe, copy ?? source, input.Part.Position, token).ConfigureAwait(false);
         }
         catch (Exception error) when (error is DirectoryNotFoundException or FileNotFoundException)

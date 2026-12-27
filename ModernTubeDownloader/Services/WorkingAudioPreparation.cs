@@ -110,7 +110,8 @@ internal sealed class WorkingAudioPreparation(AppPaths paths, FfmpegService ffmp
         {
             using var parent = OrganizerPathSafety.HoldDirectory(Path.GetDirectoryName(path)!, false, "MediaOptions.WorkingAudioChanged");
             using var handle = OrganizerPathSafety.CreateFile(path, 0x80010000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
-            if (handle.IsInvalid || (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            if (handle.IsInvalid || !ToolCleanupFile.HasSingleLink(handle) ||
+                (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
                 return;
             using var file = new FileStream(handle, FileAccess.Read);
             if (await HashAsync(file, CancellationToken.None).ConfigureAwait(false) == expectedHash)
@@ -135,9 +136,15 @@ internal sealed class WorkingAudioPreparation(AppPaths paths, FfmpegService ffmp
 
     private static FileStream OpenVerified(string file)
     {
-        if (OrganizerPathSafety.CheckAncestors(file) is not { } attributes || (attributes & FileAttributes.Directory) != 0)
-            throw new InvalidDataException("MediaOptions.WorkingAudioChanged");
-        return new(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+        var handle = OrganizerPathSafety.CreateFile(file, 0x80000000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        try
+        {
+            if (handle.IsInvalid || !ToolCleanupFile.HasSingleLink(handle) ||
+                (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new InvalidDataException("MediaOptions.WorkingAudioChanged");
+            return new FileStream(handle, FileAccess.Read, 81920);
+        }
+        catch { handle.Dispose(); throw; }
     }
 
     private static FileStream FlushAndOpen(string file)
@@ -166,6 +173,14 @@ internal sealed class WorkingAudioPreparation(AppPaths paths, FfmpegService ffmp
         source ? $"source-{id:N}.mp4" : $"audio-{id:N}.m4a");
 
     private string ReceiptPath(Guid id, Guid session) => Path.Combine(paths.RootDirectory, "working-audio", $"{id:N}-{session:N}.json");
-    private Task SaveAsync(Receipt record, CancellationToken token) =>
-        AtomicJsonFile.WriteRawJsonAsync(ReceiptPath(record.JobId, record.SessionId), JsonSerializer.Serialize(record, JsonDefaults.Options), token);
+    private Task SaveAsync(Receipt record, CancellationToken token)
+    {
+        var path = ReceiptPath(record.JobId, record.SessionId);
+        var json = JsonSerializer.Serialize(record, JsonDefaults.Options);
+        // Before replacing a verified generation, also check the profile volume
+        // used for the atomic receipt. The previous audio still belongs to it.
+        if (record.Output is not null && File.Exists(path))
+            storage?.Preflight(Path.GetDirectoryName(path)!, Encoding.UTF8.GetByteCount(json));
+        return AtomicJsonFile.WriteRawJsonAsync(path, json, token);
+    }
 }

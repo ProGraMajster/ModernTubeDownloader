@@ -24,7 +24,7 @@ public sealed class YtDlpStage3AMediaTests
         Assert.Equal(["--format", "140", "--fixup", "detect_or_warn", "--ignore-dynamic-mpd", "--hls-split-discontinuity"], argv);
         Assert.True(Utilities.CommandLineArgumentTokenizer.UsesMediaOptions("--no-allow-dynamic-mpd", workflow: shape));
         Assert.Equal(["--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "deno:managed"],
-            YtDlpProcessRunner.BuildEffectiveArguments("managed", [], reviewedRuntime: true));
+            YtDlpProcessRunner.BuildEffectiveArguments("managed", []));
         var legacy = new LegacyYtDlpConfiguration("", Guid.NewGuid());
         var job = new DownloadQueueItem { YtDlpOptionSnapshot = YtDlpJobOptions.Capture(new(), YtDlpConfigurationLevel.Job, legacy, media) };
         var snapshot = YtDlpJobOptions.Read(job, legacy)!;

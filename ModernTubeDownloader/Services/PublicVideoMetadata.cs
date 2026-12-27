@@ -24,6 +24,16 @@ internal sealed record PublicVideoMetadata(string? Id, string? Title, string? Up
         node.ValueKind == JsonValueKind.Object && node.TryGetProperty(key, out var value) &&
         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    // Do not mistake a malformed declaration for an omitted optional field. These
+    // checks gate an action (link export, refresh or comments), not the local preview.
+    internal static bool IsVideoOrUnspecified(JsonElement node) =>
+        Optional(node, "_type", "video") && Optional(node, "live_status", "not_live", "was_live") &&
+        (!node.TryGetProperty("is_live", out var live) || live.ValueKind == JsonValueKind.False);
+
+    private static bool Optional(JsonElement node, string field, params ReadOnlySpan<string> allowed) =>
+        !node.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null ||
+        value.ValueKind == JsonValueKind.String && allowed.Contains(value.GetString()!);
+
     private static double? Number(JsonElement node, string key) =>
         node.ValueKind == JsonValueKind.Object && node.TryGetProperty(key, out var value) &&
         value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;

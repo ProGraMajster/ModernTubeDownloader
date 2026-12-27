@@ -19,6 +19,7 @@ internal sealed class ExpertVideoMetadataForm : Form
     private readonly Button cancel = new();
     private readonly CheckBox webloc = new() { AccessibleAutomationId = "ExpertVideoWebloc", Checked = true };
     private readonly CheckBox desktop = new() { AccessibleAutomationId = "ExpertVideoDesktop", Checked = true };
+    private readonly CheckBox url = new() { AccessibleAutomationId = "ExpertVideoWindowsUrl" };
     private readonly TextBox facts = ReadOnlyBox("ExpertVideoFacts"), targets = ReadOnlyBox("ExpertVideoTargets");
     private readonly Label status = AppUi.Muted();
     private readonly HashSet<ExpertShortcutFormat> written = [];
@@ -51,6 +52,8 @@ internal sealed class ExpertVideoMetadataForm : Form
         AppUi.Primary(export);
         webloc.Text = ".webloc";
         desktop.Text = ".desktop";
+        url.Text = url.AccessibleName = ".url";
+        AppUi.BindForeground(url);
         AppUi.BindForeground(webloc);
         AppUi.BindForeground(desktop);
         facts.AccessibleName = text["ExpertVideo.Title"];
@@ -70,6 +73,7 @@ internal sealed class ExpertVideoMetadataForm : Form
         export.Click += async (_, _) => await ExportAsync();
         webloc.CheckedChanged += (_, _) => InvalidatePlan();
         desktop.CheckedChanged += (_, _) => InvalidatePlan();
+        url.CheckedChanged += (_, _) => InvalidatePlan();
         cancel.Click += (_, _) =>
         {
             if ((busy ?? loading) is { } active) active.Cancel();
@@ -83,7 +87,7 @@ internal sealed class ExpertVideoMetadataForm : Form
             video = null;
             plan = null;
         };
-        body.Controls.AddRange([open, facts, folder, webloc, desktop, review, targets, status, export, cancel]);
+        body.Controls.AddRange([open, facts, folder, webloc, desktop, url, review, targets, status, export, cancel]);
         Controls.Add(body);
         body.SizeChanged += (_, _) => Arrange();
         Arrange();
@@ -141,9 +145,10 @@ internal sealed class ExpertVideoMetadataForm : Form
     private async Task ReviewAsync()
     {
         if (video is not { SourceIssue: null } selected || directory is not { } destination) return;
-        var formats = new List<ExpertShortcutFormat>(2);
+        var formats = new List<ExpertShortcutFormat>(3);
         if (webloc.Checked) formats.Add(ExpertShortcutFormat.Webloc);
         if (desktop.Checked) formats.Add(ExpertShortcutFormat.Desktop);
+        if (url.Checked) formats.Add(ExpertShortcutFormat.Url);
         await RunAsync(async token =>
         {
             var approved = await expert.ReviewShortcutsAsync(selected, destination, formats, token);
@@ -201,8 +206,8 @@ internal sealed class ExpertVideoMetadataForm : Form
     {
         open.Enabled = busy is null;
         var available = busy is null && loading is null && video is { SourceIssue: null };
-        folder.Enabled = webloc.Enabled = desktop.Enabled = available;
-        review.Enabled = available && directory is not null && (webloc.Checked || desktop.Checked) && plan is null;
+        folder.Enabled = webloc.Enabled = desktop.Enabled = url.Enabled = available;
+        review.Enabled = available && directory is not null && (webloc.Checked || desktop.Checked || url.Checked) && plan is null;
         export.Enabled = available && plan is { } approved && approved.Targets.Length > written.Count;
         export.Text = text[written.Count > 0 ? "ExpertVideo.Retry" : "ExpertVideo.Export"];
     }
@@ -237,12 +242,17 @@ internal sealed class ExpertVideoMetadataForm : Form
         var width = Math.Max(620, body.ClientSize.Width);
         var height = Math.Max(490, body.ClientSize.Height);
         open.SetBounds(18, 12, 234, 36);
-        facts.SetBounds(18, 56, width - 36, height - 343);
+        var split = width < 810;
+        facts.SetBounds(18, 56, width - 36, height - (split ? 387 : 343));
         var top = facts.Bottom + 8;
         folder.SetBounds(18, top, 175, 36);
-        webloc.SetBounds(205, top, 92, 36);
-        desktop.SetBounds(305, top, 94, 36);
         review.SetBounds(width - 218, top, 200, 36);
+        if (split) top += 44;
+        var left = split ? 18 : 201;
+        var cell = (width - left - (split ? 18 : 218)) / 3;
+        webloc.SetBounds(left, top, cell, 36);
+        desktop.SetBounds(left + cell, top, cell, 36);
+        url.SetBounds(left + 2 * cell, top, cell, 36);
         targets.SetBounds(18, top + 44, width - 36, 83);
         status.SetBounds(18, top + 135, width - 36, 78);
         export.SetBounds(18, height - 51, 238, 36);

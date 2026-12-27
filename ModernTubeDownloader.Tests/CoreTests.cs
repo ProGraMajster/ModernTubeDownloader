@@ -189,9 +189,8 @@ public sealed class CoreTests
     {
         var arguments = YtDlpProcessRunner.BuildEffectiveArguments(@"C:\Managed Tools\deno.exe", ["--dump-single-json"]);
 
-        Assert.Equal("--js-runtimes", arguments[0]);
-        Assert.Equal(@"deno:C:\Managed Tools\deno.exe", arguments[1]);
-        Assert.Equal("--dump-single-json", arguments[2]);
+        Assert.Equal(["--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes",
+            "--js-runtimes", @"deno:C:\Managed Tools\deno.exe", "--dump-single-json"], arguments);
     }
 
     [Theory]

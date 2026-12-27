@@ -81,8 +81,9 @@ internal sealed class YtDlpExpertConfiguration
                     if (index + 2 >= tokens.Count || aliases.Count >= 12) throw new ArgumentException("Expert.ConfigScope");
                     var name = tokens[++index];
                     var expansion = CommandLineArgumentTokenizer.Tokenize(tokens[++index]);
-                    var fixedPreset = expansion is ["-t" or "--preset-alias", var preset] &&
-                        YtDlpBuiltInPresets.Names.Contains(preset);
+                    var fixedPreset = expansion is ["-t" or "--preset-alias", var preset] && YtDlpBuiltInPresets.Names.Contains(preset) ||
+                        expansion is [var compact] && YtDlpBuiltInPresets.Names.Any(name =>
+                            compact == "-t" + name || compact == "--preset-alias=" + name);
                     var fixedFlag = expansion.Count == 1 && (YtDlpExpertPolicy.Supported.Any(option => option.Arity == 0 &&
                         option.Spellings.Contains(expansion[0], StringComparer.Ordinal)) || aliases.ContainsKey(expansion[0]));
                     if (!name.StartsWith("--mtd-", StringComparison.Ordinal) || name.Length is < 7 or > 40 ||

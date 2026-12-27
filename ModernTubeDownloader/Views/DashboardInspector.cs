@@ -308,7 +308,9 @@ internal sealed partial class DashboardInspector : AppScrollPanel
     private async Task AdvancedAsync()
     {
         if (!CanEditOptions || FindForm() is not { } owner || container.SelectedItem is not Localization.LocalizedOption<PreferredVideoContainer> selected) return;
-        using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, metadata, subtitles, sponsors, selected.Value, mediaIntent, services.Archives);
+        var single = queueId is { } id && services.Queue.Find(id) is
+            { PlaylistId: null, LiveSession: null, ExpectedYoutubeMediaId: null };
+        using var form = new AdvancedDownloadOptionsForm(services.Localization, services.Settings.Current, metadata, subtitles, sponsors, selected.Value, mediaIntent, services.Archives, editTransfer: single);
         if (await form.ShowDialog(owner) == DialogResult.OK) { subtitles = form.Subtitles; sponsors = form.SponsorBlock; mediaIntent = form.Media; RefreshText(); LayoutInspector(); }
     }
     private void ApplyOptions()
@@ -327,10 +329,6 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             var issue = DownloadOptionCompatibilityValidator.Check(requested, subtitles, effectiveSponsor, c.Value);
             if (issue != DownloadOptionIssue.None) { hint.Text = services.Localization[DownloadOptionCompatibilityValidator.MessageKey(issue)]; return; }
             var formats = DownloadPreparation.SelectFormats(metadata, q.Value, c.Value, mediaIntent);
-            ModernTubeDownloader.Core.YtDlp.YtDlpPostprocessPolicy.ValidateJob(mediaIntent, requested, subtitles, effectiveSponsor);
-            var snapshot = YtDlpJobOptions.Capture(subtitles,
-                ModernTubeDownloader.Core.YtDlp.YtDlpConfigurationLevel.Job, services.Settings.Current.LegacyArguments, mediaIntent,
-                target: services.Queue.Find(id));
             var destination = mediaIntent?.Output is not null
                 ? DownloadOutputPolicy.NormalizeDirectory(services.Queue.Find(id)?.OutputDirectory ?? services.Settings.Current.FinalOutputDirectory)
                 : null;
@@ -338,14 +336,23 @@ internal sealed partial class DashboardInspector : AppScrollPanel
             {
                 if (item.Status != DownloadStatus.Queued || item.PlaylistJoin is not null || item.VerifyForPlaylistJoin || item.LocalWorkingAudioApproved || item.SponsorApproval is not null || item.LocalRouteApproval is not null)
                     throw new InvalidOperationException("Queue item options are fixed.");
-                item.QualityPresetId = q.Value.Id; item.PreferredVideoContainer = c.Value; item.SelectedFormats = formats;
-                item.RequestedRange = requested; item.SubtitleOptions = subtitles.Copy(); item.SponsorBlockOptions = effectiveSponsor?.Copy() ?? new();
-                item.YtDlpOptionSnapshot = snapshot;
-                item.MediaIntent = mediaIntent;
+                var draft = item.PersistenceCopy();
+                draft.QualityPresetId = q.Value.Id; draft.PreferredVideoContainer = c.Value; draft.SelectedFormats = formats;
+                draft.RequestedRange = requested; draft.SubtitleOptions = subtitles.Copy(); draft.SponsorBlockOptions = effectiveSponsor?.Copy() ?? new();
+                draft.MediaIntent = mediaIntent;
+                YtDlpJobOptions.CaptureQueueEdit(item, draft, metadata, services.Settings.Current.LegacyArguments);
+                item.QualityPresetId = draft.QualityPresetId; item.PreferredVideoContainer = draft.PreferredVideoContainer; item.SelectedFormats = draft.SelectedFormats;
+                item.RequestedRange = draft.RequestedRange; item.SubtitleOptions = draft.SubtitleOptions; item.SponsorBlockOptions = draft.SponsorBlockOptions;
+                item.YtDlpOptionSnapshot = draft.YtDlpOptionSnapshot;
+                item.LocalVerifiedTransfer = draft.LocalVerifiedTransfer;
+                item.MediaProvenance = draft.MediaProvenance;
+                item.SubtitleProvenance = draft.SubtitleProvenance;
+                item.MediaIntent = draft.MediaIntent;
                 if (destination is not null) item.OutputDirectory = destination;
             }, persist: true);
             hint.Text = services.Localization["Dashboard.OptionsSaved"];
         }
+        catch (ArgumentException error) when (error.Message == "Transfer.ControlledScope") { hint.Text = services.Localization[error.Message]; }
         catch (Exception error) { services.Logger.Error("Queued inspector options could not be applied.", error); hint.Text = services.Localization[services.Queue.Find(id)?.Status == DownloadStatus.Queued ? "Dashboard.OptionsUnavailable" : "Dashboard.ReadOnlyOptions"]; }
     }
     private void RefreshText()

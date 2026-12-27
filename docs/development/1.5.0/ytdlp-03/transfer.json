@@ -1,0 +1,158 @@
+[
+  {
+    "id": 34,
+    "before": "Pole zablokowane. Natywny transfer VOD wymuszał zero prób.",
+    "after": "Lokalny VOD może ponowić bezpośredni HTTP po błędzie przejściowym, również po wczytaniu kolejki. Jedna pula prób obejmuje cały plik.",
+    "values": "-R i --retries od 0 do 20. Zero wyłącza próby. Opóźnienie rośnie od 250 ms do 4 s. Jawny limit wyłącza ponawianie całego zadania.",
+    "excluded": "Brak prób po 429, Retry-After, błędach integralności, braku miejsca i anulowaniu. Bez list, LIVE, cookies, proxy, osobnych strumieni i dowolnego CLI.",
+    "route": "DownloadPreparation.PrepareVideo → YtDlpJobOptions → DownloadJobExecutor → VerifiedHttpTransfer.RetryAsync",
+    "ui": "Pobieranie pojedynczego pliku → opcje zaawansowane → natywny format b → bezpośrednio bez cookies → wznawianie włączone → -R. Także inspektor edytowalnego zadania Modern, w granicach dopuszczalnej trasy.",
+    "tests": [
+      "Ytdlp03TransferReopensLocalJobAndChecksEveryRequest",
+      "Ytdlp03TransferAliasesActivateForTheSelectedDesktopSource",
+      "Ytdlp03TransferKeepsPreviousSnapshotPolicyAndRejectsMismatchedSourceOrScope",
+      "Ytdlp03TransferInspectorKeepsPolicyAfterReopenAndRejectsChangedRange",
+      "Ytdlp03TransferInspectorChecksExplicitNewValuesAgainstDraft"
+    ],
+    "limitation": "Wykonawca natywny pozostaje przy zerze. Zmienione źródło potrafiło dać poprawny kod procesu i mieszany wynik.",
+    "next": "Dla innych ekstraktorów wymagać potwierdzenia tożsamości każdego odcinka przed powtórzeniem.",
+    "effects": [
+      "Kolejka po restarcie i rzeczywisty HTTP na loopback. 503, ponowienie i zgodność wszystkich bajtów.",
+      "Zero i 429 kończą po jednym żądaniu. Przerwany strumień wznawia się z potwierdzonego prefiksu.",
+      "Test edytora ModernFormsNext w pamięci, oba zapisy opcji i górna granica.",
+      "TestHost · ponowny zapis w inspektorze po wznowieniu. Nowy zakres podlega walidacji, stara polityka nie zmienia się przy biernym zapisie ani w wyniku zastosowania presetu."
+    ]
+  },
+  {
+    "id": 35,
+    "before": "Pole zablokowane. Niepowodzenie zakresu HLS oznaczało przerwanie transferu.",
+    "after": "Dla prostego HLS ponowienie dotyczy jednego zakresu. Wszystkie odpowiedzi muszą wykazać spójny silny ETag i tę samą długość obiektu.",
+    "values": "--fragment-retries od 0 do 20 na fragment. Maksymalnie 16 równoległych pracowników. Jawny wybór wznawiania, tryb MTD, jeden zasób TS z ciągłymi BYTERANGE.",
+    "excluded": "Brak omijania brakujących części, cookies, zmiany pochodzenia, szyfrowania, wieloplikowego HLS, DASH i LIVE.",
+    "route": "Edytor → migawka zadania → ResolveHlsAsync bez cookies → InspectPlaylistAsync → DownloadSlicesAsync → FFmpeg → FFprobe",
+    "ui": "Pobieranie pojedynczego VOD .m3u8 → opcje zaawansowane → wybór wznawiania → --fragment-retries. Także inspektor edytowalnego zadania Modern, w granicach dopuszczalnej trasy.",
+    "tests": [
+      "Ytdlp03TransferReopensLocalJobAndChecksEveryRequest",
+      "Ytdlp03TransferAliasesActivateForTheSelectedDesktopSource",
+      "SegmentedRanges",
+      "SegmentedInterrupt",
+      "Ytdlp03TransferInspectorKeepsPolicyAfterReopenAndRejectsChangedRange",
+      "Ytdlp03TransferInspectorChecksExplicitNewValuesAgainstDraft"
+    ],
+    "limitation": "Próba po restarcie zaczyna HLS od początku. Etap nie zapewnia walidatorów dla odrębnych obiektów na natywnych trasach.",
+    "next": "Zdefiniować potwierdzenia dla każdego zasobu, segmentów inicjalizacyjnych i każdej reprezentacji DASH.",
+    "effects": [
+      "Lokalne HLS i realne narzędzia. 503, powtórzenie tego samego zakresu i H.264 z AAC potwierdzone przez FFprobe.",
+      "Zmiana ETag zatrzymuje publikację. Anulowanie i odcięcie procesu HLS oraz DASH sprawdza istniejąca sonda 3R2.",
+      "TestHost · ponowny zapis w inspektorze po wznowieniu. Nowy zakres podlega walidacji, stara polityka nie zmienia się przy biernym zapisie ani w wyniku zastosowania presetu."
+    ]
+  },
+  {
+    "id": 36,
+    "before": "Pole zablokowane. Rozmiar porcji znikał przed uruchomieniem natywnego VOD.",
+    "after": "Bezpośredni HTTP wysyła ograniczone zakresy, kontroluje długość i odpowiedź 206. Każdy kolejny zakres dostaje If-Range.",
+    "values": "--http-chunk-size od 65 536 do 67 108 864 B włącznie. Dokładna liczba bajtów lub binarne K, M, G dające całkowity wynik w tym zakresie.",
+    "excluded": "Brak przekierowań, słabego ETag, odpowiedzi 200, niespójnego Content-Range, dodatkowego kodowania i parametrów adresu. Brak podziału natywnego VOD.",
+    "route": "YtDlpTransferPolicy.ParseBytes → YtDlpJobOptions → VerifiedHttpTransfer.RequestAsync → MatchesRange",
+    "ui": "Pojedynczy plik, format b, połączenie bezpośrednie i cookies wyłączone → wznawianie → --http-chunk-size. Także inspektor edytowalnego zadania Modern, w granicach dopuszczalnej trasy.",
+    "tests": [
+      "Ytdlp03TransferReopensLocalJobAndChecksEveryRequest",
+      "Ytdlp03TransferAliasesActivateForTheSelectedDesktopSource",
+      "ExtractorDefaultsCannotSpliceRepresentations",
+      "Ytdlp03TransferKeepsPreviousSnapshotPolicyAndRejectsMismatchedSourceOrScope",
+      "Ytdlp03TransferInspectorKeepsPolicyAfterReopenAndRejectsChangedRange",
+      "Ytdlp03TransferInspectorChecksExplicitNewValuesAgainstDraft"
+    ],
+    "limitation": "Pełny zakres bajtów kwalifikowano na granicach edytora i przy 64 KiB na sieci. Parametr narzucony przez ekstraktor nadal usuwany.",
+    "next": "Dla rozszerzenia poza bezpośredni HTTP uzyskać walidator i długość całego źródła przed pierwszym zapisem.",
+    "effects": [
+      "Kolejka i HTTP. Porcje 64 KiB, krótsza końcówka, wznowienie od 32 KiB, zgodność bajtów.",
+      "Słaby walidator, zmiana źródła i ignorowanie Range zatrzymują działanie. Dwie wersje CLI z wymuszonym parametrem ekstraktora.",
+      "TestHost · ponowny zapis w inspektorze po wznowieniu. Nowy zakres podlega walidacji, stara polityka nie zmienia się przy biernym zapisie ani w wyniku zastosowania presetu."
+    ]
+  },
+  {
+    "id": 46,
+    "before": "Bezpośredni HTTP wymagał sumy prefiksu i walidatora. Ten sam obiekt mógł mieć drugą nazwę poza katalogiem roboczym.",
+    "after": "Wznowienie dodatkowo sprawdza liczbę dowiązań i atrybuty otwartego uchwytu. Współdzielony prefiks jest odrzucany przed żądaniem.",
+    "values": "-c i --continue po włączeniu, --no-continue rozpoczyna świeże pobranie. Dla wznowienia wymagane .part, pełny zakres i pojedynczy bezpośredni plik.",
+    "excluded": "Brak dopisywania po zmianie walidatora, błędnym prefiksie, niezgodnym 206 i 200. Wyłączone dla LIVE, HLS i DASH.",
+    "route": "DownloadJobExecutor → VerifiedHttpTransfer.Open → ReadReceiptAsync i SHA-256 → If-Range → publikacja bez zastąpienia",
+    "ui": "Pobieranie → opcje zaawansowane → -c lub --continue",
+    "tests": [
+      "VerifiedHttpReopensAndAppendsOnlyTheProvenRepresentation",
+      "Ytdlp03TransferNeverAppendsToASharedPrefixEvenWithValidDigestAndEtag",
+      "Stage3DRecoveryReopensPersistedQueueAndStartsFromZeroAfterSameLengthOriginChange"
+    ],
+    "limitation": "Bez jawnych porcji odpowiedź 200 rozpoczyna nowy plik. Przy jawnych porcjach ignorowanie Range jest błędem.",
+    "next": "Przed szerszym wznowieniem związać tożsamość każdego źródła i kontekst dostępu z trwałym potwierdzeniem.",
+    "effects": [
+      "Rzeczywiste I/O i HTTP. Zgodny prefiks, uszkodzenie, 200, 206, 416, przekierowanie i zmiana ETag.",
+      "Dwa dowiązania do poprawnego prefiksu. Po zmianie zero żądań i brak zmian w pliku zewnętrznym."
+    ]
+  },
+  {
+    "id": 52,
+    "before": "M4A powstawał w nowej generacji, ale przed podmianą potwierdzenia brakowało kontroli wolnego miejsca w profilu.",
+    "after": "Po sprawdzeniu strumienia i pakietów wykonawca sprawdza też wolne miejsce dla atomowego potwierdzenia. W razie odmowy zachowuje poprzednią generację.",
+    "values": "--post-overwrites oznacza przebudowę roboczego M4A z zatwierdzonego MP4 z AAC. Wybór rozłączny z --no-post-overwrites.",
+    "excluded": "Bez podmiany opublikowanego pliku, playlist, Remote, LIVE, zewnętrznego przetwarzania i współdzielonych plików.",
+    "route": "Lokalny wybór → YtDlpJobOptions → WorkingAudioPreparation.PrepareAsync → FFmpeg i FFprobe → SaveAsync → publikacja",
+    "ui": "Pojedyncze pobieranie → opcje zaawansowane → --post-overwrites",
+    "tests": [
+      "Ytdlp03TransferKeepsApprovedAudioAndReceiptOnUnsafeReplacement",
+      "ProcessDeathKeepsACompleteSourceAndHonorsTheFrozenPolicy",
+      "DesktopEditorExplainsTheWorkingFileChoice"
+    ],
+    "limitation": "Granica miejsca w teście pochodzi z sondy IQueueStorageProbe. Pliki, FFmpeg i FFprobe są rzeczywiste.",
+    "next": "Dalsze formaty wymagają własnych kryteriów porównania strumieni i czasu.",
+    "effects": [
+      "Rzeczywisty MP4 i M4A. Symulowany brak miejsca na potwierdzenie wymiany zachowuje poprzedni M4A i zapis.",
+      "Współdzielony M4A zatrzymuje przebudowę. Odcięcie procesu w punktach 3K sprawdza liczbę startów FFmpeg."
+    ]
+  },
+  {
+    "id": 53,
+    "before": "Zgodność długości i SHA-256 dopuszczała roboczy M4A mający drugie dowiązanie.",
+    "after": "Ponowne użycie i usuwanie sprawdzają też pojedyncze dowiązanie. Otwieranie nie podąża za punktem ponownej analizy.",
+    "values": "--no-post-overwrites pozwala ponownie użyć wyłącznie potwierdzonej generacji M4A własnego zadania.",
+    "excluded": "Brak zgody na obcy M4A, błędny skrót, dowiązanie i wynik spoza własnej sesji. Zakres wideo i źródła jak dla --post-overwrites.",
+    "route": "WorkingAudioPreparation.ReadAsync → OpenVerified → VerifyAsync → ponowne użycie M4A",
+    "ui": "Pojedyncze pobieranie → opcje zaawansowane → --no-post-overwrites",
+    "tests": [
+      "Ytdlp03TransferKeepsApprovedAudioAndReceiptOnUnsafeReplacement",
+      "ProcessDeathKeepsACompleteSourceAndHonorsTheFrozenPolicy",
+      "LowSpaceOrCancellationKeepsTheVerifiedSourceForRetry"
+    ],
+    "limitation": "Weryfikacja dotyczy lokalnej sesji roboczej. Nie obejmuje istniejących plików wynikowych użytkownika.",
+    "next": "Przed obsługą kolejnych kodeków ustalić sposób weryfikacji po ponownym uruchomieniu.",
+    "effects": [
+      "Zgodny M4A i poprawna suma przy drugim dowiązaniu. Odmowa i zachowanie obu nazw.",
+      "Sonda 3K sprawdza podmieniony M4A tej samej długości oraz powrót do właściwych bajtów po odcięciu procesu."
+    ]
+  },
+  {
+    "id": 54,
+    "before": "Porządkowanie katalogu sesji usuwało wcześniejsze pliki na podstawie samych nazw.",
+    "after": "Łączenie może zakończyć się w osobnym katalogu przy kolizji. Sprzątanie sprawdza znacznik sesji i sumę manifestu, potwierdzenia części i gotowego MP4 oraz pojedyncze dowiązanie. Identyfikator pliku i potwierdzenie każdej części umożliwiają sprzątanie także przed utworzeniem manifestu. Stan ukończenia jest ustawiany po próbie porządkowania.",
+    "values": "--concat-playlist w lokalnej operacji łączenia 2–53 części. MP4 H.264 SDR yuv420p i AAC, do 64 GiB i 4 h, 15 minut pracy lokalnej.",
+    "excluded": "Bez dowolnego skryptu FFmpeg, list wieloczęściowych ekstraktora, transkodowania, dodatkowych strumieni i zastępowania cudzych plików.",
+    "route": "PlaylistJoinService → weryfikacja SHA-256, parametrów i pakietów → FFmpeg → FFprobe → DownloadArtifactPublisher → History",
+    "ui": "Classic i Modern → łączenie zatwierdzonych pozycji listy w jeden plik",
+    "tests": [
+      "Ytdlp03TransferJoinKeepsForeignScratchAndPublishesTheApprovedParts",
+      "ChildProcessRestartKeepsOneResultAndOnlyRepeatsAnUnfinishedJoin",
+      "CrossVolumeCopyRetainsBothCopiesUntilPublicationAndRecovers",
+      "DifferentAudioAndVideoParametersAndLowSpacePreventAJoin",
+      "ManyShortClipsRetainAllPacketsAcrossQueueReopen",
+      "RealDownloadsJoinInApprovedOrderAcrossRestartWithoutReusingTheNetwork"
+    ],
+    "limitation": "Niepotwierdzone pozostałości, również ze starszych sesji bez znacznika, pozostają na dysku. Limity wielkości i czasu testowano bez wielogodzinnej próbki.",
+    "next": "Dla dodatkowego formatu dopiero po porównaniu topologii, strumieni, pakietów i czasu na granicach części.",
+    "effects": [
+      "Obce part-000.mp4, parts.ffconcat i joined.mp4 w katalogu sesji. Sprawdzenie zawartości po ukończeniu oraz koloru obrazu i tonu na granicach.",
+      "3J obejmuje odcięcie adopcji, kopiowanie między woluminami, restart i porównanie wyniku.",
+      "Odmowa · różne parametry strumieni i ponowienie bez namnażania kopii. Zachowanie obcego pliku o zgodnej treści z błędnym potwierdzeniem."
+    ]
+  }
+]

@@ -18,6 +18,48 @@ public sealed class ClientCertificateSelectionTests : IDisposable
 
     public ClientCertificateSelectionTests() => AuthenticationFiles.EnsurePrivateDirectory(root);
 
+    [Theory, Trait("Fixture", "Stage3X")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AccessLifetime03SchannelFailureAfterImportReleasesTemporaryKey(bool combined)
+    {
+        WritePair(combined: combined, encrypted: true);
+        var originals = Directory.GetFiles(root).ToDictionary(path => path, path => SHA256.HashData(File.ReadAllBytes(path)));
+        using var selection = ClientCertificateSelection.Select(Certificate, combined ? null : Key, password);
+        CngProvider? provider = null;
+        string? keyName = null;
+        void FailAfterImport()
+        {
+            using var imported = SourceAuthorization.OpenForSchannel(selection);
+            using var privateKey = Assert.IsType<ECDsaCng>(imported.GetECDsaPrivateKey());
+            provider = privateKey.Key.Provider;
+            keyName = privateKey.Key.KeyName;
+            Assert.NotNull(provider);
+            Assert.NotNull(keyName);
+            Assert.True(CngKey.Exists(keyName, provider));
+            throw new IOException("Synthetic failure after import.");
+        }
+        Assert.Throws<IOException>(FailAfterImport);
+        Assert.False(CngKey.Exists(keyName!, provider!));
+        Refused(() => selection.Open());
+
+        const string address = "https://check.example.test/clip.mp4";
+        using var identity = SourceAuthorization.MutualTls(address, Certificate, combined ? null : Key, password);
+        var calls = 0;
+        SocketsHttpHandler FailTransport()
+        {
+            calls++;
+            throw new IOException(password);
+        }
+        var messages = new List<string>();
+        Assert.Equal(SourceAccessResult.Failed, await identity.CheckAsync(address, () => true, default, FailTransport, messages.Add));
+        Assert.Equal(SourceAccessResult.Blocked, await identity.CheckAsync(address, () => true, default, FailTransport, messages.Add));
+        Assert.Equal(1, calls);
+        Assert.DoesNotContain(messages, message => message.Contains(password) || message.Contains(root));
+        Assert.Equal(originals.Keys.Order(), Directory.GetFiles(root).Order());
+        foreach (var (file, digest) in originals) Assert.Equal(digest, SHA256.HashData(await File.ReadAllBytesAsync(file)));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]

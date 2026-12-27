@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using ModernFormsNext;
 using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Models;
@@ -122,6 +124,11 @@ internal sealed class JsonRefreshForm : Form
         string Fields(string[] keys) => keys.Length == 0 ? "—" : string.Join(", ", keys);
         result.Text = services.Localization.Get("Refresh.Diff", value.OldCount?.ToString() ?? "—",
             value.NewCount?.ToString() ?? "—", Fields(value.Changes), Fields(value.Removed), value.RemovedComments);
+        // Show only the size and fingerprint of the exact UTF-8 bytes offered for
+        // replacement. Never echo response text, credentials, or comment content.
+        var payload = Encoding.UTF8.GetBytes(value.Json);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(payload));
+        result.Text += $"\nJSON · {payload.Length:N0} B · SHA-256\n" + string.Join(" ", hash.Chunk(8).Select(chars => new string(chars)));
         action.Text = T("Confirm");
         action.Enabled = true;
         Arrange();

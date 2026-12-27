@@ -91,6 +91,13 @@ public sealed class YtDlpMetadataService(YtDlpProcessRunner runner, SettingsServ
         try { metadata = YtDlpMetadataReader.ReadVideo(result.StandardOutput, normalizedUrl, metadataOnly == true); }
         catch (InvalidDataException) when (metadataOnly is not null)
         { throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete); }
+        // A successful process can still return a video without any media.
+        // Checked playlist rows must retain their own identity and KnownNoFormats checks.
+        if (context == YtDlpOperation.Metadata && metadataOnly == false && !inspectPlaylistRow && discoveryDigest is null &&
+            metadata.MediaType is not ("playlist" or "multi_video" or "url" or "url_transparent") &&
+            metadata.Formats.Count == 0 && string.IsNullOrWhiteSpace(metadata.MediaUrl) &&
+            MediaAvailabilityPolicy.Classify(metadata) == MediaAvailabilityKind.Ready)
+            throw new MediaAvailabilityException(MediaAvailabilityKind.Incomplete);
         if (metadataOnly is not null && metadata.WebpageUrl != normalizedUrl &&
             FormatSelector.OffersOriginal(metadata, PreferredVideoContainer.Auto))
             throw new InvalidDataException("MediaOptions.OriginalChanged");

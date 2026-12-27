@@ -25,6 +25,7 @@ internal sealed class SourceAccessForm : Form
     private int revision;
     internal Func<MessageBoxForm, Task<DialogResult>>? Confirm { get; set; }
     internal Func<SourceAuthorization, string, CancellationToken, Task<SourceAccessResult>>? Execute { get; set; }
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
     internal SourceAccessForm(AppServices services)
     {
@@ -123,19 +124,26 @@ internal sealed class SourceAccessForm : Form
             if (app.Authentication.Source != AuthenticationSource.None) return;
             using var approval = Kind switch
             {
-                SourceAuthorizationKind.Basic => SourceAuthorization.Basic(address, user.Text, secret.Text),
-                SourceAuthorizationKind.Netrc => SourceAuthorization.Machine(address, primaryPath ?? ""),
-                SourceAuthorizationKind.PeerTube => SourceAuthorization.VideoPassword(address, secret.Text),
-                SourceAuthorizationKind.Certificate => SourceAuthorization.MutualTls(address, primaryPath ?? "", keyPath, secret.Text),
+                SourceAuthorizationKind.Basic => SourceAuthorization.Basic(address, user.Text, secret.Text, Clock),
+                SourceAuthorizationKind.Netrc => SourceAuthorization.Machine(address, primaryPath ?? "", Clock),
+                SourceAuthorizationKind.PeerTube => SourceAuthorization.VideoPassword(address, secret.Text, Clock),
+                SourceAuthorizationKind.Certificate => SourceAuthorization.MutualTls(address, primaryPath ?? "", keyPath, secret.Text, Clock),
                 _ => throw new InvalidDataException()
             };
             var notice = T("Access.Confirm") + "\n" + approval.Target.GetLeftPart(UriPartial.Authority);
             if (key.Visible) notice += "\n\n" + T("Access.KeyNotice");
+            notice += "\n\n" + T("Access.Lifetime");
             using var prompt = AppMessageBox.Confirmation(Text, notice, T("Access.Check"), T("Common.Cancel"), "AccessConsent");
+            prompt.Size = new(Math.Max(prompt.Size.Width, 620), AppTypography.TextHeight(320));
             if (await (Confirm?.Invoke(prompt) ?? prompt.ShowDialog(this)) != DialogResult.Yes ||
                 closed || attempt.IsCancellationRequested || before != revision)
             {
                 message = "Expert.Cancelled";
+                return;
+            }
+            if (approval.Expired)
+            {
+                message = "Access.Expired";
                 return;
             }
             result.Text = T("Expert.Running");
@@ -144,6 +152,9 @@ internal sealed class SourceAccessForm : Form
             message = attempt.IsCancellationRequested ? "Expert.Cancelled" : outcome switch
             {
                 SourceAccessResult.Available => "Access.Available",
+                SourceAccessResult.Public => "Access.Public",
+                SourceAccessResult.Expired => "Access.Expired",
+                SourceAccessResult.TimedOut => "Access.TimedOut",
                 SourceAccessResult.Denied => "Access.Denied",
                 _ => "Access.Failed"
             };

@@ -547,7 +547,7 @@ public sealed partial class DownloadQueueService
                     other.SelectionInputIndex == item.SelectionInputIndex) >= limit || archiveStop))
             {
                 foreach (var member in items.Where(other => other.SelectionScopeId == scope &&
-                    (other.Status == DownloadStatus.Queued || item.SelectionSequence is not null && other.Status == DownloadStatus.Interrupted) &&
+                    other.Status is DownloadStatus.Queued or DownloadStatus.Interrupted &&
                     (item.SelectionSequence is null || other.SelectionSequence > item.SelectionSequence &&
                         (archiveStop && item.SelectionBreakPerInput == false || other.SelectionInputIndex == item.SelectionInputIndex))))
                 {

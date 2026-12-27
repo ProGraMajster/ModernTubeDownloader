@@ -113,7 +113,8 @@ internal sealed class ExpertSkipList(string profile, Func<ProcessRunRequest, Can
                     DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ExpertArchivePreparing);
                     result = await run(new("", ["--ffmpeg-location", workspace, .. Arguments(id)])
                     {
-                        WorkingDirectory = workspace, CaptureCharactersPerStream = 512 * 1024, StopOnCaptureLimit = true
+                        WorkingDirectory = workspace, CaptureCharactersPerStream = 512 * 1024, StopOnCaptureLimit = true,
+                        EnvironmentOverrides = new Dictionary<string, string> { ["PATH"] = "" }
                     }, token).ConfigureAwait(false);
                 }
                 token.ThrowIfCancellationRequested();

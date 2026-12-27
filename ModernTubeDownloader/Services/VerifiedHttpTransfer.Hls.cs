@@ -18,10 +18,14 @@ internal sealed partial class VerifiedHttpTransfer
     // reduces to slices of ONE ordinary TS file under the existing anonymous HTTP policy.
     internal static bool CanInspectPlaylist(Uri address, FormatSelection selection, YtDlpMediaIntent? media)
     {
-        if (!AllowedAddress(address) || !address.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) ||
-            !Direct(address) ||
-            selection is not { VideoFormatId.Length: > 0, VideoExtension: "mp4", AudioOnly: false, RequiresMerge: false } ||
-            media is not null && media with { Workflow = null } != YtDlpMediaIntent.Default ||
+        return IsPlaylist(address) && Direct(address) &&
+            selection is { VideoFormatId.Length: > 0, VideoExtension: "mp4", AudioOnly: false, RequiresMerge: false } &&
+            PlaylistOptions(media);
+    }
+
+    private static bool PlaylistOptions(YtDlpMediaIntent? media)
+    {
+        if (media is not null && media with { Workflow = null } != YtDlpMediaIntent.Default ||
             media?.Workflow is { } workflow && workflow with { Archive = null, Transfer = null } != new YtDlpWorkflowIntent())
             return false;
         return media?.Workflow?.Transfer is not { } transfer ||
@@ -120,7 +124,7 @@ internal sealed partial class VerifiedHttpTransfer
     }
 
     internal async Task<string> DownloadSlicesAsync(SpanPlan plan, string directory, IProgress<DownloadProgress> progress,
-        Action<string> reject, Action<long> checkSpace, CancellationToken token)
+        Action<string> reject, Action<long> checkSpace, CancellationToken token, int retries = 0)
     {
         OrganizerPathSafety.CheckAncestors(directory, directoriesOnly: true);
         var path = Path.Combine(directory, "ranges.ts.part");
@@ -136,11 +140,27 @@ internal sealed partial class VerifiedHttpTransfer
         var options = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = plan.Workers };
         await Parallel.ForEachAsync(plan.Parts, options, async (part, stop) =>
         {
+            // Repeat a whole failed range at its original file offset. The
+            // representation lock survives retries and is shared by all workers.
+            var count = await RetryAsync(() => FetchAsync(part, stop), retries, stop).ConfigureAwait(false);
+            lock (gate)
+            {
+                received += count;
+                progress.Report(new(received * 100d / length, received, length, null, null, "downloading")
+                    { Measurement = VodMeasurement.Measured, ObservedBytesDelta = count });
+            }
+        }).ConfigureAwait(false);
+        if (received != length || RandomAccess.GetLength(output) != length) throw Invalid("short-object");
+        return path;
+
+        async Task<long> FetchAsync(Slice part, CancellationToken stop)
+        {
             var end = part.Start + part.Length - 1;
             using var request = new HttpRequestMessage(HttpMethod.Get, plan.Resource);
             request.Headers.AcceptEncoding.ParseAdd("identity");
             request.Headers.Range = new RangeHeaderValue(part.Start, end);
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
+            using var response = await SendAsync(request, stop).ConfigureAwait(false);
+            if (retries > 0) CheckStatus(response);
             if (response.StatusCode != HttpStatusCode.PartialContent || !IdentityEncoding(response) ||
                 response.Content.Headers.ContentRange is not { Unit: "bytes", From: { } start, To: { } to, Length: { } total } ||
                 start != part.Start || to != end || total < last || response.Content.Headers.ContentLength != part.Length)
@@ -162,24 +182,26 @@ internal sealed partial class VerifiedHttpTransfer
                     read = await body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, part.Length - count)), stop)
                         .AsTask().WaitAsync(TimeSpan.FromSeconds(30), stop).ConfigureAwait(false);
                 }
-                catch (IOException) when (!stop.IsCancellationRequested)
+                catch (IOException error) when (!stop.IsCancellationRequested)
                 {
                     // A prematurely closed HTTP body is not a failure writing the destination.
+                    if (retries > 0) throw new HttpRequestException("Short HLS byte range.", error);
                     throw Invalid("short-range");
                 }
+                if (read == 0 && retries > 0) throw new HttpRequestException("Short HLS byte range.");
                 if (read == 0) throw Invalid("short-range");
                 await RandomAccess.WriteAsync(output, buffer.AsMemory(0, read), part.Start - first + count, stop).ConfigureAwait(false);
                 count += read;
             }
-            lock (gate)
-            {
-                received += count;
-                progress.Report(new(received * 100d / length, received, length, null, null, "downloading")
-                    { Measurement = VodMeasurement.Measured, ObservedBytesDelta = count });
-            }
-        }).ConfigureAwait(false);
-        if (received != length || RandomAccess.GetLength(output) != length) throw Invalid("short-object");
-        return path;
+            return count;
+        }
+
+        async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
+        {
+            try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (retries > 0 && !stop.IsCancellationRequested)
+            { throw new TimeoutException("HLS response headers exceeded their deadline."); }
+        }
 
         InvalidDataException Invalid(string reason)
         {

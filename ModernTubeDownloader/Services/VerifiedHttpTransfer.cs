@@ -34,18 +34,24 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
                 Transfer: { Continue: true } transfer, Network: { } network } ||
             transfer with { Continue = null, Part = null } != new YtDlpTransferIntent() || transfer.Part == false ||
             network != new YtDlpNetworkIntent(Proxy: YtDlpProxyMode.Direct, WithoutCredentials: true) ||
-            !Uri.TryCreate(source, UriKind.Absolute, out var address) || !AllowedAddress(address) ||
-            !extensions.Contains(Path.GetExtension(address.AbsolutePath)))
+            !Uri.TryCreate(source, UriKind.Absolute, out var address) || !IsFile(address))
             return null;
         return address;
     }
 
-    internal async Task<string> DownloadAsync(Uri source, string workspace, string destination, IProgress<DownloadProgress>? progress,
-        CancellationToken token)
+    internal Task<string> DownloadAsync(Uri source, string workspace, string destination, IProgress<DownloadProgress>? progress,
+        CancellationToken token, int retries = 0, long? chunk = null, Action<long, long>? checkSpace = null)
     {
-        OrganizerPathSafety.CheckAncestors(workspace, directoriesOnly: true);
-        Directory.CreateDirectory(workspace);
-        OrganizerPathSafety.CheckAncestors(destination, directoriesOnly: true);
+        if (chunk is < 65_536 or > 67_108_864) throw new ArgumentOutOfRangeException(nameof(chunk));
+        return RetryAsync(() => DownloadOnceAsync(source, workspace, destination, progress, token, chunk, checkSpace, retries > 0),
+            retries, token);
+    }
+
+    private async Task<string> DownloadOnceAsync(Uri source, string workspace, string destination,
+        IProgress<DownloadProgress>? progress, CancellationToken token, long? chunk, Action<long, long>? checkSpace, bool retry)
+    {
+        using var originFolder = OrganizerPathSafety.HoldDirectory(workspace, true, "Transfer.InvalidWorkspace");
+        using var targetFolder = OrganizerPathSafety.HoldDirectory(destination, false, "Transfer.InvalidWorkspace");
         var fingerprint = Digest(Encoding.UTF8.GetBytes(source.AbsoluteUri));
         var receiptPath = Path.Combine(workspace, "verified-http.json");
         var receipt = await ReadReceiptAsync(receiptPath, workspace, fingerprint, token).ConfigureAwait(false);
@@ -73,9 +79,22 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
                 else receipt = null;
             }
 
-            var (initial, unredirected) = await RequestAsync(source, receipt, token).ConfigureAwait(false);
+            var (initial, unredirected) = await RequestAsync(source, receipt?.Bytes ?? 0, receipt?.ETag, chunk, token).ConfigureAwait(false);
             response = initial;
-            var appending = receipt is not null && unredirected && MatchesRange(response, receipt);
+            if (retry && !(chunk is null && receipt is not null && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable))
+                CheckStatus(response);
+            var appending = receipt is not null && unredirected &&
+                MatchesRange(response, receipt.Bytes, receipt.Total, receipt.ETag, chunk);
+            if (chunk is not null)
+            {
+                // A server ignoring Range or switching representations cannot
+                // silently turn an explicitly bounded request into a full GET.
+                response.EnsureSuccessStatusCode();
+                if (!unredirected || !appending && (receipt is not null ||
+                    response.Content.Headers.ContentRange?.Length is not { } length ||
+                    StrongTag(response.Headers.ETag) is not { } tag || !MatchesRange(response, 0, length, tag, chunk)))
+                    throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
+            }
             if (!appending)
             {
                 if (stream is not null) await stream.DisposeAsync().ConfigureAwait(false);
@@ -84,24 +103,27 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
                 if (receipt is not null && response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable)
                 {
                     response.Dispose();
-                    (response, unredirected) = await RequestAsync(source, null, token).ConfigureAwait(false);
+                    (response, unredirected) = await RequestAsync(source, 0, null, null, token).ConfigureAwait(false);
+                    if (retry) CheckStatus(response);
                 }
             }
 
             response.EnsureSuccessStatusCode();
-            if (!appending && (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentRange is not null ||
+            if (chunk is null && !appending && (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentRange is not null ||
                     !LooksLikeMedia(response.Content.Headers.ContentType?.MediaType)) ||
                 !IdentityEncoding(response) ||
                 response.Content.Headers.ContentLength is not > 0)
                 throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
 
             var countWritten = appending ? receipt!.Bytes : 0L;
-            var total = appending ? receipt!.Total : response.Content.Headers.ContentLength!.Value;
+            var total = appending ? receipt!.Total :
+                (chunk is not null ? response.Content.Headers.ContentRange!.Length : response.Content.Headers.ContentLength)!.Value;
             var piece = appending ? receipt!.Piece : Guid.NewGuid();
             var file = Piece(workspace, piece);
             var etag = unredirected ? StrongTag(response.Headers.ETag) : null;
             var checkpoint = countWritten;
-            storage?.Preflight(workspace, total - countWritten);
+            if (checkSpace is null) storage?.Preflight(workspace, total - countWritten);
+            else checkSpace(total, total - countWritten);
             stream ??= Open(file, FileMode.CreateNew);
             var started = System.Diagnostics.Stopwatch.StartNew();
             var nextReport = TimeSpan.Zero;
@@ -112,15 +134,16 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
                     { Measurement = VodMeasurement.Measured, ObservedBytesDelta = unreportedBytes });
                 unreportedBytes = 0;
             }
-            try
+            async Task CopyRangeAsync(HttpResponseMessage part)
             {
-                await using var body = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-                while (countWritten < total)
+                await using var body = await part.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                var end = countWritten + part.Content.Headers.ContentLength!.Value;
+                while (countWritten < end)
                 {
                     int count;
                     try
                     {
-                        count = await body.ReadAsync(bytes.AsMemory(0, (int)Math.Min(bytes.Length, total - countWritten)), token)
+                        count = await body.ReadAsync(bytes.AsMemory(0, (int)Math.Min(bytes.Length, end - countWritten)), token)
                             .AsTask().WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
                     }
                     catch (IOException error) { throw new HttpRequestException("Direct media network error during response read.", error); }
@@ -143,6 +166,19 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
                     else if (checkpoint > 0 && countWritten > checkpoint)
                         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.HttpBeyondPrefix);
                 }
+            }
+            try
+            {
+                await CopyRangeAsync(response).ConfigureAwait(false);
+                while (countWritten < total)
+                {
+                    response.Dispose();
+                    (response, unredirected) = await RequestAsync(source, countWritten, etag, chunk, token).ConfigureAwait(false);
+                    CheckStatus(response);
+                    if (!unredirected || !MatchesRange(response, countWritten, total, etag!, chunk))
+                        throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
+                    await CopyRangeAsync(response).ConfigureAwait(false);
+                }
                 if (unreportedBytes > 0) ReportProgress();
                 stream.Flush(flushToDisk: true);
             }
@@ -164,6 +200,7 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
             stream = null;
             var final = Path.Combine(destination, "source" + Path.GetExtension(source.AbsolutePath).ToLowerInvariant());
             OrganizerPathSafety.CheckAncestors(final);
+            token.ThrowIfCancellationRequested();
             File.Move(file, final, overwrite: false);
             return final;
 
@@ -182,17 +219,19 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
         }
     }
 
-    private static async Task<(HttpResponseMessage Response, bool Unredirected)> RequestAsync(Uri original, Receipt? receipt, CancellationToken token)
+    private static async Task<(HttpResponseMessage Response, bool Unredirected)> RequestAsync(Uri original, long offset,
+        string? tag, long? chunk, CancellationToken token)
     {
         var uri = original;
         for (var hop = 0; hop <= 3; hop++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.AcceptEncoding.ParseAdd("identity");
-            if (hop == 0 && receipt is not null)
+            if (hop == 0 && (tag is not null || chunk is not null))
             {
-                request.Headers.Range = new RangeHeaderValue(receipt.Bytes, null);
-                request.Headers.IfRange = new RangeConditionHeaderValue(EntityTagHeaderValue.Parse(receipt.ETag));
+                request.Headers.Range = new RangeHeaderValue(offset, chunk is { } size
+                    ? offset + Math.Min(long.MaxValue - offset, size - 1) : null);
+                if (tag is not null) request.Headers.IfRange = new RangeConditionHeaderValue(EntityTagHeaderValue.Parse(tag));
             }
             HttpResponseMessage response;
             try { response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false); }
@@ -202,7 +241,7 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
                 HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)) return (response, hop == 0);
             var location = response.Headers.Location;
             response.Dispose();
-            if (location is null || !Uri.TryCreate(uri, location, out var next) || !AllowedAddress(next) ||
+            if (chunk is not null || location is null || !Uri.TryCreate(uri, location, out var next) || !AllowedAddress(next) ||
                 !string.Equals(next.GetLeftPart(UriPartial.Authority), original.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
                 break;
             uri = next;
@@ -210,13 +249,15 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
         throw new InvalidDataException("Transfer.UnverifiedHttpRedirect");
     }
 
-    private static bool MatchesRange(HttpResponseMessage response, Receipt receipt) =>
+    private static bool MatchesRange(HttpResponseMessage response, long offset, long expected, string tag, long? chunk) =>
         response.StatusCode == HttpStatusCode.PartialContent &&
         IdentityEncoding(response) &&
-        StrongTag(response.Headers.ETag) == receipt.ETag &&
+        StrongTag(response.Headers.ETag) == tag &&
+        (chunk is null || LooksLikeMedia(response.Content.Headers.ContentType?.MediaType)) &&
         response.Content.Headers.ContentRange is { Unit: "bytes", From: { } from, To: { } to, Length: { } total } &&
-        from == receipt.Bytes && to == receipt.Total - 1 && total == receipt.Total &&
-        response.Content.Headers.ContentLength == receipt.Total - receipt.Bytes;
+        from == offset && total == expected && total > from && to < total &&
+        to - from + 1 == Math.Min(total - from, chunk ?? long.MaxValue) &&
+        response.Content.Headers.ContentLength == to - from + 1;
 
     private static async Task<Receipt?> ReadReceiptAsync(string path, string workspace, string source, CancellationToken token)
     {
@@ -240,7 +281,21 @@ internal sealed partial class VerifiedHttpTransfer(QueueStorageSafety? storage)
     private static bool LooksLikeMedia(string? type) => type == "application/octet-stream" ||
         type?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true ||
         type?.StartsWith("video/", StringComparison.OrdinalIgnoreCase) == true;
-    private static FileStream Open(string path, FileMode mode) => new(path, mode, FileAccess.ReadWrite, FileShare.Read, 8192, true);
+    private static FileStream Open(string path, FileMode mode)
+    {
+        if (mode == FileMode.CreateNew) return new(path, mode, FileAccess.ReadWrite, FileShare.Read, 8192, true);
+        // A digest proves the saved bytes, not exclusive ownership. Inspect the
+        // opened object itself without following a replacement reparse point.
+        var handle = OrganizerPathSafety.CreateFile(path, 0xC0000000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        try
+        {
+            if (handle.IsInvalid || !ToolCleanupFile.HasSingleLink(handle) ||
+                (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new InvalidDataException("Transfer.InvalidWorkspace");
+            return new FileStream(handle, FileAccess.ReadWrite, 8192);
+        }
+        catch { handle.Dispose(); throw; }
+    }
     private static string Piece(string workspace, Guid id) => Path.Combine(workspace, $"{id:N}.part");
     private static string Digest(byte[] value) => DigestString(SHA256.HashData(value));
     private static string DigestString(byte[] value) => Convert.ToHexStringLower(value);

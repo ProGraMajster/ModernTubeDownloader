@@ -40,7 +40,28 @@ public static partial class YtDlpSelectionPolicy
         foreach (var date in dates.OfType<string>()) ReadDate(date, anchor);
         if (intent.DateAfter is { } after && intent.DateBefore is { } before && ReadDate(after, anchor) > ReadDate(before, anchor))
             throw new ArgumentException("Selection.Invalid");
-        return intent with { ReferenceDate = dates.Any(value => value?.StartsWith("today", StringComparison.Ordinal) == true) ? anchor : null };
+        return intent with { ReferenceDate = dates.OfType<string>().Any(value => RelativeDate().IsMatch(value)) ? anchor : null };
+    }
+
+    // Editor input is always serialized as an exact number of bytes, just like older presets.
+    public static long? ParseSize(string? text)
+    {
+        if (text is null) return null;
+        if (long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var exact) && exact > 0) return exact;
+        var match = Size().Match(text);
+        if (!match.Success || !decimal.TryParse(match.Groups[1].ValueSpan, NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var amount)) throw new ArgumentException("Selection.Invalid");
+        long unit = match.Groups[2].Value.ToUpperInvariant() switch
+        {
+            "K" or "KIB" => 1L << 10,
+            "M" or "MIB" => 1L << 20,
+            "G" or "GIB" => 1L << 30,
+            "T" or "TIB" => 1L << 40,
+            _ => 1
+        };
+        if (amount <= 0 || amount > (decimal)long.MaxValue / unit) throw new ArgumentException("Selection.Invalid");
+        var bytes = amount * unit;
+        return bytes == decimal.Truncate(bytes) ? (long)bytes : throw new ArgumentException("Selection.Invalid");
     }
 
     // Both the full evaluation and the interactive preview use the same order and entry rules.
@@ -100,7 +121,7 @@ public static partial class YtDlpSelectionPolicy
             stop is false ? SelectionDisposition.Break : SelectionDisposition.Unknown;
     }
 
-    private static SelectionDisposition EvaluateFacts(YtDlpSelectionIntent intent, Facts facts, string[][] filters)
+    private static SelectionDisposition EvaluateFacts(YtDlpSelectionIntent intent, Facts facts, Predicate[][] filters)
     {
         if (facts.Bytes is { } size && (size < intent.MinBytes || size > intent.MaxBytes) || facts.Age is { } age && age > intent.AgeLimit)
             return SelectionDisposition.Rejected;
@@ -146,7 +167,7 @@ public static partial class YtDlpSelectionPolicy
         if (expression.Length > 512 || tokens.Length > 32) throw new ArgumentException("Selection.Invalid");
         return tokens.Select(token =>
         {
-            var match = Item().Match(token);
+            var match = Item().Match(DashRange().Replace(token, "$1:$2"));
             if (!match.Success) throw new ArgumentException("Selection.Invalid");
             int? Read(int group)
             {
@@ -165,39 +186,92 @@ public static partial class YtDlpSelectionPolicy
         var relative = RelativeDate().Match(text);
         if (relative.Success && anchor is { } basis)
         {
-            var days = relative.Groups[1].Success ? int.Parse(relative.Groups[1].ValueSpan, CultureInfo.InvariantCulture) : 0;
-            try { return basis.AddDays(days); }
+            var amount = relative.Groups[2].Success ? int.Parse(relative.Groups[2].ValueSpan, CultureInfo.InvariantCulture) : 0;
+            try
+            {
+                if (relative.Groups[1].Value == "yesterday") basis = basis.AddDays(-1);
+                return relative.Groups[3].Value switch
+                {
+                    "year" => basis.AddYears(amount),
+                    "month" => basis.AddMonths(amount),
+                    "week" => basis.AddDays(7 * amount),
+                    _ => basis.AddDays(amount)
+                };
+            }
             catch (ArgumentOutOfRangeException) { }
         }
         throw new ArgumentException("Selection.Invalid");
     }
 
-    private static string[][] ParseFilters(string? expression)
+    private readonly record struct Predicate(string Field, string Operator, string Target, decimal? Number, bool Optional)
+    {
+        public bool? Test(Facts facts)
+        {
+            var value = facts.Get(Field);
+            if (Operator is "exists" or "missing")
+                return (Operator == "exists") == !string.IsNullOrWhiteSpace(value);
+            if (value is null) return Optional ? true : null;
+            if (Number is { } target)
+            {
+                if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+                    return Optional ? true : null;
+                return Operator switch
+                {
+                    "=" => number == target, "!=" => number != target,
+                    "<" => number < target, ">" => number > target,
+                    "<=" => number <= target, ">=" => number >= target, _ => false
+                };
+            }
+            const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+            return Operator switch
+            {
+                "=" => value.Equals(Target, comparison), "!=" => !value.Equals(Target, comparison),
+                "^=" => value.StartsWith(Target, comparison), "!^=" => !value.StartsWith(Target, comparison),
+                "$=" => value.EndsWith(Target, comparison), "!$=" => !value.EndsWith(Target, comparison),
+                "~" or "*=" => value.Contains(Target, comparison), "!*=" => !value.Contains(Target, comparison),
+                _ => false
+            };
+        }
+    }
+
+    private static Predicate[][] ParseFilters(string? expression)
     {
         if (expression is null or "off") return [];
+        if (expression.Length > 512) throw new ArgumentException("Selection.Invalid");
         var branches = expression.Split('|', StringSplitOptions.TrimEntries);
-        if (expression.Length > 512 || branches.Length > 8) throw new ArgumentException("Selection.Invalid");
+        if (branches.Length > 8) throw new ArgumentException("Selection.Invalid");
         return branches.Select(branch =>
         {
             var conditions = branch.Split('&', StringSplitOptions.TrimEntries);
             if (conditions.Length > 8) throw new ArgumentException("Selection.Invalid");
-            foreach (var condition in conditions)
-            {
-                var match = Filter().Match(condition);
-                if (!match.Success || !Fields.Contains(match.Groups[1].Value) || match.Groups[4].Value.Trim().Length == 0 ||
-                    match.Groups[4].Value.Any(char.IsControl)) throw new ArgumentException("Selection.Invalid");
-                var field = match.Groups[1].Value;
-                var op = match.Groups[3].Value;
-                if (field is "duration" or "filesize" or "age_limit" or "upload_date" &&
-                    (op == "~" || !decimal.TryParse(match.Groups[4].Value.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _)) ||
-                    field is not ("duration" or "filesize" or "age_limit" or "upload_date") && op is not ("=" or "!=" or "~"))
-                    throw new ArgumentException("Selection.Invalid");
-            }
-            return conditions;
+            return conditions.Select(ParseCondition).ToArray();
         }).ToArray();
+
+        static Predicate ParseCondition(string condition)
+        {
+            var missing = condition.StartsWith('!');
+            var name = missing ? condition[1..] : condition;
+            if (Fields.Contains(name)) return new(name, missing ? "missing" : "exists", "", null, false);
+            var match = Filter().Match(condition);
+            var field = match.Groups[1].Value;
+            var op = match.Groups[3].Value;
+            var target = match.Groups[4].Value.Trim();
+            if (!match.Success || !Fields.Contains(field) || target.Length == 0 || match.Groups[4].Value.Any(char.IsControl))
+                throw new ArgumentException("Selection.Invalid");
+            var optional = match.Groups[2].Success;
+            if (field is "duration" or "filesize" or "age_limit" or "upload_date")
+            {
+                if (op is not ("=" or "!=" or ">" or "<" or ">=" or "<=") ||
+                    !decimal.TryParse(target, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+                    throw new ArgumentException("Selection.Invalid");
+                return new(field, op, target, number, optional);
+            }
+            if (op is "<" or ">" or "<=" or ">=") throw new ArgumentException("Selection.Invalid");
+            return new(field, op, target, null, optional);
+        }
     }
 
-    private static bool? EvaluateFilters(string[][] filters, Facts facts)
+    private static bool? EvaluateFilters(Predicate[][] filters, Facts facts)
     {
         if (filters.Length == 0) return true;
         var unknown = false;
@@ -207,18 +281,9 @@ public static partial class YtDlpSelectionPolicy
             var accepted = true;
             foreach (var condition in branch)
             {
-                var match = Filter().Match(condition);
-                var field = match.Groups[1].Value;
-                var op = match.Groups[3].Value;
-                var target = match.Groups[4].Value.Trim();
-                var value = facts.Get(field);
-                if (value is null) { missing |= !match.Groups[2].Success; continue; }
-                var compare = field is "duration" or "filesize" or "age_limit" or "upload_date" &&
-                    decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
-                    ? number.CompareTo(decimal.Parse(target, CultureInfo.InvariantCulture)) : string.Compare(value, target, StringComparison.OrdinalIgnoreCase);
-                accepted = op switch { "=" => compare == 0, "!=" => compare != 0, "<" => compare < 0, "<=" => compare <= 0,
-                    ">" => compare > 0, ">=" => compare >= 0, _ => value.Contains(target, StringComparison.OrdinalIgnoreCase) };
-                if (!accepted) break;
+                var result = condition.Test(facts);
+                if (result == false) { accepted = false; break; }
+                missing |= result is null;
             }
             if (accepted && !missing) return true;
             unknown |= accepted && missing;
@@ -237,10 +302,14 @@ public static partial class YtDlpSelectionPolicy
         };
     }
 
-    [GeneratedRegex(@"\A(?:([-+]?\d{1,5})|([-+]?\d{1,5})?:([-+]?\d{1,5})?(?::([-+]?\d{1,5}))?)\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?:([-+]?[0-9]{1,5})|([-+]?[0-9]{1,5})?:([-+]?[0-9]{1,5})?(?::([-+]?[0-9]{1,5}))?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex Item();
-    [GeneratedRegex(@"\Atoday(?:([+-]\d{1,4})days?)?\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A([0-9]{1,5})-([0-9]{1,5})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DashRange();
+    [GeneratedRegex(@"\A([0-9]{1,19}(?:\.[0-9]{1,3})?)([KMGT](?:iB)?|B)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Size();
+    [GeneratedRegex(@"\A(today|yesterday|now)(?:([+-][0-9]{1,4})(day|week|month|year)s?)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex RelativeDate();
-    [GeneratedRegex(@"\A([a-z_]+)(\?)?\s*(<=|>=|!=|=|<|>|~)\s*(.+)\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A([a-z_]+)(\?)?\s*(<=|>=|!?[*^$]=|!=|=|<|>|~)\s*(.+)\z", RegexOptions.CultureInvariant)]
     private static partial Regex Filter();
 }

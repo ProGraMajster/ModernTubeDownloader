@@ -32,6 +32,7 @@ internal sealed class AppShellHost : Panel
     public event EventHandler<AppPageId>? Navigate;
     public event EventHandler? ThemeRequested;
     public event EventHandler? UpdateRequested;
+    public event EventHandler? SupportRequested;
     public event EventHandler? Fallback;
 
     public AppShellHost(Panel pages, LocalizationService text, IAppLogger logger,
@@ -39,7 +40,8 @@ internal sealed class AppShellHost : Panel
     {
         this.pages = pages; this.text = text; this.logger = logger;
         this.factory = factory ?? ((mode, navigate) => mode == AppInterfaceMode.ModernDashboard
-            ? new ModernDashboardAppShell(text, navigate, () => ThemeRequested?.Invoke(this, EventArgs.Empty), () => UpdateRequested?.Invoke(this, EventArgs.Empty))
+            ? new ModernDashboardAppShell(text, navigate, () => ThemeRequested?.Invoke(this, EventArgs.Empty),
+                () => UpdateRequested?.Invoke(this, EventArgs.Empty), () => SupportRequested?.Invoke(this, EventArgs.Empty))
             : new ClassicAppShell(text, navigate));
         Dock = DockStyle.Fill; AccessibleAutomationId = "AppShellHost";
         AppUi.BindBackground(this);
@@ -172,7 +174,10 @@ internal class ClassicAppShell : IAppShell
     protected void SetButton(AppPageId page, bool compact, int x, int y, int width, int height)
     {
         var label = Text[page == AppPageId.Batch ? "Dashboard.Batch" : "Nav." + page];
-        var button = Buttons[page]; var icon = Icons[page];
+        SetButton(Buttons[page], Icons[page], label, compact, x, y, width, height);
+    }
+    protected void SetButton(Button button, AppVectorIcon icon, string label, bool compact, int x, int y, int width, int height)
+    {
         button.SetBounds(x, y, Math.Max(40, width), height); button.Text = compact ? "" : label;
         button.AccessibleName = label; Tips.SetToolTip(button, label); Tips.SetToolTip(icon, label);
         button.Padding = new Padding(compact ? 0 : 46, 0, 8, 0);
@@ -189,6 +194,9 @@ internal class ClassicAppShell : IAppShell
 
 internal sealed class ModernDashboardAppShell : ClassicAppShell
 {
+    private readonly Button support = new() { AccessibleAutomationId = "NavSupport", TextAlign = ContentAlignment.MiddleLeft };
+    private readonly AppVectorIcon heart = new(AppIconKind.Heart, 24, AppThemeTokens.TextPrimary)
+        { AccessibilityView = ModernFormsNext.Accessibility.AccessibilityView.Hidden };
     private readonly Button theme = new() { AccessibleAutomationId = "DashboardTheme" };
     private readonly Button updates = new() { AccessibleAutomationId = "DashboardUpdates" };
     private readonly Label identity = AppUi.Muted();
@@ -196,8 +204,27 @@ internal sealed class ModernDashboardAppShell : ClassicAppShell
     private readonly Panel sectionRule = new(), activeMarker = new();
     private bool refreshing;
     public override AppInterfaceMode Mode => AppInterfaceMode.ModernDashboard;
-    public ModernDashboardAppShell(LocalizationService text, Action<AppPageId> navigate, Action toggleTheme, Action checkUpdates) : base(text, navigate, true)
+    public ModernDashboardAppShell(LocalizationService text, Action<AppPageId> navigate, Action toggleTheme, Action checkUpdates,
+        Action openSupport) : base(text, navigate, true)
     {
+        // This is a command, so it must never become the selected page.
+        support.Click += (_, _) => openSupport();
+        heart.Click += (_, _) => support.PerformClick();
+        support.Controls.Add(heart);
+        Sidebar.Controls.Add(support);
+        Sidebar.Controls.SetChildIndex(support, Sidebar.Controls.IndexOf(Buttons[AppPageId.Help]));
+        var index = 0;
+        foreach (var button in Sidebar.Controls.OfType<Button>())
+        {
+            button.TabIndex = index++;
+            // The vector's Line, Path and Circle controls otherwise receive Tab
+            // before the next button, even when hidden from the accessibility tree.
+            foreach (var icon in button.Controls.OfType<AppVectorIcon>())
+            {
+                icon.TabStop = false;
+                foreach (var shape in icon.Controls) shape.TabStop = false;
+            }
+        }
         statusDot.Style.Border.Radius = 4; statusDot.Style.Border.Width = 0; Footer.Controls.Add(statusDot);
         AppUi.BindBackground(sectionRule, AppThemeTokens.Border); DashboardVisual.Flat(sectionRule);
         AppUi.BindBackground(activeMarker, AppThemeTokens.Accent); DashboardVisual.Flat(activeMarker); activeMarker.Style.Border.Radius = 2;
@@ -226,13 +253,16 @@ internal sealed class ModernDashboardAppShell : ClassicAppShell
     public override void Select(AppPageId page)
     {
         base.Select(page);
-        foreach (var (id, button) in Buttons)
-        {
-            DashboardVisual.Flat(button); AppTypography.Bind(button, 10.5f);
-            if (id != page) button.Style.BackgroundColor = SkiaSharp.SKColors.Transparent;
-            button.StyleFocused.Border.Width = 1; button.StyleFocused.Border.Color = AppUi.GetColor(AppThemeTokens.Accent);
-        }
+        foreach (var (id, button) in Buttons) ApplyNavigationStyle(button, id == page);
+        AppUi.NavigationButton(support, false);
+        ApplyNavigationStyle(support, false);
         if (activeMarker is not null && Buttons.TryGetValue(page, out var selected)) activeMarker.SetBounds(0, selected.Top + 4, 4, selected.Height - 8);
+    }
+    private static void ApplyNavigationStyle(Button button, bool selected)
+    {
+        DashboardVisual.Flat(button); AppTypography.Bind(button, 10.5f);
+        if (!selected) button.Style.BackgroundColor = SkiaSharp.SKColors.Transparent;
+        button.StyleFocused.Border.Width = 1; button.StyleFocused.Border.Color = AppUi.GetColor(AppThemeTokens.Accent);
     }
     public override void SetStatus(string status, string token) { base.SetStatus(status, token); AppUi.BindBackground(statusDot, token); }
     public override void Refresh()
@@ -248,6 +278,7 @@ internal sealed class ModernDashboardAppShell : ClassicAppShell
             Select(Selected); // Bind the actual Modern font before measuring translated labels.
             var labelWidth = Buttons.Max(entry => DashboardVisual.TextWidth(entry.Value,
                 Text[entry.Key == AppPageId.Batch ? "Dashboard.Batch" : "Nav." + entry.Key]));
+            labelWidth = Math.Max(labelWidth, DashboardVisual.TextWidth(support, Text["Nav.Support"]));
             // Include icon/text padding, focus border, both gutters and the vertical rail.
             Sidebar.Width = compact ? 66 : Math.Max(Math.Max(212, AppTypography.TextHeight(170)), labelWidth + 96);
             Footer.Height = AppTypography.TextHeight(32); identity.Width = Math.Min(DashboardVisual.TextWidth(identity, identity.Text) + 30, Root.Width / 2);
@@ -282,9 +313,10 @@ internal sealed class ModernDashboardAppShell : ClassicAppShell
                     if (page == AppPageId.Settings) y += 22;
                     SetButton(page, compact, x, viewport.Y + y, width, row); y += row + 8;
                 }
-                var bottom = Math.Max(y + 20, viewport.Height - 2 * (row + 6) - 36);
-                SetButton(AppPageId.Help, compact, x, viewport.Y + bottom, width, row);
-                SetButton(AppPageId.About, compact, x, viewport.Y + bottom + row + 6, width, row);
+                var bottom = viewport.Y + Math.Max(y + 20, viewport.Height - 3 * (row + 6) - 36);
+                SetButton(support, heart, Text["Nav.Support"], compact, x, bottom, width, row);
+                SetButton(AppPageId.Help, compact, x, bottom + row + 6, width, row);
+                SetButton(AppPageId.About, compact, x, bottom + 2 * (row + 6), width, row);
                 sectionRule.SetBounds(x + 4, Buttons[AppPageId.Settings].Top - 16, width - 8, 1);
                 var selected = Buttons[Selected];
                 activeMarker.SetBounds(viewport.X, selected.Top + 4, 4, selected.Height - 8);

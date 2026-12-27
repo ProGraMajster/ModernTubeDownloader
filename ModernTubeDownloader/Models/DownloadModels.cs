@@ -88,6 +88,8 @@ public sealed class DownloadQueueItem
     public JsonElement? YtDlpOptionSnapshot { get; set; }
     internal YtDlpConfigurationLevel SubtitleProvenance { get; set; } = YtDlpConfigurationLevel.Job;
     internal YtDlpMediaIntent? MediaIntent { get; set; }
+    // Used only while admitting an explicit single-video desktop choice.
+    internal bool LocalVerifiedTransfer { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public System.Collections.Immutable.ImmutableArray<DownloadArtifact>? Artifacts { get; set; }
     internal YtDlpConfigurationLevel MediaProvenance { get; set; } = YtDlpConfigurationLevel.Job;

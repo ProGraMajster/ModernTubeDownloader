@@ -154,7 +154,14 @@ public sealed class DownloadJobExecutor(
                 Continue = false, HttpRetries = 0, FragmentRetries = 0, HttpChunkBytes = null
             } }
         };
-        var network = savedMedia?.Workflow?.Network;
+        var controlled = optionSnapshot?.MediaPolicyId == VerifiedHttpTransfer.OptionsPolicy;
+        var controlledHls = controlled && transfer!.FragmentRetries.HasValue;
+        if (controlledHls && (settings.Current is not { UseCookieFile: false, CookieSource: null or Authentication.AuthenticationSource.None,
+                FilenameTemplate: "%(title).160s [%(id)s].%(ext)s" } || string.IsNullOrEmpty(item.VideoId)))
+            throw new InvalidDataException("Transfer.ControlledScope");
+        // A queue reopened with different authentication settings must not
+        // acquire cookies, including during format discovery before the GETs.
+        var network = controlledHls ? new YtDlpNetworkIntent(WithoutCredentials: true) : savedMedia?.Workflow?.Network;
         var media = savedMedia is not null && transfer is null && network is null && savedMedia.Workflow?.Streams is null &&
             savedMedia.Workflow?.ScopedMedia is null &&
             savedMedia with { Workflow = null } == YtDlpMediaIntent.Default
@@ -210,6 +217,9 @@ public sealed class DownloadJobExecutor(
         if (selection is null)
         {
             var metadata = preflightMetadata ?? await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
+            if (controlledHls && (metadata.Id != item.VideoId || metadata.IsLive == true ||
+                metadata.MediaType is "playlist" or "multi_video"))
+                throw new InvalidDataException("Transfer.UnverifiedHttpResponse");
             preflightMetadata = metadata;
             rawMetadata = metadata.RawJson;
             if (requestedRange.Validate(metadata.DurationSeconds, metadata.IsLive == true ||
@@ -321,7 +331,8 @@ public sealed class DownloadJobExecutor(
             transferSpace!.Refresh(new StorageAllocation(attemptDirectory, inputWritten ? size : checked(size * 2)),
                 new StorageAllocation(outputDirectory, size));
         }
-        var verifiedSource = media is null || directOriginal ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, media, requestedRange,
+        var route = controlled ? VerifiedHttpTransfer.RoutingIntent(savedMedia!) : savedMedia;
+        var verifiedSource = route is null || directOriginal ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, route, requestedRange,
             subtitleOptions, sponsorBlock, legacy.Value);
         logger.Info($"VOD workspace QueueItemId={item.Id} JobSessionId={item.JobSessionId} " +
             $"VerifiedHttp={verifiedSource is not null} FormatKey={formatHash} Attempt={item.AttemptCount}");
@@ -342,7 +353,7 @@ public sealed class DownloadJobExecutor(
             storage?.ThrowIfBlocked();
             VerifiedHttpTransfer.SpanPlan? slices = null;
             if (Uri.TryCreate(item.SourceUrl, UriKind.Absolute, out var playlist) &&
-                VerifiedHttpTransfer.CanInspectPlaylist(playlist, selection, savedMedia) &&
+                VerifiedHttpTransfer.CanInspectPlaylist(playlist, selection, route) &&
                 requestedRange.Mode == MediaRangeMode.Full && !subtitleOptions.Enabled && sponsorBlock.Mode == SponsorBlockMode.Off &&
                 settings.Current is { UseCookieFile: false, CookieSource: null or Authentication.AuthenticationSource.None,
                     FilenameTemplate: "%(title).160s [%(id)s].%(ext)s" } && legacy.Value.Length == 0)
@@ -354,7 +365,8 @@ public sealed class DownloadJobExecutor(
                     var workspace = Directory.CreateDirectory(Path.Combine(attemptDirectory, "managed")).FullName;
                     var invocation = new YtDlpMediaInvocation(ForFreshTransfer(media),
                         optionSnapshot!.MediaProvenance!.Value, selection.VideoFormatId, workspace);
-                    preflightMetadata = await ytDlpRunner.ResolveHlsAsync(item.SourceUrl, invocation, cancellationToken).ConfigureAwait(false);
+                    preflightMetadata = await ytDlpRunner.ResolveHlsAsync(item.SourceUrl, invocation, cancellationToken,
+                        controlledHls ? network : null).ConfigureAwait(false);
                 }
                 else if (string.IsNullOrEmpty(preflightMetadata?.RawJson))
                     preflightMetadata = await metadataService.AnalyzeJobAsync(item.SourceUrl, legacy.Value, cancellationToken, network).ConfigureAwait(false);
@@ -363,6 +375,8 @@ public sealed class DownloadJobExecutor(
                 slices = await VerifiedHttpTransfer.InspectPlaylistAsync(playlist, preflightMetadata, selection.VideoFormatId!,
                     transfer?.ConcurrentFragments ?? 1, cancellationToken).ConfigureAwait(false);
             }
+            if (controlled && slices is null && verifiedSource is null)
+                throw new InvalidDataException("Transfer.ControlledScope");
             if (slices is not null)
             {
                 var title = preflightMetadata!.Title;
@@ -374,7 +388,7 @@ public sealed class DownloadJobExecutor(
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
                     reason => logger.Warning($"HLS range verification failed QueueItemId={item.Id} Reason={reason}"),
                     size => CheckTransferSpace(size, inputWritten: false),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, controlled ? transfer!.FragmentRetries ?? 0 : 0).ConfigureAwait(false);
                 CheckTransferSpace(new FileInfo(input).Length, inputWritten: true);
                 update(row => { row.Status = DownloadStatus.Merging; row.StatusMessageKey = "Queue.Detail.Merging"; }, true);
                 await ffmpeg.RemuxAsync(input, videoFile, item.DurationSeconds, CreateMergeProgress(update), cancellationToken,
@@ -427,7 +441,11 @@ public sealed class DownloadJobExecutor(
                 var retained = localSource is null ? null : await localSource.FindAsync(cancellationToken).ConfigureAwait(false);
                 var downloaded = retained is not null ? new YtDlpDownloadedMedia(retained) : verifiedSource is not null
                     ? new YtDlpDownloadedMedia(await new VerifiedHttpTransfer(storage).DownloadAsync(verifiedSource,
-                        Path.Combine(sessionRoot, $"origin-{formatHash}"), attemptDirectory, progress, cancellationToken).ConfigureAwait(false))
+                        Path.Combine(sessionRoot, $"origin-{formatHash}"), attemptDirectory, progress, cancellationToken,
+                        controlled ? transfer!.HttpRetries ?? 0 : 0, controlled ? transfer!.HttpChunkBytes : null,
+                        estimatedTransfer ? (total, remaining) => transferSpace!.Refresh(
+                            new StorageAllocation(attemptDirectory, checked(total + remaining)),
+                            new StorageAllocation(outputDirectory, total)) : null).ConfigureAwait(false))
                     : await downloader.DownloadMediaAsync(item.SourceUrl, request, workspace, progress,
                         cancellationToken, requestedRange, sponsorBlock, legacy.Value, directOriginal).ConfigureAwait(false);
                 videoFile = downloaded.Primary;

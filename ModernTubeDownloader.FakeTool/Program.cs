@@ -240,6 +240,23 @@ if (arguments.Contains("--dump-single-json"))
         });
         return 1;
     }
+    if (checkUrl.StartsWith("https://example.test/03/empty/", StringComparison.Ordinal))
+    {
+        var emptyVideo = new JsonObject
+        {
+            ["id"] = "empty03", ["title"] = "No formats", ["formats"] = new JsonArray()
+        };
+        switch (checkUrl.Split('/').Last())
+        {
+            case "direct": emptyVideo["url"] = "https://example.test/clip.mp4"; break;
+            case "live": emptyVideo["live_status"] = "is_live"; break;
+            case "upcoming": emptyVideo["live_status"] = "is_upcoming"; break;
+            case "private": emptyVideo["availability"] = "private"; break;
+            case "player": emptyVideo["_type"] = "url_transparent"; break;
+        }
+        Console.WriteLine(emptyVideo.ToJsonString());
+        return 0;
+    }
     if (checkUrl == "https://example.test/3g/no-formats")
     {
         if (arguments.LastOrDefault(value => value is "--ignore-no-formats-error" or "--no-ignore-no-formats-error")

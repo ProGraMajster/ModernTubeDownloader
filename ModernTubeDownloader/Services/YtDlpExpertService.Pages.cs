@@ -57,7 +57,7 @@ internal sealed partial class YtDlpExpertService
                 new(lease.ExecutablePath, ["--ffmpeg-location", directory, .. pageOptions, source])
                 {
                     WorkingDirectory = directory, CaptureCharactersPerStream = ExpertPageCapture.StreamLimit,
-                    StopOnCaptureLimit = true
+                    StopOnCaptureLimit = true, EnvironmentOverrides = new Dictionary<string, string> { ["PATH"] = "" }
                 }, limit.Token).ConfigureAwait(false);
             exit = result.ExitCode;
             limit.Token.ThrowIfCancellationRequested();
@@ -97,10 +97,7 @@ internal sealed partial class YtDlpExpertService
         if (selection.Count == 0) throw new InvalidOperationException("Expert.ExportFailed");
         var folder = ValidateExternalFolder(path);
         using var held = OrganizerPathSafety.HoldDirectory(folder, false, "Expert.ExportFailed");
-        // Compare identities as well as spelling to reject short-path aliases of the application profile.
-        var profile = FolderIdentity(paths.RootDirectory);
-        for (var current = new DirectoryInfo(folder); current.Parent is not null; current = current.Parent)
-            if (FolderIdentity(current.FullName) == profile) throw new InvalidOperationException("Expert.ManagedFolder");
+        VerifyExternalFolderIdentity(folder);
         return new(folder, FolderIdentity(folder), selection.Select(page => (page,
             OrganizerPathSafety.CheckAncestors(Path.Combine(folder, page.FileName)) is not null)).ToArray());
     }
@@ -122,7 +119,7 @@ internal sealed partial class YtDlpExpertService
                         using var held = OrganizerPathSafety.HoldDirectory(folder, false, "Expert.ExportFailed");
                         var target = Path.Combine(folder, page.FileName);
                         if (FolderIdentity(folder) == id && OrganizerPathSafety.CheckAncestors(target) is null)
-                            created = Publish(page, target, token);
+                            created = PublishPayload(folder, target, page.Bytes, token);
                     }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or OperationCanceledException)
@@ -132,32 +129,45 @@ internal sealed partial class YtDlpExpertService
             return outcomes;
         }
 
-        private bool Publish(ExpertPage page, string target, CancellationToken token)
+    }
+
+    private void VerifyExternalFolderIdentity(string folder)
+    {
+        // Compare identities as well as spelling to reject short-path aliases of the application profile.
+        if (OrganizerPathSafety.CheckAncestors(paths.RootDirectory, directoriesOnly: true) is null) return;
+        var profile = FolderIdentity(paths.RootDirectory);
+        for (var current = new DirectoryInfo(folder); current.Parent is not null; current = current.Parent)
+            if (FolderIdentity(current.FullName) == profile) throw new InvalidOperationException("Expert.ManagedFolder");
+    }
+
+    // The caller holds the approved directory through rename. No unverified data is visible at
+    // the chosen name, and a failure can only remove the file created through this handle.
+    private static bool PublishPayload(string folder, string target, ReadOnlySpan<byte> bytes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var stage = Path.Combine(folder, $".mtd-{Guid.NewGuid():N}.partial");
+        using var stream = ToolCleanupFile.CreateExclusive(stage);
+        var handle = stream.SafeFileHandle;
+        var identity = PublicationFileIdentity.Read(handle);
+        var published = false;
+        try
         {
-            var stage = Path.Combine(folder, $".mtd-{Guid.NewGuid():N}.partial");
-            using var stream = ToolCleanupFile.CreateExclusive(stage);
-            var handle = stream.SafeFileHandle;
-            var identity = PublicationFileIdentity.Read(handle);
-            var published = false;
-            try
-            {
-                if (identity is null || !ToolCleanupFile.HasSingleLink(handle)) return false;
-                stream.Write(page.Bytes);
-                stream.Flush(true);
-                stream.Position = 0;
-                var copy = new byte[page.Length];
-                stream.ReadExactly(copy);
-                if (stream.ReadByte() != -1 || !page.Bytes.SequenceEqual(copy) ||
-                    PublicationFileIdentity.Read(handle) != identity || !ToolCleanupFile.HasSingleLink(handle)) return false;
-                token.ThrowIfCancellationRequested();
-                published = PublicationFileIdentity.TryRename(handle, target);
-                return published;
-            }
-            finally
-            {
-                if (!published && identity is not null && PublicationFileIdentity.Read(handle) == identity &&
-                    ToolCleanupFile.HasSingleLink(handle)) ToolCleanupFile.MarkForDeletion(handle);
-            }
+            if (identity is null || !ToolCleanupFile.HasSingleLink(handle)) return false;
+            stream.Write(bytes);
+            stream.Flush(true);
+            stream.Position = 0;
+            var copy = new byte[bytes.Length];
+            stream.ReadExactly(copy);
+            if (stream.ReadByte() != -1 || !bytes.SequenceEqual(copy) ||
+                PublicationFileIdentity.Read(handle) != identity || !ToolCleanupFile.HasSingleLink(handle)) return false;
+            token.ThrowIfCancellationRequested();
+            published = PublicationFileIdentity.TryRename(handle, target);
+            return published;
+        }
+        finally
+        {
+            if (!published && PublicationFileIdentity.Read(handle) == identity &&
+                ToolCleanupFile.HasSingleLink(handle)) ToolCleanupFile.MarkForDeletion(handle);
         }
     }
 }

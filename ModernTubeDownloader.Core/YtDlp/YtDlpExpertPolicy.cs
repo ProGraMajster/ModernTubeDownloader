@@ -12,10 +12,12 @@ public sealed record YtDlpExpertPlan(IReadOnlyList<string> Arguments, IReadOnlyL
     public YtDlpClientProfile? Client { get; internal init; }
     public bool ListsClients => !HasSource && Arguments.Contains(YtDlpClientCatalog.Listing);
     public bool UsesPrivateCache(bool optedIn) => optedIn && HasSource && !CacheDisabledByCommand;
+    public bool DenoDisabledByCommand { get; internal init; }
+    public bool UsesDeno(bool optedIn) => optedIn && HasSource && !DenoDisabledByCommand;
 
     public void VerifyClientEnvironment(bool enableCache, bool enableDeno)
     {
-        if (Client is not null && (UsesPrivateCache(enableCache) || enableDeno))
+        if (Client is not null && (UsesPrivateCache(enableCache) || UsesDeno(enableDeno)))
             throw new ArgumentException("Expert.ClientEnvironment");
     }
 
@@ -70,7 +72,11 @@ public static class YtDlpExpertPolicy
     };
     private static readonly HashSet<string> presentation = new(StringComparer.Ordinal)
     {
-        "--quiet", "--no-quiet", "--no-warnings", "--verbose", "--no-progress", "--color", "--no-cache-dir", "--compat-options"
+        "--quiet", "--no-quiet", "--no-warnings", "--verbose", "--no-progress", "--color", "--compat-options"
+    };
+    private static readonly HashSet<string> disabledByDefault = new(StringComparer.Ordinal)
+    {
+        "--no-cache-dir", "--no-plugin-dirs", "--no-js-runtimes", "--no-remote-components"
     };
     private static readonly HashSet<string> printFields = new(StringComparer.Ordinal)
     {
@@ -85,7 +91,8 @@ public static class YtDlpExpertPolicy
     ];
 
     private static bool IsUtilityOption(YtDlpOptionDefinition option) =>
-        standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name);
+        standalone.Contains(option.Name) || sourceOptions.Contains(option.Name) || presentation.Contains(option.Name) ||
+        disabledByDefault.Contains(option.Name);
 
     public static bool IsRestriction(YtDlpOptionDefinition option) =>
         option.Arity == 0 && option.Name is "--no-mark-watched" or "--no-exec";
@@ -105,6 +112,7 @@ public static class YtDlpExpertPolicy
         var writesReport = false;
         var formatListing = false;
         var cacheDisabled = false;
+        var denoDisabled = false;
         var compatibility = false;
         var changes = new List<YtDlpPresetChange>();
         var restrictions = new List<YtDlpExpertRestriction>();
@@ -132,7 +140,9 @@ public static class YtDlpExpertPolicy
                 SetSource(token);
                 break;
             }
-            var parts = token.Split('=', 2);
+            // Only the five reviewed -tNAME forms expand. No general short option bundling.
+            var parts = token.StartsWith("-t", StringComparison.Ordinal) && YtDlpBuiltInPresets.Names.Contains(token[2..])
+                ? new[] { "-t", token[2..] } : token.Split('=', 2);
             if (YtDlpOptionCatalog.ReviewedLegacy.FindExact(parts[0]) is not { } option)
                 throw new ArgumentException("Expert.Blocked");
             if (option.Name == YtDlpClientCatalog.Option)
@@ -146,7 +156,8 @@ public static class YtDlpExpertPolicy
                 Add(option.Name, client.Value);
                 continue;
             }
-            if (!IsRestriction(option) && option.Name is not ("--simulate" or "--print" or "--list-formats" or "--no-cache-dir"))
+            if (!IsRestriction(option) && !disabledByDefault.Contains(option.Name) &&
+                option.Name is not ("--simulate" or "--print" or "--list-formats"))
                 clientCompatible = false;
             if (option.Name is "--preset-alias" or "--merge-output-format" or "--remux-video" or "--format-sort")
             {
@@ -184,9 +195,11 @@ public static class YtDlpExpertPolicy
             if (sourceOptions.Contains(option.Name)) sourceAction = true;
             if (option.Name == "--list-formats") formatListing = true;
             if (option.Arity == 0 && parts.Length == 2) throw new ArgumentException("Expert.Invalid");
-            if (option.Name == "--no-cache-dir")
+            if (disabledByDefault.Contains(option.Name))
             {
-                cacheDisabled = true;
+                if (token != option.Name) throw new ArgumentException("Expert.Invalid");
+                cacheDisabled |= option.Name == "--no-cache-dir";
+                denoDisabled |= option.Name == "--no-js-runtimes";
                 continue; // The local adapter owns the one effective switch.
             }
             if (option.Name == "--print-to-file")
@@ -245,7 +258,7 @@ public static class YtDlpExpertPolicy
         }
         return new(argv.AsReadOnly(), tokensForPreview.AsReadOnly(), writesReport, source is not null, cacheDisabled, presets)
         {
-            Restrictions = [.. restrictions], Client = client
+            Restrictions = [.. restrictions], Client = client, DenoDisabledByCommand = denoDisabled
         };
 
         void Add(string name, string value)

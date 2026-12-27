@@ -221,6 +221,16 @@ internal sealed partial class YtDlpExpertForm : Form
         var term = search.Text.Trim();
         catalog.Items.Clear();
         AddPresentationOptions(term);
+        if (term.Length > 0)
+        {
+            foreach (var flag in new[] { "--load-info-json", "--write-link", "--write-url-link",
+                "--write-webloc-link", "--write-desktop-link", "--cache-dir", "--rm-cache-dir" })
+            {
+                if (YtDlpOptionCatalog.ReviewedLegacy.FindExact(flag) is { } managed &&
+                    managed.Spellings.Any(name => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    catalog.Items.Add(new CatalogItem(managed, flag is "--cache-dir" or "--rm-cache-dir" ? cache.Text : videoMetadata.Text));
+            }
+        }
         foreach (var flag in new[] { "--dump-pages", "--write-pages" })
             if (term.Length > 0 && (flag.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 T("Pages.Title").Contains(term, StringComparison.CurrentCultureIgnoreCase)) &&
@@ -257,6 +267,12 @@ internal sealed partial class YtDlpExpertForm : Form
         var name = (catalog.SelectedItem as CatalogItem)?.Definition.Name;
         if (name == TitleFlag) { showActivity.Select(); return; }
         if (name == DirectionFlag) { direction.Select(); return; }
+        if (name is "--load-info-json" or "--write-link" or "--write-url-link" or "--write-webloc-link" or "--write-desktop-link")
+        {
+            videoMetadata.PerformClick();
+            return;
+        }
+        if (name is "--cache-dir" or "--rm-cache-dir") { cache.PerformClick(); return; }
         if (name is "--dump-pages" or "--write-pages")
         {
             if (pages is not null || SelectedVersion is not { } version)
@@ -313,6 +329,7 @@ internal sealed partial class YtDlpExpertForm : Form
 
     private void Review()
     {
+        var suppressDeno = false;
         reviewedListing = false;
         try
         {
@@ -329,7 +346,8 @@ internal sealed partial class YtDlpExpertForm : Form
                 argv.RemoveAt(index);
                 argv.InsertRange(index, ["--cache-dir", "<expert-session>"]);
             }
-            if (deno.Checked && plan.HasSource) argv.InsertRange(argv.Count - 2, ["--js-runtimes", "deno:<managed>"]);
+            suppressDeno = plan.DenoDisabledByCommand;
+            if (plan.UsesDeno(deno.Checked)) argv.InsertRange(argv.Count - 2, ["--js-runtimes", "deno:<managed>"]);
             var sources = config is null ? "" : "\n" + string.Join('\n', config.Files.Select(file => $"{file.Name} · SHA-256 {file.Sha256}"));
             var effects = plan.Presets is { } presets ? PresetPresentation.Describe(presets, services.Localization) +
                 "\n" + T("Expert.PresetSimulation") + (plan.HasSource ? "" : "\n" + T("Expert.Source")) + "\n" : "";
@@ -338,7 +356,7 @@ internal sealed partial class YtDlpExpertForm : Form
             var client = plan.Client is null ? "" :
                 $"--impersonate {plan.Client} · CLI · yt-dlp {plan.Client.Release.Version}\n{T("Expert.ClientEffect")}\n";
             preview.Text = ExpertConsoleBox.VisibleText(client + restrictions + effects + "--ffmpeg-location <session> " + string.Join(' ', argv) + sources);
-            workingDirectory.Text = plan.WritesReport || deno.Checked && plan.HasSource ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
+            workingDirectory.Text = plan.WritesReport || plan.UsesDeno(deno.Checked) ? T("Expert.PrivateFolder") : folder ?? T("Expert.PrivateFolder");
             run.Enabled = active is null && !reviewing && SelectedVersion is not null && (plan.Presets is null || plan.HasSource);
         }
         catch (ArgumentException error)
@@ -353,6 +371,10 @@ internal sealed partial class YtDlpExpertForm : Form
         mkv.Enabled = videoMetadata.Enabled = active is null && !reviewing;
         skipList.Enabled = cache.Enabled = active is null && !reviewing && runtime.SelectedIndex >= 0;
         foreach (var control in new Control[] { command, runtime, import, deno, add }) control.Enabled = active is null && !reviewing;
+        deno.Enabled &= !suppressDeno;
+        deno.AccessibleName = T(suppressDeno ? "Expert.DenoSuppressed" : "Expert.ManagedDeno");
+        deno.Text = suppressDeno ? "Deno · --no-js-runtimes" : deno.AccessibleName;
+        optionHelp.SetToolTip(deno, deno.AccessibleName);
         add.Enabled &= catalog.Items.Count > 0;
         recheck.Enabled = forget.Enabled = active is null && !reviewing && configPath is not null;
         var idle = active is null && !reviewing;
@@ -496,7 +518,7 @@ internal sealed partial class YtDlpExpertForm : Form
         var path = await (PickConsoleFile ?? PickConsoleFileAsync)(this);
         if (path is null || closed) return;
         try { await expert.ExportAsync(path, result, CancellationToken.None); }
-        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
         { if (!closed) facts.Text = T("Expert.ExportFailed"); }
     }
 

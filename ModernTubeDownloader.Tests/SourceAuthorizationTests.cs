@@ -44,6 +44,17 @@ public sealed partial class WorkflowIntegrationTests
     [InlineData("conflict")]
     [InlineData("cancel")]
     [InlineData("changed")]
+    [InlineData("public")]
+    [InlineData("public-netrc")]
+    [InlineData("rejected-basic")]
+    [InlineData("redirect-basic")]
+    [InlineData("redirect-video")]
+    [InlineData("changed-netrc")]
+    [InlineData("challenge-changed-netrc")]
+    [InlineData("cancel-challenge")]
+    [InlineData("revoke-challenge")]
+    [InlineData("separate-key")]
+    [InlineData("changed-key")]
     public async Task SingleSourceCheckUsesOnlyConfirmedIdentity(string mode)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
@@ -53,8 +64,12 @@ public sealed partial class WorkflowIntegrationTests
         await settings.LoadAsync(limit.Token);
         var owner = new YtDlpAuthenticationProvider(paths, settings);
         var marker = Convert.ToHexString(RandomNumberGenerator.GetBytes(18));
-        var target = mode == "video" ? VideoSource : SourceOrigin + "clip.mp4";
-        var mutual = mode == "certificate";
+        var video = mode is "video" or "redirect-video";
+        var target = video ? VideoSource : SourceOrigin + "clip.mp4";
+        var separate = mode is "separate-key" or "changed-key";
+        var mutual = mode == "certificate" || separate;
+        var netrc = mode.EndsWith("netrc", StringComparison.Ordinal);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
         using var key = RSA.Create(2048);
         using var serverKey = RSA.Create(2048);
         var now = DateTimeOffset.UtcNow;
@@ -71,14 +86,20 @@ public sealed partial class WorkflowIntegrationTests
         clientRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
         using var certificate = clientRequest.CreateSelfSigned(now.AddMinutes(-2), now.AddHours(1));
         var pem = Path.Combine(root, "identity.pem");
+        var privateKey = Path.Combine(root, "client.key");
         var machine = Path.Combine(root, "machine.txt");
-        if (mutual)
+        if (separate)
+        {
+            File.WriteAllText(pem, certificate.ExportCertificatePem());
+            File.WriteAllText(privateKey, key.ExportPkcs8PrivateKeyPem());
+        }
+        else if (mutual)
             File.WriteAllText(pem, certificate.ExportCertificatePem() + "\n" +
                 key.ExportEncryptedPkcs8PrivateKeyPem(marker, new(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 20000)));
-        if (mode == "netrc")
+        if (netrc)
             File.WriteAllText(machine, $"machine check.example.test login test password {marker}\n");
 
-        if (mutual)
+        if (mode == "certificate")
         {
             using var selected = ClientCertificateSelection.Select(pem, null, marker);
             string keyName;
@@ -111,18 +132,30 @@ public sealed partial class WorkflowIntegrationTests
             var request = context.Request;
             var headers = request.Headers;
             if (request.Host.Value != "check.example.test" || headers.ContainsKey("Cookie") ||
-                request.Path.Value != new Uri(target).AbsolutePath || request.Method != (mode == "video" ? "GET" : "HEAD"))
+                request.Path.Value != new Uri(target).AbsolutePath || request.Method != (video ? "GET" : "HEAD"))
                 calls.Enqueue("invalid");
             else if (mutual && context.Connection.ClientCertificate is not null && !headers.ContainsKey("Authorization"))
                 calls.Enqueue("certificate");
-            else if (mode == "video" && headers["X-PeerTube-Video-Password"] == marker && !headers.ContainsKey("Authorization"))
+            else if (video && headers["X-PeerTube-Video-Password"] == marker && !headers.ContainsKey("Authorization"))
+            {
                 calls.Enqueue("video");
-            else if (headers.Authorization == challenge) calls.Enqueue("credentials");
+                if (mode == "redirect-video") context.Response.Redirect("https://foreign.example.test/data");
+            }
+            else if (headers.Authorization == challenge && !headers.ContainsKey("X-PeerTube-Video-Password"))
+            {
+                calls.Enqueue("credentials");
+                if (mode == "redirect-basic") context.Response.Redirect("https://foreign.example.test/data");
+                if (mode == "rejected-basic") context.Response.StatusCode = 403;
+            }
             else if (headers.ContainsKey("Authorization") || headers.ContainsKey("X-PeerTube-Video-Password"))
                 calls.Enqueue("invalid");
             else
             {
                 calls.Enqueue("bare");
+                if (mode is "public" or "public-netrc") return Task.CompletedTask;
+                if (mode == "cancel-challenge") cancel.Cancel();
+                if (mode == "revoke-challenge") settings.Current.CookieSource = AuthenticationSource.ManualFile;
+                if (mode == "challenge-changed-netrc") File.AppendAllText(machine, "\n");
                 if (mode == "redirect")
                     context.Response.Redirect("https://foreign.example.test/data");
                 else
@@ -161,33 +194,42 @@ public sealed partial class WorkflowIntegrationTests
         using var identity = mode switch
         {
             "certificate" => SourceAuthorization.MutualTls(target, pem, null, marker),
-            "netrc" => SourceAuthorization.Machine(target, machine),
-            "video" => SourceAuthorization.VideoPassword(target, marker),
+            _ when separate => SourceAuthorization.MutualTls(target, pem, privateKey, ""),
+            _ when netrc => SourceAuthorization.Machine(target, machine),
+            _ when video => SourceAuthorization.VideoPassword(target, marker),
             _ => SourceAuthorization.Basic(target, "test", marker)
         };
         Assert.DoesNotContain(marker, identity.ToString());
+        Assert.Equal("{}", System.Text.Json.JsonSerializer.Serialize(identity));
+        if (mode == "changed-netrc") File.AppendAllText(machine, "\n");
+        if (mode == "changed-key") File.AppendAllText(privateKey, "\n");
         if (mode == "conflict") settings.Current.CookieSource = AuthenticationSource.ManualFile;
         if (mode == "cancel")
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => owner.CheckLocalSourceAsync(identity, target, new(true), Transport));
+        else if (mode == "cancel-challenge")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => owner.CheckLocalSourceAsync(identity, target, cancel.Token, Transport));
         else
         {
             var outcome = await owner.CheckLocalSourceAsync(identity, mode == "changed" ? target + "2" : target, limit.Token, Transport,
                 message => output.WriteLine(message));
             Assert.Equal(mode switch
             {
-                "changed" or "conflict" => SourceAccessResult.Blocked,
-                "redirect" => SourceAccessResult.Redirect,
-                "denied" => SourceAccessResult.Denied,
-                "untrusted" => SourceAccessResult.Failed,
-                _ => SourceAccessResult.Available
-            }, outcome);
+                "changed" or "conflict" or "revoke-challenge" => "Blocked",
+                "redirect" or "redirect-basic" or "redirect-video" => "Redirect",
+                "denied" or "rejected-basic" => "Denied",
+                "untrusted" or "changed-key" or "changed-netrc" or "challenge-changed-netrc" => "Failed",
+                "public" or "public-netrc" => "Public",
+                _ => "Available"
+            }, outcome.ToString());
         }
         Assert.Equal(SourceAccessResult.Blocked, await owner.CheckLocalSourceAsync(identity, target, limit.Token, Transport));
         string[] expected = mode switch
         {
-            "video" or "certificate" => [mode],
-            "basic" or "netrc" => ["bare", "credentials"],
-            "denied" or "redirect" => ["bare"],
+            "video" or "redirect-video" => ["video"],
+            "certificate" or "separate-key" => ["certificate"],
+            "basic" or "netrc" or "redirect-basic" or "rejected-basic" => ["bare", "credentials"],
+            "denied" or "redirect" or "public" or "public-netrc" or "cancel-challenge" or
+                "revoke-challenge" or "challenge-changed-netrc" => ["bare"],
             _ => []
         };
         Assert.Equal(expected, calls.ToArray());

@@ -41,8 +41,11 @@ internal sealed class ToolExtractorCatalogRuntime(ToolManager tools, AsyncProces
             return new($"{lease.ExecutablePath}|{lease.Version}|{lease.Managed}|{hash}", lease.Version ?? "—",
                 lease.Managed, async (option, cancellation) =>
                 {
+                    if (option is not ("--list-extractors" or "--extractor-descriptions"))
+                        throw new ArgumentException("Unsupported catalog operation.", nameof(option));
                     var result = await runner.RunAsync(new ProcessRunRequest(lease.ExecutablePath,
-                        ["--ignore-config", "--encoding", "utf-8", option]), cancellation).ConfigureAwait(false);
+                        ["--ignore-config", .. YtDlpRuntimeVerifier.RuntimeRestrictions, "--encoding", "utf-8", option])
+                    { EnvironmentOverrides = new Dictionary<string, string> { ["PATH"] = "" } }, cancellation).ConfigureAwait(false);
                     if (!result.IsSuccess) throw new ExternalProcessException("yt-dlp extractor catalog failed.", result);
                     return result.StandardOutput;
                 }, lease.DisposeAsync);

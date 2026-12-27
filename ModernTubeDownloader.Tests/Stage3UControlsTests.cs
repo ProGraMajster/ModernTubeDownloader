@@ -159,11 +159,12 @@ public sealed partial class ExperiencePresentationTests
             view.ShowAdvancedOptions = (dialog, _) =>
                 host.ShowDialog(dialog, shell, new TestViewport(690, 690)).DialogCompletion!;
             Assert.True(shell.Input.Focus(route));
-            shell.Input.PressKey(Keys.Enter);
+            // The async event handler must resume on the window dispatcher.
+            Ui(host, () => shell.Input.PressKey(Keys.Enter));
             Pump(host, () => host.Windows.Any(window => !window.IsClosed && window.FormRoot is AdvancedDownloadOptionsForm));
             var actual = host.Windows.Single(window => !window.IsClosed && window.FormRoot is AdvancedDownloadOptionsForm);
             Click(host, Root(Assert.IsType<AdvancedDownloadOptionsForm>(actual.FormRoot)), "AdvancedOptionsCancel");
-            Pump(host, () => actual.IsClosed);
+            Pump(host, () => actual.IsClosed && route.Enabled);
             var ordinary = Find<Button>(view, "OrdinaryNetwork");
             Assert.True(ordinary.Visible);
             Fits(ordinary, ordinary.Text, 8);

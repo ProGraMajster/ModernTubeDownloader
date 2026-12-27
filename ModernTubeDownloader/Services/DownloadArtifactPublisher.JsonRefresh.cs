@@ -106,7 +106,7 @@ internal sealed partial class DownloadArtifactPublisher
         {
             var legacy = settings.Current.LegacyArguments;
             if (legacy.IsActive || YtDlpJobOptions.Read(item, legacy)?.Media is not { Output.Metadata: true } media ||
-                media.Workflow?.Network?.Extractor == YtDlpExtractorProfile.Generic) throw Reject("Refresh.Scope");
+                !LocalVideoComments.SupportsRoute(media.Workflow?.Network)) throw Reject("Refresh.Scope");
             return new(LocalVideoComments.VerifiedUrl(item)!, item.VideoId, media.Output.CommentOptions,
                 media.Output.Comments == true, media.Workflow?.Network);
         }
@@ -214,9 +214,8 @@ internal sealed partial class DownloadArtifactPublisher
             var root = doc.RootElement;
             string? Text(string key) => PublicVideoMetadata.ReadString(root, key);
             if (Text("id") != request.VideoId || Text("extractor_key") != "Youtube" || Text("availability") != "public" ||
-                !LocalVodSearch.IsYoutubeUrl(Text("webpage_url"), request.VideoId) || Text("_type") is not (null or "video") ||
-                Text("live_status") is not (null or "not_live" or "was_live") ||
-                root.TryGetProperty("is_live", out var live) && live.ValueKind != JsonValueKind.False)
+                !LocalVodSearch.IsYoutubeUrl(Text("webpage_url"), request.VideoId) ||
+                !PublicVideoMetadata.IsVideoOrUnspecified(root))
                 throw Reject("Refresh.Identity");
             var result = PublicVideoMetadata.FromJson(root, request.Source);
             if (result.Title is null) throw Reject("Refresh.Incomplete");

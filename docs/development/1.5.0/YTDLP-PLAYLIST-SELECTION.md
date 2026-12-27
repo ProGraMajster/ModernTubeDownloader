@@ -1,5 +1,11 @@
 # Windows playlist admission and selection
 
+## Step 03
+
+The shared selection policy additionally accepts positive inclusive ranges such as `3-7`, byte sizes such as `1.5KiB` that resolve to an exact integer, and calendar offsets such as `yesterday` or `today-1month`. Relative dates use the stored UTC reference. The literal predicates also support prefix, suffix, containment, their negations and presence checks. Explicit `off` clears the corresponding filter independently of the stop condition. The accepted order survives reopening, even when removing duplicates leaves gaps. Limited review restricts subsequent format checks to the authorized indices. See [values and limitations](ytdlp-03/selection.json).
+
+## Selection workflow
+
 The existing playlist preview, named preset editor and desktop advanced form use the portable selection policy. The same predicate checks evaluated sources during Batch handoff and single-video preparation. The preview keeps the current page and shows the scoped accepted and excluded counts, unknown metadata, a reason by row, and existing queue or History membership. Filtering runs in a cancellable background operation. The approved order is frozen when the preview finishes and queue candidates contain the captured URL, media ID, playlist ID and position. A later playlist change cannot add new entries to those jobs.
 
 Enter one-based positions as `1,3:9:2,-1`. The supported forms are a single index, a colon-delimited inclusive range, an optional step, and an end-relative negative index. For reverse ranges supply a negative step. The completed order removes repeated indices, can be shuffled once per accepted preview, and is intersected with existing selections. The extractor reads a bounded flat list with up to 50,000 retained entries. An explicit limited scope uses the first 200 detected positions. This option bounds managed review. It does not activate yt-dlp's streaming lazy downloader. Negative positions require a complete ordered list and are rejected on incomplete input or when legacy arguments scope the preview.

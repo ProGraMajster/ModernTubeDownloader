@@ -120,9 +120,12 @@ internal sealed class YtDlpRuntimeVerifier(AsyncProcessRunner runner)
         return YtDlpReviewStatus.UnreviewedBuild;
     }
 
+    internal static System.Collections.Immutable.ImmutableArray<string> RuntimeRestrictions { get; } =
+        ["--no-plugin-dirs", "--no-remote-components", "--no-js-runtimes"];
+
     private Task<ProcessRunResult> ProbeAsync(ToolUsageLease tool, string option, CancellationToken token) =>
-        runner.RunAsync(new ProcessRunRequest(tool.ExecutablePath, ["--ignore-config", option])
-        { CaptureCharactersPerStream = 256 * 1024 }, token);
+        runner.RunAsync(new ProcessRunRequest(tool.ExecutablePath, ["--ignore-config", .. RuntimeRestrictions, option])
+        { CaptureCharactersPerStream = 256 * 1024, EnvironmentOverrides = new Dictionary<string, string> { ["PATH"] = "" } }, token);
 
     private async Task<IReadOnlySet<string>> InspectHelpAsync(ToolUsageLease tool, CancellationToken token)
     {

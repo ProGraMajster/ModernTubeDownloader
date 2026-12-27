@@ -30,6 +30,17 @@ internal sealed class NetrcSelection : IDisposable
         return new NetrcSelection(input);
     }
 
+    // Validate before the anonymous HEAD without materializing either secret.
+    // Open repeats this check after the server's challenge and consumes the selection.
+    internal void Verify(string asciiDnsHost)
+    {
+        lock (gate)
+        {
+            if (hash is null) throw Invalid();
+            using var input = new Input(path, asciiDnsHost, this);
+        }
+    }
+
     internal (string User, string Password) Open(string asciiDnsHost)
     {
         lock (gate)

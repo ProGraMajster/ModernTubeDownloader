@@ -268,6 +268,13 @@ internal sealed class ExpertPagesForm : Form
             if (!closed && revision == generation)
             {
                 if (attempt.IsCancellationRequested) Reset();
+                else if (results.Any(result => !result.Created))
+                {
+                    // A retry requires another folder review. Keep only the previously selected failures.
+                    var saved = results.Where(result => result.Created).Select(result => result.Name).ToHashSet();
+                    selected.RemoveWhere(number => capture.Pages.Any(page => page.Number == number && saved.Contains(page.FileName)));
+                    include.Checked = Current is { } page && selected.Contains(page.Number);
+                }
                 status.Text = string.Join("\n", results.Select(r => $"{r.Name}   ·   {T(r.Created ? "Pages.Saved" : "Expert.ExportFailed")}"));
             }
         }

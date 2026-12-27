@@ -47,7 +47,8 @@ public sealed class PlaylistSelection
     internal bool IsChecking => Volatile.Read(ref checking) != 0;
     internal int AvailableCount { get; }
     internal int AdmissibleCount { get { lock (gate) return admissibleCount; } }
-    internal bool HasNextChecks { get { lock (gate) return remainingChecks > 0; } }
+    internal bool HasNextChecks { get { lock (gate) return (scope?.PendingChecks ?? remainingChecks) > 0; } }
+    internal bool InCheckScope(int ordinal) { lock (gate) return scope?.Includes(ordinal) ?? true; }
     internal PlaylistFormatCheck CheckAt(int ordinal) => checks.GetValueOrDefault(ordinal) ?? Unchecked;
     private static readonly PlaylistFormatCheck Unchecked = new(PlaylistCheckState.Unchecked);
     internal IEnumerable<int> SelectedOrdinals => Enumerable.Range(0, selected.Length).Where(IsSelected);
@@ -73,14 +74,15 @@ public sealed class PlaylistSelection
 
     private static bool Pending(PlaylistCheckState state) => state is PlaylistCheckState.Unchecked or PlaylistCheckState.Cancelled;
     internal int[] NextCheckBatch() => Enumerable.Range(0, selected.Length)
-        .Where(index => Playlist.Entries[index].IsAvailable && Pending(CheckAt(index).State)).Take(CheckBatchSize).ToArray();
+        .Where(index => InCheckScope(index) && Playlist.Entries[index].IsAvailable && Pending(CheckAt(index).State)).Take(CheckBatchSize).ToArray();
 
     private void SetCheck(int ordinal, PlaylistFormatCheck next)
     {
         lock (gate)
         {
-            if (Pending(CheckAt(ordinal).State)) remainingChecks--;
-            if (Pending(next.State)) remainingChecks++;
+            var delta = (Pending(next.State) ? 1 : 0) - (Pending(CheckAt(ordinal).State) ? 1 : 0);
+            remainingChecks += delta;
+            if (scope is not null && scope.Includes(ordinal)) scope.PendingChecks += delta;
             checks[ordinal] = next;
             UpdateAdmission(ordinal);
         }
@@ -117,7 +119,7 @@ public sealed class PlaylistSelection
         try
         {
             var scope = ordinals.Distinct().Order().ToArray();
-            if (scope.Any(index => index < 0 || index >= selected.Length || !Playlist.Entries[index].IsAvailable))
+            if (scope.Any(index => index < 0 || index >= selected.Length || !InCheckScope(index) || !Playlist.Entries[index].IsAvailable))
                 throw new ArgumentException("Discovery.Identity");
             foreach (var batch in scope.Chunk(CheckBatchSize))
                 await Parallel.ForEachAsync(batch, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = token },
@@ -229,6 +231,7 @@ public sealed class PlaylistSelection
                 token.ThrowIfCancellationRequested();
                 // Include changes made while immutable filter facts were being computed.
                 index.Rebuild(admitted);
+                index.PendingChecks -= checks.Count(pair => index.Includes(pair.Key) && !Pending(pair.Value.State));
                 token.ThrowIfCancellationRequested();
                 scope = index;
                 preview = null;
@@ -255,6 +258,8 @@ public sealed class PlaylistSelection
         private int lastRank;
         private SelectionDisposition tail;
         public YtDlpSelectionIntent Policy { get; }
+        public int PendingChecks { get; set; }
+        public bool Includes(int index) => facts[index].Outcome is not (SelectionDisposition.OutsideScope or SelectionDisposition.Unavailable);
         public (int Accepted, int Unknown, bool Partial) Summary { get; private set; }
 
         public ScopeIndex(PlaylistMetadata playlist, YtDlpSelectionIntent policy, CancellationToken token)
@@ -269,6 +274,7 @@ public sealed class PlaylistSelection
                 if ((rank & 255) == 0) token.ThrowIfCancellationRequested();
                 var ordinal = order[rank];
                 var (outcome, stops) = plan.Inspect(playlist.Entries[ordinal]);
+                if (outcome != SelectionDisposition.Unavailable) PendingChecks++;
                 facts[ordinal] = (rank, outcome, new(outcome == SelectionDisposition.Accepted ? 1 : 0,
                     outcome == SelectionDisposition.Unknown ? 1 : 0, stops ? rank : null));
             }

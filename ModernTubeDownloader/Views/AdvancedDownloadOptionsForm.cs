@@ -64,7 +64,7 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         PreferredVideoContainer selectedContainer, YtDlpMediaIntent? initialMedia = null, DownloadArchiveService? archiveService = null,
         bool allowWorkingAudio = false, ToolManager? presetTools = null,
         SponsorServers? sponsorServers = null, SponsorSelection? initialServer = null, bool localRoute = false,
-        bool analysisOnly = false, bool ordinaryAttempt = false, bool reviewedDiscovery = false)
+        bool analysisOnly = false, bool ordinaryAttempt = false, bool reviewedDiscovery = false, bool editTransfer = false)
     {
         this.text = text;
         this.analysisOnly = analysisOnly;
@@ -276,7 +276,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         foreach (var field in new[] { postSelection, postRemove, postTags, postMappings, postReplacements, postSponsorTitle })
             field.TextChanged += (_, _) => RefreshMediaPreview();
         postDisableSponsor.CheckedChanged += (_, _) => { UpdateSponsorWarning(); RefreshMediaPreview(); };
-        InitializeWorkflowControls(defaults.Workflow, analysisOnly || localRoute && metadata is { MetadataOnly: false, IsLive: not true });
+        var vod = metadata is { MetadataOnly: false, IsLive: not true };
+        InitializeWorkflowControls(defaults.Workflow, analysisOnly || localRoute && vod,
+            editTransfer && vod && metadata!.MediaType is not ("playlist" or "multi_video"));
         var commentsTop = WorkflowControlsBottom + 8;
         workflowCategories.Add((commentsTop, "Comments.Title", false));
         outputComments = MediaPicker<bool>("Comments.Write", commentsTop, output.Comments, [true, false], OptionLabel);
@@ -467,6 +469,12 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
         };
 
         sponsorBlock = YtDlpPostprocessPolicy.ResolveSponsorBlock(media, sponsorBlock) ?? new();
+        if (VerifiedHttpTransfer.HasOptions(media) &&
+            (!VerifiedHttpTransfer.AcceptsOptions(media!, outputMetadataPreview?.WebpageUrl, subtitles, sponsorBlock, settings.LegacyArguments.Value) ||
+             media!.Workflow!.Transfer!.FragmentRetries is not null && settings is not
+                 { UseCookieFile: false, CookieSource: null or Authentication.AuthenticationSource.None,
+                   FilenameTemplate: "%(title).160s [%(id)s].%(ext)s" }))
+            throw new ArgumentException("Transfer.ControlledScope");
         if (media?.WorkingAudio is not null &&
             (subtitles.Enabled || sponsorBlock.Mode != SponsorBlockMode.Off || settings.LegacyArguments.IsActive))
             throw new ArgumentException("MediaOptions.WorkingAudioScope");
@@ -528,8 +536,8 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 return;
             }
             var media = ReadMedia();
-            if (media?.Output?.CommentOptions is not null && outputMetadataPreview is { } video &&
-                !LocalVideoComments.IsPublicVideo(video, video.Id))
+            if (media?.Output?.CommentOptions is not null && (!LocalVideoComments.SupportsRoute(media.Workflow?.Network) ||
+                outputMetadataPreview is { } video && !LocalVideoComments.IsPublicVideo(video, video.Id)))
                 throw new ArgumentException("CommentOptions.Scope");
             var (subtitles, sponsorBlock) = ValidateOptions(media);
             if (media?.Workflow?.Network?.RequiresRouteReview == true)
@@ -687,8 +695,9 @@ internal sealed partial class AdvancedDownloadOptionsForm : Form
                 if (intent.Audio == YtDlpAudioFormat.Aac)
                     outputPreview.Text += " / " + YtDlpOutputPolicy.Render(output, DownloadOutputArtifacts.Fields(outputMetadataPreview), "aac");
                 if (output.Comments == true)
-                    commentsPreview.Text = CommentPreview(text, output, outputMetadataPreview) +
-                        Environment.NewLine + text["Comments.Scope"];
+                    commentsPreview.Text = LocalVideoComments.SupportsRoute(intent.Workflow?.Network)
+                        ? CommentPreview(text, output, outputMetadataPreview) + Environment.NewLine + text["Comments.Scope"]
+                        : text["CommentOptions.Scope"];
             }
             var runtime = new YtDlpRuntimeIdentity(YtDlpSubtitlePolicy.Version, "windows-x64-official", YtDlpSubtitlePolicy.WindowsX64Sha256);
             var result = YtDlpMediaPolicy.Resolve(intent, YtDlpConfigurationLevel.Job, runtime,

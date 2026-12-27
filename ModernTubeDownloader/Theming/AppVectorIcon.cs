@@ -12,7 +12,7 @@ internal enum AppIconKind
     Queue,
     Live,
     History,
-    Settings, Help, Info, Link, Search, Play, Close, More, Retry, Folder, Plus, Pause, Trash, ChevronDown, Check, Sun, Media, Audio, Resolution, Storage, Stop, ChevronRight
+    Settings, Help, Info, Link, Search, Play, Close, More, Retry, Folder, Plus, Pause, Trash, ChevronDown, Check, Sun, Media, Audio, Resolution, Storage, Stop, ChevronRight, Heart
 }
 
 internal sealed class AppVectorIcon : UserControl
@@ -142,6 +142,11 @@ internal sealed class AppVectorIcon : UserControl
                 AddCircle(2 * scale, 2 * scale, 20 * scale, scale);
                 AddLine(12 * scale, 12 * scale, 12 * scale, 7 * scale, scale);
                 AddLine(12 * scale, 12 * scale, 16 * scale, 14 * scale, scale);
+                break;
+            case AppIconKind.Heart:
+                AddPath(scale, [ClosedFigure((12, 21), (4, 13), (2.6f, 11), (2, 9), (2.4f, 7), (3.5f, 5.3f),
+                    (5.2f, 4.2f), (7.2f, 4), (9, 4.4f), (10.6f, 5.5f), (12, 7), (13.4f, 5.5f), (15, 4.4f),
+                    (16.8f, 4), (18.8f, 4.2f), (20.5f, 5.3f), (21.6f, 7), (22, 9), (21.4f, 11), (20, 13))]);
                 break;
             case AppIconKind.Help:
             case AppIconKind.Info:

@@ -1,6 +1,7 @@
 using System.Globalization;
 using ModernFormsNext;
 using ModernTubeDownloader.Core.YtDlp;
+using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Views;
@@ -32,7 +33,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
     private DateOnly? selectionReference;
     private int WorkflowControlsBottom { get; set; }
 
-    private void InitializeWorkflowControls(YtDlpWorkflowIntent? workflow, bool localRoute)
+    private void InitializeWorkflowControls(YtDlpWorkflowIntent? workflow, bool localRoute, bool editTransfer)
     {
         var defaults = workflow?.Selection ?? new();
         selectionReference = defaults.ReferenceDate;
@@ -60,6 +61,7 @@ internal sealed partial class AdvancedDownloadOptionsForm
         top += 62;
         selectionRandom = Check(text["Selection.Random"], top, "SelectionRandom");
         selectionRandom.Checked = defaults.Randomize;
+        catalogFields.Add(selectionRandom, ("Selection.Random", selectionRandom));
         content.Controls.Add(selectionRandom);
         top += 42;
         workflowCategories.Add((top, "Archive.Title", false));
@@ -73,7 +75,16 @@ internal sealed partial class AdvancedDownloadOptionsForm
         top += 62;
         archiveBreak = Check(text["Archive.Stop"], top, "ArchiveStop");
         archiveBreak.Checked = workflow?.Archive?.StopOnExisting == true;
+        catalogFields.Add(archiveBreak, ("Archive.Stop", archiveBreak));
         content.Controls.Add(archiveBreak);
+        archiveMode.SelectedIndexChanged += (_, _) => UpdateArchiveStop();
+        UpdateArchiveStop();
+
+        void UpdateArchiveStop()
+        {
+            archiveBreak.Enabled = MediaValue<DownloadArchiveMode>(archiveMode) == DownloadArchiveMode.SkipExisting;
+            if (!archiveBreak.Enabled) archiveBreak.Checked = false;
+        }
         top += 36;
         if (archiveService is not null)
         {
@@ -99,11 +110,17 @@ internal sealed partial class AdvancedDownloadOptionsForm
         chunk = Field("Transfer.Chunk", Number(transfer.HttpChunkBytes));
         hlsMpegTs = Choice("Transfer.HlsMpegTs", transfer.HlsMpegTs);
         Heading("Transfer.RetryResume");
-        var recoveryNotice = AppUi.Muted(text["Transfer.UnverifiedResume"]);
+        var source = (localRoute || editTransfer) && !analysisOnly && !reviewedDiscovery &&
+            Uri.TryCreate(outputMetadataPreview?.WebpageUrl, UriKind.Absolute, out var address) ? address : null;
+        var file = source is not null && VerifiedHttpTransfer.IsFile(source);
+        var playlist = source is not null && VerifiedHttpTransfer.IsPlaylist(source);
+        var recoveryNotice = AppUi.Muted(text[file ? "Transfer.ControlledFile" :
+            playlist ? "Transfer.ControlledHls" : "Transfer.UnverifiedResume"]);
         recoveryNotice.Multiline = true;
-        recoveryNotice.SetBounds(20, top, 590, 40);
+        var noticeHeight = file || playlist ? 86 : 40;
+        recoveryNotice.SetBounds(20, top, 590, noticeHeight);
         content.Controls.Add(recoveryNotice);
-        top += 46;
+        top += noticeHeight + 6;
         httpRetries = Field("Transfer.HttpRetries", Number(transfer.HttpRetries));
         fileRetries = Field("Transfer.FileRetries", Number(transfer.FileRetries));
         fragmentRetries = Field("Transfer.FragmentRetries", Number(transfer.FragmentRetries));
@@ -112,7 +129,18 @@ internal sealed partial class AdvancedDownloadOptionsForm
         keepFragments = Choice("Transfer.KeepFragments", transfer.KeepFragments);
         continueDownload = Choice("Transfer.Continue", transfer.Continue);
         part = Choice("Transfer.Part", transfer.Part);
-        httpRetries.Enabled = fragmentRetries.Enabled = chunk.Enabled = false;
+        void RefreshTransferOptions()
+        {
+            var resume = MediaValue<bool>(continueDownload);
+            // Existing input must remain editable so a conflicting value can be removed.
+            httpRetries.Enabled = file && resume == true || httpRetries.Text.Length > 0;
+            chunk.Enabled = file && resume == true || chunk.Text.Length > 0;
+            fragmentRetries.Enabled = playlist && resume.HasValue || fragmentRetries.Text.Length > 0;
+        }
+        continueDownload.SelectedIndexChanged += (_, _) => RefreshTransferOptions();
+        foreach (var field in new[] { httpRetries, fragmentRetries, chunk })
+            field.TextChanged += (_, _) => RefreshTransferOptions();
+        RefreshTransferOptions();
         var network = workflow?.Network ?? (analysisOnly ? new(YtDlpProxyMode.Explicit, WithoutCredentials: true) : new YtDlpNetworkIntent());
         Heading("Network.Title");
         proxyMode = Picker("Network.Proxy", network.Proxy);
@@ -237,7 +265,8 @@ internal sealed partial class AdvancedDownloadOptionsForm
 
     private YtDlpWorkflowIntent? ReadWorkflow()
     {
-        var scope = new YtDlpSelectionIntent(Optional(selectionItems), Long(minimumBytes), Long(maximumBytes),
+        var scope = new YtDlpSelectionIntent(Optional(selectionItems), YtDlpSelectionPolicy.ParseSize(Optional(minimumBytes)),
+            YtDlpSelectionPolicy.ParseSize(Optional(maximumBytes)),
             Optional(selectionDate), Optional(selectionAfter), Optional(selectionBefore), Optional(selectionMatch), Optional(selectionBreak),
             Int(selectionAge), Int(selectionLimit), Int(selectionErrors), selectionRandom.Checked, MediaValue<bool>(selectionLazy),
             MediaValue<bool>(selectionFailFast), selectionReference, MediaValue<bool>(selectionBreakPerInput));

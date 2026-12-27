@@ -8,78 +8,148 @@
   ],
   "implementation": [
     {
-      "groups": "--username --password",
+      "groups": "--username",
       "status": "managed-partial",
       "stage": "3X",
-      "values": "One printable ASCII username without a colon and one nonempty password. Send only after a Basic challenge for the approved resource.",
-      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "values": "-u i --username odpowiadają nazwie 1–1024 drukowalnych znaków ASCII bez dwukropka, zawsze z hasłem.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → HTTP Basic",
       "platform": "Windows",
       "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
       "evidence": [
-        "STAGE-3X-AUTH-CHANNELS.md"
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "HTTPS HEAD. No general extractor account, password prompts, account assertion or automatic retry."
+      "limits": "Sam login, netrc w tej samej próbie, cookies, CLI i stdin. Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote."
     },
     {
-      "groups": "--netrc --netrc-location",
+      "groups": "--password",
       "status": "managed-partial",
       "stage": "3X",
-      "values": "Select one bounded file with a single matching machine, login and password. Revalidate file identity and contents before use.",
-      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "values": "-p i --password odpowiadają hasłu 1–1024 drukowalnych znaków ASCII z nazwą użytkownika.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → HTTP Basic",
       "platform": "Windows",
       "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
       "evidence": [
-        "STAGE-3X-AUTH-CHANNELS.md"
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "Same challenge as the manual pair. No default discovery, macros, shell or cross-host selection."
+      "limits": "Samodzielne hasło, użycie po anulowaniu lub przekierowaniu, CLI i stdin. Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote. Brak gwarancji wyzerowania napisu zarządzanego."
+    },
+    {
+      "groups": "--netrc",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "-n i --netrc odpowiadają ręcznemu wyborowi pliku. Jeden rekord machine HOST login USER password SECRET w ASCII do 8192 B, login do 256 znaków i hasło do 1024.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → HTTP Basic netrc",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak automatycznego pliku domowego, makr, default, łączenia z ręcznym loginem i poleceń. Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote."
+    },
+    {
+      "groups": "--netrc-location",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "--netrc-location odpowiada bezwzględnej ścieżce do lokalnego pliku z jednym rekordem pasującym do DNS celu.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → otwarcie pliku netrc",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Katalogi, linki, ścieżki względne i zdalne, inna maszyna, samo wskazanie ścieżki jako opcja CLI. Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote."
     },
     {
       "groups": "--video-password",
       "status": "managed-partial",
       "stage": "3X",
-      "values": "One printable ASCII password sent in the PeerTube video-password header to an approved video UUID endpoint.",
-      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "values": "--video-password odpowiada nagłówkowi X-PeerTube-Video-Password. Hasło ASCII 1–1024 bez skrajnych spacji i dokładna ścieżka /api/v1/videos/<niezerowy UUID w formacie D>.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → PeerTube",
       "platform": "Windows",
       "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
       "evidence": [
-        "STAGE-3X-AUTH-CHANNELS.md"
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "One HTTPS GET through response headers. No returned link, playlist or media requests. No real instance qualified."
+      "limits": "Ogólne URL, dodatkowe żądania, cookies, CLI, pobranie treści. Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote."
     },
     {
-      "groups": "--client-certificate --client-certificate-key --client-certificate-password",
+      "groups": "--client-certificate",
       "status": "managed-partial",
       "stage": "3X",
-      "values": "PEM client certificate with matching embedded or separate key. Encrypted PKCS#8 keys require the matching password.",
-      "context": "Local Windows access check via command palette in Classic and Modern. Single explicit consent, one canonical HTTPS resource, no cookie profile, proxy, redirects or download.",
+      "values": "--client-certificate odpowiada jednemu ważnemu certyfikatowi klienta PEM z pasującym kluczem i EKU klienta.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → mTLS PEM",
       "platform": "Windows",
       "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
       "evidence": [
-        "STAGE-3X-AUTH-CHANNELS.md"
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "HTTPS HEAD. Temporary Windows user key may use disk. No persistent client enrollment, queue delegation or claim about crash cleanup."
+      "limits": "Magazyny zaufania, automatyczny dobór konta, certyfikat CA, profile serwera, CLI. Wynik HEAD. Schannel może tymczasowo zapisać klucz. Brak kwalifikacji twardej awarii procesu."
+    },
+    {
+      "groups": "--client-certificate-key",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "--client-certificate-key odpowiada pojedynczemu pasującemu kluczowi PEM, wspólnemu lub oddzielnemu.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → mTLS KEY",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Niezgodność z certyfikatem, zmiana tożsamości lub zawartości pliku, CLI. Wynik HEAD. Schannel może tymczasowo zapisać klucz. Brak kwalifikacji twardej awarii procesu."
+    },
+    {
+      "groups": "--client-certificate-password",
+      "status": "managed-partial",
+      "stage": "3X",
+      "values": "--client-certificate-password odpowiada hasłu do 1024 znaków bez NUL do zaszyfrowanego PKCS#8 z ograniczonym kosztem wyprowadzenia klucza.",
+      "context": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → mTLS hasło",
+      "platform": "Windows",
+      "runtime": "Managed .NET 11 HTTPS, synthetic loopback. Windows x64 2026.12.06 and 2026.12.12 tested for parser and diagnostic exposure only.",
+      "evidence": [
+        "STAGE-3X-AUTH-CHANNELS.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Błędne lub brakujące hasło, niezaszyfrowany klucz z hasłem, natywny verbose, CLI i kopia trwała. Wynik HEAD. Schannel może tymczasowo zapisać klucz. Brak kwalifikacji twardej awarii procesu."
     },
     {
       "groups": "--console-title",
       "status": "managed-partial",
       "stage": "3W",
-      "values": "Per-window, initially off. Show localized activity in the Expert title for the current utility attempt. Clear on termination or cancellation.",
-      "context": "Local Windows Expert in Classic and Modern Dashboard. Search by option or label. No process argument.",
+      "values": "Włącz lub wyłącz status działania. Sama stała nazwa okna w spoczynku.",
+      "context": "Expert → --console-title kieruje do ustawienia prezentacji.",
       "platform": "Windows",
       "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Native progress changed a private console title, redirected simulations did not.",
-      "evidence": ["STAGE-3W-REPORT.md", "STAGE-3W-QUALIFICATION.md", "EXPERT-CLI-SECURITY.md"],
-      "limits": "Activity only, no fabricated progress, user content, external console ownership or queue effect."
+      "evidence": [
+        "STAGE-3W-REPORT.md",
+        "STAGE-3W-QUALIFICATION.md",
+        "EXPERT-CLI-SECURITY.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Tytuł konsoli systemowej, argumenty, URL, tytuł filmu i zmiana okna nadrzędnego. Zastępcza prezentacja w oknie aplikacji. Brak równoważności z określaniem tytułu terminala."
     },
     {
       "groups": "--bidi-workaround",
       "status": "managed-partial",
       "stage": "3W",
-      "values": "Auto, LTR or RTL paragraph direction for both Expert streams, using RichTextKit shaping and local correction of nested runs.",
-      "context": "Local Windows Expert in Classic and Modern Dashboard. Presentation only. Preserve logical results and explicit export.",
+      "values": "Auto, LTR, RTL. Dwa strumienie i raport. Interfejs pokazuje znaki sterujące w postaci jawnej.",
+      "context": "Expert → kierunek tekstu i eksport konsoli.",
       "platform": "Windows",
       "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Native pty setup fails before HTTP on Windows. The managed view needs no native switch.",
-      "evidence": ["STAGE-3W-REPORT.md", "STAGE-3W-QUALIFICATION.md", "EXPERT-CLI-SECURITY.md"],
-      "limits": "No bidiv or fribidi process. Escape terminal and direction controls in the view. System ICU needed for nested placement correction. MFN issue 864."
+      "evidence": [
+        "STAGE-3W-REPORT.md",
+        "STAGE-3W-QUALIFICATION.md",
+        "EXPERT-CLI-SECURITY.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Proces POSIX, wymuszanie kolejności w źródle i natywna flaga Expert. Renderowanie w hoście testowym ModernFormsNext nie zastępuje niezależnej próby natywnej."
     },
     {
       "groups": "--dump-pages",
@@ -96,12 +166,17 @@
       "groups": "--write-pages",
       "status": "managed-partial",
       "stage": "3V",
-      "values": "Select complete --dump-pages records from the current approved simulation, review a local folder and separately confirm export to new page-NNNN.dump files.",
-      "context": "Local Windows Expert in Classic and Modern Dashboard. Per-file outcomes with collision refusal. No second request.",
+      "values": "1–16 rekordów, do 196608 B na rekord i 327680 B łącznie, neutralne nazwy .dump.",
+      "context": "Expert → wyszukaj --write-pages → zgoda na symulację, wybór rekordów, folder, zapis.",
       "platform": "Windows",
       "runtime": "Reviewed x64 2026.12.06 and 2026.12.12. Both same-URL responses survived byte-for-byte, including the first response lost by the native writer.",
-      "evidence": ["STAGE-3V-REPORT.md", "STAGE-3V-QUALIFICATION.md", "EXPERT-CLI-FILE-OPERATIONS.md"],
-      "limits": "The app never invokes --write-pages. Same limits as Page diagnostics. No automatic files, native naming, overwrite, --load-pages contract or all-or-nothing batch."
+      "evidence": [
+        "STAGE-3V-REPORT.md",
+        "STAGE-3V-QUALIFICATION.md",
+        "EXPERT-CLI-FILE-OPERATIONS.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Domyślny zrzut wszystkich odpowiedzi, dodatkowy GET przy zapisie i nadpisanie. Test powtórki korzysta z przygotowanych odpowiedzi procesu, bez zewnętrznego dostawcy."
     },
     {
       "groups": "--xff",
@@ -162,12 +237,20 @@
       "groups": "--sponsorblock-api",
       "status": "managed-partial",
       "stage": "3Q",
-      "values": "Choose the built-in HTTPS service or a public HTTPS profile on port 443. One approved isolated lookup drives verified MP4 chapters or accurate removal with explicit re-encoding consent.",
-      "context": "Single public YouTube VOD in local Windows Downloads through Classic or Modern Dashboard.",
+      "values": "Wbudowany adres lub jawnie zatwierdzony profil HTTPS bez ścieżki. Mark i Remove zgodnie z kontekstem zadania.",
+      "context": "Zaawansowane → SponsorBlock → --sponsorblock-api → odśwież listę.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled replay, two HTTPS services and decoded FFmpeg output checks.",
-      "evidence": ["STAGE-3Q-REPORT.md", "STAGE-3Q-QUALIFICATION.md", "STAGE-3Q1-REPORT.md", "STAGE-3Q1-QUALIFICATION.md", "STAGE-3Q3-REPORT.md", "STAGE-3Q3-QUALIFICATION.md"],
-      "limits": "Complete H.264 and AAC MP4 up to two hours. At most eight matching skip rows. No arbitrary paths, private or proxied services, remote callers, portable presets, Expert or raw endpoint arguments."
+      "evidence": [
+        "STAGE-3Q-REPORT.md",
+        "STAGE-3Q-QUALIFICATION.md",
+        "STAGE-3Q1-REPORT.md",
+        "STAGE-3Q1-QUALIFICATION.md",
+        "STAGE-3Q3-REPORT.md",
+        "STAGE-3Q3-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Dowolny CLI, przeniesienie zgody, dowolne domeny z importu lub użycie profilu do innych żądań. Próba nowego przepływu UI korzysta z pliku profilu testowego bez połączenia z serwerem."
     },
     {
       "groups": "--force-write-archive",
@@ -184,45 +267,61 @@
       "groups": "--extractor-args",
       "status": "managed-partial",
       "stage": "3O",
-      "values": "One YouTube mapping for comment_sort (omitted, top or new) and max_comments (1–100 total, 0–5 replies per thread, depth 1 or 2).",
-      "context": "Local Windows public YouTube VOD and explicitly approved Batch rows using a named preset. Dedicated optional video JSON probe only.",
+      "values": "YouTube, sortowanie domyślne/top/new, 1–100 łącznie i 0–5 odpowiedzi na wątek.",
+      "context": "Zaawansowane → --extractor-args → komentarze i profil extractora.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12 with controlled YouTube page replay and verified publication.",
-      "evidence": ["STAGE-3O-REPORT.md", "STAGE-3O-QUALIFICATION.md"],
-      "limits": "The provider controls order. MTD caps exported rows and replies independently, with a 1 MiB section budget. No free-form mappings, other keys, clients, credentials, Remote, LIVE or automatic Batch."
+      "evidence": [
+        "STAGE-3O-REPORT.md",
+        "STAGE-3O-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Inne ekstraktory, dowolne argumenty, poświadczenia oraz automatyczne rozszerzenie zgody dla trasy. Zachowuje ograniczenia po stronie klienta. Zewnętrzny porządek i kompletność odpowiedzi dostawcy pozostają niezweryfikowane."
     },
     {
       "groups": "--preset-alias",
       "status": "managed-partial",
       "stage": "3N",
-      "values": "mp3, aac, mp4, mkv and sleep. Ordered app-side expansion, single-source format_id simulation and reviewed values in the single-video editor.",
-      "context": "Local Windows Expert and analyzed single VOD in Classic or Modern Dashboard",
+      "values": "mp3, aac, mp4, mkv, sleep. Maks. 8 rozwinięć i 48 tokenów. Ostatnie nadpisanie danego pola wygrywa, sortowanie się kumuluje.",
+      "context": "Expert i import .conf. Wbudowane opcje yt-dlp są odrębne od zapisanych presetów użytkownika.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12. Existing media and network policies govern typed retries.",
-      "evidence": ["STAGE-3N-REPORT.md", "STAGE-3N-QUALIFICATION.md"],
-      "limits": "Expert projects selection and extraction pacing only. No raw aliases in jobs. VOD requires representable fields and compatible tools. No general native command import or custom preset definitions."
+      "evidence": [
+        "STAGE-3N-REPORT.md",
+        "STAGE-3N-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Dowolny skrót, obca nazwa, argumenty poza listą, wykonywanie pobierania przez Expert. Expert nadal symuluje analizę. VOD stosuje zgodny podzbiór, po walidacji opcji."
     },
     {
       "groups": "--cache-dir",
       "status": "managed-partial",
       "stage": "3M",
-      "values": "Explicit local Expert opt-in gives a reviewed single-source analysis an app-owned cache session populated from verified entries for the exact executable.",
-      "context": "Local Windows yt-dlp Expert CLI in Classic or Modern Dashboard",
+      "values": "Wyłączony lub prywatny cache wybranego wydania. Weryfikowane nazwy i wpisy z manifestu.",
+      "context": "Expert → ustawienia cache oraz --no-cache-dir.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 and 2026.12.12",
-      "evidence": ["STAGE-3M-REPORT.md", "STAGE-3M-QUALIFICATION.md"],
-      "limits": "Profile and exact executable SHA-256 partition. Only reviewed anonymous SoundCloud SDK identifiers and bounded YouTube signature index arrays are eligible. No arbitrary cache paths, source refresh guarantee, or shared global cache."
+      "evidence": [
+        "STAGE-3M-REPORT.md",
+        "STAGE-3M-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Ścieżka dostarczona jako argument, współdzielenie między profilami i obce wpisy. Dopuszczone tylko rozpoznane pozycje. Zawartość zależy od ekstraktora."
     },
     {
       "groups": "--rm-cache-dir",
       "status": "managed-partial",
       "stage": "3M",
-      "values": "Preview and remove individually verified Expert cache files after separate local confirmation. Report confirmed removals and changed, unavailable, or skipped entries.",
-      "context": "Local Windows yt-dlp Expert cache dialog for the selected exact runtime",
+      "values": "Wybrany wpis spośród zweryfikowanych albo wszystkie. Aktywny odczyt blokuje czyszczenie.",
+      "context": "Expert → --rm-cache-dir → przegląd → wybór → potwierdzenie.",
       "platform": "Windows",
       "runtime": "Managed Windows handle-based deletion. Native option separately compared on both reviewed x64 releases.",
-      "evidence": ["STAGE-3M-REPORT.md", "STAGE-3M-QUALIFICATION.md"],
-      "limits": "Only immutable reviewed manifest entries. A cross-process lease fences execution and removal. No raw yt-dlp deletion, recursive deletion, or global cache maintenance."
+      "evidence": [
+        "STAGE-3M-REPORT.md",
+        "STAGE-3M-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Dowolne usuwanie katalogu, obce wpisy, inny profil i ponowne użycie zgody. Brak usuwania globalnego cache i samowolnego czyszczenia obcych plików."
     },
     {
       "groups": "--no-cache-dir",
@@ -239,12 +338,16 @@
       "groups": "--load-info-json",
       "status": "managed-partial",
       "stage": "3L",
-      "values": "Open a local public MTD video JSON or a supported single-video yt-dlp info JSON and inspect approved saved fields offline. The preview can supply a verified public YouTube watch identity for shortcut export.",
-      "context": "Local Windows yt-dlp Expert CLI, Open video metadata, from Classic or Modern Dashboard",
+      "values": "Lokalny JSON do 2 MiB, głębokość 32, do 160000 tokenów. Stałe pola publiczne.",
+      "context": "Expert → otwieranie JSON lub wyszukaj --load-info-json.",
       "platform": "Windows",
       "runtime": "Managed JSON projection. Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately.",
-      "evidence": ["STAGE-3L-REPORT.md", "STAGE-3L-QUALIFICATION.md"],
-      "limits": "2 MiB, depth 32, 160,000 tokens and one video. The app forwards neither the file nor its values to a tool. Native info-JSON replay, playlists, formats, credentials and network refresh remain outside this route."
+      "evidence": [
+        "STAGE-3L-REPORT.md",
+        "STAGE-3L-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Playlisty, sieć, odtwarzanie, import formatów, poświadczeń i komentarzy. Podgląd działa z lokalnymi metadanymi. Nie odtwarza oryginalnego żądania yt-dlp."
     },
     {
       "groups": "--write-webloc-link",
@@ -272,45 +375,63 @@
       "groups": "--no-force-overwrites",
       "status": "managed-partial",
       "stage": "3R",
-      "values": "Review and replace the published public MTD JSON of a completed single YouTube video at its existing path. Preserve the verified movie, original comment policy, completion and archive receipt.",
-      "context": "Explicit local Windows Downloads details in Classic and Modern Dashboard",
+      "values": "Wyłącznie ukończone pojedyncze lokalne VOD z potwierdzoną publikacją, tym samym ID i ustawieniami źródła.",
+      "context": "Szczegóły ukończonego zadania → Odśwież JSON.",
       "platform": "Windows",
       "runtime": "Windows x64 stable 2026.12.06 and 2026.12.12",
-      "evidence": ["STAGE-3R-REPORT.md", "STAGE-3R-QUALIFICATION.md"],
-      "limits": "Requires original local publication evidence and confirmation of sanitized bytes. No other related files, legacy adoption, native reset, force or raw override. Ordinary downloads retain --no-overwrites."
+      "evidence": [
+        "STAGE-3R-REPORT.md",
+        "STAGE-3R-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Dowolne ścieżki, brak dowodu, zastępowanie wideo i pozostałych plików. Nowe testy podglądu nie przeprowadzają wymiany po awarii. Nadal wymagane oryginalne potwierdzenie i zgodne odwołania."
     },
     {
       "groups": "--post-overwrites",
       "status": "managed-partial",
       "stage": "3K",
-      "values": "Before publication, an explicit retry stream-copies a new working M4A from the verified original MP4 and retains the old verified M4A until its replacement is verified.",
-      "context": "Local Windows single-video Downloads in Classic and Modern Dashboard, under Advanced and Working audio retry",
+      "values": "--post-overwrites oznacza przebudowę roboczego M4A z zatwierdzonego MP4 z AAC. Wybór rozłączny z --no-post-overwrites.",
+      "context": "Pojedyncze pobieranie → opcje zaawansowane → --post-overwrites",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 or 2026.12.12 for the whole MP4, with leased FFmpeg and FFprobe for the private M4A",
-      "evidence": ["STAGE-3K-REPORT.md", "STAGE-3K-QUALIFICATION.md"],
-      "limits": "Native b, M4A and Keep original MP4. One full-length HTTP(S) MP4 with one video stream and one AAC stream. Existing publication journals take precedence. Scope excludes shared presets, playlist, Batch, Remote, LIVE, automation, and native clobbering."
+      "evidence": [
+        "STAGE-3K-REPORT.md",
+        "STAGE-3K-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez podmiany opublikowanego pliku, playlist, Remote, LIVE, zewnętrznego przetwarzania i współdzielonych plików. Granica miejsca w teście pochodzi z sondy IQueueStorageProbe. Pliki, FFmpeg i FFprobe są rzeczywiste."
     },
     {
       "groups": "--no-post-overwrites",
       "status": "managed-partial",
       "stage": "3K",
-      "values": "Before publication, an explicit retry reuses the saved working M4A after verifying its receipt and digest. A missing or unreceipted incomplete result is prepared from the verified MP4.",
-      "context": "Local Windows single-video Downloads in Classic and Modern Dashboard, under Advanced and Working audio retry",
+      "values": "--no-post-overwrites pozwala ponownie użyć wyłącznie potwierdzonej generacji M4A własnego zadania.",
+      "context": "Pojedyncze pobieranie → opcje zaawansowane → --no-post-overwrites",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64 yt-dlp 2026.12.06 or 2026.12.12 for the whole MP4, with leased FFmpeg and FFprobe for the private M4A",
-      "evidence": ["STAGE-3K-REPORT.md", "STAGE-3K-QUALIFICATION.md"],
-      "limits": "Matches the working-file reuse choice for a verified result. An invalid or foreign output is ineligible. Scope excludes shared presets, playlist, Batch, Remote, LIVE, automation, and native clobbering."
+      "evidence": [
+        "STAGE-3K-REPORT.md",
+        "STAGE-3K-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak zgody na obcy M4A, błędny skrót, dowiązanie i wynik spoza własnej sesji. Zakres wideo i źródła jak dla --post-overwrites. Weryfikacja dotyczy lokalnej sesji roboczej. Nie obejmuje istniejących plików wynikowych użytkownika."
     },
     {
       "groups": "--concat-playlist",
       "status": "managed-partial",
       "stage": "3J",
-      "values": "An explicit Windows playlist join queues an additional ordered MP4 using compatible H.264 SDR and AAC streams. Ordinary playlist downloading keeps its existing behavior.",
-      "context": "Local Classic and Modern Dashboard playlist preview and verified results from a completed import",
+      "values": "--concat-playlist w lokalnej operacji łączenia 2–53 części. MP4 H.264 SDR yuv420p i AAC, do 64 GiB i 4 h, 15 minut pracy lokalnej.",
+      "context": "Classic i Modern → łączenie zatwierdzonych pozycji listy w jeden plik",
       "platform": "Windows",
       "runtime": "Leased FFmpeg and FFprobe for the join, with native Windows x64 yt-dlp 2026.12.06 and 2026.12.12 compared separately",
-      "evidence": ["STAGE-3J-REPORT.md", "STAGE-3J-QUALIFICATION.md", "STAGE-3J1-REPORT.md", "STAGE-3J1-QUALIFICATION.md"],
-      "limits": "2–53 approved parts of one ordinary playlist, up to 64 GiB and four hours of input, and a 15-minute local preparation budget. Match stream properties and verify each primary. Fixed NTFS same-volume adoption and verified copy fallback preserve one output. Native multi_video behavior, single-item renames, transcodes, HDR, chapters, and extra streams are outside this route."
+      "evidence": [
+        "STAGE-3J-REPORT.md",
+        "STAGE-3J-QUALIFICATION.md",
+        "STAGE-3J1-REPORT.md",
+        "STAGE-3J1-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez dowolnego skryptu FFmpeg, list wieloczęściowych ekstraktora, transkodowania, dodatkowych strumieni i zastępowania cudzych plików. Niepotwierdzone pozostałości, również ze starszych sesji bez znacznika, pozostają na dysku. Limity wielkości i czasu testowano bez wielogodzinnej próbki."
     },
     {
       "groups": "--write-comments --no-write-comments",
@@ -346,15 +467,36 @@
       "limits": "YouTube only. Up to 200 characters and ten slots per phrase, three marked Batch rows and 30 slots in total. The address, imported-file, clipboard, Remote, automation and LIVE paths perform no implicit search. Provider aliases, arbitrary defaults and account-backed search are outside this route."
     },
     {
-      "groups": "--ignore-no-formats-error --no-ignore-no-formats-error",
+      "groups": "--ignore-no-formats-error",
       "status": "managed-partial",
       "stage": "3G.1",
-      "values": "Allow metadata-only results or require the ordinary strict analysis outcome. The Windows default is strict.",
-      "context": "Local Windows Downloads analysis and Batch review",
+      "values": "AllowMetadataOnlyAnalysis=true. Dla odpowiedniego materiału z ID i tytułem bez formatów i bez URL multimediów dostępne są szczegóły. Sprawdzane pozycje playlisty wymagają Ready.",
+      "context": "Ustawienia → zezwalaj na analizę samych metadanych → szczegóły i ponowna analiza",
       "platform": "Windows",
       "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
-      "evidence": ["STAGE-3G-QUALIFICATION.md", "STAGE-3H-REPORT.md", "STAGE-3H-QUALIFICATION.md"],
-      "limits": "Opening a playlist retains its bounded flat preview. Explicit single-entry checks support arbitrary selected positions in batches of up to 20 with two workers. Metadata-only results are inspection-only and create no VOD job, History row, or archive receipt."
+      "evidence": [
+        "STAGE-3G-QUALIFICATION.md",
+        "STAGE-3H-REPORT.md",
+        "STAGE-3H-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez użycia samych metadanych do pobrania. Brak tożsamości, materiał prywatny i niepełny wynik mają osobne reguły. Próby kontrolują modele i odpowiedzi testowe. Nie oznaczają obsługi każdego serwisu zwracającego puste formaty."
+    },
+    {
+      "groups": "--no-ignore-no-formats-error",
+      "status": "managed-partial",
+      "stage": "3G.1",
+      "values": "AllowMetadataOnlyAnalysis=false → --no-ignore-no-formats-error w lokalnej analizie. Wewnętrzny brak wyboru nie dopisuje flagi. Pozycja płaskiej listy może czekać na właściwą analizę.",
+      "context": "Ustawienia → zezwalaj na analizę samych metadanych → wyłączone",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 Windows x64 exact reviewed builds",
+      "evidence": [
+        "STAGE-3G-QUALIFICATION.md",
+        "STAGE-3H-REPORT.md",
+        "STAGE-3H-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez automatycznego uznania niesprawdzonej pozycji za znany brak formatów i bez obchodzenia blokady KnownNoFormats. Kontrola procesowa z FakeTool. Odrębne reguły dla LIVE, ograniczeń, odtwarzaczy, podglądu źródła i Remote."
     },
     {
       "groups": "--write-playlist-metafiles --no-write-playlist-metafiles",
@@ -368,15 +510,34 @@
       "limits": "One approved destination, sanitized JSON and description, one thumbnail, successful complete media output required. Item writers retain their separate settings."
     },
     {
-      "groups": "--break-per-input --no-break-per-input",
+      "groups": "--break-per-input",
       "status": "managed-partial",
       "stage": "3G.3",
-      "values": "Stop the current input or the whole approved group. Preserve approved ordering and scope across restart.",
-      "context": "Explicitly approved two-playlist local Windows Downloads group",
+      "values": "BreakPerInput=true w zatwierdzonej parze. Druga lista dostaje pełny limit i numerację od 1. SelectionSequence jest wspólna. Próg błędów dotyczy wejścia.",
+      "context": "Selekcja i playlista → reguły zatrzymania dla dwóch wejść → zatrzymaj bieżące wejście i przejdź do następnego",
       "platform": "Windows",
       "runtime": "2026.12.06 and 2026.12.12 compared to the managed queue",
-      "evidence": ["STAGE-3G-REPORT.md", "STAGE-3G-QUALIFICATION.md"],
-      "limits": "Limits count accepted positions. Review already analyzed both inputs. Planned numbering is frozen and can differ from native autonumber. Independent imports and ordinary Batch sessions remain separate."
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Nie dotyczy dowolnej serii URL. Obie listy są analizowane przed zatwierdzeniem, także gdy pierwszą kończy filtr. Obie listy muszą zostać przejrzane. Przypadki błędów końcowych mają odrębną próbę jednej listy."
+    },
+    {
+      "groups": "--no-break-per-input",
+      "status": "managed-partial",
+      "stage": "3G.3",
+      "values": "BreakPerInput=false. Limit pomniejszany o przyjęte pozycje pierwszego wejścia. Filtr stop, wyczerpanie limitu lub zatrzymanie przez archiwum może wykluczyć drugie wejście.",
+      "context": "Selekcja i playlista → reguły zatrzymania dla dwóch wejść → zatrzymaj resztę zatwierdzonej grupy",
+      "platform": "Windows",
+      "runtime": "2026.12.06 and 2026.12.12 compared to the managed queue",
+      "evidence": [
+        "STAGE-3G-REPORT.md",
+        "STAGE-3G-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez sumowania budżetów końcowych błędów obu list. Druga lista jest odczytywana przed zatwierdzeniem. Bez ponownego numerowania po deduplikacji. Zakres obejmuje zatwierdzoną parę, nie dowolną liczbę wejść ani wczesne zakończenie ich pobierania."
     },
     {
       "groups": "--keep-video --no-keep-video",
@@ -456,15 +617,46 @@
       "limits": "Resolver and alias integration. Qualification of protocol-specific behaviors is pending."
     },
     {
-      "groups": "--no-plugin-dirs --no-remote-components --no-js-runtimes",
+      "groups": "--no-plugin-dirs",
       "status": "managed-partial",
       "stage": "3D.2",
-      "context": "Reviewed managed invocation",
+      "context": "Expert → wyszukaj --no-plugin-dirs lub importuj .conf.",
       "platform": "Windows",
       "runtime": "Reviewed Windows x64",
-      "values": "Clear plugin/component settings and runtime defaults before adding leased Deno",
-      "evidence": ["YTDLP-REMAINING-CAPABILITIES.md"],
-      "limits": "Managed boundary. JavaScript-enabled jobs rely on the approved runtime."
+      "values": "Jedna flaga bez wartości. Powtórzenie nie zmienia efektu.",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Własny katalog, automatyczny import dodatków i ponowienie bez ograniczeń. Starsze narzędzie bez obsługi flagi może odmówić uruchomienia. Bez gwarancji dla zmodyfikowanych EXE."
+    },
+    {
+      "groups": "--no-remote-components",
+      "status": "managed-partial",
+      "stage": "3D.2",
+      "context": "Expert → wyszukaj --no-remote-components.",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Bez wartości. Bez pobierania zdalnych składników przez yt-dlp.",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "--remote-components, instalacja EJS na żądanie, automatyczna naprawa. Lokalna odpowiedź MP4 nie wymaga EJS. Nie wykazuje rozwiązania zadania JavaScript usługodawcy."
+    },
+    {
+      "groups": "--no-js-runtimes",
+      "status": "managed-partial",
+      "stage": "3D.2",
+      "context": "Expert → Deno i polecenie lub .conf.",
+      "platform": "Windows",
+      "runtime": "Reviewed Windows x64",
+      "values": "Jedna flaga bez wartości. Bez flagi Expert wymaga świadomego włączenia zarządzanego Deno dla źródła.",
+      "evidence": [
+        "YTDLP-REMAINING-CAPABILITIES.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Ścieżki użytkownika, automatyczne PATH, nadpisanie reguły VOD przez Expert. Standardowy wykonawca VOD nadal potrzebuje wskazanego Deno po wyczyszczeniu listy."
     },
     {
       "groups": "--video-multistreams --audio-multistreams",
@@ -536,23 +728,57 @@
       "groups": "--continue",
       "status": "managed-partial",
       "stage": "3E.1",
-      "values": "Explicit continuation of an unauthenticated direct media response with a strong ETag and verified durable prefix.",
-      "context": "Typed VOD on Windows. Explicit direct networking, best single representation, no other transfer controls or postprocessing.",
+      "values": "-c i --continue po włączeniu, --no-continue rozpoczyna świeże pobranie. Dla wznowienia wymagane .part, pełny zakres i pojedynczy bezpośredni plik.",
+      "context": "Pobieranie → opcje zaawansowane → -c lub --continue",
       "platform": "Windows",
-      "runtime": "Managed HTTP transfer with managed media verification; native VOD starts from a fresh workspace.",
-      "evidence": ["YTDLP-TRANSFER-INTEGRITY.md"],
-      "limits": "Same-origin redirects restart, weak validators never permit append. HLS, DASH and authenticated/proxied bodies start over and retain partials."
+      "runtime": "Managed Windows HTTP / HLS. Native Windows x64 2026.12.06 and 2026.12.12 remain subject to the 3R controls.",
+      "evidence": [
+        "YTDLP-TRANSFER-INTEGRITY.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak dopisywania po zmianie walidatora, błędnym prefiksie, niezgodnym 206 i 200. Wyłączone dla LIVE, HLS i DASH. Bez jawnych porcji odpowiedź 200 rozpoczyna nowy plik. Przy jawnych porcjach ignorowanie Range jest błędem."
     },
     {
-      "groups": "--retries --fragment-retries --http-chunk-size",
+      "groups": "--retries",
       "status": "managed-partial",
       "stage": "3D.0",
-      "values": "Retain saved intent and partial files. Use a fresh native attempt for typed VOD.",
-      "context": "VOD on Windows",
+      "values": "-R i --retries od 0 do 20. Zero wyłącza próby. Opóźnienie rośnie od 250 ms do 4 s. Jawny limit wyłącza ponawianie całego zadania.",
+      "context": "Pobieranie pojedynczego pliku → opcje zaawansowane → natywny format b → bezpośrednio bez cookies → wznawianie włączone → -R. Także inspektor edytowalnego zadania Modern, w granicach dopuszczalnej trasy.",
       "platform": "Windows",
-      "runtime": "Reviewed Windows x64",
-      "evidence": ["YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md"],
-      "limits": "In-process retry and chunk modes are fenced on native VOD; LIVE has a separate capture policy."
+      "runtime": "Managed Windows HTTP / HLS. Native Windows x64 2026.12.06 and 2026.12.12 remain subject to the 3R controls.",
+      "evidence": [
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak prób po 429, Retry-After, błędach integralności, braku miejsca i anulowaniu. Bez list, LIVE, cookies, proxy, osobnych strumieni i dowolnego CLI. Wykonawca natywny pozostaje przy zerze. Zmienione źródło potrafiło dać poprawny kod procesu i mieszany wynik."
+    },
+    {
+      "groups": "--fragment-retries",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "--fragment-retries od 0 do 20 na fragment. Maksymalnie 16 równoległych pracowników. Jawny wybór wznawiania, tryb MTD, jeden zasób TS z ciągłymi BYTERANGE.",
+      "context": "Pobieranie pojedynczego VOD .m3u8 → opcje zaawansowane → wybór wznawiania → --fragment-retries. Także inspektor edytowalnego zadania Modern, w granicach dopuszczalnej trasy.",
+      "platform": "Windows",
+      "runtime": "Managed Windows HTTP / HLS. Native Windows x64 2026.12.06 and 2026.12.12 remain subject to the 3R controls.",
+      "evidence": [
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak omijania brakujących części, cookies, zmiany pochodzenia, szyfrowania, wieloplikowego HLS, DASH i LIVE. Próba po restarcie zaczyna HLS od początku. Etap nie zapewnia walidatorów dla odrębnych obiektów na natywnych trasach."
+    },
+    {
+      "groups": "--http-chunk-size",
+      "status": "managed-partial",
+      "stage": "3D.0",
+      "values": "--http-chunk-size od 65 536 do 67 108 864 B włącznie. Dokładna liczba bajtów lub binarne K, M, G dające całkowity wynik w tym zakresie.",
+      "context": "Pojedynczy plik, format b, połączenie bezpośrednie i cookies wyłączone → wznawianie → --http-chunk-size. Także inspektor edytowalnego zadania Modern, w granicach dopuszczalnej trasy.",
+      "platform": "Windows",
+      "runtime": "Managed Windows HTTP / HLS. Native Windows x64 2026.12.06 and 2026.12.12 remain subject to the 3R controls.",
+      "evidence": [
+        "YTDLP-TRANSFER-RECOVERY-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak przekierowań, słabego ETag, odpowiedzi 200, niespójnego Content-Range, dodatkowego kodowania i parametrów adresu. Brak podziału natywnego VOD. Pełny zakres bajtów kwalifikowano na granicach edytora i przy 64 KiB na sieci. Parametr narzucony przez ekstraktor nadal usuwany."
     },
     {
       "groups": "--skip-unavailable-fragments --abort-on-unavailable-fragments --hls-use-mpegts",
@@ -710,18 +936,34 @@
       "limits": "The one-JPEG fixture supplies no multi-thumbnail proof. Required positive and negative fixtures remain open."
     },
     {
-      "groups": "--write-link --write-url-link",
+      "groups": "--write-link",
       "status": "managed-partial",
       "stage": "3B.2",
-      "values": "Windows URL shortcut for a recognized public YouTube watch ID",
-      "context": "VOD",
+      "values": "YouTube z jednoznacznym id i publiczną tożsamością. Można wskazać .url niezależnie od .desktop i .webloc.",
+      "context": "Expert → --write-link i podgląd JSON. W VOD opcja skrótu w ustawieniach wyjścia.",
       "platform": "Windows",
       "runtime": "2026.12.06 Windows x64 exact reviewed build",
       "evidence": [
         "YTDLP-OUTPUT-TEMPLATES.md",
-        "STAGE-3B-QUALIFICATION.md"
+        "STAGE-3B-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "Loopback fixture verifies safe refusal. Separate live shortcut-open check remains."
+      "limits": "Niespójny identyfikator, nieznany dostawca, LIVE i niepełny extractor. Windows odczytuje pole URL w formacie INI. Nie sprawdzano indywidualnego skojarzenia powłoki ani uruchomienia przeglądarki."
+    },
+    {
+      "groups": "--write-url-link",
+      "status": "managed-partial",
+      "stage": "3B.2",
+      "values": "Jeden plik [InternetShortcut] z URL w postaci kanonicznej, zakończenia CRLF.",
+      "context": "Expert → --write-url-link → lokalny JSON → .url → przegląd → eksport.",
+      "platform": "Windows",
+      "runtime": "2026.12.06 Windows x64 exact reviewed build",
+      "evidence": [
+        "YTDLP-OUTPUT-TEMPLATES.md",
+        "STAGE-3B-QUALIFICATION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Obce domeny, surowe URI, inne klucze w pliku, zastąpienie istniejącej ścieżki. Podgląd nie pobiera wideo i nie weryfikuje bieżącej dostępności w sieci."
     },
     {
       "groups": "--embed-thumbnail --no-embed-thumbnail --embed-metadata --no-embed-metadata --parse-metadata --replace-in-metadata",
@@ -795,70 +1037,316 @@
       "limits": "Native Mark requires MKV and excludes explicit source headers. Native Remove failed the independent media check. MTD marking uses the isolated MP4 route."
     },
     {
-      "groups": "--playlist-items --playlist-random --max-downloads",
+      "groups": "--playlist-items",
       "status": "managed-partial",
       "stage": "3C.1",
-      "values": "Bounded ordered positions, optional shuffle, accepted-entry cap",
-      "context": "Playlist preview and validated VOD / Batch admission",
+      "values": "-I i --playlist-items. Pozycje od 1, zakres a-b z dodatnimi końcami lub a:b:k włącznie, także krok ujemny. Do 32 składników oddzielonych przecinkiem, 512 znaków, moduł indeksu i kroku 1–50 000. Pierwsze wystąpienie wygrywa.",
+      "context": "Selekcja i playlista → pozycje playlisty → sprawdzanie i zatwierdzenie podglądu",
       "platform": "Windows",
       "runtime": "MTD-managed policy, independent of upstream playlist syntax",
       "evidence": [
-        "YTDLP-PLAYLIST-SELECTION.md"
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "No start/success backfill. No negative positions on partial lists."
+      "limits": "Bez zera i pustych składników. Indeksy od końca i cofanie od domyślnego końca wymagają kompletnej listy. Zaznaczenie użytkownika nadal zawęża wynik. Sprawdzenie formatów jest ograniczone pozycjami i trybem lazy. Nie zastępuje filtrów metadanych."
     },
     {
-      "groups": "--min-filesize --max-filesize --date --datebefore --dateafter --match-filters --no-match-filters --break-match-filters --no-break-match-filters --age-limit",
+      "groups": "--playlist-random",
       "status": "managed-partial",
       "stage": "3C.1",
-      "values": "Known bytes, pinned dates and bounded logical predicates",
-      "context": "Playlist preview and validated VOD / Batch admission",
+      "values": "Randomize=true. Tasowanie rozwiniętej listy indeksów po usunięciu powtórzeń i przed filtrami oraz limitem. Kolejka zachowuje wynik, a dla pary także sekwencję i numery.",
+      "context": "Selekcja i playlista → wylosuj kolejność zatwierdzonych pozycji",
       "platform": "Windows",
       "runtime": "MTD-managed policy, independent of upstream playlist syntax",
       "evidence": [
-        "YTDLP-PLAYLIST-SELECTION.md"
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "Flat entries with missing required metadata are reported rather than classified as zero."
+      "limits": "Bez zapisywania ziarna. Nowe przygotowanie innego zakresu może wylosować inną kolejność. Brak obietnicy kolejności ukończenia niezależnych zadań. Aplikacja dopuszcza tasowanie skróconego zakresu lazy niezależnie od ograniczeń natywnego parsera."
     },
     {
-      "groups": "--skip-playlist-after-errors --abort-on-error --no-abort-on-error",
+      "groups": "--max-downloads",
       "status": "managed-partial",
       "stage": "3C.1",
-      "values": "Final-error budget for one admitted scope",
-      "context": "Playlist preview and validated VOD / Batch admission",
+      "values": "1–50 000 przyjętych pozycji. W parze osobny limit na wejście lub pomniejszenie puli drugiego o liczbę przyjętych z pierwszego. Zatrzymanie po filtrach i zaznaczeniu.",
+      "context": "Selekcja i playlista → limit przyjętych pozycji i reguły zatrzymania dla dwóch wejść",
       "platform": "Windows",
       "runtime": "MTD-managed policy, independent of upstream playlist syntax",
       "evidence": [
-        "YTDLP-PLAYLIST-SELECTION.md"
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "Scoped serialized queue execution. Unrelated scopes and LIVE remain independent."
+      "limits": "Bez uzupełniania luk i bez liczenia wyłącznie zakończonych publikacji. Niezależny od liczby błędów. Limit jest ustalany przy zatwierdzeniu. Nie ogranicza wstępnego odczytu źródła."
     },
     {
-      "groups": "--lazy-playlist --no-lazy-playlist",
+      "groups": "--min-filesize",
       "status": "managed-partial",
       "stage": "3C.1",
-      "values": "Bounded review or normal capped review",
-      "context": "Playlist preview and validated VOD / Batch admission",
+      "values": "Od 1 do 9 223 372 036 854 775 807 B włącznie. Bez jednostki, B, K/M/G/T lub KiB/MiB/GiB/TiB, kropka i do trzech cyfr części ułamkowej przy pełnych bajtach. Równość przechodzi.",
+      "context": "Selekcja i playlista → minimalny znany rozmiar",
       "platform": "Windows",
       "runtime": "MTD-managed policy, independent of upstream playlist syntax",
       "evidence": [
-        "YTDLP-PLAYLIST-SELECTION.md"
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "The bounded mode does not imply upstream lazy extraction or unknown list length."
+      "limits": "Bez zaokrąglania, ułamka bajtu, jednostek dziesiętnych MB ani użycia filesize_approx. Brak danych daje Unknown. To porównanie dostępnych metadanych, bez gwarancji rzeczywistego rozmiaru po obróbce."
     },
     {
-      "groups": "--download-archive --no-download-archive --break-on-existing --no-break-on-existing",
+      "groups": "--max-filesize",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "1–9 223 372 036 854 775 807 B włącznie. Bez jednostki lub B, K/M/G/T, KiB/MiB/GiB/TiB. Do trzech miejsc po kropce, wynik całkowity. Maksimum może być równe minimum.",
+      "context": "Selekcja i playlista → maksymalny znany rozmiar",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Maksimum niższe od minimum odrzucane. Szacunek nie dowodzi spełnienia progu. Brak dokładnego rozmiaru daje Unknown. Limit dotyczy metadanych, nie narzuca limitu transferu ani miejsca na dysku."
+    },
+    {
+      "groups": "--date",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "yyyyMMdd albo today, yesterday, now, opcjonalnie znak + lub -, 1–4 cyfry oraz day, week, month lub year z opcjonalnym s. Używana jest zapisana data, w nowym edytorze dzień UTC.",
+      "context": "Selekcja i playlista → dokładna data publikacji",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez łączenia z granicami od i do. Bez przeliczania starszego zapisu względnego pozbawionego daty odniesienia. Brak daty materiału daje Unknown. now ma dokładność dnia. Dodawanie miesięcy i lat stosuje reguły kalendarza DateOnly."
+    },
+    {
+      "groups": "--datebefore",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "yyyyMMdd lub today, yesterday, now z opcjonalnym przesunięciem ze znakiem i 1–4 cyframi w day, week, month, year także w liczbie mnogiej. Dzień graniczny jest dopuszczony.",
+      "context": "Selekcja i playlista → publikacja do tej daty włącznie",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez dokładnej daty równocześnie, odwróconych granic, braku punktu odniesienia dla wartości względnej lub daty spoza kalendarza. Próba północy sprawdza wspólną funkcję na polu Date. Samo DateBefore ma próbę równości i odwróconego zakresu."
+    },
+    {
+      "groups": "--dateafter",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "yyyyMMdd albo today, yesterday, now z opcjonalnym przesunięciem ze znakiem i 1–4 cyframi w day, week, month, year także w liczbie mnogiej. Granica włącznie.",
+      "context": "Selekcja i playlista → publikacja od tej daty włącznie",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Brak daty odniesienia w dawnym zapisie względnym wyklucza zastosowanie bez ponownego zatwierdzenia. Bez jednoczesnego Date. Kontrola starszej wartości bez odniesienia działa na modelu. Nie migruje plików istniejącego profilu."
+    },
+    {
+      "groups": "--match-filters",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "duration, filesize, age_limit, upload_date z =, !=, <, <=, >, >=. title, channel, uploader, id, availability z =, !=, ~, *=, ^=, $=, !*=, !^=, !$= bez rozróżniania wielkości liter. Pole lub !pole sprawdza obecność. ? po nazwie dopuszcza brak. Do 8 alternatyw | po 8 warunków &, 512 znaków.",
+      "context": "Selekcja i playlista → zachowaj pasujące pozycje",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez dowolnych pól, wyrażeń regularnych i operatorów tekstowych dla liczb. Nieznany wynik nie przyjmuje pozycji. Prawdziwa alternatywa wystarcza, fałsz w koniunkcji wygrywa z brakiem danych. Tekst dopasowywany dosłownie. Brak cytowania separatorów i pełnej składni parsera yt-dlp."
+    },
+    {
+      "groups": "--no-match-filters",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Dosłowne off w polu Match. BreakMatch pozostaje niezależny. Jawne multimedia zastępują cały zestaw z presetu.",
+      "context": "Selekcja i playlista → zachowaj pasujące pozycje → off",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez automatycznego wyłączania progów, archiwum, warunku stop ani kontroli dostępności. Wyszukanie przełącznika przenosi fokus. Użytkownik musi wpisać off i zatwierdzić."
+    },
+    {
+      "groups": "--break-match-filters",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Pola duration, filesize, age_limit, upload_date z porównaniami liczbowymi oraz title, channel, uploader, id, availability z =, !=, ~, *=, ^=, $= i negacjami *=, ^=, $=. Obecność, brak i opcjonalne dane jak w Match. Limit 8 × 8, 512 znaków.",
+      "context": "Selekcja i playlista → zatrzymaj przy pierwszym niedopasowaniu lub nieznanym wyniku",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez przekraczania granicy przy Unknown. Niedostępny wpis nie uruchamia warunku stop. Zakres drugiej listy zależy od BreakPerInput. Próba porównuje wynik zatwierdzenia dwóch list. Nie potwierdza wstrzymania wstępnej analizy drugiej listy."
+    },
+    {
+      "groups": "--no-break-match-filters",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "BreakMatch=off. Zwykły filtr może nadal pominąć pozycję i przejść do następnej.",
+      "context": "Selekcja i playlista → warunek zatrzymania → off",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez wyłączania limitu przyjęć, zatrzymania przez archiwum ani progu błędów. Wyłączenie jest jawną wartością w edytorze. Nie ma ścieżki surowego CLI."
+    },
+    {
+      "groups": "--age-limit",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Całkowite 0–120 włącznie, równość dopuszczona. Osobne pole age_limit w regułach dopasowania.",
+      "context": "Selekcja i playlista → maksymalna klasyfikacja wiekowa",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Klasyfikacja powyżej progu daje Rejected, brak danych daje Unknown. Brak logowania i obchodzenia ograniczeń źródła. Dane pochodzą z metadanych. Próba nie weryfikuje zachowania rzeczywistego dostawcy."
+    },
+    {
+      "groups": "--skip-playlist-after-errors",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "1–100 ostatecznych porażek w tym samym zakresie i indeksie wejścia. AbortOnError=true ma pierwszeństwo i ustawia próg 1.",
+      "context": "Selekcja i playlista → liczba końcowych błędów zatrzymujących zakres",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez doliczania anulowania, oczekiwania, przerwania i powtórzenia tej samej aktualizacji Failed. Nie jest to limit prób HTTP. Licznik wynika z aktualnych stanów zadań. Próba nie obejmuje usuwania historii porażek przez użytkownika."
+    },
+    {
+      "groups": "--abort-on-error",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "--abort-on-error i --no-ignore-errors wskazują tę samą opcję. Włączenie wymusza próg 1 przed StopAfterErrors.",
+      "context": "Selekcja i playlista → zatrzymanie po pierwszym końcowym błędzie",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez przerywania innych wejść, procesów w toku ani liczenia prób zakończonych ponowieniem jako Failed. Sterowanie dotyczy końcowych stanów zadań playlisty, nie każdego komunikatu narzędzia."
+    },
+    {
+      "groups": "--no-abort-on-error",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "AbortOnError=false. Bez limitu błędów albo z odrębnym progiem 1–100 na wejście. Jawne ustawienia zadania zastępują ustawienia multimediów z presetu.",
+      "context": "Selekcja i playlista → zatrzymanie po pierwszym błędzie → wyłączone",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez ignorowania błędów wewnątrz jednego pliku i bez zmiany zasad zgody dla niesprawdzonych pozycji. Próba budżetu ręcznie ustawia stany kolejki. Nie wywołuje kolejnego ekstraktora na nieznanej pozycji."
+    },
+    {
+      "groups": "--lazy-playlist",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Lazy=true. Pierwsze min(200, liczba pozycji) przed rozwinięciem -I. Partia sprawdzeń do 20, maksymalnie dwie kontrole równocześnie. Dozwolone lokalne losowanie.",
+      "context": "Selekcja i playlista → ogranicz zakres do pierwszych 200 wykrytych pozycji",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez dalszych sprawdzeń poza zakresem. Przy liście częściowej bez odwołań do końca. Brak pobierania strumieniowego lub gwarancji ograniczenia wstępnego ruchu. Próba 230 pozycji używa atrapy sprawdzania formatów. Zakres kontroli to indeksy, a zgodę na kolejkę nadal ograniczają oddzielne filtry."
+    },
+    {
+      "groups": "--no-lazy-playlist",
+      "status": "managed-partial",
+      "stage": "3C.1",
+      "values": "Lazy=false. Do 50 000 pozycji. Na kompletnej liście dopuszczalne indeksy od końca i ujemny krok.",
+      "context": "Selekcja i playlista → ograniczenie do 200 pozycji → wyłączone",
+      "platform": "Windows",
+      "runtime": "MTD-managed policy, independent of upstream playlist syntax",
+      "evidence": [
+        "YTDLP-PLAYLIST-SELECTION.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Wyłączenie ograniczenia do 200 nie zmienia listy częściowej w pełną. Nie rozszerza ręcznego zaznaczenia. Odtworzenie presetu potwierdza jawne false, nie gwarantuje zwrócenia przez dostawcę całej listy."
+    },
+    {
+      "groups": "--download-archive",
       "status": "managed-partial",
       "stage": "3C.2",
-      "values": "Named profile-local extractor/ID store, verified or imported origin, explicit repeat and one-input stop",
-      "context": "Windows VOD, named presets and approved playlist scope",
+      "values": "Nazwa 1–32 znaków ASCII, pierwszy znak alfanumeryczny, dalej także _ i -. Nazwa i dostawca zapisywane małymi literami. SkipExisting lub DownloadAgain. Klucz dostawcy do 64 i ID do 128 znaków.",
+      "context": "Archiwum pobrań → nazwa, użycie archiwum i zarządzanie",
       "platform": "Windows",
       "runtime": "MTD-managed archive",
       "evidence": [
         "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
-        "DOWNLOAD-ARCHIVE-RECOVERY.md"
+        "DOWNLOAD-ARCHIVE-RECOVERY.md",
+        "ytdlp-03/COVERAGE.json"
       ],
-      "limits": "One approved input scope. Native combined-input or forced archive writes remain separate."
+      "limits": "Bez nazw urządzeń, dowolnej ścieżki archiwum, niezweryfikowanej tożsamości i wpisu po częściowym transferze. Zakaz wymuszania wpisów. Wpis importowany może istnieć bez pliku lokalnego i nie stanowi dowodu publikacji."
+    },
+    {
+      "groups": "--no-download-archive",
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "Tryb Disabled także jako jawne zastąpienie ustawienia presetu. Bez StopOnExisting. Przechowywana nazwa nadal podlega walidacji.",
+      "context": "Archiwum pobrań → użycie archiwum → wyłączone",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez kasowania wcześniejszych wpisów, wyłączania deduplikacji kolejki lub ochrony plików. Testuje wyłączenie przy konkretnej nazwie i lokalnych danych, bez zmian globalnego archiwum."
+    },
+    {
+      "groups": "--break-on-existing",
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "StopOnExisting=true z trybem SkipExisting. W zatwierdzonej parze BreakPerInput wyznacza granicę zatrzymania.",
+      "context": "Archiwum pobrań → pomiń zarchiwizowane materiały → zaznacz zatrzymanie",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez stop w Disabled i DownloadAgain. Trafienie w archiwum nie oznacza porażki w budżecie błędów. Weryfikacja tożsamości samego trafienia może wymagać analizy źródła. Nie obiecuje braku całego ruchu sieciowego."
+    },
+    {
+      "groups": "--no-break-on-existing",
+      "status": "managed-partial",
+      "stage": "3C.2",
+      "values": "StopOnExisting=false. W SkipExisting pomijany jest sam zarchiwizowany materiał.",
+      "context": "Archiwum pobrań → pomiń zarchiwizowane materiały → odznacz zatrzymanie",
+      "platform": "Windows",
+      "runtime": "MTD-managed archive",
+      "evidence": [
+        "DOWNLOAD-ARCHIVE-ARCHITECTURE.md",
+        "DOWNLOAD-ARCHIVE-RECOVERY.md",
+        "ytdlp-03/COVERAGE.json"
+      ],
+      "limits": "Bez cofania filtrów, deduplikacji, limitów przyjęcia lub późniejszego zatrzymania po błędach. Scenariusz bez stop obejmuje trafienie na pierwszej pozycji. Deduplikację sprawdzono oddzielnie."
     }
   ]
 }

@@ -46,6 +46,9 @@ internal sealed class LocalVideoComments(Func<LocalCommentRequest, CancellationT
         ];
     }
 
+    internal static bool SupportsRoute(YtDlpNetworkIntent? network) =>
+        network is not { Extractor: YtDlpExtractorProfile.Generic } and not { RequiresRouteReview: true };
+
     internal static bool IsPublicVideo(VideoMetadata metadata, string id) =>
         metadata.Id == id && metadata.ExtractorKey == "Youtube" && metadata.Availability == "public" &&
         metadata.MediaType is null or "video" && metadata.IsLive != true && metadata.LiveStatus is null or "not_live" or "was_live" &&
@@ -68,11 +71,14 @@ internal sealed class LocalVideoComments(Func<LocalCommentRequest, CancellationT
     {
         token.ThrowIfCancellationRequested();
         if (VerifiedUrl(item) is not { } source) return Empty(CommentStatus.Unsupported);
-        var output = YtDlpJobOptions.Read(item, legacy ?? new("", Guid.Empty))?.Media?.Output;
+        var media = YtDlpJobOptions.Read(item, legacy ?? new("", Guid.Empty))?.Media;
+        var output = media?.Output;
+        var network = media?.Workflow?.Network;
         if (item.YtDlpOptionSnapshot is not null && output?.Comments != true ||
             item.YtDlpOptionSnapshot is null && item.MediaIntent?.Output is not null)
             return Empty(CommentStatus.Unsupported);
-        var request = new LocalCommentRequest(source, item.VideoId, output?.CommentOptions);
+        if (!SupportsRoute(network)) return Empty(CommentStatus.Unsupported);
+        var request = new LocalCommentRequest(source, item.VideoId, output?.CommentOptions, Network: network);
         await concurrency.WaitAsync(token).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout ?? TimeSpan.FromSeconds(30));
@@ -101,8 +107,7 @@ internal sealed class LocalVideoComments(Func<LocalCommentRequest, CancellationT
         if (Text(root, "extractor_key") != "Youtube" || Text(root, "id") != expectedId ||
             !LocalVodSearch.IsYoutubeUrl(Text(root, "webpage_url"), expectedId)) return Empty(CommentStatus.Failed);
         if (options is not null && (Text(root, "availability") != "public" ||
-            Text(root, "_type") is not (null or "video") || Text(root, "live_status") is not (null or "not_live" or "was_live") ||
-            root.TryGetProperty("is_live", out var live) && live.ValueKind == JsonValueKind.True))
+            !PublicVideoMetadata.IsVideoOrUnspecified(root)))
             return Empty(CommentStatus.Unsupported);
         if (!root.TryGetProperty("comments", out var rows)) return Empty(CommentStatus.Unknown);
         if (rows.ValueKind == JsonValueKind.Null) return Empty(CommentStatus.Disabled);

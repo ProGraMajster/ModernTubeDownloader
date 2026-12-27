@@ -1,0 +1,272 @@
+[
+  {
+    "id": 26,
+    "before": "Jawny Basic bez rozróżnienia publicznej odpowiedzi 2xx.",
+    "after": "Po 2xx bez wyzwania użytkownik widzi brak wysłania pary. Zgoda wygasa po 2 min.",
+    "values": "-u i --username odpowiadają nazwie 1–1024 drukowalnych znaków ASCII bez dwukropka, zawsze z hasłem.",
+    "excluded": "Sam login, netrc w tej samej próbie, cookies, CLI i stdin.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → HTTP Basic",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "AccessLifetime03TimeoutIsolatedFromAnalysis135RemoteAndExport",
+      "AccessLifetime03LateConfirmationClearsCredentialsAndRequiresNewInput",
+      "AccessLifetime03NoPromptOrImplicitAccountWhenDataIsMissing"
+    ],
+    "limitation": "Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote.",
+    "next": "Przed rozszerzeniem uzgodnić konkretny serwis i oddzielną zgodę dla analizy.",
+    "effects": [
+      "Pozytywny i łączny · lokalny TLS, anonimowy HEAD i jeden HEAD z Basic po 401.",
+      "Odmowa · Bearer, 403, odwołanie zgody lub anulowanie przy wyzwaniu, brak przejścia po przekierowaniu.",
+      "Atrapa · zegar 120 s i 30 s, proces dla #135, lokalny Remote oraz ZIP."
+    ]
+  },
+  {
+    "id": 27,
+    "before": "HTTP Basic z jedną parą po wyzwaniu, wspólny błąd czasu.",
+    "after": "Wynik rozróżnia publiczną odpowiedź, odmowę, wygaśnięcie zgody i upływ 30 s wykonania.",
+    "values": "-p i --password odpowiadają hasłu 1–1024 drukowalnych znaków ASCII z nazwą użytkownika.",
+    "excluded": "Samodzielne hasło, użycie po anulowaniu lub przekierowaniu, CLI i stdin.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → HTTP Basic",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "AccessLifetime03TimeoutIsolatedFromAnalysis135RemoteAndExport",
+      "AccessLifetime03LateConfirmationClearsCredentialsAndRequiresNewInput",
+      "AccessLifetime03NoPromptOrImplicitAccountWhenDataIsMissing"
+    ],
+    "limitation": "Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote. Brak gwarancji wyzerowania napisu zarządzanego.",
+    "next": "Przed rozszerzeniem uzgodnić konkretny serwis i oddzielną zgodę dla analizy.",
+    "effects": [
+      "Pozytywny i łączny · lokalny TLS, anonimowy HEAD i jeden HEAD z Basic po 401.",
+      "Odmowa · Bearer, 403, odwołanie zgody lub anulowanie przy wyzwaniu, brak przejścia po przekierowaniu.",
+      "Atrapa · zegar 120 s i 30 s, proces dla #135, lokalny Remote oraz ZIP."
+    ]
+  },
+  {
+    "id": 28,
+    "before": "Plik otwierany i para odczytywana przed pierwszym HEAD.",
+    "after": "Kontrola pliku przed HEAD. Odczyt pary następuje dopiero po 401 Basic z ponowną kontrolą pliku.",
+    "values": "-n i --netrc odpowiadają ręcznemu wyborowi pliku. Jeden rekord machine HOST login USER password SECRET w ASCII do 8192 B, login do 256 znaków i hasło do 1024.",
+    "excluded": "Brak automatycznego pliku domowego, makr, default, łączenia z ręcznym loginem i poleceń.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS · NetrcSelection.Verify/Open",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → HTTP Basic netrc",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "SingleCanonicalMachineOpensOnceWithoutPublishingAPathOrCopy",
+      "RevalidatesFileIdentityAndDigestOnUse",
+      "RejectsUnknownDirectivesAmbiguousTokensAndUnboundedInput",
+      "AccessLifetime03NoPromptOrImplicitAccountWhenDataIsMissing"
+    ],
+    "limitation": "Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote.",
+    "next": "Przed rozszerzeniem uzgodnić konkretny serwis i oddzielną zgodę dla analizy.",
+    "effects": [
+      "Pozytywny i łączny · netrc z jednym wpisem na kontrolowanym serwerze HTTPS, Basic dopiero po wyzwaniu.",
+      "Odmowa · podmiana przed uruchomieniem lub po anonimowym HEAD. Brak drugiego HEAD po zmianie.",
+      "Kontrola · publiczny 2xx bez wysłania pary."
+    ]
+  },
+  {
+    "id": 29,
+    "before": "Jeden wskazany plik z kontrolą tożsamości przed połączeniem.",
+    "after": "Dodatkowa kontrola tego samego pliku przy wyzwaniu, odrzucenie zmiany w trakcie próby.",
+    "values": "--netrc-location odpowiada bezwzględnej ścieżce do lokalnego pliku z jednym rekordem pasującym do DNS celu.",
+    "excluded": "Katalogi, linki, ścieżki względne i zdalne, inna maszyna, samo wskazanie ścieżki jako opcja CLI.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS · NetrcSelection.Verify/Open",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → otwarcie pliku netrc",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "SingleCanonicalMachineOpensOnceWithoutPublishingAPathOrCopy",
+      "RevalidatesFileIdentityAndDigestOnUse",
+      "RejectsUnknownDirectivesAmbiguousTokensAndUnboundedInput",
+      "RequiresExplicitLocalFileAndRejectsSharedOrLockedFiles"
+    ],
+    "limitation": "Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote.",
+    "next": "Przed rozszerzeniem uzgodnić konkretny serwis i oddzielną zgodę dla analizy.",
+    "effects": [
+      "Pozytywny i łączny · netrc z jednym wpisem na kontrolowanym serwerze HTTPS, Basic dopiero po wyzwaniu.",
+      "Odmowa · podmiana przed uruchomieniem lub po anonimowym HEAD. Brak drugiego HEAD po zmianie.",
+      "Kontrola · publiczny 2xx bez wysłania pary."
+    ]
+  },
+  {
+    "id": 30,
+    "before": "Jeden GET ze wskazanym UUID w PeerTube.",
+    "after": "Jednorazowa zgoda z terminem 2 min i odrębnym wynikiem po upływie 30 s. Potwierdzono brak podążania za 302.",
+    "values": "--video-password odpowiada nagłówkowi X-PeerTube-Video-Password. Hasło ASCII 1–1024 bez skrajnych spacji i dokładna ścieżka /api/v1/videos/<niezerowy UUID w formacie D>.",
+    "excluded": "Ogólne URL, dodatkowe żądania, cookies, CLI, pobranie treści.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → PeerTube",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "SourceCheckRejectsAmbiguousTargets",
+      "AccessLifetime03NoPromptOrImplicitAccountWhenDataIsMissing"
+    ],
+    "limitation": "Wyłącznie wynik HTTP. Brak przeniesienia do analizy, zadania i Remote.",
+    "next": "Do rozszerzenia potrzebny wskazany serwer PeerTube i odrębna kwalifikacja odczytu metadanych.",
+    "effects": [
+      "Pozytywny · lokalny HTTPS GET z syntetycznym nagłówkiem i UUID.",
+      "Odmowa · 302 po odebraniu nagłówka, bez drugiego żądania.",
+      "Brak środowiska · nie używano serwera dostawcy."
+    ]
+  },
+  {
+    "id": 31,
+    "before": "Lokalny certyfikat PEM do mTLS po zgodzie.",
+    "after": "Termin 2 min przed sprawdzeniem i importem tymczasowego klucza. Rozróżnienie limitu wykonania.",
+    "values": "--client-certificate odpowiada jednemu ważnemu certyfikatowi klienta PEM z pasującym kluczem i EKU klienta.",
+    "excluded": "Magazyny zaufania, automatyczny dobór konta, certyfikat CA, profile serwera, CLI.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS · ClientCertificateSelection",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → mTLS PEM",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "AccessLifetime03SchannelFailureAfterImportReleasesTemporaryKey",
+      "EphemeralCombinedOrSeparatePairOpensWithoutPersistingAnotherFile",
+      "RequiresMatchingCompleteInputsAndOnlyTheExpectedPemBlocks",
+      "RechecksIdentityAndContentsEvenWhenLengthAndTimestampArePreserved",
+      "RejectsUnusableOrAmbiguousClientUsage",
+      "AccessLifetime03NoPromptOrImplicitAccountWhenDataIsMissing"
+    ],
+    "limitation": "Wynik HEAD. Schannel może tymczasowo zapisać klucz. Brak kwalifikacji twardej awarii procesu.",
+    "next": "Na odizolowanym profilu Windows sprawdzić kontener CNG po wymuszonym zakończeniu i retencję w TLS.",
+    "effects": [
+      "Pozytywny i łączny · lokalne mTLS z zaszyfrowanym zestawem lub oddzielnym kluczem, jeden HEAD.",
+      "Odmowa · niezgodność, zmiana klucza po wyborze i niewłaściwe hasło.",
+      "Wstrzyknięty wyjątek · kontrola usunięcia tymczasowego klucza po zwolnieniu uchwytów.",
+      "Brak środowiska · twarda awaria bez wykonania Dispose."
+    ]
+  },
+  {
+    "id": 32,
+    "before": "Obsługa klucza we wspólnym lub oddzielnym pliku PEM.",
+    "after": "Zgoda ograniczona czasowo, dodatkowy test oddzielnego klucza w mTLS oraz wymiany przed żądaniem.",
+    "values": "--client-certificate-key odpowiada pojedynczemu pasującemu kluczowi PEM, wspólnemu lub oddzielnemu.",
+    "excluded": "Niezgodność z certyfikatem, zmiana tożsamości lub zawartości pliku, CLI.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS · ClientCertificateSelection",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → mTLS KEY",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "AccessLifetime03SchannelFailureAfterImportReleasesTemporaryKey",
+      "EphemeralCombinedOrSeparatePairOpensWithoutPersistingAnotherFile",
+      "RequiresMatchingCompleteInputsAndOnlyTheExpectedPemBlocks",
+      "RechecksIdentityAndContentsEvenWhenLengthAndTimestampArePreserved"
+    ],
+    "limitation": "Wynik HEAD. Schannel może tymczasowo zapisać klucz. Brak kwalifikacji twardej awarii procesu.",
+    "next": "Na odizolowanym profilu Windows sprawdzić kontener CNG po wymuszonym zakończeniu i retencję w TLS.",
+    "effects": [
+      "Pozytywny i łączny · lokalne mTLS z zaszyfrowanym zestawem lub oddzielnym kluczem, jeden HEAD.",
+      "Odmowa · niezgodność, zmiana klucza po wyborze i niewłaściwe hasło.",
+      "Wstrzyknięty wyjątek · kontrola usunięcia tymczasowego klucza po zwolnieniu uchwytów.",
+      "Brak środowiska · twarda awaria bez wykonania Dispose."
+    ]
+  },
+  {
+    "id": 33,
+    "before": "Hasło zaszyfrowanego PKCS#8 w lokalnej operacji.",
+    "after": "Ograniczenie czasu zgody i wykonania, kontrolowany błąd po imporcie z weryfikacją stanu klucza.",
+    "values": "--client-certificate-password odpowiada hasłu do 1024 znaków bez NUL do zaszyfrowanego PKCS#8 z ograniczonym kosztem wyprowadzenia klucza.",
+    "excluded": "Błędne lub brakujące hasło, niezaszyfrowany klucz z hasłem, natywny verbose, CLI i kopia trwała.",
+    "route": "SourceAccessForm → YtDlpAuthenticationProvider.CheckLocalSourceAsync → SourceAuthorization.CheckAsync → HTTPS · ClientCertificateSelection",
+    "ui": "W oknie dostępu HTTPS z palety Ctrl+K w Classic i Modern → mTLS hasło",
+    "tests": [
+      "SingleSourceCheckUsesOnlyConfirmedIdentity",
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess",
+      "AccessLifetime03SchannelFailureAfterImportReleasesTemporaryKey",
+      "EphemeralCombinedOrSeparatePairOpensWithoutPersistingAnotherFile",
+      "RequiresMatchingCompleteInputsAndOnlyTheExpectedPemBlocks",
+      "RechecksIdentityAndContentsEvenWhenLengthAndTimestampArePreserved",
+      "EncryptedInputNeedsTheRightPasswordAndBoundedWork"
+    ],
+    "limitation": "Wynik HEAD. Schannel może tymczasowo zapisać klucz. Brak kwalifikacji twardej awarii procesu.",
+    "next": "Na odizolowanym profilu Windows sprawdzić kontener CNG po wymuszonym zakończeniu i retencję w TLS.",
+    "effects": [
+      "Pozytywny i łączny · lokalne mTLS z zaszyfrowanym zestawem lub oddzielnym kluczem, jeden HEAD.",
+      "Odmowa · niezgodność, zmiana klucza po wyborze i niewłaściwe hasło.",
+      "Wstrzyknięty wyjątek · kontrola usunięcia tymczasowego klucza po zwolnieniu uchwytów.",
+      "Brak środowiska · twarda awaria bez wykonania Dispose."
+    ]
+  },
+  {
+    "id": 57,
+    "before": "Oczekuje w #108, odmowa przed uruchomieniem.",
+    "after": "Nadal oczekuje w #108. Ponownie sprawdzona odmowa przed wyborem runtime.",
+    "values": "-2 / --twofactor · brak aktywnych wartości.",
+    "excluded": "Dowolny kod i interaktywny prompt.",
+    "route": "CommandLineArgumentTokenizer, YtDlpExpertService.RunAsync i YtDlpExpertConfiguration.PrepareAsync",
+    "ui": "Brak aktywnego pola logowania.",
+    "tests": [
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess"
+    ],
+    "limitation": "Brak wskazanego dostawcy, wyzwania i terminu ważności kodu.",
+    "next": "Uzgodnić dostawcę, przypisać kod do jednej sesji i jednego wyzwania, ustalić TTL, anulowanie, zużycie i odmowę powtórki.",
+    "effects": [
+      "Odmowa · dawny parser, Expert, konfiguracja i alias dla każdego zapisu.",
+      "Atrapa procesu · zero startów przy obu wersjach.",
+      "Brak próby pozytywnej · bez dostawcy i zgody."
+    ]
+  },
+  {
+    "id": 58,
+    "before": "Oczekuje w #108, odmowa przed uruchomieniem.",
+    "after": "Nadal oczekuje w #108. Ponownie sprawdzona odmowa przed wyborem runtime.",
+    "values": "--ap-mso · brak aktywnych wartości.",
+    "excluded": "Wybór operatora jako część operacji logowania.",
+    "route": "CommandLineArgumentTokenizer, YtDlpExpertService.RunAsync i YtDlpExpertConfiguration.PrepareAsync",
+    "ui": "Brak aktywnego pola logowania.",
+    "tests": [
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess"
+    ],
+    "limitation": "Sama lista operatorów nie zatwierdza sesji.",
+    "next": "Wskazać jednego operatora, jego domeny i testową usługę, ustalić zakres zgody i odwołanie.",
+    "effects": [
+      "Odmowa · dawny parser, Expert, konfiguracja i alias dla każdego zapisu.",
+      "Atrapa procesu · zero startów przy obu wersjach.",
+      "Brak próby pozytywnej · bez dostawcy i zgody."
+    ]
+  },
+  {
+    "id": 59,
+    "before": "Oczekuje w #108, odmowa przed uruchomieniem.",
+    "after": "Nadal oczekuje w #108. Ponownie sprawdzona odmowa przed wyborem runtime.",
+    "values": "--ap-username · brak aktywnych wartości.",
+    "excluded": "Login dostawcy, automatyczne dane z netrc, próby bez hasła.",
+    "route": "CommandLineArgumentTokenizer, YtDlpExpertService.RunAsync i YtDlpExpertConfiguration.PrepareAsync",
+    "ui": "Brak aktywnego pola logowania.",
+    "tests": [
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess"
+    ],
+    "limitation": "Brak powiązania operatora z kontem i zgodą.",
+    "next": "Uzgodnić konto testowe i operatora, wymaganie jawnej pary, zmianę celu oraz wygaśnięcie sesji.",
+    "effects": [
+      "Odmowa · dawny parser, Expert, konfiguracja i alias dla każdego zapisu.",
+      "Atrapa procesu · zero startów przy obu wersjach.",
+      "Brak próby pozytywnej · bez dostawcy i zgody."
+    ]
+  },
+  {
+    "id": 60,
+    "before": "Oczekuje w #108, odmowa przed uruchomieniem.",
+    "after": "Nadal oczekuje w #108. Ponownie sprawdzona odmowa przed wyborem runtime.",
+    "values": "--ap-password · brak aktywnych wartości.",
+    "excluded": "Hasło operatora, stdin, zapamiętywanie tokenów.",
+    "route": "CommandLineArgumentTokenizer, YtDlpExpertService.RunAsync i YtDlpExpertConfiguration.PrepareAsync",
+    "ui": "Brak aktywnego pola logowania.",
+    "tests": [
+      "AccessGuard03RefusesEverySpellingBeforeRuntimeOrProcess"
+    ],
+    "limitation": "Brak zatwierdzonego kanału i zasad retencji tokenu.",
+    "next": "Uzgodnić ulotną parę w sesji operatora, unieważnienie po błędzie, testy braku tokenów w logach, argv, kopiach i Remote.",
+    "effects": [
+      "Odmowa · dawny parser, Expert, konfiguracja i alias dla każdego zapisu.",
+      "Atrapa procesu · zero startów przy obu wersjach.",
+      "Brak próby pozytywnej · bez dostawcy i zgody."
+    ]
+  }
+]
