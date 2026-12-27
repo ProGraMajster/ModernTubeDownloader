@@ -107,6 +107,7 @@ const reviewedTestSources = new Map([
   ])],
   ['ModernTubeDownloader.Tests/ClientCertificateSelectionTests.cs:private-key', new Set([
     '88:10beb9878492714a2826c3a2278803827c786451d6589fe7c13c6680a63cb0b6',
+    '130:f370531b64bd5f10e339bed957634a157868a5ad5466168a071c3b8f88cb0fc8',
   ])],
   ['ModernTubeDownloader.Tests/Stage3DExpertTests.cs:credential-url', new Set([
     '22:029298c9798466cfa87bfb8cfd7dca3b500d5eb40875077cb2e6a65aa226fdfd',
@@ -117,6 +118,7 @@ const reviewedTestSources = new Map([
     '89:5ea33c440f63a105e1b0c85c55efa8f43ae2b4611b74d9c4bdb1a40d83037911',
     '89:7a39b7be0ed7c59d0bfb5377f658c3111119ef4bba73be18b4ed928993e435fb',
     '89:ef20c37df66777cf8af44b9d971bca07cbc2f26075bf1d2bcf4a424464a468d0',
+    '89:34664114e99895a357e3a4d8a5a4cc1602ede1785cd8963a378058342f2a3b1d',
   ])],
   ['ModernTubeDownloader.Tests/Stage3UEntryTests.cs:credential-url', new Set([
     '65:3587e6a7091a84916b4b08210bfc0970b77b87c730ff908e57f86cc06d4c846b',

@@ -30,15 +30,20 @@ jobs:
       - name: Test extension and Web Remote time editor
         run: node --test browser-extension/tests/*.test.cjs ModernTubeDownloader.Tests/WebRemote*.test.cjs
 
+      - name: Test repository scanner against current and historical fixtures
+        run: node --test scripts/tests/PublicRepository.test.cjs
+
       - name: Check public repository hygiene
         run: node scripts/Test-PublicRepository.cjs
 
       - name: Restore, Debug and Release tests, NativeHost, publish and package gates
+        id: validation
         shell: pwsh
         run: .\scripts\Build-Release.ps1
 
       - name: Preserve test results and hang sequence
-        if: always()
+        # Require results after success and retain partial evidence on failure.
+        if: always() && (steps.validation.outcome == 'success' || hashFiles('artifacts/validation/**/*.trx', 'artifacts/validation/**/Sequence_*.xml') != '')
         uses: actions/upload-artifact@v6
         with:
           name: ci-test-results
