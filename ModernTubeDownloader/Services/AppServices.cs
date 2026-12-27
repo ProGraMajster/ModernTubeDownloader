@@ -72,6 +72,8 @@ public sealed class AppServices : IDisposable
     public ApplicationUpdateService Updates { get; private set; } = null!;
     public ModernTubeDownloader.Batch.BatchImportService Batch { get; private set; } = null!;
     internal DownloadPresetLibrary DownloadPresets { get; private set; } = null!;
+    internal SavedListService SavedLists { get; private set; } = null!;
+    internal ProfileBackupService Backups { get; private set; } = null!;
     public ModernTubeDownloader.Organizer.DownloadOrganizerService Organizer { get; private set; } = null!;
     internal UserExperienceService Experience { get; private set; } = null!;
     internal GitHubReleaseNotesService ReleaseNotes { get; private set; } = null!;
@@ -91,11 +93,13 @@ public sealed class AppServices : IDisposable
         IToolReleaseSource? releaseSource, IToolBinaryValidator? toolValidator,
         ModernFormsNext.Notifications.ISystemNotificationService? notifications, bool deferWorkStart, string experienceVersion,
         FileAppLogger? startupLogger = null, Guid? startupOperation = null, Action<StartupPhase>? report = null,
-        IQueueStorageProbe? storageProbe = null, IProcessRunner? ytDlpInvocations = null, HttpClient? thumbnailClient = null)
+        IQueueStorageProbe? storageProbe = null, IProcessRunner? ytDlpInvocations = null, HttpClient? thumbnailClient = null,
+        SavedListReader? savedListReader = null)
     {
         using var createTiming = PerformanceDiagnostics.Measure("services.create");
         var startup = System.Diagnostics.Stopwatch.StartNew();
         paths.EnsureCreated();
+        var restore = ProfileBackupService.RecoverAtStartup(paths);
         var logger = startupLogger ?? new FileAppLogger(paths.LogDirectory);
         report?.Invoke(StartupPhase.LoadSettings);
         logger.Event(new(DiagnosticModule.Settings, DiagnosticStage.Load, DiagnosticOutcome.Started, OperationId: startupOperation));
@@ -238,6 +242,9 @@ public sealed class AppServices : IDisposable
         services.Batch.AnalysisCompleted += (_, counts) => services.Notifications?.BatchCompleted(counts.Analyzed, counts.Total);
         services.WebRemote = new WebRemoteHost(services);
         services.Diagnostics = new(services, logger, startup.ElapsedMilliseconds);
+        services.SavedLists = new(services, ytDlpRunner, savedListReader);
+        services.SavedLists.Notified += (source, changes) => services.Notifications?.SavedListChanged(source.Id, changes);
+        services.Backups = new(services, restore);
         logger.Event(new(DiagnosticModule.Application, DiagnosticStage.Initialize, DiagnosticOutcome.Completed,
             OperationId: startupOperation, DurationMs: startup.ElapsedMilliseconds));
         if (!deferWorkStart) services.StartWorkAsync().GetAwaiter().GetResult();
@@ -252,6 +259,8 @@ public sealed class AppServices : IDisposable
         if (Interlocked.Exchange(ref workStarted, 1) != 0) return;
         Processor.Start();
         LiveScheduler.Start();
+        SavedLists.Start();
+        Backups.Start();
         using (PerformanceDiagnostics.Measure("remote.initialize")) await WebRemote.ReconcileAsync().ConfigureAwait(false);
     }
 
@@ -274,6 +283,8 @@ public sealed class AppServices : IDisposable
         }
         await Drain("updates", Updates.StopAsync).ConfigureAwait(false);
         await Drain("release notes", ReleaseNotes.StopAsync).ConfigureAwait(false);
+        await Drain("profile backups", Backups.StopAsync).ConfigureAwait(false);
+        await Drain("saved lists", SavedLists.StopAsync).ConfigureAwait(false);
         await Drain("batch", Batch.StopAsync).ConfigureAwait(false);
         await Drain("JSON refresh recovery", () => RefreshRecovery).ConfigureAwait(false);
         await Drain("organizer", Organizer.StopAsync).ConfigureAwait(false);
@@ -282,6 +293,7 @@ public sealed class AppServices : IDisposable
         await Drain("workers", () => Task.WhenAll(Processor.StopAsync(), LiveScheduler.StopAsync())).ConfigureAwait(false);
         await Drain("media verification", MediaVerification.StopAsync).ConfigureAwait(false);
         await Drain("tools", Tools.StopAsync).ConfigureAwait(false);
+        await Drain("thumbnail recency", () => Thumbnails.FlushUsageAsync()).ConfigureAwait(false);
         if (!Queue.IsReadOnly) await Drain("queue checkpoint", () => Queue.SaveAsync()).ConfigureAwait(false);
         if (!Settings.LoadFailed) await Drain("settings checkpoint", () => Settings.SaveAsync()).ConfigureAwait(false);
         if (!History.LoadFailed) await Drain("history checkpoint", () => History.SaveAsync()).ConfigureAwait(false);
@@ -301,6 +313,8 @@ public sealed class AppServices : IDisposable
         Diagnostics.Dispose();
         WebRemote.Dispose();
         Updates.Dispose();
+        Backups.Dispose();
+        SavedLists.Dispose();
         Batch.Dispose();
         Organizer.Dispose();
         MediaVerification.Dispose();

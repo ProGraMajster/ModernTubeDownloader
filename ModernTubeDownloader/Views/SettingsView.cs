@@ -26,6 +26,7 @@ internal sealed partial class SettingsView : UserControl
     private readonly Dictionary<Control, string> localizedText = [];
     private readonly Panel generalCard;
     private readonly Panel toolsCard;
+    private readonly Panel dataCard;
     private readonly Panel behaviorCard;
     private readonly Panel resilienceCard;
     private readonly Panel liveCard;
@@ -502,15 +503,20 @@ internal sealed partial class SettingsView : UserControl
         startupCard = new StartupSettingsPanel(services);
         updatesCard = new UpdateSettingsPanel(services);
         diagnosticsCard = new DiagnosticsSettingsPanel(services);
+        dataCard = CreateSection(260, "Settings.Category.Data", "Data.Description");
+        AddDataAction("Disk", "Maintenance.Title", () => new DiskMaintenanceForm(services));
+        AddDataAction("Lists", "Notification.SavedLists", () => new SavedListsForm(services));
+        AddDataAction("Backup", "Data.Backup", () => new ProfileBackupForm(services));
         textScaleCard = new TextScaleSettingsPanel(services);
         personalizationCard = new PersonalizationSettingsPanel(services);
         interfaceCard = new InterfaceSettingsPanel(services);
         updatesCard.InstallRequested += (_, _) => InstallUpdateRequested?.Invoke(this, EventArgs.Empty);
-        scroll.Controls.AddRange([generalCard, toolsCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
+        scroll.Controls.AddRange([generalCard, toolsCard, dataCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
             cookiesCard, appearanceCard, interfaceCard, textScaleCard, personalizationCard, browserCard, remoteCard, updatesCard, startupCard, diagnosticsCard, advancedCard, actionsCard]);
         foreach (var card in scroll.Controls) logicalCardHeights[card] = card.Height;
         foreach (var (name, cards) in new (string, Control[])[] {
             ("General", [appearanceCard, toolsCard]), ("Downloads", [generalCard, behaviorCard, resilienceCard, subtitlesCard, sponsorCard]),
+            ("Data", [dataCard]),
             ("Live", [liveCard]), ("Notifications", [notificationCard]), ("Authentication", [cookiesCard]), ("Browser", [browserCard]),
             ("WebRemote", [remoteCard]), ("Updates", [updatesCard]), ("Startup", [startupCard]), ("Personalization", [interfaceCard, textScaleCard, personalizationCard]), ("Advanced", [advancedCard]), ("Diagnostics", [diagnosticsCard]) })
         {
@@ -770,7 +776,7 @@ internal sealed partial class SettingsView : UserControl
         var remoteActionsTop = sessionsTop + 44;
         remoteCard.Height = AppTypography.TextHeight(remoteActionsTop + (remoteHttps.Checked ? 264 : 158) + (remoteQr.Visible ? 150 : 0) + 52);
         var top = displayOrigin.Y;
-        foreach (var card in new[] { generalCard, toolsCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
+        foreach (var card in new[] { generalCard, toolsCard, dataCard, behaviorCard, resilienceCard, liveCard, notificationCard, subtitlesCard, sponsorCard,
                      cookiesCard, appearanceCard, interfaceCard, textScaleCard, personalizationCard, browserCard, remoteCard, updatesCard, startupCard, diagnosticsCard, advancedCard, actionsCard })
         {
             if (card != actionsCard) card.Visible = currentCategory == "All" || cardCategories.GetValueOrDefault(card) == currentCategory || dashboard && currentCategory == "General" && new Control[] { interfaceCard, textScaleCard }.Contains(card);
@@ -922,6 +928,19 @@ internal sealed partial class SettingsView : UserControl
         }
         // Generic card styling must not erase the canonical interface selection.
         interfaceCard.RefreshPresentation();
+        if (dataCard.Visible)
+        {
+            var inner = Math.Max(1, dataCard.Width - 32);
+            int y = 16;
+            foreach (var child in dataCard.Controls)
+            {
+                if (child is Label label) label.Multiline = true;
+                var height = child is Label caption ? DashboardVisual.LabelHeight(caption, inner, 10) : AppTypography.TextHeight(40);
+                child.SetBounds(16, y, inner, height);
+                y += height + 10;
+            }
+            dataCard.Height = y + 6;
+        }
         LayoutJourneyActions();
         top = displayOrigin.Y;
         if (grid)
@@ -937,8 +956,34 @@ internal sealed partial class SettingsView : UserControl
         else foreach (var card in ModernVisibleCards()) { card.Left = page + displayOrigin.X; card.Top = top; top = card.Bottom + services.Appearance.Profile.Settings.SectionSpacing; }
     }
 
+    internal Func<Form, Task>? PresentData { get; set; }
+    private bool dataDialogOpen;
+
+    internal Task OpenListAsync(Guid id) => ShowDataAsync(() => new SavedListsForm(services, id));
+
+    private async Task ShowDataAsync(Func<Form> create)
+    {
+        if (dataDialogOpen || FindForm() is not { } owner) return;
+        dataDialogOpen = true;
+        try
+        {
+            using var dialog = create();
+            if (PresentData is not null) await PresentData(dialog);
+            else await dialog.ShowDialog(owner);
+        }
+        finally { dataDialogOpen = false; }
+    }
+
+    private void AddDataAction(string id, string key, Func<Form> create)
+    {
+        var button = CreateButton(dataCard, key, primary: false);
+        button.AccessibleAutomationId = "SettingsData" + id;
+        button.Click += async (_, _) => await ShowDataAsync(create);
+    }
+
     private static AppIconKind CategoryIcon(string name) => name switch
     {
+        "Data" => AppIconKind.Folder,
         "Downloads" => AppIconKind.Download, "Live" => AppIconKind.Live,
         "Authentication" or "Browser" or "WebRemote" => AppIconKind.Link,
         "Updates" => AppIconKind.Retry, "Notifications" or "Diagnostics" => AppIconKind.Info,

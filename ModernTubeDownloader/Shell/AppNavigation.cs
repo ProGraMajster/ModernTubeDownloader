@@ -7,7 +7,7 @@ namespace ModernTubeDownloader.Shell;
 internal static class AppNavigation
 {
     public static AppPageId ForNotification(NotificationNavigation request) => request.View switch
-    { "live" => AppPageId.Live, "history" => AppPageId.History, _ => AppPageId.Downloads };
+    { "live" => AppPageId.Live, "history" => AppPageId.History, "lists" => AppPageId.Settings, _ => AppPageId.Downloads };
     public static AppPageId ForExternalRequest(ExternalMediaRequest request)
     {
         if (request.Intent is null && Uri.TryCreate(request.SourceUrl, UriKind.Absolute, out var uri) &&

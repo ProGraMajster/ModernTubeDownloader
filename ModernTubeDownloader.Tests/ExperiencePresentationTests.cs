@@ -520,7 +520,8 @@ public sealed partial class ExperiencePresentationTests
     private sealed class Fixture : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "mtd-experience-ui-" + Guid.NewGuid().ToString("N"));
-        public async Task<AppServices> Services(AppThemeMode theme, HttpClient? httpClient = null, string? ffmpegExecutable = null)
+        public async Task<AppServices> Services(AppThemeMode theme, HttpClient? httpClient = null, string? ffmpegExecutable = null,
+            SavedListReader? savedListReader = null)
         {
             var paths = AppPaths.Create(Root); paths.EnsureCreated(); var settings = new SettingsService(paths, new NullAppLogger()); await settings.LoadAsync();
             settings.Current.Language = "pl"; settings.Current.ThemeMode = theme;
@@ -538,7 +539,8 @@ public sealed partial class ExperiencePresentationTests
             settings.Current.CustomDenoPath = Path.Combine(tools, "deno.exe"); File.Copy(CoreTests.FakeToolPath(), settings.Current.CustomDenoPath);
             // Presentation fixtures must remain deterministic after the public tag exists.
             // Individual online cases supply their own controlled handler.
-            await settings.SaveAsync(); var services = AppServices.CreateCore(paths, httpClient ?? new HttpClient(new UnavailableGitHub()), null, null, null, false, NotesVersion); await services.Tools.Initialization; return services;
+            await settings.SaveAsync(); var services = AppServices.CreateCore(paths, httpClient ?? new HttpClient(new UnavailableGitHub()), null, null, null, false, NotesVersion,
+                savedListReader: savedListReader); await services.Tools.Initialization; return services;
         }
         public void Dispose() { AppTypography.SetScale(100); AppearancePresentation.Current = new(); if (Directory.Exists(Root)) Directory.Delete(Root, true); }
     }

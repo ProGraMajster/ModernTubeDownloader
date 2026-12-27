@@ -35,8 +35,11 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
     private const string Original = ".mtd-thumb", Repair = ".repair.mtd-thumb", Notification = ".notification.png";
     private static readonly TimeSpan MaximumAge = TimeSpan.FromDays(30);
     private readonly object sync = new();
+    private readonly object pinSync = new();
+    private readonly Dictionary<string, int> pins = new(StringComparer.Ordinal);
     private string Folder => paths.ThumbnailCacheDirectory;
     private readonly ConcurrentDictionary<string, DateTime> recency = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DateTime> touched = new(StringComparer.Ordinal);
     private Inventory? index;
     internal int InventoryCount { get; private set; }
     internal Action? BeforePublish { get; init; }
@@ -63,11 +66,69 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
     internal string NotificationPath(string key) => Path.Combine(Folder, key + Notification);
     internal string OriginalPath(string key) => Path.Combine(Folder, key + Original);
 
-    // Hot memory hits must never wait for maintenance, perform file I/O or grow this index.
+    // Display leases also cover the interval between decoding and presentation.
+    // Do not wait on the disk maintenance lock on the UI thread.
+    internal IDisposable Pin(string key)
+    {
+        lock (pinSync) pins[key] = pins.GetValueOrDefault(key) + 1;
+        return new ImageLease(this, key);
+    }
+
+    private sealed class ImageLease(ThumbnailRetention owner, string key) : IDisposable
+    {
+        private int released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref released, 1) != 0) return;
+            lock (owner.pinSync)
+                if (--owner.pins[key] == 0) owner.pins.Remove(key);
+        }
+    }
+
+    // Hot memory hits never wait for maintenance or perform file I/O.
     internal void Touch(string key)
     {
-        if (recency.TryGetValue(key, out var previous)) recency.TryUpdate(key, DateTime.UtcNow, previous);
+        var now = DateTime.UtcNow;
+        if (recency.TryGetValue(key, out var previous) && recency.TryUpdate(key, now, previous))
+            touched[key] = now;
     }
+
+    // The verified original's timestamp is the durable fallback. No URL index, rewrite
+    // per frame or unbounded shutdown I/O. Losing hot hints only affects eviction order.
+    internal Task FlushUsageAsync(CancellationToken token) => Task.Run(() =>
+    {
+        if (Budget == 0 || touched.IsEmpty) return;
+        lock (sync)
+        {
+            try
+            {
+                using var pin = Hold(create: false);
+                var identity = FolderIdentity();
+                long remaining = 16L << 20;
+                foreach (var hit in touched.OrderByDescending(item => item.Value).Take(128))
+                {
+                    token.ThrowIfCancellationRequested();
+                    foreach (var suffix in new[] { Original, Repair })
+                    {
+                        var name = hit.Key + suffix;
+                        try
+                        {
+                            using var input = Open(name, delete: false);
+                            if (input.Length > remaining) break;
+                            remaining -= input.Length;
+                            ReadOwned(input, identity, name, ThumbnailCacheService.MaximumImageBytes, out var verified);
+                            if (verified.Modified < hit.Value && ToolCleanupFile.HasSingleLink(input.SafeFileHandle))
+                                File.SetLastWriteTimeUtc(Path.Combine(Folder, name), hit.Value);
+                            break;
+                        }
+                        catch (Exception error) when (IsCacheError(error)) { }
+                    }
+                    touched.TryRemove(hit);
+                }
+            }
+            catch (Exception error) when (IsCacheError(error)) { }
+        }
+    }, token);
 
     internal byte[]? Read(string key, int maximumBytes, CancellationToken token, bool notification = false)
     {
@@ -89,9 +150,10 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
                     var bytes = ReadOwned(input, identity, name, maximumBytes, out _);
                     if (!notification)
                     {
-                        Touch(key);
+                        var now = DateTime.UtcNow;
+                        if (recency.ContainsKey(key) || recency.Count < MaximumEntries) recency[key] = now;
                         // The verified single-link handle denies rename, replacement and data writes.
-                        try { File.SetLastWriteTimeUtc(Path.Combine(Folder, name), DateTime.UtcNow); }
+                        try { File.SetLastWriteTimeUtc(Path.Combine(Folder, name), now); }
                         catch (Exception error) when (IsCacheError(error)) { }
                     }
                     return bytes;
@@ -281,7 +343,10 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
         {
             foreach (var key in recency.Keys)
                 if (!state.Entries.ContainsKey(key + Original) && !state.Entries.ContainsKey(key + Repair))
+                {
                     recency.TryRemove(key, out _);
+                    touched.TryRemove(key, out _);
+                }
             foreach (var (name, entry) in state.Entries) recency.TryAdd(name[..64], entry.Modified);
         }
         return state;
@@ -306,6 +371,8 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
                 var pressure = state.Stored + reserve - approved > budget ||
                     reserve > 0 && state.Count - candidates.Count >= MaximumEntries;
                 if (!pressure && Used(name, entry.Modified) > expired) break;
+                lock (pinSync)
+                    if (pins.ContainsKey(name[..64])) { skipped++; continue; }
                 if (entry.Bytes <= HeaderBytes || entry.Bytes > HeaderBytes + ThumbnailCacheService.MaximumImageBytes)
                 { skipped++; continue; }
                 if (candidates.Count >= MaximumCandidates || reviewed + entry.Bytes > MaximumReviewBytes)
@@ -352,7 +419,12 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
                     if ((actual with { Used = Used(actual.Name, actual.Modified) }) != expected ||
                         !ToolCleanupFile.HasSingleLink(input.SafeFileHandle)) { skipped++; continue; }
                     if (token.IsCancellationRequested) { stats = stats with { Complete = false }; break; }
-                    ToolCleanupFile.MarkForDeletion(input.SafeFileHandle);
+                    lock (pinSync)
+                    {
+                        if (pins.ContainsKey(actual.Name[..64]) || Used(actual.Name, actual.Modified) != expected.Used)
+                        { skipped++; continue; }
+                        ToolCleanupFile.MarkForDeletion(input.SafeFileHandle);
+                    }
                 }
                 state.Entries.Remove(expected.Name);
                 state.Stored -= expected.Bytes;
@@ -361,7 +433,10 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
                 removedCount++;
                 var key = expected.Name[..64];
                 if (!state.Entries.ContainsKey(key + Original) && !state.Entries.ContainsKey(key + Repair))
+                {
                     recency.TryRemove(key, out _);
+                    touched.TryRemove(key, out _);
+                }
             }
             catch (Exception error) when (IsCacheError(error)) { skipped++; }
         }
@@ -425,6 +500,8 @@ internal sealed class ThumbnailRetention(AppPaths paths, IAppLogger logger, Func
 
     private static string Suffix(string name) =>
         name.Length > 64 && name.AsSpan(0, 64).IndexOfAnyExcept("0123456789ABCDEF") < 0 ? name[64..] : "";
+
+    internal static bool IsNotification(string name) => Suffix(name) == Notification;
 
     private FileStream Open(string name, bool delete)
     {

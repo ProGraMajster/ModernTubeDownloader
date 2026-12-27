@@ -37,6 +37,7 @@ internal sealed record ToolPackageOwnership(OwnedToolFile[] Files, string[] Dire
             token.ThrowIfCancellationRequested();
             if (OrganizerPathSafety.CheckAncestors(folder, directoriesOnly: true) is null)
                 throw new DirectoryNotFoundException();
+            using var lease = OrganizerPathSafety.HoldDirectory(folder, false, "Tools.Unsafe");
             foreach (var path in Directory.EnumerateFileSystemEntries(folder))
             {
                 token.ThrowIfCancellationRequested();

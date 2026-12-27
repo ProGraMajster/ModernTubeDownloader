@@ -26,13 +26,14 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
     internal sealed record Manifest(ExpertCacheScope Scope, PublicationFileIdentity Root, PublicationFileIdentity Bucket,
         Entry[] Entries, int Version = 1);
     internal sealed class ClearPlan(string profile, ExpertCacheScope scope, PublicationFileIdentity root,
-        PublicationFileIdentity bucket, (Entry Entry, int Number)[] approved)
+        PublicationFileIdentity bucket, (Entry Entry, int Number)[] approved, IReadOnlyDictionary<Guid, DateTime> modified)
     {
         internal string Profile { get; } = profile;
         internal ExpertCacheScope Scope { get; } = scope;
         internal PublicationFileIdentity Root { get; } = root;
         internal PublicationFileIdentity Bucket { get; } = bucket;
         internal IReadOnlyList<(Entry Entry, int Number)> Approved { get; } = Array.AsReadOnly(approved);
+        internal DateTime Modified(Entry entry) => modified[entry.Key];
         private int consumed;
         internal bool Take() => Interlocked.Exchange(ref consumed, 1) == 0;
     }
@@ -49,11 +50,12 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
                 var store = owner.State;
                 var rows = new List<ExpertCacheRow>();
                 var approved = new List<(Entry, int)>();
+                var modified = new Dictionary<Guid, DateTime>();
                 var entries = store.Entries.ToDictionary(entry => FileName(entry.Key), StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in store.Entries)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
-                    var state = InspectEntry(owner.BucketPath, entry, timeout.Token);
+                    var state = InspectEntry(owner.BucketPath, entry, timeout.Token, modified);
                     var number = rows.Count + 1;
                     rows.Add(new(number, entry.Bytes, state, entry.Key));
                     if (state == ExpertCacheEntryState.Approved) approved.Add((entry, number));
@@ -65,7 +67,7 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
                     if (rows.Count > MaximumScan) throw UnsafeStore();
                 }
                 return new ExpertCacheReview(ExpertCacheState.Ready, rows.AsReadOnly(), approved.Count == 0 ? null :
-                    new ClearPlan(paths.RootDirectory, scope, store.Root, store.Bucket, approved.ToArray()));
+                    new ClearPlan(paths.RootDirectory, scope, store.Root, store.Bucket, approved.ToArray(), modified));
             }
             catch (CacheBusyException) { return new(ExpertCacheState.Busy, [], null); }
             catch (Exception error) when (IsCacheError(error)) { return new(ExpertCacheState.Unsafe, [], null); }
@@ -94,7 +96,7 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
                     {
                         var state = token.IsCancellationRequested ? ExpertCacheEntryState.Cancelled :
                             receipts.GetValueOrDefault(entry.Key) != entry ? ExpertCacheEntryState.Changed :
-                            DeleteEntry(owner.BucketPath, entry, token);
+                            DeleteEntry(owner.BucketPath, entry, token, plan.Modified(entry));
                         results.Add(new(number, entry.Bytes, state, entry.Key));
                         if (state == ExpertCacheEntryState.Removed)
                             CacheEntryRemoved?.Invoke();
@@ -115,21 +117,29 @@ internal sealed partial class ExpertCache(AppPaths paths, IQueueStorageProbe? st
 
     internal static Action? CacheEntryRemoved { get; set; }
 
-    private static ExpertCacheEntryState InspectEntry(string folder, Entry entry, CancellationToken token)
+    private static ExpertCacheEntryState InspectEntry(string folder, Entry entry, CancellationToken token,
+        Dictionary<Guid, DateTime>? modified = null)
     {
-        try { using var file = OpenEntry(folder, entry, false, token); return ExpertCacheEntryState.Approved; }
+        try
+        {
+            using var file = OpenEntry(folder, entry, false, token);
+            modified?.Add(entry.Key, File.GetLastWriteTimeUtc(file.SafeFileHandle));
+            return ExpertCacheEntryState.Approved;
+        }
         catch (FileNotFoundException) { return ExpertCacheEntryState.Missing; }
         catch (InvalidDataException) { return ExpertCacheEntryState.Changed; }
         catch (Exception error) when (IsCacheError(error)) { return ExpertCacheEntryState.Unavailable; }
     }
 
-    private static ExpertCacheEntryState DeleteEntry(string folder, Entry entry, CancellationToken token)
+    private static ExpertCacheEntryState DeleteEntry(string folder, Entry entry, CancellationToken token, DateTime modified)
     {
         try
         {
             using (var file = OpenEntry(folder, entry, true, token))
             {
                 token.ThrowIfCancellationRequested();
+                if (File.GetLastWriteTimeUtc(file.SafeFileHandle) != modified || !ToolCleanupFile.HasSingleLink(file.SafeFileHandle))
+                    return ExpertCacheEntryState.Changed;
                 ToolCleanupFile.MarkForDeletion(file.SafeFileHandle);
             }
             return ExpertCacheEntryState.Removed;

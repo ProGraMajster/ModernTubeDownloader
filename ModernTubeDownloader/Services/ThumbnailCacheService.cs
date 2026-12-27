@@ -70,6 +70,11 @@ public sealed class ThumbnailCacheService : IDisposable
     internal Task<ThumbnailRetentionReview> InspectDiskAsync(CancellationToken token = default) =>
         RunMaintenanceAsync(disk.InspectAsync, token);
 
+    internal IDisposable? PinForDisplay(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? null : disk.Pin(ThumbnailRetention.Key(url));
+
+    internal Task FlushUsageAsync(CancellationToken token = default) => disk.FlushUsageAsync(token);
+
     internal Task<ThumbnailRetentionStats> ApplyRetentionAsync(ThumbnailRetentionReview review, CancellationToken token = default) =>
         RunMaintenanceAsync(cancellation => disk.ApplyAsync(review, cancellation), token);
 

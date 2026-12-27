@@ -14,6 +14,7 @@ internal sealed class ThumbnailImageBinding : IDisposable
     private readonly PictureBox target;
     private readonly object sync = new();
     private CancellationTokenSource? cancellation;
+    private IDisposable? diskLease;
     private SKBitmap? displayed;
     private SKBitmap? pending;
     private int version;
@@ -40,12 +41,15 @@ internal sealed class ThumbnailImageBinding : IDisposable
             expected = version;
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             token = cancellation.Token;
+            diskLease = cache.PinForDisplay(url);
         }
         SKBitmap? bitmap;
         try { bitmap = await cache.GetDisplayAsync(url, pixelExtent, token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { return; }
+        catch (OperationCanceledException) { ReleaseLease(expected); return; }
+        catch { ReleaseLease(expected); throw; }
         if (bitmap is null)
         {
+            ReleaseLease(expected);
             Application.RunOnUIThread(() =>
             {
                 lock (sync) if (!disposed && version == expected && !token.IsCancellationRequested && accept?.Invoke() != false) unavailable?.Invoke();
@@ -54,7 +58,7 @@ internal sealed class ThumbnailImageBinding : IDisposable
         }
         lock (sync)
         {
-            if (disposed || version != expected || token.IsCancellationRequested) { bitmap.Dispose(); return; }
+            if (disposed || version != expected || token.IsCancellationRequested) { ReleaseLease(expected); bitmap.Dispose(); return; }
             pending = bitmap;
             Interlocked.Add(ref ownedBytes, Bytes(bitmap));
         }
@@ -63,7 +67,7 @@ internal sealed class ThumbnailImageBinding : IDisposable
             lock (sync)
             {
                 if (disposed || version != expected) return;
-                if (token.IsCancellationRequested || accept?.Invoke() == false) { Release(ref pending); return; }
+                if (token.IsCancellationRequested || accept?.Invoke() == false) { ReleaseLease(expected); Release(ref pending); return; }
                 displayed = pending; pending = null;
                 target.Image = displayed;
                 loaded?.Invoke();
@@ -71,10 +75,21 @@ internal sealed class ThumbnailImageBinding : IDisposable
         });
     }
 
+    private void ReleaseLease(int expected)
+    {
+        lock (sync)
+        {
+            if (expected != version) return;
+            diskLease?.Dispose();
+            diskLease = null;
+        }
+    }
+
     internal void Clear()
     {
         lock (sync)
         {
+            ReleaseLease(version);
             version++;
             cancellation?.Cancel(); cancellation?.Dispose(); cancellation = null;
             if (!disposed) target.Image = null;

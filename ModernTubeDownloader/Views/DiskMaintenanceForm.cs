@@ -6,7 +6,7 @@ using ModernTubeDownloader.Theming;
 
 namespace ModernTubeDownloader.Views;
 
-/// <summary>Local thumbnail maintenance. The cache owner alone inventories and removes entries.</summary>
+/// <summary>Shared disk inventory. Every action consumes the exact plan returned by the owners.</summary>
 internal sealed class DiskMaintenanceForm : Form
 {
     private readonly AppServices services;
@@ -25,7 +25,10 @@ internal sealed class DiskMaintenanceForm : Form
     private readonly Button cancel = new DashboardButton { AccessibleAutomationId = "MaintenanceCancel" };
     private readonly Button close = new DashboardButton { AccessibleAutomationId = "MaintenanceClose" };
     private CancellationTokenSource? active;
-    private ThumbnailRetentionReview? plan;
+    private readonly DiskSpaceService disk;
+    private readonly Dictionary<DiskCategory, (CheckBox Choice, Label Details)> inventory = [];
+    private readonly Label totals = AppUi.Muted();
+    private DiskSpaceReview? plan;
     private int revision;
     private bool closed, arranging;
     internal Func<Form, IDisposable?>? RegisterDialog { get; init; }
@@ -34,6 +37,7 @@ internal sealed class DiskMaintenanceForm : Form
     internal DiskMaintenanceForm(AppServices services)
     {
         this.services = services;
+        disk = new(services);
         text = services.Localization;
         Text = text["Maintenance.Title"];
         AccessibilityObject.AutomationId = "DiskMaintenanceWindow";
@@ -50,7 +54,7 @@ internal sealed class DiskMaintenanceForm : Form
         eligible.AccessibleAutomationId = "MaintenanceEligible";
         summary.AccessibleAutomationId = "MaintenanceSummary";
         status.AccessibleAutomationId = "MaintenanceStatus";
-        caption.Text = budget.AccessibleName = text["Maintenance.Budget"];
+        caption.Text = budget.AccessibleName = text["Diagnostics.Center.Thumbnail"] + " · " + text["Maintenance.Budget"];
         policy.Text = text["Maintenance.Policy"];
         AppUi.Input(budget);
         budget.Value = services.Settings.Current.ThumbnailDiskBudgetMiB;
@@ -71,11 +75,28 @@ internal sealed class DiskMaintenanceForm : Form
         review.Click += async (_, _) => await RunAsync(ReviewAsync);
         remove.Click += async (_, _) =>
         {
-            if (plan is { } approved) await RunAsync(token => ConfirmRemovalAsync(approved, token));
+            if (plan is not { } approved) return;
+            var selection = Selected(approved);
+            await RunAsync(token => ConfirmRemovalAsync(approved, selection, token));
         };
         cancel.Click += (_, _) => active?.Cancel();
         close.Click += (_, _) => Close();
-        content.Controls.AddRange([caption, budget, save, policy, sizes, eligible, summary, status]);
+        totals.AccessibleAutomationId = "MaintenanceTotal";
+        totals.Multiline = true;
+        totals.Text = text["ExpertCache.Review"] + "\n" + string.Join(" · ", Enum.GetValues<DiskCategory>().Select(Category));
+        content.Controls.AddRange([caption, budget, save, policy, sizes, eligible, summary, status, totals]);
+        foreach (var category in Enum.GetValues<DiskCategory>())
+        {
+            var box = new CheckBox { Text = Category(category), AccessibleAutomationId = "Disk" + category, Visible = false };
+            AppUi.BindForeground(box);
+            box.GotFocus += (_, _) => content.ScrollControlIntoView(box);
+            box.CheckedChanged += (_, _) => { if (plan is not null) UpdateActions(); };
+            var details = AppUi.Muted();
+            details.Multiline = true;
+            details.AccessibleAutomationId = "DiskDetails" + category;
+            inventory.Add(category, (box, details));
+            content.Controls.AddRange([box, details]);
+        }
         footer.Controls.AddRange([review, remove, cancel, close]);
         surface.Controls.AddRange([content, footer]);
         Controls.Add(surface);
@@ -90,13 +111,47 @@ internal sealed class DiskMaintenanceForm : Form
     private bool CurrentBudget => !services.Settings.LoadFailed &&
         budget.Value == services.Settings.Current.ThumbnailDiskBudgetMiB;
 
-    private bool Matches(ThumbnailRetentionReview review) => CurrentBudget &&
-        review.Stats.BudgetBytes == (long)budget.Value * 1024 * 1024;
+    private bool Matches(DiskSpaceReview review) => CurrentBudget &&
+        (review.ThumbnailStats is null || review.BudgetBytes == (long)budget.Value * 1024 * 1024);
+
+    private string Category(DiskCategory category) => text[category switch
+    {
+        DiskCategory.Thumbnails => "Diagnostics.Center.Thumbnail",
+        DiskCategory.Notifications => "Notification.SettingsTitle",
+        DiskCategory.Tools => "Tools.Storage.Title",
+        DiskCategory.Cache => "Data.Cache",
+        DiskCategory.Logs => "Diagnostics.Center.Logs",
+        DiskCategory.Diagnostics => "Settings.Category.Diagnostics",
+        DiskCategory.Backups => "Data.Backup",
+        DiskCategory.Staging => "Settings.TemporaryDirectory",
+        _ => "Data.Unfinished"
+    }];
+
+    private string Reason(DiskReason reason) => text[reason switch
+    {
+        DiskReason.Ready => "Tools.Storage.Reason.Eligible",
+        DiskReason.Protected => "Data.Protected",
+        DiskReason.OverBudget => "Data.Over",
+        DiskReason.Partial => "Maintenance.Partial",
+        DiskReason.Busy => "Tools.Storage.Reason.InUse",
+        DiskReason.Changed => "Tools.Storage.Reason.Unsafe",
+        DiskReason.Unavailable => "ExpertCache.Entry.Unavailable",
+        DiskReason.Cancelled => "Status.Cancelled",
+        _ => "Tools.Storage.Reason.Unrecognized"
+    }];
+
+    private DiskSpaceRow[] Selected(DiskSpaceReview review) => review.Rows.Where(row =>
+        row.CandidateCount > 0 && inventory[row.Category].Choice.Checked).ToArray();
 
     private void ClearReview()
     {
         plan = null;
-        sizes.Text = eligible.Text = summary.Text = status.Text = "";
+        sizes.Text = eligible.Text = summary.Text = status.Text = totals.Text = "";
+        foreach (var (choice, details) in inventory.Values)
+        {
+            choice.Visible = choice.Checked = false;
+            details.Text = "";
+        }
     }
 
     private void UpdateActions()
@@ -105,7 +160,7 @@ internal sealed class DiskMaintenanceForm : Form
         budget.Enabled = idle && !services.Settings.LoadFailed;
         save.Enabled = budget.Enabled && !CurrentBudget;
         review.Enabled = idle && CurrentBudget;
-        remove.Enabled = idle && plan is { Stats.CandidateCount: > 0 } approved && Matches(approved);
+        remove.Enabled = idle && plan is { } approved && Matches(approved) && Selected(approved).Length > 0;
         cancel.Enabled = !idle;
         Arrange();
     }
@@ -156,19 +211,34 @@ internal sealed class DiskMaintenanceForm : Form
     {
         if (!CurrentBudget) return;
         var before = revision;
-        var result = await services.Thumbnails.InspectDiskAsync(token);
-        token.ThrowIfCancellationRequested();
+        var result = await disk.InspectAsync(token);
         if (closed || before != revision || !Matches(result)) return;
-        Display(result.Stats, applied: false);
-        if (result.Stats.CandidateCount > 0) plan = result;
+        if (result.ThumbnailStats is { } stats) Display(stats, applied: false);
+        totals.Text = text.Get("Data.Space", result.Rows.Sum(r => r.Bytes), result.Rows.Sum(r => r.CandidateBytes))
+            + "\n" + text.Get("Maintenance.Summary", text[result.Complete ? "Maintenance.Complete" : "Maintenance.Partial"],
+                result.Elapsed.TotalMilliseconds, result.Rows.Sum(r => r.Skipped));
+        foreach (var row in result.Rows)
+        {
+            var (choice, details) = inventory[row.Category];
+            choice.Visible = true;
+            choice.Enabled = row.CandidateCount > 0 && !token.IsCancellationRequested;
+            choice.Checked = choice.Enabled && row.Category == DiskCategory.Thumbnails;
+            var oldest = row.OldestUtc?.ToLocalTime().ToString("g", text.Culture) ?? "—";
+            details.Text = $"{Reason(row.Reason)} · {row.Count:N0} · {text["Data.Oldest"]} {oldest}\n" +
+                $"{text.Get("Data.Space", row.Bytes, row.CandidateBytes)} · {text["Batch.Status.Skipped"]} {row.Skipped}\n" +
+                $"{row.Owner} · {row.Location}";
+        }
+        if (token.IsCancellationRequested) status.Text = text["Maintenance.Cancelled"];
+        else plan = result;
     }
 
-    private async Task ConfirmRemovalAsync(ThumbnailRetentionReview approved, CancellationToken token)
+    private async Task ConfirmRemovalAsync(DiskSpaceReview approved, DiskSpaceRow[] selection, CancellationToken token)
     {
-        if (!Matches(approved) || approved.Stats.CandidateCount == 0) return;
+        if (!Matches(approved) || selection.Length == 0) return;
         var before = revision;
         using var prompt = AppMessageBox.Confirmation(Text,
-            text.Get("Maintenance.Confirm", approved.Stats.CandidateCount, approved.Stats.CandidateBytes),
+            string.Join(", ", selection.Select(r => Category(r.Category))) + "\n" +
+            text.Get("Data.Delete", selection.Sum(r => r.CandidateCount), selection.Sum(r => r.CandidateBytes)),
             text["Maintenance.Remove"], text["Common.Cancel"], "MaintenanceConsent");
         using var registration = RegisterDialog?.Invoke(prompt);
         var choice = await (Confirm?.Invoke(prompt) ?? prompt.ShowDialog(this));
@@ -179,8 +249,14 @@ internal sealed class DiskMaintenanceForm : Form
             status.Text = text["Maintenance.Cancelled"];
             return;
         }
-        var result = await services.Thumbnails.ApplyRetentionAsync(approved, token);
-        if (!closed) Display(result, applied: true);
+        var result = await disk.ApplyAsync(approved, selection.Select(r => r.Category).ToArray(), true, token);
+        if (closed) return;
+        if (result.ThumbnailStats is { } stats) Display(stats, applied: true);
+        status.Text = text.Get("ExpertCache.Cleared", result.Rows.Sum(r => r.RemovedCount), result.Rows.Sum(r => r.RemovedBytes));
+        totals.Text = text["Data.Free"] + " · " + (result.FreeSpaceChangeBytes is long bytes ? $"{bytes:+#,0;-#,0;0} B" : "—");
+        foreach (var row in result.Rows)
+            inventory[row.Category].Details.Text = $"{Category(row.Category)} · {row.CandidateBytes:N0} B → {row.RemovedBytes:N0} B\n" +
+                $"{(row.Reason == DiskReason.Ready ? text["Maintenance.Complete"] : Reason(row.Reason))} · {text["Batch.Status.Skipped"]} {row.Skipped}";
     }
 
     private void Display(ThumbnailRetentionStats stats, bool applied)
@@ -225,11 +301,21 @@ internal sealed class DiskMaintenanceForm : Form
                 var stack = numberWidth + 10 + saveWidth > width;
                 save.SetBounds(stack ? left : budget.Right + 10, stack ? budget.Bottom + 8 : budget.Top, saveWidth, line);
                 var top = save.Bottom + 12;
-                foreach (var label in new[] { policy, sizes, eligible, summary, status })
+                void Place(Label label)
                 {
-                    if (label.Text.Length == 0) { label.SetBounds(left, top, width, 0); continue; }
+                    if (label.Text.Length == 0) { label.SetBounds(left, top, width, 0); return; }
                     label.SetBounds(left, top, width, DashboardVisual.LabelHeight(label, width, 20));
                     top = label.Bottom + 12;
+                }
+                foreach (var label in new[] { policy, sizes, eligible, summary, status, totals }) Place(label);
+                foreach (var (choice, details) in inventory.Values)
+                {
+                    if (choice.Visible)
+                    {
+                        choice.SetBounds(left, top, width, ProfileDataForm.CheckHeight(choice, width));
+                        top = choice.Bottom + 5;
+                    }
+                    Place(details);
                 }
                 if (content.DisplayRectangle == viewport) break;
             }

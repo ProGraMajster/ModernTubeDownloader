@@ -37,6 +37,10 @@ public sealed record NotificationNavigation(string Group, Guid ItemId, string Vi
         {
             if (parts[3] != "live" || parts[4] is not ("open-app" or "stop-save")) return false;
         }
+        else if (parts[1] == "lists")
+        {
+            if (id == Guid.Empty || parts[3] != "lists" || parts[4] != "open-app") return false;
+        }
         else if (parts[1] != "application" || id != Guid.Empty || parts[3] != "downloads" || parts[4] != "open-app") return false;
         result = new(parts[1], id, parts[3], parts[4]);
         return true;
@@ -89,6 +93,15 @@ public sealed class SystemNotificationCoordinator : IAsyncDisposable
         return status;
     }
     public Task DrainAsync() { lock (sync) return tail; }
+    internal void SavedListChanged(Guid id, int changes)
+    {
+        lock (sync)
+        {
+            if (!closing && preferences().Enabled)
+                Enqueue(() => ShowAsync("list-" + id.ToString("N"), "lists", id, "lists", "SavedLists",
+                    () => text["ExpertCache.Entry.Changed"] + " · " + changes.ToString(text.Culture)));
+        }
+    }
     public void UpdateReady(string version)
     { lock (sync) { if (preferences().UpdateReady) Enqueue(() => ShowAsync("update-ready", "application", Guid.Empty, "downloads", "UpdateReady", () => version)); } }
     public void BatchCompleted(int analyzed, int total)
@@ -382,6 +395,7 @@ public sealed class SystemNotificationCoordinator : IAsyncDisposable
     private void Activated(object? sender, SystemNotificationActivation activation)
     {
         if (!NotificationNavigation.TryParse(activation.ActivationData, out var navigation) || navigation is null) return;
+        if (navigation.Group == "lists" && activation.NotificationId != "list-" + navigation.ItemId.ToString("N")) return;
         if (navigation.Group == "application" && activation.NotificationId is not ("settings-test" or "queue-completed" or "critical-error")) return;
         var expectedId = navigation.Group is "downloads" or "live" ? Key(navigation.Group, navigation.ItemId).Id : activation.NotificationId;
         if (activation.NotificationId != expectedId || activation.Group != navigation.Group ||

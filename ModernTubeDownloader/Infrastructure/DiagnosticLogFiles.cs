@@ -24,7 +24,7 @@ internal static partial class DiagnosticLogFiles
             var result = new List<FileInfo>();
             foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*.log"))
             {
-                if (!IsEventFile(file.Name) && !LegacyName().IsMatch(file.Name)) continue;
+                if (!IsLog(file.Name)) continue;
                 try
                 {
                     if (!File.GetAttributes(file.FullName).HasFlag(FileAttributes.ReparsePoint)) result.Add(file);

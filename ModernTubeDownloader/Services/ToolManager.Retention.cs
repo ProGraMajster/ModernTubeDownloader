@@ -8,11 +8,19 @@ namespace ModernTubeDownloader.Services;
 
 internal sealed record ManagedToolVersion(ExternalToolKind Kind, ToolInstallationState Installation, ToolPackageOwnership Ownership);
 internal enum ToolRetentionReason { Active, Previous, Pending, InUse, Custom, Eligible, Unrecognized, Unsafe, Recovery, ReviewedProfile }
-internal sealed record ToolStorageRow(ExternalToolKind Kind, string Version, string? Key, long Bytes, ToolRetentionReason Reason);
-internal sealed record ToolStorageInventory(IReadOnlyList<ToolStorageRow> Rows, long Bytes, long Reclaimable, long Removed, int Errors);
+internal sealed record ToolStorageRow(ExternalToolKind Kind, string Version, string? Key, long Bytes, ToolRetentionReason Reason,
+    ToolPackageProof? Proof = null);
+internal sealed record ToolStorageInventory(IReadOnlyList<ToolStorageRow> Rows, long Bytes, long Reclaimable, long Removed, int Errors,
+    int RemovedCount = 0, bool Cancelled = false);
 
 public sealed partial class ToolManager
 {
+    // Disk inventory must never initiate installation, network checks or automatic retention.
+    internal bool ReadyForStorageReview
+    {
+        get { lock (stateLock) return initializationTask?.IsCompletedSuccessfully == true && operationGate.CurrentCount > 0; }
+    }
+
     internal Task<ToolStorageInventory> InspectStorageAsync(CancellationToken token)
         => RunRetentionAsync(clean: false, expected: null, token);
 
@@ -32,10 +40,10 @@ public sealed partial class ToolManager
     }
 
     internal Task<ToolStorageInventory> CleanStorageAsync(ToolStorageInventory reviewed, CancellationToken token)
-        => RunRetentionAsync(clean: true, reviewed.Rows.Where(row => row.Reason == ToolRetentionReason.Eligible)
-            .Select(row => row.Key!).ToHashSet(StringComparer.OrdinalIgnoreCase), token);
+        => RunRetentionAsync(clean: true, reviewed.Rows.Where(row => row.Reason == ToolRetentionReason.Eligible && row.Proof is not null)
+            .ToDictionary(row => row.Key!, row => row.Proof!, OrganizerPathSafety.Comparer), token);
 
-    private async Task<ToolStorageInventory> RunRetentionAsync(bool clean, HashSet<string>? expected, CancellationToken token)
+    private async Task<ToolStorageInventory> RunRetentionAsync(bool clean, Dictionary<string, ToolPackageProof>? expected, CancellationToken token)
     {
         await Start().WaitAsync(token).ConfigureAwait(false);
         await operationGate.WaitAsync(token).ConfigureAwait(false);
@@ -63,12 +71,13 @@ public sealed partial class ToolManager
         return Path.Combine(versions, parts[0]);
     }
 
-    private async Task<ToolStorageInventory> InventoryAndCleanAsync(bool clean, HashSet<string>? expected, CancellationToken token)
+    private async Task<ToolStorageInventory> InventoryAndCleanAsync(bool clean, Dictionary<string, ToolPackageProof>? expected, CancellationToken token)
     {
         var operation = Guid.NewGuid();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var rows = new List<ToolStorageRow>();
         var removed = 0L;
+        var removedCount = 0;
         var errors = 0;
         var retired = new List<string>();
         var outcome = DiagnosticOutcome.Completed;
@@ -84,6 +93,7 @@ public sealed partial class ToolManager
                 try
                 {
                     if (OrganizerPathSafety.CheckAncestors(versions, directoriesOnly: true) is null) continue;
+                    using var lease = OrganizerPathSafety.HoldDirectory(versions, false, "Tools.Unsafe");
                     foreach (var root in Directory.EnumerateDirectories(versions))
                     {
                         token.ThrowIfCancellationRequested();
@@ -91,6 +101,7 @@ public sealed partial class ToolManager
                         var version = Path.GetFileName(root);
                         var owned = persistedState.ManagedVersions.GetValueOrDefault(key);
                         var reason = ToolRetentionReason.Unsafe;
+                        ToolPackageProof? proof = null;
                         long bytes = 0;
                         var kept = true;
                         try
@@ -103,39 +114,34 @@ public sealed partial class ToolManager
                                 var recorded = owned.Ownership.Files.ToDictionary(file => file.Name, OrganizerPathSafety.Comparer);
                                 var fileNames = files.Select(file => Path.GetRelativePath(root, file)).ToArray();
                                 var savedDirectories = owned.Ownership.Directories.ToHashSet(OrganizerPathSafety.Comparer);
-                                if (fileNames.Any(name => !recorded.ContainsKey(name)) ||
+                                if (fileNames.Length != recorded.Count || directories.Length != savedDirectories.Count ||
+                                    fileNames.Any(name => !recorded.ContainsKey(name)) ||
                                     directories.Any(path => !savedDirectories.Contains(Path.GetRelativePath(root, path))))
                                     reason = ToolRetentionReason.Unrecognized;
-                                else if (clean && (expected is null || expected.Contains(key)))
+                                else
                                 {
-                                    await toolAdmission.WaitAsync(token).ConfigureAwait(false);
-                                    try
+                                    var retiring = clean && (expected is null || expected.ContainsKey(key));
+                                    using var package = new ToolPackageReview();
+                                    await package.VerifyAsync(root, directories, files, recorded, retiring,
+                                        expected?.GetValueOrDefault(key), token).ConfigureAwait(false);
+                                    proof = package.Proof;
+                                    if (retiring)
                                     {
-                                        reason = Reason(kind, root, owned, durable, ConfiguredCustomPaths());
-                                        if (reason == ToolRetentionReason.Eligible)
+                                        await toolAdmission.WaitAsync(token).ConfigureAwait(false);
+                                        try
                                         {
-                                            foreach (var file in files)
+                                            reason = Reason(kind, root, owned,
+                                                await RetentionStateIsDurableAsync(token).ConfigureAwait(false), ConfiguredCustomPaths());
+                                            if (reason == ToolRetentionReason.Eligible)
                                             {
                                                 token.ThrowIfCancellationRequested();
-                                                ToolCleanupFile.CheckAccessible(file);
+                                                package.Retire(length => { removed += length; bytes -= length; removedCount++; });
+                                                retired.Add(key);
+                                                kept = false;
                                             }
-                                            foreach (var file in files)
-                                            {
-                                                var entry = recorded[Path.GetRelativePath(root, file)];
-                                                await ToolCleanupFile.DeleteFileAsync(file, entry, token).ConfigureAwait(false);
-                                                removed += entry.Length;
-                                                bytes -= entry.Length;
-                                            }
-                                            // Removing through a handle also leaves a directory
-                                            // containing a newly introduced entry intact.
-                                            foreach (var folder in directories.OrderByDescending(path => path.Length))
-                                                ToolCleanupFile.DeleteEmptyDirectory(folder);
-                                            ToolCleanupFile.DeleteEmptyDirectory(root);
-                                            retired.Add(key);
-                                            kept = false;
                                         }
+                                        finally { toolAdmission.Release(); }
                                     }
-                                    finally { toolAdmission.Release(); }
                                 }
                             }
                         }
@@ -145,7 +151,7 @@ public sealed partial class ToolManager
                             errors++;
                             ReportRetentionError(error, operation, kind);
                         }
-                        if (kept) rows.Add(new(kind, owned?.Installation.Version ?? version, key, bytes, reason));
+                        if (kept) rows.Add(new(kind, owned?.Installation.Version ?? version, key, bytes, reason, proof));
                     }
                 }
                 catch (Exception error) when (IsInventoryError(error))
@@ -163,7 +169,14 @@ public sealed partial class ToolManager
             }
             if (errors > 0) outcome = DiagnosticOutcome.Unavailable;
             return new(rows, rows.Sum(row => row.Bytes), rows.Where(row => row.Reason == ToolRetentionReason.Eligible).Sum(row => row.Bytes),
-                removed, errors);
+                removed, errors, removedCount);
+        }
+        catch (OperationCanceledException) when (expected is not null && removedCount > 0)
+        {
+            outcome = DiagnosticOutcome.Cancelled;
+            foreach (var key in retired) persistedState.ManagedVersions.Remove(key);
+            await SaveStateAsync(CancellationToken.None).ConfigureAwait(false);
+            return new(rows, rows.Sum(row => row.Bytes), 0, removed, errors, removedCount, Cancelled: true);
         }
         catch (OperationCanceledException) { outcome = DiagnosticOutcome.Cancelled; throw; }
         catch { outcome = DiagnosticOutcome.Failed; throw; }

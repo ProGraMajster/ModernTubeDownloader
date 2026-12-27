@@ -10,6 +10,34 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed class SystemNotificationCoordinatorTests
 {
+    [Fact]
+    public async Task ProfileData04NotificationsNavigateOnlyToTheirOwnSavedList()
+    {
+        var fake = new FakeNotifications();
+        var prefs = new NotificationSettings { Enabled = false };
+        await using var coordinator = new SystemNotificationCoordinator(fake, () => prefs, new("pl"), new NullAppLogger());
+        var id = Guid.NewGuid();
+        coordinator.SavedListChanged(id, 1);
+        await coordinator.DrainAsync();
+        Assert.Empty(fake.Shown);
+        prefs.Enabled = true;
+        coordinator.SavedListChanged(id, 2);
+        await coordinator.DrainAsync();
+        var toast = Assert.Single(fake.Shown);
+        Assert.Equal("Zapisane listy", toast.Title);
+        var target = new NotificationNavigation("lists", id, "lists");
+        Assert.Equal(target.Encode(), toast.ActivationData);
+        Assert.Equal(Shell.AppPageId.Settings, Shell.AppNavigation.ForNotification(target));
+        NotificationNavigation? navigation = null;
+        coordinator.Navigate += (_, item) => navigation = item;
+        fake.Activate("list-" + Guid.NewGuid().ToString("N"), target.Encode(), "open-app", "lists");
+        Assert.Null(navigation);
+        fake.Activate("list-" + id.ToString("N"), target.Encode(), "open-app", "lists");
+        Assert.Equal(target, navigation);
+        Assert.False(NotificationNavigation.TryParse((target with { Action = "retry" }).Encode(), out _));
+        Assert.False(NotificationNavigation.TryParse((target with { ItemId = Guid.Empty }).Encode(), out _));
+    }
+
     [Theory]
     [InlineData("pl")] [InlineData("en")]
     public async Task NewFeatureNotificationsRemainAggregateOptInAndRespectMasterSwitch(string language)

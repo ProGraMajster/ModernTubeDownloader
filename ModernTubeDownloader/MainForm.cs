@@ -636,7 +636,12 @@ public sealed partial class MainForm : Form
             RestoreWindow();
             Navigate(AppNavigation.ForNotification(request));
             // Resolve only our own persisted state. Native/IPC payload never supplies a path or URL.
-            if (request.Group == "downloads")
+            if (request.Group == "lists")
+            {
+                settingsPage.Value.ShowCategory("Data");
+                await settingsPage.Value.OpenListAsync(request.ItemId);
+            }
+            else if (request.Group == "downloads")
             {
                 var item = services.Queue.Find(request.ItemId);
                 var history = services.History.Snapshot().FirstOrDefault(entry => entry.QueueItemId == request.ItemId);

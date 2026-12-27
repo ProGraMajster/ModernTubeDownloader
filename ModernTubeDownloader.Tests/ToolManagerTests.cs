@@ -453,6 +453,64 @@ public sealed class ToolManagerTests
         finally { Directory.Delete(junction, recursive: false); }
     }
 
+    [Fact]
+    public async Task Data04RechecksLeasesContentAndIdentityOfBothToolsBeforeRetiringEitherFile()
+    {
+        await using var harness = await ToolHarness.CreateAsync(configure: settings => settings.AutoCleanManagedTools = false);
+        await harness.Manager.Initialization;
+        var old = harness.Manager.Ffmpeg;
+        foreach (var index in new[] { 2, 3 })
+        {
+            harness.SetFfmpegRelease($"ff-v{index}", $"ffmpeg-v{index}", $"ffprobe-v{index}");
+            await harness.Manager.CheckForUpdatesAsync();
+        }
+        using var thumbnails = new ThumbnailCacheService(harness.Paths, new NullAppLogger());
+        var service = new DiskSpaceService(harness.Paths, thumbnails, harness.Manager);
+        var active = harness.Manager.Ffmpeg.ExecutablePath;
+        var ffmpeg = old.ExecutablePath!;
+        var ffprobe = old.FfprobePath!;
+        var pairBytes = new FileInfo(ffmpeg).Length + new FileInfo(ffprobe).Length;
+        var leasedReview = await service.InspectAsync(default);
+        Assert.Equal(pairBytes, leasedReview.Rows.Single(row => row.Category == DiskCategory.Tools).CandidateBytes);
+        await using (await harness.Manager.AcquireAsync(ExternalToolKind.Ffmpeg))
+        {
+            var leased = await service.ApplyAsync(leasedReview, [DiskCategory.Tools], true, default);
+            Assert.Equal(DiskReason.Busy, Assert.Single(leased.Rows).Reason);
+            Assert.Equal(0, leased.Rows.Single().RemovedBytes);
+        }
+        var firstReview = await service.InspectAsync(default);
+        var original = File.ReadAllBytes(ffprobe);
+        var time = File.GetLastWriteTimeUtc(ffprobe);
+        var damaged = original.ToArray();
+        damaged[^1] ^= 0x40;
+        File.WriteAllBytes(ffprobe, damaged);
+        File.SetLastWriteTimeUtc(ffprobe, time);
+        var changed = await service.ApplyAsync(firstReview, [DiskCategory.Tools], true, default);
+        Assert.Equal(0, Assert.Single(changed.Rows).RemovedBytes);
+        Assert.True(File.Exists(ffmpeg));
+        Assert.Equal(damaged, File.ReadAllBytes(ffprobe));
+        File.WriteAllBytes(ffprobe, original);
+        var replacementReview = await service.InspectAsync(default);
+        time = File.GetLastWriteTimeUtc(ffprobe);
+        var folder = Path.GetDirectoryName(ffprobe)!;
+        var folderTime = Directory.GetLastWriteTimeUtc(folder);
+        File.Move(ffprobe, Path.Combine(harness.Paths.RootDirectory, "previous-tool"));
+        File.WriteAllBytes(ffprobe, original);
+        File.SetLastWriteTimeUtc(ffprobe, time);
+        Directory.SetLastWriteTimeUtc(folder, folderTime);
+        var replaced = await service.ApplyAsync(replacementReview, [DiskCategory.Tools], true, default);
+        Assert.Equal(0, Assert.Single(replaced.Rows).RemovedBytes);
+        Assert.True(File.Exists(ffmpeg));
+        Assert.True(File.Exists(ffprobe));
+        var lastReview = await service.InspectAsync(default);
+        var retired = await service.ApplyAsync(lastReview, [DiskCategory.Tools], true, default);
+        Assert.Equal(pairBytes, Assert.Single(retired.Rows).RemovedBytes);
+        Assert.Equal(2, retired.Rows.Single().RemovedCount);
+        Assert.False(File.Exists(ffmpeg));
+        Assert.False(File.Exists(ffprobe));
+        Assert.True(File.Exists(active));
+    }
+
     private sealed class ToolHarness : IAsyncDisposable
     {
         private readonly HttpClient client;

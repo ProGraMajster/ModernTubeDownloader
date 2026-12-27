@@ -250,6 +250,26 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     public Task SaveAsync(IReadOnlyList<DownloadQueueItem> items, CancellationToken cancellationToken = default) =>
         SaveCoreAsync(items, null, null, cancellationToken);
 
+    // The target may already own a .legacy snapshot and Remote admission receipts.
+    // Keep its native format and ledger without importing either from another PC.
+    internal async Task StageProfileRestoreAsync(AppPaths staging, IReadOnlyList<DownloadQueueItem> items, CancellationToken token)
+    {
+        await LoadAsync(token).ConfigureAwait(false);
+        if (LoadFailed || Path.Exists(staging.QueueFile) || items.Any(item => item.MetadataContent is not null))
+            throw new InvalidDataException("ProfileBackup.Invalid");
+        if (versioned != true && !Path.Exists(LegacyBackup))
+        {
+            await new QueuePersistenceService(staging, logger).SaveAsync(items, token).ConfigureAwait(false);
+            return;
+        }
+        var rows = items.Select(item => new QueueRow(item)).ToArray();
+        var document = admissions == QueueAdmissions.Empty ? new QueueDocument(StoreVersion, rows) :
+            new QueueDocument(AdmissionStoreVersion, rows) { Admissions = admissions };
+        await WriteDocumentAsync(staging.QueueFile, ".queue-tmp", overwrite: false,
+            (stream, cancellation) => JsonSerializer.SerializeAsync(stream, document, JsonDefaults.Options, cancellation), token)
+            .ConfigureAwait(false);
+    }
+
     internal Task SaveAdmissionAsync(IReadOnlyList<DownloadQueueItem> items, QueueAdmissions proposal,
         Action beforeCommit, CancellationToken token) => SaveCoreAsync(items, proposal, beforeCommit, token);
 
