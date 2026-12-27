@@ -1,0 +1,189 @@
+[
+  {
+    "reason": "Both runtime variants require an authorized source and a private evidence directory.",
+    "tests": [
+      "ModernTubeDownloader.Tests.WorkflowIntegrationTests.ExpertUsesOwnedDenoForAuthorizedSource"
+    ]
+  },
+  {
+    "reason": "Generate Stage 3Q pages and MP4 first.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.BuiltInPrefixMissIsStillEmptyAfterJsonRepair",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ClassicDefaultServer",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.DefaultCutSurvivesProcessDeathAndJsonRepair",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.DefaultServiceThroughEditor",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ForeignBucketPublishesOnceAndJsonRetryRetainsOutcome",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ModernDefaultServer",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ServerChoiceSurvivesReopeningBothShells",
+      "ModernTubeDownloader.Tests.Stage3QRecoveryTests.DefaultFailuresPreserveSourcesAndChoices",
+      "ModernTubeDownloader.Tests.Stage3QRecoveryTests.IsolatedFailuresPreserveSourcesAndChoices",
+      "ModernTubeDownloader.Tests.Stage3QRecoveryTests.RenameRecoveryOrCommentRepairNeverRepeatsTheMediaOperation"
+    ]
+  },
+  {
+    "reason": "Generate local references with Qualify-HttpContinuity.py.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ExtractorDefaultsCannotSpliceRepresentations",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ReopenAndRetryRequiresConfirmedBytes"
+    ]
+  },
+  {
+    "reason": "Generate local request fixtures with Qualify-YtDlpComments.py.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.BatchReadsCommentsOnlyForTheApprovedRows",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.OrderAndReplyLimitsSurvivePresetEditsAndRestart",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.RefreshPublishedDiscussionInDownloads",
+      "ModernTubeDownloader.Tests.Stage3OReplayTests.PublicationAndRecoveryUseTheAdmittedOrder",
+      "ModernTubeDownloader.Tests.Stage3RFaultTests.RefuseUnconfirmedChangesAndPreserveLocalEvidence",
+      "ModernTubeDownloader.Tests.Stage3RTests.OnlyAnApprovedRefreshSurvivesProcessDeath",
+      "ModernTubeDownloader.Tests.Stage3RTests.RepairOfPublishedJsonReplaysReceiptEvenAfterSourceChanges"
+    ]
+  },
+  {
+    "reason": "Missing opt-in configuration: MTD_STAGE3D_SECOND_VOLUME.",
+    "tests": [
+      "ModernTubeDownloader.Tests.DownloadArtifactPublisherTests.PublishesVerifiedCopyAcrossLocalVolumes"
+    ]
+  },
+  {
+    "reason": "Missing opt-in configuration: MTD_STAGE3H_ONLINE_YTDLP.",
+    "tests": [
+      "ModernTubeDownloader.Tests.DownloadsDashboardPresentationTests.PublicYoutubeSearchThroughTheApplicationRuntime"
+    ]
+  },
+  {
+    "reason": "Missing opt-in configuration: MTD_STAGE3I_FFMPEG, MTD_STAGE3I_FFPROBE.",
+    "tests": [
+      "ModernTubeDownloader.Tests.Stage3IArtifactTests.LocalExpertMkvRetainsStreamsChaptersAndAttachmentsAndVerifiesCleanBytes"
+    ]
+  },
+  {
+    "reason": "Missing opt-in configuration: MTD_STAGE3I_YTDLP.",
+    "tests": [
+      "ModernTubeDownloader.Tests.Stage3IArtifactTests.RealPublicCommentsThroughTypedApplicationRunner"
+    ]
+  },
+  {
+    "reason": "Missing opt-in configuration: MTD_TEST_ORGANIZER_SECOND_VOLUME.",
+    "tests": [
+      "ModernTubeDownloader.Tests.OrganizerPathRegressionTests.PhysicalCrossVolumeMoveAndUndoWhenSecondFixtureVolumeIsConfigured"
+    ]
+  },
+  {
+    "reason": "Prepare the extended Stage 3P replay pages.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ExplicitRestrictionReachesNativeArgumentsOnlyWhenRequested",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.LargeOutputIsDrainedAndReportedAsTruncated",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PaletteBuildsAndExportsOnlyReviewedRows",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PaletteReviewsOneOperationThenRunsAnIndependentQueueJob",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.RealExpertTreeStopsAtCancellationOrDeadline",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.RestrictionAnalysisClosesItsConnectionOnCancelOrDeadline"
+    ]
+  },
+  {
+    "reason": "Run the Stage 3L offline fixture alone to observe the test host process boundary.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ExpertMetadataAndShortcutsRunWithoutHttpOrNewProcesses"
+    ]
+  },
+  {
+    "reason": "Run the opt-in Stage 3M loopback fixture with both approved x64 executables.",
+    "tests": [
+      "ModernTubeDownloader.Tests.Stage3MNativeCacheTests.VerifiedBinaryStoresAndReusesARealCacheEntryThroughThePrivateAdapter"
+    ]
+  },
+  {
+    "reason": "Set MTD_STAGE3J_EVIDENCE to a fresh absolute evidence directory.",
+    "tests": [
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.ActiveCancellationOnlyStopsTheJoinAndAllowsRetry",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.ChildProcessRestartKeepsOneResultAndOnlyRepeatsAnUnfinishedJoin",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.CompetingJoinCountsItsCommitmentAndAFreeSpaceDropKeepsTheVerifiedOutput",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.CrossVolumeCopyRetainsBothCopiesUntilPublicationAndRecovers",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.DeniedPublicationKeepsVerifiedResultForExplicitRetry",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.DifferentAudioAndVideoParametersAndLowSpacePreventAJoin",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.InterruptedPublicJsonWithACommentAndReplyRecoversExactBytes",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.ManyShortClipsRetainAllPacketsAcrossQueueReopen",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.MissingAndChangedPartsFailAndAConfirmedMovedPartCanBeRetried",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.RealDownloadsJoinInApprovedOrderAcrossRestartWithoutReusingTheNetwork",
+      "ModernTubeDownloader.Tests.Stage3JPlaylistJoinTests.Ytdlp03TransferJoinKeepsForeignScratchAndPublishesTheApprovedParts",
+      "ModernTubeDownloader.Tests.Stage3KWorkingAudioTests.LowSpaceOrCancellationKeepsTheVerifiedSourceForRetry",
+      "ModernTubeDownloader.Tests.Stage3KWorkingAudioTests.ProcessDeathKeepsACompleteSourceAndHonorsTheFrozenPolicy",
+      "ModernTubeDownloader.Tests.Stage3KWorkingAudioTests.ZeroExitWithoutValidAudioCannotCompleteTheJob",
+      "ModernTubeDownloader.Tests.WorkflowIntegrationTests.Selection03ArchiveAtEitherEndAndDisabledAcrossTwoRestarts",
+      "ModernTubeDownloader.Tests.WorkflowIntegrationTests.TransferReservationAudioWrapUsesRemainingSpace",
+      "ModernTubeDownloader.Tests.WorkflowIntegrationTests.Ytdlp03TransferReopensLocalJobAndChecksEveryRequest",
+      "ModernTubeDownloader.Tests.Ytdlp03TransferOwnershipTests.Ytdlp03TransferKeepsApprovedAudioAndReceiptOnUnsafeReplacement",
+      "ModernTubeDownloader.Tests.Ytdlp03TransferOwnershipTests.Ytdlp03TransferNeverAppendsToASharedPrefixEvenWithValidDigestAndEtag"
+    ]
+  },
+  {
+    "reason": "Stage 3L native fixture evidence was not supplied.",
+    "tests": [
+      "ModernTubeDownloader.Tests.Stage3LMetadataTests.ReviewedNativeInfoJsonSuppliesFactsAndCanonicalShortcutSource"
+    ]
+  },
+  {
+    "reason": "Stage03Expert requires both verified Stage 3D executables and the Stage 3A tool set.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.Stage03ExpertTitleAndPrivatePagesStayBoundToTheActiveDialog",
+      "ModernTubeDownloader.Tests.WorkflowIntegrationTests.Stage03ExpertReviewedRuntimeHonoursOptOutBeforeAcquiringDeno"
+    ]
+  },
+  {
+    "reason": "Start Qualify-SegmentContinuity.py serve.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.SegmentedEditor",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.SegmentedInterrupt",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.SegmentedMedia",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.SegmentedMissing",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.SegmentedRanges"
+    ]
+  },
+  {
+    "reason": "Start Qualify-YtDlpPresets.py --serve.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ChangedDraftAndConflictingAudioRefuseTheWholePresetBeforeCancel",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.CompareDirectAndHtmlAnalysis",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ExpertComparesBothOrdersAndCancelsDuringExtraction",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.InvalidOriginalCannotPublish",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.OrdinaryExpertSimulationLeavesNoReportOrArchive",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.OriginalThroughReopenedDownloads",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.OriginalWithoutArchiveKeepsIdentityAcrossRetry",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PackagingCollisionReservesTheResolvedExtensionAndJson",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PackagingCut",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PackagingFromMainWindow",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PackagingThroughQueue",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ReplacingPendingAndCompletedUrlsDropsTheOldChoice",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ReviewedSingleVideoUsesFrozenValuesAfterReopening",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.VerifyRealPackagingAndLosslessM4aFallback"
+    ]
+  },
+  {
+    "reason": "Start the isolated Windows verification lab first.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.DiscoveryFailuresAndExplicitReturn",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.LateConsoleResultCannotRestoreActivity",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PresentationInExpert",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PrivateConsentDoesNotSurviveEditOrVersionChange",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PrivateDeadlineAndWorkspaceIntegrity",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PrivatePagesAndOrdinaryQueue",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.PrivatePipeBoundWithoutLineEnding",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.VerificationRouting"
+    ]
+  },
+  {
+    "reason": "Supply a reviewed executable and a fresh evidence root.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.ClientTableIntegrityScopeAndLateResults",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.HttpClientSelectionInPaletteAndIndependentTransfer",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.LocalizedClientKeyboardAndLayout",
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.NativeListUnlocksOnlyEditorSelectionAndPreservesLegacyArguments"
+    ]
+  },
+  {
+    "reason": "Supply the two-row file from the Stage 3P controls run.",
+    "tests": [
+      "ModernTubeDownloader.Tests.ExperiencePresentationTests.SeparateImportPreviewAndPublicationPreserveProvenanceAcrossReopens"
+    ]
+  }
+]

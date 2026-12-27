@@ -1,10 +1,14 @@
 ﻿[CmdletBinding()]
 param(
     [string] $ArtifactsDirectory = "",
-    [switch] $DevelopmentPackage
+    [switch] $DevelopmentPackage,
+    [switch] $BranchCI
 )
 
 $ErrorActionPreference = 'Stop'
+if ($BranchCI -and ($DevelopmentPackage -or !$env:GITHUB_SHA)) {
+    throw 'Branch CI requires the full test run and a verified GitHub checkout.'
+}
 $repositoryRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $solutionPath = Join-Path $repositoryRoot 'ModernTubeDownloader.slnx'
 $applicationProject = Join-Path $repositoryRoot 'ModernTubeDownloader\ModernTubeDownloader.csproj'
@@ -110,7 +114,7 @@ if (-not $DevelopmentPackage) {
         $resultsRoot = Join-Path $artifactsRoot "validation\$validationRun\$configuration"
         Invoke-DotNet -Arguments (@('test', $testProject, '-c', $configuration, '--no-build', '--no-restore', '--logger', 'console;verbosity=minimal', '--logger', 'trx;LogFileName=release-validation.trx', '--results-directory', $resultsRoot, '--blame-hang-timeout', '3m', '--blame-hang-dump-type', 'none') + $serialBuildProperties)
         Invoke-DotNet -Arguments (@('test', $coreTestProject, '-c', $configuration, '--no-build', '--no-restore', '--logger', 'trx;LogFileName=core-validation.trx', '--results-directory', $resultsRoot) + $serialBuildProperties)
-        & (Join-Path $PSScriptRoot 'Assert-TestResults.ps1') -ResultsDirectory $resultsRoot
+        & (Join-Path $PSScriptRoot 'Assert-TestResults.ps1') -ResultsDirectory $resultsRoot -BranchCI:$BranchCI
     }
     Push-Location $repositoryRoot
     try {

@@ -33,13 +33,26 @@ jobs:
       - name: Test repository scanner against current and historical fixtures
         run: node --test scripts/tests/PublicRepository.test.cjs
 
+      - name: Test strict and branch-specific TRX validation
+        shell: pwsh
+        run: .\scripts\tests\Test-ResultGate.ps1
+
       - name: Check public repository hygiene
         run: node scripts/Test-PublicRepository.cjs
 
       - name: Restore, Debug and Release tests, NativeHost, publish and package gates
         id: validation
         shell: pwsh
-        run: .\scripts\Build-Release.ps1
+        run: |
+          $branchCI = $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_REF -ceq 'refs/heads/work/1.5.0'
+          if ($branchCI) {
+            $env:MTD_PWA_BROWSER = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
+              ForEach-Object { Join-Path $_ 'Google\Chrome\Application\chrome.exe' } |
+              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+              Select-Object -First 1
+            if (!$env:MTD_PWA_BROWSER) { throw 'Chrome is required for the isolated Web Remote tests.' }
+          }
+          .\scripts\Build-Release.ps1 -BranchCI:$branchCI
 
       - name: Preserve test results and hang sequence
         # Require results after success and retain partial evidence on failure.
