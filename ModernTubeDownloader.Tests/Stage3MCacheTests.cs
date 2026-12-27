@@ -235,7 +235,7 @@ public sealed class Stage3MCacheTests(ITestOutputHelper output) : IDisposable
     {
         var (cache, profile) = Open();
         await SeedAsync(cache, Older, 3);
-        var approved = (await cache.InspectAsync(Older, default)).Plan!;
+        var approved = RequireProcessPlan(await cache.InspectAsync(Older, default), interrupted: false);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         using var child = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "ModernTubeDownloader.Tests.exe"))
         {
@@ -248,17 +248,60 @@ public sealed class Stage3MCacheTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(ExpertCacheState.Busy, (await cache.InspectAsync(Older, default)).State);
             Assert.Equal(ExpertCacheState.Busy, (await cache.ClearAsync(approved, default)).State);
             await Assert.ThrowsAnyAsync<IOException>(() => cache.BeginUseAsync(Older, default));
+            // Observe the existing exclusive gate while the child still owns it.
+            // Process exit alone does not establish that the gate is available.
+            var released = WaitForGateReleaseAsync(profile, deadline.Token);
+            Assert.False(released.IsCompleted);
             if (scenario == "hold") await child.StandardInput.WriteLineAsync("end");
             else child.Kill(entireProcessTree: true);
             await child.WaitForExitAsync(deadline.Token);
-            var first = (await Open().Cache.InspectAsync(Older, default));
-            var second = (await Open().Cache.InspectAsync(Older, default));
-            Assert.Equal(scenario == "cut" ? 2 : 3, first.Plan!.Approved.Count);
+            await released;
+            if (scenario == "hold") Assert.Equal(0, child.ExitCode);
+            else Assert.NotEqual(4, child.ExitCode); // Normal completion of ClearAsync.
+
+            var first = await Open().Cache.InspectAsync(Older, default);
+            RequireProcessPlan(first, scenario == "cut");
+            Assert.Equal(approved.Approved.Select(pair => (Guid?)pair.Entry.Key), first.Rows.Select(row => row.Receipt));
+            var second = await Open().Cache.InspectAsync(Older, default);
+            var fresh = RequireProcessPlan(second, scenario == "cut");
             Assert.Equal(first.Rows, second.Rows);
             Assert.Equal(ExpertCacheState.Unsafe, (await cache.ClearAsync(approved, default)).State);
-            Assert.All((await cache.ClearAsync(second.Plan!, default)).Rows, row => Assert.Equal(ExpertCacheEntryState.Removed, row.State));
+            var result = await cache.ClearAsync(fresh, default);
+            Assert.Equal(ExpertCacheState.Ready, result.State);
+            Assert.Equal(fresh.Approved.Count, result.Rows.Count);
+            Assert.All(result.Rows, row => Assert.Equal(ExpertCacheEntryState.Removed, row.State));
         }
         finally { if (!child.HasExited) { child.Kill(entireProcessTree: true); await child.WaitForExitAsync(); } }
+    }
+
+    private static ExpertCache.ClearPlan RequireProcessPlan(ExpertCacheReview review, bool interrupted)
+    {
+        Assert.Equal(ExpertCacheState.Ready, review.State);
+        Assert.Equal(3, review.Rows.Count);
+        Assert.Equal(interrupted ? ExpertCacheEntryState.Missing : ExpertCacheEntryState.Approved, review.Rows[0].State);
+        Assert.All(review.Rows.Skip(1), row => Assert.Equal(ExpertCacheEntryState.Approved, row.State));
+        Assert.NotNull(review.Plan);
+        Assert.Equal(interrupted ? 2 : 3, review.Plan.Approved.Count);
+        return review.Plan;
+    }
+
+    private static async Task WaitForGateReleaseAsync(AppPaths profile, CancellationToken token)
+    {
+        var path = Path.Combine(profile.RootDirectory, ".expert-operation.lock");
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                using var gate = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                return;
+            }
+            catch (IOException error) when (error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+            {
+                // Only a sharing/lock violation is a wait condition. Never repeat a review or a deletion.
+                await Task.Delay(10, token);
+            }
+        }
     }
 
     internal static async Task<int> ChildAsync(string profile, string mode)
@@ -272,7 +315,7 @@ public sealed class Stage3MCacheTests(ITestOutputHelper output) : IDisposable
             Console.Out.Flush();
             return await Console.In.ReadLineAsync() == "end" ? 0 : 3;
         }
-        var plan = (await cache.InspectAsync(Older, default)).Plan!;
+        var plan = RequireProcessPlan(await cache.InspectAsync(Older, default), interrupted: false);
         ExpertCache.CacheEntryRemoved = () =>
         {
             Console.WriteLine(mode);
