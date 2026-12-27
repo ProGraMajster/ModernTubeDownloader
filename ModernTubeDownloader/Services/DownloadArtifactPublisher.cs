@@ -27,18 +27,39 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         [.. entries.Select(entry => entry.Path is { } path && changes.TryGetValue(path, out var destination)
             ? entry with { Path = destination } : entry)] : null;
 
+    internal sealed record Publication(DownloadArtifact[] Artifacts, DownloadArchiveReceipt? Archive, bool Partial);
+
     internal async Task<DownloadArtifact[]?> ResumeAsync(DownloadQueueItem item, CancellationToken token, bool expectOriginalVideo = false,
-        DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia)
+        DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia) =>
+        (await ResumePublicationAsync(item, token, expectOriginalVideo, lead).ConfigureAwait(false))?.Artifacts;
+
+    private static string PublicationBinding(DownloadQueueItem item) => item.LocalJsonSource ? SourceBinding(item) :
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Source = SourceBinding(item), item.QualityPresetId, item.PreferredVideoContainer, item.RequestedRange
+        }, JsonDefaults.Options)));
+
+    internal async Task<Publication?> ResumePublicationAsync(DownloadQueueItem item, CancellationToken token,
+        bool expectOriginalVideo = false, DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia, bool requireBinding = false)
     {
         var path = JournalPath(item);
         using var jobGate = await gates.AcquireAsync(path, token).ConfigureAwait(false);
-        OrganizerPathSafety.CheckAncestors(path);
-        var journal = await AtomicJsonFile.ReadAsync<Journal>(path, token).ConfigureAwait(false);
-        if (journal is null) return null;
-        if (journal.RefreshSource is not null) CheckSeal(journal);
+        if (OrganizerPathSafety.CheckAncestors(path) is null) return null;
+        Journal? journal;
+        try { journal = await AtomicJsonFile.ReadAsync<Journal>(path, token).ConfigureAwait(false); }
+        catch (JsonException ex) { throw new InvalidDataException("OutputOptions.InvalidJournal", ex); }
+        if (journal is null || requireBinding && journal.RefreshSource is null)
+            throw new InvalidDataException("OutputOptions.InvalidJournal");
+        if (journal.RefreshSource is not null)
+        {
+            try { CheckSeal(journal); }
+            catch (InvalidDataException ex) { throw new InvalidDataException("OutputOptions.InvalidJournal", ex); }
+            if (journal.RefreshSource != PublicationBinding(item)) throw new InvalidDataException("OutputOptions.InvalidJournal");
+        }
         if (journal.Version != Version || journal.JobId != item.Id || journal.SessionId != item.JobSessionId ||
             journal.Partial && journal.Archive is not null ||
-            journal.Lead != lead || journal.Entries.Length is 0 or > 100 ||
+            journal.Lead != lead || journal.Entries is not { Length: > 0 and <= 100 } ||
+            journal.Entries.Any(entry => entry?.Artifact is null) ||
             journal.Entries.Count(entry => entry.Artifact.Kind == lead) != 1 ||
             journal.Entries.All(entry => entry.Artifact.Kind != lead || !entry.Artifact.Required))
             throw new InvalidDataException("OutputOptions.InvalidJournal");
@@ -46,13 +67,15 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
             { Kind: DownloadArtifactKind.AdditionalMedia, Required: true, Format: "mp4", MediaProbe: not null }) != 1)
             throw new InvalidDataException("OutputOptions.InvalidJournal");
         using var gate = await gates.AcquireAsync(journal.Destination, token).ConfigureAwait(false);
-        return await CompleteAsync(path, journal, token).ConfigureAwait(false);
+        var artifacts = await CompleteAsync(path, journal, token).ConfigureAwait(false);
+        // Keep all recovery decisions on the same validated receipt, under the same lease.
+        return new(artifacts, CompletedArchiveReceipt(item, journal), journal.Partial);
     }
 
     internal async Task<DownloadArtifact[]> PublishAsync(DownloadQueueItem item, string workspace, string destination,
         string relativeName, IReadOnlyList<ArtifactInput> inputs, bool preserveMtime, FileConflictBehavior conflict,
         CancellationToken token, DownloadArchiveReceipt? archive = null, bool partial = false,
-        DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia)
+        DownloadArtifactKind lead = DownloadArtifactKind.PrimaryMedia, bool bindToJob = false, bool ordinary = false)
     {
         if (partial && archive is not null) throw new InvalidDataException("Transfer.PartialArchive");
         var full = Path.GetFullPath(Path.Combine(destination, relativeName));
@@ -72,7 +95,9 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         foreach (var input in inputs) OrganizerPathSafety.ValidateName("output." + input.Suffix);
         var baseName = Path.GetFileNameWithoutExtension(full);
         var taken = Directory.EnumerateFileSystemEntries(directory).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        for (var index = 2; inputs.Any(input => taken.Contains($"{baseName}.{input.Suffix}")); index++)
+        // Plain VOD historically treated a JSON collision as an optional sidecar failure.
+        for (var index = 2; inputs.Any(input => (!ordinary || input.Kind != DownloadArtifactKind.Metadata) &&
+            taken.Contains($"{baseName}.{input.Suffix}")); index++)
         {
             if (conflict == FileConflictBehavior.Fail || index >= 10_000) throw new IOException("OutputOptions.OutputCollision");
             baseName = $"{Path.GetFileNameWithoutExtension(full)} ({index})";
@@ -81,7 +106,8 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         foreach (var input in inputs.OrderBy(entry => entry.Kind == lead))
         {
             var id = Guid.NewGuid();
-            if (input.Source is null || !OrganizerPathSafety.IsWithin(input.Source, workspace) ||
+            if (ordinary && input.Kind == DownloadArtifactKind.Metadata && taken.Contains($"{baseName}.{input.Suffix}") ||
+                input.Source is null || !OrganizerPathSafety.IsWithin(input.Source, workspace) ||
                 OrganizerPathSafety.CheckAncestors(input.Source) is not { } attributes || (attributes & FileAttributes.Directory) != 0)
             {
                 if (input.Required) throw new InvalidDataException("OutputOptions.InvalidArtifact");
@@ -100,6 +126,8 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
                     throw new InvalidDataException("OutputOptions.InvalidArtifact");
                 if (WindowsStorageVolume.CanRename(workspace, directory)) identity = PublicationFileIdentity.Read(input.Source);
             }
+            if (ordinary && input == primary && WindowsStorageVolume.CanRename(workspace, directory))
+                identity = PublicationFileIdentity.Read(input.Source);
             var stage = Path.Combine(directory, $".mtd-{id:N}.partial");
             var mtime = preserveMtime && input == primary ? File.GetLastWriteTimeUtc(input.Source) : (DateTime?)null;
             entries.Add(new(new DownloadArtifact(id, item.Id, input.Kind, input.Format, input.Required, DownloadArtifactState.Verified,
@@ -107,7 +135,8 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         }
 
         var journal = new Journal(Version, item.Id, item.JobSessionId, workspace, directory, [.. entries], archive, partial, lead,
-            item.LocalJsonSource && !partial && lead == DownloadArtifactKind.PrimaryMedia ? SourceBinding(item) : null);
+            ordinary || bindToJob || item.LocalJsonSource && !partial && lead == DownloadArtifactKind.PrimaryMedia
+                ? PublicationBinding(item) : null);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.JournalSaved);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
@@ -200,8 +229,7 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
                                 journal.Entries[index] = entry;
                                 await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
                             }
-                            var stagedId = await StageAsync(entry, journal.RefreshSource is not null &&
-                                artifact.Kind is DownloadArtifactKind.PrimaryMedia or DownloadArtifactKind.Metadata, token).ConfigureAwait(false);
+                            var stagedId = await StageAsync(entry, journal.RefreshSource is not null, token).ConfigureAwait(false);
                             if (stagedId is not null) entry = entry with { Identity = stagedId };
                         }
                     }
@@ -218,12 +246,31 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
                 await SaveAsync(journalPath, journal, token).ConfigureAwait(false);
                 DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.ArtifactStaged);
             }
+            if (journal.RefreshSource is not null && entry.Identity is null &&
+                artifact.Kind is DownloadArtifactKind.PrimaryMedia or DownloadArtifactKind.Metadata)
+                throw new InvalidDataException("OutputOptions.InvalidArtifact");
             if (entry.Artifact.State == DownloadArtifactState.Staged && File.Exists(entry.Stage))
             {
                 reservation?.Refresh(new StorageAllocation(journal.Destination, 0));
                 if (FindDestination(final)) throw new IOException("OutputOptions.OutputCollision");
-                await VerifyAsync(entry.Stage, artifact, token, entry.Identity).ConfigureAwait(false);
-                File.Move(entry.Stage, final, overwrite: false);
+                if (entry.Identity is not null)
+                {
+                    // Verify and rename the same open file. A name match cannot prove ownership.
+                    try
+                    {
+                        using var held = OpenVerified(entry.Stage, entry, true, token);
+                        await VerifyHandleAsync(held, entry, token).ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        if (!PublicationFileIdentity.TryRename(held.SafeFileHandle, final))
+                            throw new IOException("OutputOptions.OutputCollision");
+                    }
+                    catch (InvalidDataException ex) { throw new InvalidDataException("OutputOptions.InvalidArtifact", ex); }
+                }
+                else
+                {
+                    await VerifyAsync(entry.Stage, artifact, token).ConfigureAwait(false);
+                    File.Move(entry.Stage, final, overwrite: false);
+                }
                 if (journal.Lead == DownloadArtifactKind.PrimaryMedia && artifact.Kind == DownloadArtifactKind.PrimaryMedia)
                     DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.PrimaryMediaRenamed);
                 if (journal.Lead == DownloadArtifactKind.PrimaryMedia && artifact.Kind == DownloadArtifactKind.Metadata)
@@ -252,7 +299,8 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         using var handle = OrganizerPathSafety.CreateFile(source, 0x80010000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
         if (handle.IsInvalid) return false;
         if ((File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
-            PublicationFileIdentity.Read(handle) != entry.Identity) throw new InvalidDataException("OutputOptions.InvalidArtifact");
+            PublicationFileIdentity.Read(handle) != entry.Identity || !ToolCleanupFile.HasSingleLink(handle))
+            throw new InvalidDataException("OutputOptions.InvalidArtifact");
         await using var file = new FileStream(handle, FileAccess.Read);
         if (file.Length != entry.Artifact.Bytes ||
             Convert.ToHexStringLower(await SHA256.HashDataAsync(file, token).ConfigureAwait(false)) != entry.Artifact.Sha256)
@@ -274,7 +322,8 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
             await source.CopyToAsync(file, token).ConfigureAwait(false);
             await file.FlushAsync(token).ConfigureAwait(false);
             file.Flush(true);
-            if (identify) id = PublicationFileIdentity.Read(file.SafeFileHandle);
+            if (identify) id = PublicationFileIdentity.Read(file.SafeFileHandle)
+                ?? throw new InvalidDataException("OutputOptions.InvalidArtifact");
         }
         if (entry.Mtime is { } time) File.SetLastWriteTimeUtc(stage, time);
         await VerifyAsync(stage, entry.Artifact, token, id).ConfigureAwait(false);
@@ -304,23 +353,19 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         if (OrganizerPathSafety.CheckAncestors(path) is not { } attributes || (attributes & FileAttributes.Directory) != 0)
             throw new FileNotFoundException("OutputOptions.InvalidArtifact");
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
-        if (identity is not null && PublicationFileIdentity.Read(file.SafeFileHandle) != identity)
+        if (identity is not null && (PublicationFileIdentity.Read(file.SafeFileHandle) != identity ||
+            !ToolCleanupFile.HasSingleLink(file.SafeFileHandle)))
             throw new InvalidDataException("OutputOptions.InvalidArtifact");
         return (file.Length, Convert.ToHexStringLower(await SHA256.HashDataAsync(file, token).ConfigureAwait(false)));
     }
 
-    private string JournalPath(DownloadQueueItem item) => Path.Combine(paths.RootDirectory, "publications", $"{item.Id:N}-{item.JobSessionId:N}.json");
+    private string JournalPath(DownloadQueueItem item) => JournalPath(paths, item);
+    internal static string JournalPath(AppPaths profile, DownloadQueueItem item) =>
+        Path.Combine(profile.RootDirectory, "publications", $"{item.Id:N}-{item.JobSessionId:N}.json");
 
-    internal async Task<bool> IsPartialPublicationAsync(DownloadQueueItem item, CancellationToken token)
+    private static DownloadArchiveReceipt? CompletedArchiveReceipt(DownloadQueueItem item, Journal journal)
     {
-        var journal = await AtomicJsonFile.ReadAsync<Journal>(JournalPath(item), token).ConfigureAwait(false);
-        return journal?.Partial == true;
-    }
-
-    internal async Task<DownloadArchiveReceipt?> ReadCompletedArchiveReceiptAsync(DownloadQueueItem item, CancellationToken token)
-    {
-        var journal = await AtomicJsonFile.ReadAsync<Journal>(JournalPath(item), token).ConfigureAwait(false);
-        if (journal?.Archive is not { } receipt) return null;
+        if (journal.Archive is not { } receipt) return null;
         if (journal.JobId != item.Id || journal.SessionId != item.JobSessionId || receipt.JobId != item.Id ||
             !YtDlpArchivePolicy.IsName(receipt.Name) || YtDlpArchivePolicy.Identify(receipt.Identity.Provider, receipt.Identity.MediaId) != receipt.Identity ||
             journal.Entries.Any(entry => entry.Artifact.Required && entry.Artifact.State != DownloadArtifactState.Published))
@@ -334,7 +379,7 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
         if (journal.RefreshSource is not null)
         {
             try { journal = Seal(journal); }
-            catch (CryptographicException) { journal = journal with { RefreshSource = null, Proof = null }; }
+            catch (CryptographicException ex) { throw new InvalidDataException("OutputOptions.InvalidJournal", ex); }
         }
         return WriteJournalAsync(path, journal, token);
     }

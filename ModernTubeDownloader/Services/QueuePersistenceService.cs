@@ -32,6 +32,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     public bool LoadFailed { get; private set; }
     internal long SavedLength => new FileInfo(paths.QueueFile).Length;
     internal string LegacyBackup => paths.QueueFile + ".legacy";
+    internal bool HasPublicationJournal(DownloadQueueItem item) => File.Exists(DownloadArtifactPublisher.JournalPath(paths, item));
 
     private sealed record QueueDocument([property: JsonRequired] int StoreVersion, [property: JsonRequired] QueueRow[] Items)
     {

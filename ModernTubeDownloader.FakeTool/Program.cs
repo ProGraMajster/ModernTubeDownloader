@@ -220,6 +220,26 @@ if (arguments.Contains("--dump-single-json"))
     }
     var richPlaylist = Environment.GetEnvironmentVariable("MTD_FAKE_PLAYLIST_VISUAL") == "1";
     var checkUrl = arguments.LastOrDefault() ?? string.Empty;
+    const string failureRoute = "https://example.test/analysis-failure/";
+    if (checkUrl.StartsWith(failureRoute, StringComparison.Ordinal))
+    {
+        // Disabled authentication must never supply a jar or ask a browser for cookies.
+        if (arguments.Any(value => value is "--cookies" or "--cookies-from-browser")) return 73;
+        const string challenge = "ERROR: [youtube] fixture: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.";
+        Console.OutputEncoding = new UTF8Encoding(false);
+        Console.Error.WriteLine(checkUrl[failureRoute.Length..] switch
+        {
+            "curly" => challenge,
+            "straight" => challenge.Replace('’', '\''),
+            "secret" => challenge + " Authorization: Bearer MTD_DUMMY_CANARY_41217",
+            "cookies" => "ERROR: Could not read cookies from browser. token=MTD_DUMMY_CANARY_41217",
+            "suppressed" => "ERROR: fixture failure --cookies-from-browser",
+            "network" => "ERROR: connection reset",
+            "unavailable" => "ERROR: Video unavailable",
+            _ => "ERROR: fixture failure 496"
+        });
+        return 1;
+    }
     if (checkUrl == "https://example.test/3g/no-formats")
     {
         if (arguments.LastOrDefault(value => value is "--ignore-no-formats-error" or "--no-ignore-no-formats-error")

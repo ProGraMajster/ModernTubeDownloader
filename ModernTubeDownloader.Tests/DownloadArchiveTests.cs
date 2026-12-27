@@ -36,8 +36,9 @@ public sealed class DownloadArchiveTests
             Assert.Single(result);
             Assert.False(await archive.ContainsAsync("stage3c", key, CancellationToken.None));
             var reopened = new DownloadArtifactPublisher(profile, null);
-            Assert.NotNull(await reopened.ResumeAsync(item, CancellationToken.None));
-            var recovered = await reopened.ReadCompletedArchiveReceiptAsync(item, CancellationToken.None);
+            var publication = await reopened.ResumePublicationAsync(item, CancellationToken.None);
+            Assert.NotNull(publication);
+            var recovered = publication.Archive;
             Assert.Equal(receipt, recovered);
             await archive.RecordAsync(recovered!, CancellationToken.None);
             await archive.RecordAsync(recovered!, CancellationToken.None);

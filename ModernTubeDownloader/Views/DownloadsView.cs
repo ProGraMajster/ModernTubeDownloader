@@ -778,17 +778,22 @@ internal sealed partial class DownloadsView : UserControl
         }
         catch (Exception ex)
         {
-            if (!search && review is null) services.Logger.Error("Media analysis failed.", ex);
+            var failure = search ? null : DownloadFailureClassifier.Classify(ex);
+            if (failure is not null && review is null)
+                FailureEvidence.Record(services.Logger, DiagnosticModule.Downloads, DiagnosticStage.Metadata,
+                    Guid.NewGuid(), error: ex, failure: failure, level: DiagnosticLevel.Error,
+                    reason: failure.Category == DownloadFailureCategory.Authentication
+                        ? DiagnosticReason.TOOL_AUTHENTICATION_REQUIRED : null);
             if (disposed || !ReferenceEquals(analyzeCancellation, currentAnalysis)) return;
             if (review is not null)
             {
                 InvalidateReview();
                 SetPreviewState(PreviewState.Failed);
                 feedback.Text = text[ex is ArgumentException or InvalidDataException ? "Network.RouteJob" :
-                    DownloadFailureClassifier.Classify(ex).UserMessageKey];
+                    failure!.UserMessageKey];
                 return;
             }
-            if (!search && DownloadFailureClassifier.Classify(ex).Category == DownloadFailureCategory.Upcoming)
+            if (failure?.Category == DownloadFailureCategory.Upcoming)
             {
                 LiveRequested?.Invoke(this, new LiveNavigationRequest(sourceUrl, null, MediaAvailabilityKind.Upcoming));
                 ClearAnalyzedPreview();
@@ -800,7 +805,7 @@ internal sealed partial class DownloadsView : UserControl
             SetPreviewState(PreviewState.Failed);
             feedback.Text = text[search
                 ? ex.Message is LocalVodSearch.InvalidPhrase or LocalVodSearch.InvalidResult ? ex.Message : LocalVodSearch.InvalidResult
-                : DownloadFailureClassifier.Classify(ex).UserMessageKey];
+                : failure!.UserMessageKey];
         }
         finally
         {

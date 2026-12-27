@@ -93,8 +93,7 @@ public sealed partial class DownloadQueueService
 
     public IReadOnlyList<QueueProgressItem> ProgressSnapshot()
     {
-        lock (sync) return items.Select(item => new QueueProgressItem(item.Id, item.Status, item.ProgressPercent,
-            item.EstimatedSizeBytes, item.TotalBytes, item.DownloadedBytes, item.SpeedBytesPerSecond)).ToArray();
+        lock (sync) return items.Select(QueueProgressItem.From).ToArray();
     }
 
     internal (int Waiting, int Active, int Completed) StatusCounts()
@@ -122,7 +121,8 @@ public sealed partial class DownloadQueueService
         {
             var accumulator = new QueueProgressSummary.Accumulator();
             foreach (var item in items)
-                accumulator.Add(item.Status, item.EstimatedSizeBytes, item.TotalBytes, item.SpeedBytesPerSecond);
+                accumulator.Add(item.Status, item.EstimatedSizeBytes, item.TotalBytes, item.DownloadedBytes,
+                    item.SpeedBytesPerSecond, QueueProgressItem.MayHaveSeparateStreams(item));
             return accumulator.Complete(IsPaused);
         }
     }
@@ -131,9 +131,7 @@ public sealed partial class DownloadQueueService
     public IReadOnlyList<QueueProgressItem> ProgressSnapshot(IReadOnlySet<Guid> selectedIds)
     {
         if (selectedIds.Count == 0) return [];
-        lock (sync) return items.Where(item => selectedIds.Contains(item.Id)).Select(item =>
-            new QueueProgressItem(item.Id, item.Status, item.ProgressPercent, item.EstimatedSizeBytes,
-                item.TotalBytes, item.DownloadedBytes, item.SpeedBytesPerSecond)).ToArray();
+        lock (sync) return items.Where(item => selectedIds.Contains(item.Id)).Select(QueueProgressItem.From).ToArray();
     }
 
     public DownloadQueueItem? Find(Guid id)
@@ -224,16 +222,21 @@ public sealed partial class DownloadQueueService
                 if (!IsReadOnly && (IsActive(item.Status) ||
                     (item.Status == DownloadStatus.Interrupted && settings?.Current.AutoResumeAfterRestart == true)))
                 {
-                    item.Status = settings?.Current.AutoResumeAfterRestart == true
+                    // A legacy crash during the final move leaves no ownership record. Preserve
+                    // that uncertainty across both automatic restart and a later manual retry.
+                    var missingPublication = item.FailureMessageKey == "OutputOptions.InvalidJournal" ||
+                        item.Status == DownloadStatus.Finalizing && item.PlaylistJoin is null &&
+                        persistence is QueuePersistenceService store && !store.HasPublicationJournal(item);
+                    item.Status = !missingPublication && settings?.Current.AutoResumeAfterRestart == true
                         ? DownloadStatus.Queued : DownloadStatus.Interrupted;
                     item.StatusMessage = "Interrupted; resumable data was preserved";
-                    item.StatusMessageKey = "Queue.Detail.Interrupted";
+                    item.StatusMessageKey = missingPublication ? "OutputOptions.InvalidJournal" : "Queue.Detail.Interrupted";
                     item.SpeedBytesPerSecond = null;
                     item.Eta = null;
                     item.AttemptCount = 0;
                     item.MaximumAttempts = 0;
                     item.RetryDelaySeconds = 0;
-                    item.FailureMessageKey = null;
+                    item.FailureMessageKey = missingPublication ? "OutputOptions.InvalidJournal" : null;
                     item.FailureTechnicalSummary = null;
                     item.FailureCategory = null;
                     item.FailureHttpStatus = null;
@@ -813,7 +816,7 @@ public sealed partial class DownloadQueueService
         item.StatusMessage = "Queued for retry";
         item.StatusMessageKey = "Queue.Detail.Retry";
         item.ErrorMessage = null;
-        item.FailureMessageKey = null;
+        if (item.FailureMessageKey != "OutputOptions.InvalidJournal") item.FailureMessageKey = null;
         item.FailureTechnicalSummary = null;
         item.FailureCategory = null;
         item.FailureHttpStatus = null;

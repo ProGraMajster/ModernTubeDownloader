@@ -37,4 +37,5 @@ public sealed class ExternalProcessException(string message, ProcessRunResult? r
     : Exception(message, innerException)
 {
     public ProcessRunResult? Result { get; } = result;
+    internal Services.DownloadFailureCategory? RedactedAccessFailure { get; init; }
 }

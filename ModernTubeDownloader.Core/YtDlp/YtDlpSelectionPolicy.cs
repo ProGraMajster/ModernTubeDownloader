@@ -43,41 +43,52 @@ public static partial class YtDlpSelectionPolicy
         return intent with { ReferenceDate = dates.Any(value => value?.StartsWith("today", StringComparison.Ordinal) == true) ? anchor : null };
     }
 
-    public static PlaylistSelectionResult Evaluate(IReadOnlyList<PlaylistEntry> entries, YtDlpSelectionIntent intent,
-        bool partial, IReadOnlySet<int>? selected = null, CancellationToken token = default)
+    // Both the full evaluation and the interactive preview use the same order and entry rules.
+    // A missing break-filter fact is an Unknown that also stops further admissions.
+    internal static (int[] Order, bool Partial, Func<PlaylistEntry, (SelectionDisposition Outcome, bool Stops)> Inspect)
+        Prepare(int count, YtDlpSelectionIntent intent, bool partial)
     {
         intent = Freeze(intent) ?? new();
         var filters = ParseFilters(intent.Match);
         var stop = ParseFilters(intent.BreakMatch);
-        if (intent.Lazy == true && entries.Count > 200) partial = true;
-        var order = Expand(intent.Lazy == true ? Math.Min(200, entries.Count) : entries.Count, intent.Items, partial);
+        if (intent.Lazy == true && count > 200) partial = true;
+        var order = Expand(intent.Lazy == true ? Math.Min(200, count) : count, intent.Items, partial);
         if (intent.Randomize) Random.Shared.Shuffle(order.AsSpan());
+        return (order, partial, Inspect);
+
+        (SelectionDisposition, bool) Inspect(PlaylistEntry entry)
+        {
+            if (!entry.IsAvailable) return (SelectionDisposition.Unavailable, false);
+            var values = new Facts(entry.Id, entry.Title, entry.Channel, entry.Uploader, entry.Availability, entry.DurationSeconds,
+                entry.Bytes, entry.UploadDate, entry.AgeLimit);
+            return EvaluateFilters(stop, values) switch
+            {
+                true => (EvaluateFacts(intent, values, filters), false),
+                false => (SelectionDisposition.Break, true),
+                null => (SelectionDisposition.Unknown, true)
+            };
+        }
+    }
+
+    public static PlaylistSelectionResult Evaluate(IReadOnlyList<PlaylistEntry> entries, YtDlpSelectionIntent intent,
+        bool partial, IReadOnlySet<int>? selected = null, CancellationToken token = default)
+    {
+        var plan = Prepare(entries.Count, intent, partial);
         var outcomes = new SelectionDisposition[entries.Count];
         var admitted = new List<int>();
         var halted = false;
         var index = 0;
-        foreach (var ordinal in order)
+        foreach (var ordinal in plan.Order)
         {
             if ((index++ & 255) == 0) token.ThrowIfCancellationRequested();
             var entry = entries[ordinal];
             if (selected is not null && !selected.Contains(ordinal)) continue;
             if (halted) { outcomes[ordinal] = SelectionDisposition.Break; continue; }
             if (admitted.Count == intent.MaxAccepted) { outcomes[ordinal] = SelectionDisposition.Limit; continue; }
-            if (!entry.IsAvailable) { outcomes[ordinal] = SelectionDisposition.Unavailable; continue; }
-            var values = new Facts(entry.Id, entry.Title, entry.Channel, entry.Uploader, entry.Availability, entry.DurationSeconds,
-                entry.Bytes, entry.UploadDate, entry.AgeLimit);
-            var breakResult = EvaluateFilters(stop, values);
-            if (breakResult != true)
-            {
-                outcomes[ordinal] = breakResult is null ? SelectionDisposition.Unknown : SelectionDisposition.Break;
-                halted = true;
-                continue;
-            }
-            var verdict = EvaluateFacts(intent, values, filters);
-            outcomes[ordinal] = verdict;
-            if (verdict == SelectionDisposition.Accepted) admitted.Add(ordinal);
+            (outcomes[ordinal], halted) = plan.Inspect(entry);
+            if (outcomes[ordinal] == SelectionDisposition.Accepted) admitted.Add(ordinal);
         }
-        return new(admitted, outcomes, partial, halted);
+        return new(admitted, outcomes, plan.Partial, halted);
     }
 
     public static SelectionDisposition EvaluateVideo(VideoMetadata metadata, YtDlpSelectionIntent intent)

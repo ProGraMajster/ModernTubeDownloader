@@ -1,3 +1,4 @@
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
 using ModernTubeDownloader.Services;
@@ -793,7 +794,14 @@ public sealed partial class WorkflowIntegrationTests(ITestOutputHelper output) :
 
         var history = new HistoryService(paths, new NullAppLogger());
         await history.LoadAsync();
-        Assert.All(history.Snapshot(), entry => Assert.Equal("synthetic-playlist", entry.PlaylistId));
+        Assert.All(history.Snapshot(), entry =>
+        {
+            Assert.Equal("synthetic-playlist", entry.PlaylistId);
+            Assert.NotNull(entry.PlaylistImportId);
+            var expected = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(entry.FinalPath)));
+            Assert.Equal(expected, entry.FileSha256);
+            Assert.Equal(expected, Assert.Single(entry.Artifacts!.Value, a => a.Kind == DownloadArtifactKind.PrimaryMedia).Sha256);
+        });
     }
 
     [Fact]

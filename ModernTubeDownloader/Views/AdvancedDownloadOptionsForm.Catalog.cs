@@ -132,8 +132,14 @@ internal sealed partial class AdvancedDownloadOptionsForm
             System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
         var rows = categories.SelectMany(category => category.Rows.Select(row => (category, row)));
         var aliasesOnly = term.StartsWith('-');
+        // A known option names one group. In particular -r and -R differ, and --date
+        // must not cycle through --dateafter and --datebefore on repeated searches.
+        var exact = aliasesOnly ? YtDlpOptionCatalog.ReviewedLegacy.FindExact(term) : null;
+        bool MatchesAlias(Control control) => exact is null ? Contains(Aliases(control)) :
+            catalogFields.TryGetValue(control, out var field) && catalogSpellings.TryGetValue(field.Key, out var native) &&
+            native.Split(' ').Any(spelling => exact.Spellings.Contains(spelling));
         var targets = rows.Where(item => (!showingChanges || IsChanged(item.row)) && item.row.Control is Label or CheckBox &&
-                (Contains(Aliases(item.row.Control)) || !aliasesOnly &&
+                (MatchesAlias(item.row.Control) || !aliasesOnly &&
                     (Contains(item.row.Control.Text) || item.row == item.category.Rows[0] && Contains(text[item.category.Key]))))
             .ToArray();
         if (targets.Length == 0)
@@ -218,8 +224,11 @@ internal sealed partial class AdvancedDownloadOptionsForm
         ["MediaOptions.Availability"] = "--check-formats --no-check-formats", ["MediaOptions.Fixup"] = "--fixup",
         ["MediaOptions.DynamicDash"] = "--allow-dynamic-mpd --ignore-dynamic-mpd", ["MediaOptions.SplitHls"] = "--hls-split-discontinuity --no-hls-split-discontinuity",
         ["Selection.Items"] = "--playlist-items", ["Selection.Match"] = "--match-filters", ["Selection.Limit"] = "--max-downloads",
+        ["Selection.MinimumBytes"] = "--min-filesize", ["Selection.MaximumBytes"] = "--max-filesize",
+        ["Selection.Date"] = "--date", ["Selection.DateAfter"] = "--dateafter", ["Selection.DateBefore"] = "--datebefore",
+        ["Selection.Age"] = "--age-limit",
         ["Selection.BreakPerInput"] = "--break-per-input --no-break-per-input",
-        ["Selection.Lazy"] = "--lazy-playlist", ["Archive.Mode"] = "--download-archive --no-download-archive",
+        ["Selection.Lazy"] = "--lazy-playlist --no-lazy-playlist", ["Archive.Mode"] = "--download-archive --no-download-archive",
         ["Transfer.Fragments"] = "--concurrent-fragments", ["Transfer.Rate"] = "--limit-rate", ["Transfer.Continue"] = "--continue --no-continue",
         ["Transfer.HttpRetries"] = "--retries", ["Transfer.FileRetries"] = "--file-access-retries", ["Transfer.FragmentRetries"] = "--fragment-retries",
         ["Transfer.RetrySleep"] = "--retry-sleep", ["Transfer.Chunk"] = "--http-chunk-size",

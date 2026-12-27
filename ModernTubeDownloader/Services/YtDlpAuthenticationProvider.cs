@@ -43,7 +43,7 @@ public sealed partial class YtDlpAuthenticationProvider(AppPaths paths, Settings
             { throw new CookieRefreshException("second-auth-failure", second); }
         }
     }
-    private static bool IsAuthenticationFailure(ExternalProcessException error) => DownloadFailureClassifier.Classify(error).Category is
+    private static bool IsAuthenticationFailure(ExternalProcessException error) => DownloadFailureClassifier.ClassifyForRefresh(error).Category is
         DownloadFailureCategory.Authentication or DownloadFailureCategory.Private or DownloadFailureCategory.CookieUnavailable or DownloadFailureCategory.CookieFileRejected;
     public IDisposable BeginSession(string url)
     {

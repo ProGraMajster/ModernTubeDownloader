@@ -8,6 +8,14 @@ test('desktop registry catalog supports regional preferences, browser fallback a
   assert.equal(codes.length,16);assert.ok(codes.includes('de-DE'));assert.ok(codes.includes('ja-JP'));
   const resources=Object.fromEntries(codes.map(code=>[code,Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(directory,code+'.json'),'utf8'))).filter(([key])=>key.startsWith('RemoteWeb.')).map(([key,value])=>[key.slice(10),value]))]));
   const page=create('de-DE',['ja-JP']);
+  for(const [code,words] of Object.entries(resources)){
+    assert.deepEqual(words.admissionResult.match(/\{\d+\}/g)?.sort(),['{0}','{1}'],code);
+    assert.deepEqual(words.admissionNone.match(/\{\d+\}/g),['{0}'],code);
+    assert.ok(words['sponsorblock-remove-experimental'].includes('SponsorBlock'),code);
+    if(code==='pl'||code==='en')
+      for(const key of ['admissionResult','admissionNone','sponsorblock-remove-experimental'])
+        assert.equal(page.i18n.resources[code][key],words[key]);
+  }
   assert.equal(page.i18n.installCatalog({locales:codes.map(code=>({code,nativeName:code})),resources}),true);
   assert.equal(page.i18n.language,'de-DE');assert.equal(page.i18n.t('pairing-invalid'),resources['de-DE']['pairing-invalid']);
   page.i18n.select('browser');assert.equal(page.i18n.language,'ja-JP');
@@ -56,7 +64,7 @@ function remotePage(preference,desktop='pl'){
   const context=vm.createContext({navigator:{languages:['en-GB']},location:{protocol:'https:'},
     localStorage:{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)},
     sessionStorage:{removeItem(){}},URL:{revokeObjectURL(){}},URLSearchParams,setInterval(){return 1},clearInterval(){},
-    MTDTimeInput:require(path.join(directory,'time-input.js')),
+    AbortController,setTimeout,clearTimeout,MTDTimeInput:require(path.join(directory,'time-input.js')),
     document:{hidden:false,documentElement:{},getElementById:element,querySelectorAll:()=>[],createElement:()=>({append(){},addEventListener(){}})},
     fetch:async(url,options)=>{
       state.requests.push({url,options});

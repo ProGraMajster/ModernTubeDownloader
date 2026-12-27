@@ -103,11 +103,12 @@ public sealed partial class ExperiencePresentationTests
         using var fixture = new Fixture();
         using var services = await fixture.Services(AppThemeMode.Dark);
         services.Localization.SetLanguage("pl");
-        services.Appearance.Initialize();
         using (var host = ModernFormsTestHost.Create())
-        using (var owner = new Form())
-        using (var form = new YtDlpExpertForm(services))
         {
+            // Install the dispatcher before a theme change can synchronously wait for it.
+            services.Appearance.Initialize();
+            using var owner = new Form();
+            using var form = new YtDlpExpertForm(services);
             var shell = host.Show(owner, 1100, 850);
             var modal = host.ShowDialog(form, shell, new TestViewport(980, 740));
             var root = form.Controls.OfType<Panel>().Single();

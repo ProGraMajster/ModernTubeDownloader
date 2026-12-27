@@ -66,11 +66,13 @@ function createPage() {
     navigator:{languages:['pl-PL']},location:{protocol:'http:'},
     localStorage:{getItem(){return 'browser'},setItem(){}},
     sessionStorage: { getItem() { return null; }, removeItem() {} },
-    setInterval() { return 1; }, clearInterval() {},
+    AbortController, setTimeout, clearTimeout, setInterval() { return 1; }, clearInterval() {},
     fetch: async (url, options) => {
+      if (url === '/locales.json') return { ok:false, status:404 };
       if (url === '/api/auth-mode') return new Promise(() => {});
       requests.push({ url, body: JSON.parse(options.body) });
-      return { ok: true, status: 200, headers: { get() { return 'application/json'; } }, json: async () => ({}) };
+      return { ok: true, status: 200, headers: { get() { return 'application/json'; } },
+        json: async () => ({added:1, duplicatesSkipped:0, warning:null}) };
     }
   });
   vm.runInContext(fs.readFileSync(path.join(assetDirectory, 'i18n.js'), 'utf8'), context);

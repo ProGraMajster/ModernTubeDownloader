@@ -25,7 +25,13 @@ public static partial class DownloadFailureClassifier
     private static partial Regex HttpCode();
 
     public static DownloadFailure Classify(Exception error, DownloadStatus stage = DownloadStatus.Waiting,
-        bool isLiveCapture = false)
+        bool isLiveCapture = false) => Classify(error, stage, isLiveCapture, includeRedactedAccess: true);
+
+    // A user-facing diagnosis must never authorize an additional request for credentials.
+    internal static DownloadFailure ClassifyForRefresh(ExternalProcessException error) =>
+        Classify(error, DownloadStatus.Waiting, false, includeRedactedAccess: false);
+
+    private static DownloadFailure Classify(Exception error, DownloadStatus stage, bool isLiveCapture, bool includeRedactedAccess)
     {
         if (error is PlaylistJoinException join)
             return new(DownloadFailureCategory.Unsupported, null, false, join.Message, join.Details ?? join.Message, null);
@@ -80,14 +86,8 @@ public static partial class DownloadFailureClassifier
             CookieFileError.UnsupportedFormat => DownloadFailureCategory.CookieFileUnsupported,
             _ => DownloadFailureCategory.CookieFileRejected
         };
-        else if (Contains(raw, "does not look like a netscape", "invalid cookie file", "cookies file must be in netscape",
-                     "cookies file is not valid", "could not load cookies", "failed to load cookies"))
-            category = DownloadFailureCategory.CookieFileRejected;
-        else if (Contains(raw, "cookie database is locked", "database is locked", "could not copy chrome cookie database")) category = DownloadFailureCategory.CookieDatabaseLocked;
-        else if (Contains(raw, "could not find browser", "browser profile not found", "profile does not exist", "could not find firefox cookies database")) category = DownloadFailureCategory.CookieProfileUnavailable;
-        else if (Contains(raw, "could not decrypt cookies", "failed to decrypt cookies", "failed to decrypt with dpapi", "could not read cookies", "no cookies found")) category = DownloadFailureCategory.CookieUnavailable;
-        else if (Contains(raw, "private video", "private playlist", "playlist is private", "this video is private", "members-only")) category = DownloadFailureCategory.Private;
-        else if (Contains(raw, "sign in", "login required", "only works when logged-in", "log in to", "age-restricted", "confirm your age", "authentication required")) category = DownloadFailureCategory.Authentication;
+        else if (includeRedactedAccess && process?.RedactedAccessFailure is { } diagnosis) category = diagnosis;
+        else if (ClassifyAccessFailure(raw) is { } access) category = access;
         else if (Contains(raw, "unsupported url")) category = DownloadFailureCategory.Unsupported;
         else if (Contains(raw, "this live event will begin")) category = DownloadFailureCategory.Upcoming;
         else if (Contains(raw, "no downloadable", "no stream-copy-compatible", "no audio stream", "requested format is not available", "no video formats")) category = DownloadFailureCategory.Format;
@@ -122,6 +122,24 @@ public static partial class DownloadFailureClassifier
         if (exitCode is { } exit) summary += $"; yt-dlp/FFmpeg exit code {exit}";
         summary += $"; stage {stage}";
         return new DownloadFailure(category, status, retryable, key, summary, exitCode);
+    }
+
+    internal static DownloadFailureCategory? ClassifyAccessFailure(string text)
+    {
+        if (Contains(text, "does not look like a netscape", "invalid cookie file", "cookies file must be in netscape",
+                "cookies file is not valid", "could not load cookies", "failed to load cookies"))
+            return DownloadFailureCategory.CookieFileRejected;
+        if (Contains(text, "cookie database is locked", "database is locked", "could not copy chrome cookie database"))
+            return DownloadFailureCategory.CookieDatabaseLocked;
+        if (Contains(text, "could not find browser", "browser profile not found", "profile does not exist", "could not find firefox cookies database"))
+            return DownloadFailureCategory.CookieProfileUnavailable;
+        if (Contains(text, "could not decrypt cookies", "failed to decrypt cookies", "failed to decrypt with dpapi", "could not read cookies", "no cookies found"))
+            return DownloadFailureCategory.CookieUnavailable;
+        if (Contains(text, "private video", "private playlist", "playlist is private", "this video is private", "members-only"))
+            return DownloadFailureCategory.Private;
+        if (Contains(text, "sign in", "login required", "only works when logged-in", "log in to", "age-restricted", "confirm your age", "authentication required"))
+            return DownloadFailureCategory.Authentication;
+        return null;
     }
 
     private static bool Contains(string text, params string[] fragments) =>

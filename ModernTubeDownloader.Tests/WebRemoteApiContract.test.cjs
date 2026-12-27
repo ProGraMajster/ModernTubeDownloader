@@ -70,7 +70,7 @@ async function browser(initial = {}) {
     addEventListener(name, callback) { listeners[name] = callback; },
     localStorage: { getItem() {}, setItem(key, value) { writes.push({ key, value }); } },
     sessionStorage: { removeItem() {} }, URL, URLSearchParams, fetch, crypto: require('node:crypto').webcrypto,
-    Date: class extends Date { static now() { return state.time; } },
+    Date: class extends Date { static now() { return state.time; } }, AbortController, setTimeout, clearTimeout, ...initial.clock,
     MTDTimeInput: require(path.join(assets, 'time-input.js')),
     setInterval(callback, ms) { intervals.set(ms, callback); return ms; }
   });
@@ -79,7 +79,7 @@ async function browser(initial = {}) {
   await tick();
   return {
     element, state, document, writes, run, listeners, registrations, poll: () => run('poll()'),
-    timer: async () => { state.time += 3000; intervals.get(3000)(); await tick(); },
+    timer: async () => { state.time += 3000; intervals.get(3000)?.(); await tick(); },
     pair: async () => {
       element('pairingCode').value = 'test-code';
       await element('loginForm').listeners.submit({ preventDefault() {} });
@@ -311,4 +311,344 @@ test('visible idle polling stays within the host budget, pauses in the backgroun
   state.intercept = r => r.route === '/api/auth-mode' && json({}, 429);
   for (let index = 0; index < 10; index++) await timer();
   assert.ok(state.requests.length > before && state.requests.length <= before + 4);
+});
+
+// Controlled deadlines use the same three-second steps as the polling clock.
+// Interceptors deliberately ignore AbortSignal, including while reading a body.
+async function timedBrowser(options = {}) {
+  const timers = new Map();
+  let elapsed = 0;
+  const clock = {
+    setTimeout(callback, delay) { timers.set(callback, elapsed + delay); return callback; },
+    clearTimeout(callback) { timers.delete(callback); }
+  };
+  const b = await browser({ standalone: true, ...options, clock });
+  async function step() {
+    elapsed += 3000;
+    for (const [callback, due] of timers) {
+      if (due <= elapsed) { timers.delete(callback); callback(); }
+    }
+    await tick();
+    await b.timer();
+  }
+  return { ...b, step, timers };
+}
+
+function holdRead(b, route, body = false) {
+  let release, signal;
+  const pending = new Promise(resolve => { release = resolve; });
+  b.state.intercept = request => {
+    if (request.route !== route) return;
+    signal = request.options.signal;
+    if (!body) return pending;
+    const response = json({});
+    response.json = () => pending;
+    return response;
+  };
+  return { release, get signal() { return signal; } };
+}
+
+test('reconnect negotiates immediately while a previous page hangs for 20 ticks and never replays commands', async () => {
+  const b = await timedBrowser();
+  const old = holdRead(b, '/api/v1/queue/page');
+  const pending = b.poll();
+  await tick();
+  b.run('navigator.onLine=false');
+  b.listeners.offline();
+  b.state.intercept = null;
+  b.run('navigator.onLine=true');
+  const before = b.state.requests.length;
+  b.listeners.online();
+  await tick();
+  const immediate = b.run('connected');
+  for (let i = 0; i < 20; i++) await b.step();
+  const requests = b.state.requests.slice(before);
+  assert.equal(requests.filter(v1Read).length, 63);
+  assert.deepEqual(requests.slice(0, 2).map(r => r.route), ['/api/auth-mode', '/api/v1/capabilities']);
+  assert.ok(requests.every(r => !r.options.method || r.options.method === 'GET'));
+  assert.ok(immediate && old.signal.aborted);
+  assert.equal(b.element('addButton').disabled, false);
+  assert.equal(b.timers.size, 0);
+  await pending;
+  const page = b.element('queuePage').textContent;
+  old.release(json({apiVersion:1, page:0, pageSize:30, total:0, items:[]}, 200, {ETag:'"late"'}));
+  await tick();
+  assert.equal(b.element('queuePage').textContent, page);
+  assert.notEqual(b.run('renderedReads.get("queue").etag'), '"late"');
+});
+
+test('read deadlines include authorization, capabilities, page bodies and the fallback catalog', async () => {
+  for (const route of ['/api/auth-mode', '/api/v1/capabilities', '/api/v1/live/page', '/locales.json']) {
+    let signal, release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const b = await timedBrowser({intercept: request => {
+      if (request.route !== route) return;
+      signal = request.options.signal;
+      if (route !== '/api/v1/live/page') return pending;
+      const response = json({});
+      response.json = () => pending;
+      return response;
+    }});
+    b.state.intercept = null;
+    for (let i = 0; i < 3; i++) await b.step();
+    assert.equal(b.state.requests.filter(r => r.route === route).length, 1);
+    assert.equal(b.run('connected'), false);
+    await b.step();
+    assert.equal(signal?.aborted, true, route);
+    await b.step();
+    assert.equal(b.run('connected'), true, route);
+    release(json({}, 401));
+    await tick();
+    assert.equal(b.element('dashboard').hidden, false);
+    assert.equal(b.timers.size, 0);
+    assert.ok(b.state.requests.every(r => r.options.method !== 'POST'));
+  }
+});
+
+test('logout and revocation interrupt pending reads and late replies cannot reopen the dashboard', async () => {
+  for (const status of [0, 401, 403]) {
+    const b = await timedBrowser();
+    const old = holdRead(b, '/api/v1/queue/page', true);
+    const intercept = b.state.intercept;
+    if (status) b.state.intercept = r => r.route === '/api/v1/live/page' ? json({}, status) : intercept(r);
+    const pending = b.poll();
+    await tick();
+    if (!status) await b.element('logout').listeners.click();
+    assert.equal(old.signal?.aborted, true);
+    await pending;
+    assert.equal(b.element('dashboard').hidden, true);
+    b.state.intercept = null;
+    const before = b.state.requests.length;
+    old.release({apiVersion:1, page:0, pageSize:30, total:0, items:[]});
+    for (let i = 0; i < 20; i++) await b.step();
+    assert.ok(b.state.requests.slice(before).every(r => r.route === '/api/auth-mode'));
+    assert.equal(b.run('renderedReads.size'), 0);
+    assert.equal(b.element('dashboard').hidden, true);
+    assert.equal(b.timers.size, 0);
+    await b.pair();
+    assert.equal(b.element('dashboard').hidden, false);
+  }
+});
+
+test('late authorization cannot cancel or unlock an in-flight poll in the new session', async () => {
+  const b = await timedBrowser();
+  const old = holdRead(b, '/api/auth-mode');
+  const pending = b.poll();
+  await tick();
+  b.listeners.offline();
+  const current = holdRead(b, '/api/v1/queue/page');
+  b.listeners.online();
+  await tick();
+  assert.equal(current.signal?.aborted, false);
+  old.release(json({}, 403));
+  await pending;
+  const count = b.state.requests.length;
+  await b.step();
+  assert.equal(b.state.requests.length, count);
+  assert.equal(current.signal.aborted, false);
+  current.release(json({apiVersion:1, page:0, pageSize:30, total:30, items:[]}));
+  await tick();
+  assert.equal(b.run('connected'), true);
+  assert.equal(b.element('dashboard').hidden, false);
+  assert.equal(b.timers.size, 0);
+});
+
+function send(b, url) {
+  b.element('url').value = url;
+  return b.element('addForm').listeners.submit({preventDefault() {}});
+}
+
+test('queue receipts distinguish full, partial and duplicate-only results in English and Polish on both routes', async () => {
+  for (const versions of ['1', null]) {
+    let payload;
+    const b = await browser({versions, capabilities: [...features, 'queue.add'], intercept: r => {
+      if (r.route !== (versions ? '/api/v1/queue/add' : '/api/queue/add')) return;
+      return json({apiVersion:1, requestId:r.options.headers['Idempotency-Key'], ...payload});
+    }});
+    for (const [language, empty, added, skipped, caution] of [
+      ['en', 'Nothing was added.', 'Added to queue', 'Duplicates skipped', 'experimental'],
+      ['pl', 'Nic nie dodano.', 'Dodano do kolejki', 'Pominięte duplikaty', 'eksperymentaln']
+    ]) {
+      b.element('language').value = language;
+      b.element('language').listeners.change();
+      await tick();
+      for (const [count, duplicates] of [[0, 1], [2, 1], [1, 0], [0, 0]]) {
+        for (const warning of [null, 'sponsorblock-remove-experimental']) {
+          payload = {added:count, duplicatesSkipped:duplicates, warning};
+          const url = 'https://example.test/playlist';
+          await send(b, url);
+          const text = b.element('message').textContent;
+          const expected = count ? added + ' (' + count + ').' : empty;
+          assert.ok(text.startsWith(expected + ' ' + skipped + ' (' + duplicates + ').'), text);
+          assert.equal(text.includes(caution), !!warning, text);
+          if (!count) assert.ok(!text.includes(added), text);
+          assert.equal(b.element('url').value, count ? '' : url);
+          assert.equal(b.run('uncertainAdds.size'), 0);
+        }
+      }
+    }
+  }
+});
+
+test('a lost confirmation and explicit replay show the original counts and warning after a single admission', async () => {
+  const keys = [], committed = new Map();
+  let created = 0;
+  const b = await browser({capabilities: [...features, 'queue.add'], intercept: r => {
+    if (r.route !== '/api/v1/queue/add') return;
+    const requestId = r.options.headers['Idempotency-Key'];
+    keys.push(requestId);
+    if (!committed.has(requestId)) {
+      committed.set(requestId, {apiVersion:1, requestId, added:2, duplicatesSkipped:1, warning:'sponsorblock-remove-experimental'});
+      created += 2;
+      return Promise.reject(new Error('lost'));
+    }
+    return json(committed.get(requestId));
+  }});
+  const url = 'https://example.test/playlist';
+  await send(b, url);
+  assert.equal(b.element('url').value, url);
+  b.listeners.offline();
+  b.listeners.online();
+  await tick();
+  assert.equal(keys.length, 1);
+  await send(b, url);
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+  assert.equal(created, 2);
+  assert.equal(b.run('uncertainAdds.size'), 0);
+  assert.match(b.element('message').textContent, /^Added to queue \(2\)\. Duplicates skipped \(1\)\..*experimental/);
+});
+
+test('uncertain receipts survive 401, pairing and expiry without automatically retrying any of the 16 commands', async () => {
+  for (const initial of ['lost', 429]) {
+    const keys = [];
+    const b = await browser({capabilities: [...features, 'queue.add'], intercept: r => {
+      if (r.route !== '/api/v1/queue/add') return;
+      keys.push(r.options.headers['Idempotency-Key']);
+      if (keys.length > 16) return json({error:'idempotency-expired'}, 410);
+      return initial === 'lost' ? Promise.reject(new Error('lost')) : json({}, 429);
+    }});
+    const url = 'https://example.test/clip/';
+    for (let i = 0; i < 16; i++) {
+      await send(b, url + i);
+      b.state.time += 60000;
+    }
+    b.state.time += 25 * 60 * 60 * 1000;
+    b.state.authenticated = false;
+    await b.poll();
+    assert.equal(b.element('dashboard').hidden, true);
+    assert.equal(b.run('uncertainAdds.size'), 16);
+    await b.pair();
+    assert.equal(keys.length, 16);
+    await send(b, url + 0);
+    assert.equal(keys[16], keys[0]);
+    assert.equal(b.run('uncertainAdds.size'), 16);
+    await send(b, url + 16);
+    assert.equal(keys.length, 17);
+    assert.equal(b.element('url').value, url + 16);
+  }
+});
+
+test('a v1 advertisement survives a timeout while parsing the authorization response', async () => {
+  const b = await timedBrowser({versions:null, standalone:false, intercept:r => {
+    if (r.route !== '/api/auth-mode') return;
+    const response = json({}, 200, {'X-MTD-API-Versions':'1'});
+    response.json = () => new Promise(() => {});
+    return response;
+  }});
+  b.state.intercept = null;
+  for (let i = 0; i < 6; i++) await b.step();
+  assert.ok(b.state.requests.filter(r => r.route === '/api/auth-mode').length > 1);
+  assert.equal(b.state.requests.some(legacyRead), false);
+  assert.equal(b.element('dashboard').hidden, true);
+  b.state.versions = '1';
+  await b.poll();
+  assert.equal(b.element('dashboard').hidden, false);
+});
+
+test('malformed counters or warnings do not consume an uncertain key or claim success', async () => {
+  const keys = [];
+  let override;
+  const b = await browser({capabilities: [...features, 'queue.add'], intercept:r => {
+    if (r.route !== '/api/v1/queue/add') return;
+    const requestId = r.options.headers['Idempotency-Key'];
+    keys.push(requestId);
+    return json({apiVersion:1, requestId, added:1, duplicatesSkipped:0, ...override});
+  }});
+  const url = 'https://example.test/clip';
+  for (override of [{added:-1}, {duplicatesSkipped:1.5}, {requestId:'other'}, {warning:'unknown'}]) {
+    await send(b, url);
+    assert.equal(b.element('url').value, url);
+    assert.equal(b.run('uncertainAdds.size'), 1);
+    assert.equal(b.element('message').textContent, b.run('t("failed")'));
+  }
+  assert.equal(new Set(keys).size, 1);
+});
+
+test('a confirmed admission survives a failed follow-up GET alongside the connection notice', async () => {
+  for (const added of [0, 2]) {
+    const b = await browser({capabilities: [...features, 'queue.add']});
+    b.state.intercept = r => {
+      if (r.route === '/api/v1/queue/add')
+        return json({apiVersion:1, requestId:r.options.headers['Idempotency-Key'], added, duplicatesSkipped:1,
+          warning:'sponsorblock-remove-experimental'});
+      if (r.route === '/api/v1/queue/page') return json({}, 503);
+    };
+    const url = 'https://example.test/playlist';
+    await send(b, url);
+    assert.equal(b.element('connectionNotice').hidden, false);
+    const text = b.element('message').textContent;
+    assert.ok(text.startsWith(added ? 'Added to queue (2).' : 'Nothing was added.'), text);
+    assert.match(text, /Duplicates skipped \(1\)\..*experimental/);
+    assert.equal(b.element('url').value, added ? '' : url);
+    assert.equal(b.run('uncertainAdds.size'), 0);
+    b.state.intercept = null;
+    await b.poll();
+    assert.equal(b.element('connectionNotice').hidden, true);
+    assert.equal(b.element('message').textContent, text);
+    assert.equal(b.state.requests.filter(r => r.options.method === 'POST').length, 1);
+    b.state.authenticated = false;
+    await b.poll();
+    assert.equal(b.element('message').textContent, '');
+  }
+});
+
+test('obsolete POST replies and transport errors cannot overwrite messages after reconnect', async () => {
+  for (const outcome of [200, 401, 'lost']) {
+    const b = await browser({capabilities: [...features, 'queue.add']});
+    let release, key;
+    b.state.intercept = r => {
+      if (r.route !== '/api/v1/queue/add') return;
+      key = r.options.headers['Idempotency-Key'];
+      return new Promise((resolve, reject) => {
+        release = () => outcome === 'lost' ? reject(new Error('lost')) :
+          resolve(json({apiVersion:1, requestId:key, added:1, duplicatesSkipped:0}, outcome));
+      });
+    };
+    const url = 'https://example.test/clip';
+    const pending = send(b, url);
+    await tick();
+    b.listeners.offline();
+    b.listeners.online();
+    await tick();
+    assert.equal(b.run('connected'), true);
+    b.run('message("invalid")');
+    const current = b.element('message').textContent;
+    release();
+    await pending;
+    assert.equal(b.element('message').textContent, current);
+    assert.equal(b.element('dashboard').hidden, false);
+    assert.equal(b.element('url').value, url);
+    assert.equal(b.run('Array.from(uncertainAdds.values())[0]'), key);
+    assert.equal(b.state.requests.filter(r => r.options.method === 'POST').length, 1);
+  }
+});
+
+test('an active session still requests pairing after a rejected command', async () => {
+  const b = await browser({capabilities: [...features, 'queue.add']});
+  b.state.intercept = r => r.route === '/api/v1/queue/add' && json({}, 401);
+  await send(b, 'https://example.test/clip');
+  assert.equal(b.element('dashboard').hidden, true);
+  assert.equal(b.element('message').textContent, b.run('t("auth")'));
+  assert.equal(b.run('uncertainAdds.size'), 1);
 });

@@ -360,13 +360,18 @@ public sealed class YtDlpProcessRunner(
             : await Invocations.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (route is not null) result = LocalRouteOutput.Filter(result, route, structuredOutput);
+        // The sanitiser may replace an entire diagnostic. Only the closed category can cross that boundary.
+        var accessFailure = auth is not null && !result.IsSuccess
+            ? DownloadFailureClassifier.ClassifyAccessFailure(result.StandardErrorText) : null;
         if (auth is not null) result = result with { StandardError = result.StandardError.Select(auth.Redact).ToArray(),
             StandardOutput = result.StandardOutput.Select(auth.SanitizeOutput).ToArray() };
         if (!result.IsSuccess)
         {
-            var message = ErrorMessageTranslator.FromYtDlp(result.StandardErrorText);
+            var message = accessFailure == DownloadFailureCategory.Authentication
+                ? "The service requires sign-in or verification."
+                : ErrorMessageTranslator.FromYtDlp(result.StandardErrorText);
             logger.Warning($"yt-dlp failed with exit code {result.ExitCode}: {message}");
-            throw new ExternalProcessException(message, result);
+            throw new ExternalProcessException(message, result) { RedactedAccessFailure = accessFailure };
         }
 
         return result;

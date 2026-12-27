@@ -4,6 +4,7 @@ const i18n = MTDRemoteI18n;
 const installedMode = navigator.standalone===true || ["standalone","fullscreen","minimal-ui","window-controls-overlay"]
   .some(mode=>globalThis.matchMedia?.(`(display-mode: ${mode})`).matches);
 let messageKey = "", polling = false, queueSignature = null, liveSignature = null, sessionRevision = 0;
+let admissionNotice = null;
 function setText(node,value){if(node.textContent!==value)node.textContent=value}
 let language = i18n.language, paused = false, timer = null, refreshing = false, authenticationRequired = true, admissionDeadline = 0;
 let connected = false, readiness = null;
@@ -12,6 +13,8 @@ const requiredReads = ["status.read","queue.page","live.page"];
 const versionHeader = "X-MTD-API-Versions";
 const rowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const renderedReads = new Map();
+const activeReads = new Set();
+const readDeadlineMs = 12000;
 const uncertainAdds = new Map();
 let offersAdmission = false, admissionSeen = false;
 let readVersion = null, versionAdvertised = false, negotiated = false, needsPair = false;
@@ -56,12 +59,43 @@ function updateRangeMode(){
   updateRangePreview();
 }
 function renderMessage(){
-  setText($("message"),messageKey && (messageKey!=="connectionFailed" || $("connectionNotice").hidden)?t(messageKey):"");
+  let text=messageKey && (messageKey!=="connectionFailed" || $("connectionNotice").hidden)?t(messageKey):"";
+  if(admissionNotice){
+    const {added,duplicatesSkipped,warning}=admissionNotice;
+    const numbers=new Intl.NumberFormat(language);
+    text=added?t("admissionResult").replace("{0}",numbers.format(added)).replace("{1}",numbers.format(duplicatesSkipped))
+      :t("admissionNone").replace("{0}",numbers.format(duplicatesSkipped));
+    if(warning)text+=" "+t(warning);
+  }
+  setText($("message"),text);
 }
-function message(key){messageKey=key;renderMessage()}
-function resetReads(){
+function message(key){admissionNotice=null;messageKey=key;renderMessage()}
+function showAdmission({added,duplicatesSkipped,warning}){
+  messageKey="";
+  admissionNotice={added,duplicatesSkipped,warning};
+  renderMessage();
+}
+// Include response bodies in the deadline. Even a transport that ignores
+// AbortSignal must not hold the current session's polling locks indefinitely.
+async function boundedRead(request,controller=new AbortController()){
+  activeReads.add(controller);
+  const {signal}=controller;
+  const expired=new Promise((_,reject)=>{
+    signal.addEventListener("abort",()=>reject(new Error("connectionFailed")),{once:true});
+  });
+  const deadline=setTimeout(()=>controller.abort(),readDeadlineMs);
+  try{return await Promise.race([request(signal),expired])}
+  finally{
+    clearTimeout(deadline);
+    activeReads.delete(controller);
+  }
+}
+function resetReads(keepPoll=false){
   offersAdmission=false;
   sessionRevision++;
+  for(const controller of activeReads)controller.abort();
+  if(!keepPoll)polling=false;
+  refreshing=false;
   negotiated=false;
   renderedReads.clear();
   queueSignature=liveSignature=null;
@@ -74,10 +108,11 @@ function selectReadApi(versions,config){
     (versionAdvertised&&(!config.authenticationRequired||!versions.includes("1")))){
     readVersion=null;
     showLogin(false,needsPair);
+    readFailure();
     throw new Error("failed");
   }
   const version=versionAdvertised?1:0;
-  if(readVersion!==version){resetReads();readVersion=version}
+  if(readVersion!==version){resetReads(true);readVersion=version}
 }
 function readFailure(){
   hostAvailable=false;
@@ -85,7 +120,9 @@ function readFailure(){
   retryDelay=Math.min(30000,retryDelay?retryDelay*2:3000);
   retryAfter=Date.now()+retryDelay;
   setConnected(false);
-  message("connectionFailed");
+  // The dashboard has its own connection notice. Losing the following GET
+  // does not invalidate a receipt already confirmed by the host.
+  if(!admissionNotice)message("connectionFailed");
 }
 function validateRead(key,value,path){
   if(value?.apiVersion!==1)throw new Error("failed");
@@ -106,20 +143,30 @@ async function api(path, method="GET", body, readKey, requestId){
   if(requestId)headers["Idempotency-Key"]=requestId;
   const previous=readKey&&renderedReads.get(readKey);
   if(previous&&previous.path===path&&previous.language===locale)headers["If-None-Match"]=previous.etag;
-  const response = await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"same-origin",redirect:"error"});
+  const request=async signal=>{
+    const response=await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"same-origin",redirect:"error",signal});
+    let value=null;
+    if(![204,304,401,403].includes(response.status)&&response.headers.get("content-type")?.includes("application/json"))
+      value=response.ok?await response.json():await response.json().catch(()=>null);
+    return {response,value};
+  };
+  // Only reads can be cancelled here. An interrupted mutation may already
+  // have been committed and must retain its original idempotency key.
+  const {response,value}=await (method==="GET"?boundedRead(request):request());
   if(session!==sessionRevision)throw new Error("auth");
-  if(response.status===401||response.status===403){showLogin();throw new Error("auth")}
+  if(response.status===401||response.status===403){
+    showLogin();
+    if(method!=="GET")message("auth");
+    throw new Error("auth");
+  }
   if(response.status===304&&headers["If-None-Match"]&&response.headers.get("ETag")===previous.etag)return previous.value;
   if(!response.ok){
-    const payload=response.headers.get("content-type")?.includes("application/json")?await response.json().catch(()=>null):null;
-    const code=payload?.error;
+    const code=value?.error;
     const known={"incompatible-options":"incompatible","sponsorblock-mark-requires-mkv":"sponsorblock-mark-requires-mkv","cookie-file-missing":"cookie-file-missing","cookie-file-unreadable":"cookie-file-unreadable","cookie-file-unsupported":"cookie-file-unsupported","cookie-file-rejected":"cookie-file-rejected","live-open-in-app":"liveDesktop"};
     const error=new Error(known[code] || (i18n.resources.en[code]?code:response.status===400 && code!=="analysis-failed"?"invalid":"failed"));
     error.status=response.status;
     throw error;
   }
-  const value=response.status===204?null:response.headers.get("content-type")?.includes("application/json")?await response.json():null;
-  if(session!==sessionRevision)throw new Error("auth");
   if(readKey){
     validateRead(readKey,value,path);
     const etag=response.headers.get("ETag");
@@ -129,9 +176,11 @@ async function api(path, method="GET", body, readKey, requestId){
   return value;
 }
 async function negotiateReads(){
+  const session=sessionRevision;
   const query=new URLSearchParams();
   for(const name of requiredReads)query.append("require",name);
   const offer=await api(`/api/v1/capabilities?${query}`);
+  if(session!==sessionRevision)throw new Error("auth");
   if(offer?.apiVersion!==1||!Array.isArray(offer.capabilities)||
      !requiredReads.every(name=>offer.capabilities.includes(name))||
      offer.limits?.defaultPageSize!==30||!Number.isInteger(offer.limits.maxPageSize)||offer.limits.maxPageSize<30||
@@ -162,6 +211,7 @@ function setConnected(value){
 }
 function showLogin(discardEdits=false,waitForPair=true){
   resetReads();needsPair=waitForPair;
+  message("");
   $("loginPanel").hidden=false;$("dashboard").hidden=true;$("logout").hidden=true;
   setConnected(false);retainThumbnails([]);
   admissionDeadline=0;updateCountdown();
@@ -194,12 +244,17 @@ function renderReadiness(snapshot){
 }
 function button(label,handler){const element=document.createElement("button");element.type="button";element.dataset.command="1";element.textContent=label;element.addEventListener("click",handler);return element}
 function duration(seconds){const total=Math.max(0,Math.floor(seconds||0));return [Math.floor(total/3600),Math.floor(total%3600/60),total%60].map(value=>String(value).padStart(2,"0")).join(":")}
+function commandError(session,error){
+  if(session===sessionRevision)message(error.message);
+}
 async function action(path,method="POST"){
-  try{await api(path,method);message("");await refresh()}catch(error){message(error.message)}
+  const session=sessionRevision;
+  try{await api(path,method);message("");await refresh()}catch(error){commandError(session,error)}
 }
 async function setPriority(id, priority){
+  const session=sessionRevision;
   try{await api(`/api/queue/${id}/priority`,"POST",{priority});message("");return true}
-  catch(error){message(error.message);return false}
+  catch(error){commandError(session,error);return false}
 }
 async function loadPresets(){
   const picker=$("namedPreset");
@@ -208,7 +263,8 @@ async function loadPresets(){
   const session=sessionRevision;
   try{
     const presets=await api("/api/queue/presets");
-    if(session!==sessionRevision||document.activeElement===picker){nextPresetRefresh=0;return}
+    if(session!==sessionRevision)return;
+    if(document.activeElement===picker){nextPresetRefresh=0;return}
     const signature=JSON.stringify(presets);
     if(signature===presetSignature)return;
     const selected=pendingPresetId??picker.value;
@@ -218,18 +274,18 @@ async function loadPresets(){
     }));
     picker.value=presets.some(preset=>preset.id===selected)?selected:"";
     presetSignature=signature;
-  }catch(error){if(error.message!=="auth")message(error.message)}
+  }catch(error){if(!admissionNotice&&session===sessionRevision&&error.message!=="auth")message(error.message)}
 }
 async function loadThumbnail(id,img){
   if(thumbnails.has(id)){img.src=thumbnails.get(id);return}
   let pending=pendingThumbnails.get(id);
   if(!pending){
     const controller=new AbortController();
-    pending={controller,promise:fetch(`/api/queue/${id}/thumbnail`,{cache:"no-store",signal:controller.signal})
-      .then(async response=>{
-        if(!response.ok)return;
-        const blob=await response.blob();
-        if(controller.signal.aborted||!visibleThumbnails.has(id))return;
+    pending={controller,promise:boundedRead(async signal=>{
+        const response=await fetch(`/api/queue/${id}/thumbnail`,{cache:"no-store",signal});
+        if(response.ok)return response.blob();
+      },controller).then(blob=>{
+        if(!blob||controller.signal.aborted||!visibleThumbnails.has(id))return;
         const url=URL.createObjectURL(blob);
         thumbnails.set(id,url);
         return url;
@@ -361,8 +417,10 @@ async function refresh(){
     void loadPresets();
   }catch(error){if(error.message!=="auth"&&requestedSession===sessionRevision)readFailure()}
   finally{
-    refreshing=false;
-    if(requestedSession===sessionRevision&&(requestedLanguage!==language||requestedQueue!==queueView||requestedLive!==liveView))void refresh();
+    if(requestedSession===sessionRevision){
+      refreshing=false;
+      if(requestedLanguage!==language||requestedQueue!==queueView||requestedLive!==liveView)void refresh();
+    }
   }
 }
 $("queueFilters").addEventListener("submit",event=>{
@@ -391,14 +449,18 @@ $("livePrevious").addEventListener("click",()=>changeLivePage(-1));
 $("liveNext").addEventListener("click",()=>changeLivePage(1));
 $("loginForm").addEventListener("submit",async event=>{
   event.preventDefault();if(pairing||!hostAvailable)return;pairing=true;renderConnection();
+  const session=sessionRevision;
   try{
     await api("/api/pair","POST",{code:$("pairingCode").value.trim()});
     $("pairingCode").value="";message("");resetReads();needsPair=false;
     if(readVersion===null)await poll();else await refresh();
   }
-  catch(error){message(error.message)}finally{pairing=false;renderConnection()}
+  catch(error){commandError(session,error)}finally{pairing=false;renderConnection()}
 });
-$("logout").addEventListener("click",async()=>{try{await api("/api/logout","POST");showLogin(true);message("")}catch(error){message(error.message)}});
+$("logout").addEventListener("click",async()=>{
+  const session=sessionRevision;
+  try{await api("/api/logout","POST");showLogin(true)}catch(error){commandError(session,error)}
+});
 $("language").value=i18n.preference;
 $("language").addEventListener("change",()=>{language=i18n.select($("language").value);applyLanguage();message("");if(!$("dashboard").hidden)refresh()});
 // Remove obsolete credentials from older versions. Only the non-secret language preference persists.
@@ -413,12 +475,18 @@ function admissionId(now, bytes){
   const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
+function validateAdmission(result){
+  if(!Number.isSafeInteger(result?.added)||result.added<0||
+      !Number.isSafeInteger(result.duplicatesSkipped)||result.duplicatesSkipped<0||
+      (result.warning!=null&&result.warning!=="sponsorblock-remove-experimental"))throw new Error("failed");
+  return result;
+}
 async function submitAdmission(body){
   if(readVersion===null||needsPair||!connected||navigator.onLine===false)throw new Error("connectionFailed");
   if(readVersion===1&&!negotiated)await negotiateReads();
   if(!offersAdmission){
     if(admissionSeen)throw new Error("failed");
-    return api("/api/queue/add","POST",body);
+    return validateAdmission(await api("/api/queue/add","POST",body));
   }
   // Only an explicit resubmission can repeat an uncertain command. Keep its
   // original key across reconnects in this tab, never in browser storage.
@@ -439,14 +507,14 @@ async function submitAdmission(body){
       uncertainAdds.delete(signature);
     throw error;
   }
-  if(response?.apiVersion!==1||response.requestId!==id||
-      !Number.isSafeInteger(response.added)||response.added<0||
-      !Number.isSafeInteger(response.duplicatesSkipped)||response.duplicatesSkipped<0)throw new Error("failed");
+  if(response?.apiVersion!==1||response.requestId!==id)throw new Error("failed");
+  validateAdmission(response);
   if(uncertainAdds.get(signature)===id)uncertainAdds.delete(signature);
   return response;
 }
 $("addForm").addEventListener("submit",async event=>{
   event.preventDefault();if(adding||!connected)return;adding=true;renderConnection();
+  const session=sessionRevision;
   try{
     const rangeMode=$("rangeMode").value;
     const range=MTDTimeInput.range(rangeMode,timeParts("from"),timeParts("to"));
@@ -456,9 +524,10 @@ $("addForm").addEventListener("submit",async event=>{
       quality:$("quality").value||(presetId?null:"best"),container:$("container").value||(presetId?null:"Auto"),rangeMode,...range,
       useSubtitleDefaults:$("useSubtitleDefaults").checked||(presetId?null:false),
       useSponsorBlockDefaults:$("useSponsorBlockDefaults").checked||(presetId?null:false)});
-    if($("url").value===url)$("url").value="";
-    await refresh();message(result?.warning||"added");
-  }catch(error){message(error.message)}finally{adding=false;renderConnection()}
+    if(result.added>0&&$("url").value===url)$("url").value="";
+    showAdmission(result);
+    await refresh();
+  }catch(error){commandError(session,error)}finally{adding=false;renderConnection()}
 });
 // One polling cadence serves both the unpaired screen and dashboard.
 async function poll(){
@@ -466,18 +535,23 @@ async function poll(){
   if(installedMode&&(!globalThis.isSecureContext||location.protocol!=="https:")){
     showLogin(true);readFailure();return;
   }
-  const session=sessionRevision;
+  let session=sessionRevision;
   polling=true;
   try{
-    const response=await fetch("/api/auth-mode",{cache:"no-store",credentials:"same-origin",redirect:"error"});
+    const {response,advertised,config}=await boundedRead(async signal=>{
+      const response=await fetch("/api/auth-mode",{cache:"no-store",credentials:"same-origin",redirect:"error",signal});
+      if(signal.aborted||session!==sessionRevision)throw new Error("auth");
+      // Remember the version even if reading the response body later times out.
+      const advertised=response.headers.has?.(versionHeader);
+      if(advertised)versionAdvertised=true;
+      return {response,advertised,config:response.ok?await response.json():null};
+    });
     if(session!==sessionRevision)return;
-    const advertised=response.headers.has?.(versionHeader);
-    if(advertised)versionAdvertised=true;
     if(response.status===401||response.status===403){showLogin();return}
     if(!response.ok)throw new Error("failed");
-    const config=await response.json();
-    if(document.hidden||session!==sessionRevision||navigator.onLine===false)return;
+    if(document.hidden||navigator.onLine===false)return;
     selectReadApi(advertised?response.headers.get(versionHeader).split(",").map(value=>value.trim()):[],config);
+    session=sessionRevision;
     hostAvailable=true;renderConnection();
     const previousLanguage=language,previousAuthentication=authenticationRequired;
     authenticationRequired=config.authenticationRequired===true;
@@ -485,8 +559,8 @@ async function poll(){
     language=i18n.setDesktopLanguage(config.desktopLanguage);
     if(language!==previousLanguage||authenticationRequired!==previousAuthentication)applyLanguage();
     await refresh();
-  }catch{if(session===sessionRevision||readVersion===null)readFailure()}
-  finally{polling=false}
+  }catch{if(session===sessionRevision)readFailure()}
+  finally{if(session===sessionRevision)polling=false}
 }
 async function bootstrap(){
   if(globalThis.isSecureContext && location.protocol==="https:" && navigator.serviceWorker){
@@ -494,8 +568,11 @@ async function bootstrap(){
     catch { /* Installation may be disabled. The online UI remains available. */ }
   }
   try{
-    const response=await fetch("/locales.json",{credentials:"same-origin"});
-    if(response.ok&&i18n.installCatalog(await response.json())){
+    const catalog=await boundedRead(async signal=>{
+      const response=await fetch("/locales.json",{credentials:"same-origin",signal});
+      if(response.ok)return response.json();
+    });
+    if(catalog&&i18n.installCatalog(catalog)){
       const choices=[{code:"app",nativeName:t("followApp")},...i18n.locales,{code:"browser",nativeName:t("browserLanguage")}];
       $("language").replaceChildren(...choices.map(locale=>{const option=document.createElement("option");option.value=locale.code;option.textContent=locale.nativeName;return option}));
       language=i18n.language;applyLanguage();
