@@ -194,7 +194,7 @@ public sealed class LiveRecordingScheduler : IDisposable, ILiveSessionCommands
                 catch (Exception ex)
                 {
                     var failure = DownloadFailureClassifier.Classify(ex, isLiveCapture: true);
-                    var retry = failure.Retryable && attempt < max;
+                    var retry = session.StatusMessageKey != LivePartPublication.Publishing && failure.Retryable && attempt < max;
                     var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Run, operation,
                         session.Id, ex, failure, attempt: attempt, max: max);
                     live.Update(session.Id, current =>

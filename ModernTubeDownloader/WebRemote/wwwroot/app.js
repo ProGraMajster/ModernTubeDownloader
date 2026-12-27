@@ -15,7 +15,11 @@ const rowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const renderedReads = new Map();
 const activeReads = new Set();
 const readDeadlineMs = 12000;
+const receiptWaitMs = 120000;
+let stopWaitingForReceipt = null;
 const uncertainAdds = new Map();
+const pendingLimit = 16;
+let nextAttempt = 0;
 let offersAdmission = false, admissionSeen = false;
 let readVersion = null, versionAdvertised = false, negotiated = false, needsPair = false;
 let retryAfter = 0, retryDelay = 0;
@@ -41,7 +45,7 @@ function applyLanguage(){
   $("pauseButton").textContent=t(paused?"resume":"pause");
   $("language").value=i18n.preference;
   for(const option of $("language").options){if(option.value==="app")option.textContent=t("followApp");if(option.value==="browser")option.textContent=t("browserLanguage")}
-  renderMessage();
+  renderMessage();renderPending();
   updateRangePreview();updateCountdown();
 }
 function timeParts(bound){return {hours:$(`${bound}Hours`).value,minutes:$(`${bound}Minutes`).value,seconds:$(`${bound}Seconds`).value}}
@@ -90,7 +94,25 @@ async function boundedRead(request,controller=new AbortController()){
     activeReads.delete(controller);
   }
 }
+// Only bound how long the UI waits for a versioned receipt. The mutation
+// itself is never cancelled or repeated. A late reply has no UI side effects.
+async function waitForReceipt(request){
+  let release,deadline;
+  const interrupted=new Promise((_,reject)=>{
+    release=()=>reject(new Error("pendingUnknown"));
+    stopWaitingForReceipt=release;
+    deadline=setTimeout(release,receiptWaitMs);
+  });
+  try{return await Promise.race([request(),interrupted])}
+  finally{
+    clearTimeout(deadline);
+    if(stopWaitingForReceipt===release)stopWaitingForReceipt=null;
+  }
+}
 function resetReads(keepPoll=false){
+  // The old request may already have committed. Keep its key but release
+  // the old session's submit lock even if no reply ever arrives.
+  stopWaitingForReceipt?.();
   offersAdmission=false;
   sessionRevision++;
   for(const controller of activeReads)controller.abort();
@@ -120,6 +142,7 @@ function readFailure(){
   retryDelay=Math.min(30000,retryDelay?retryDelay*2:3000);
   retryAfter=Date.now()+retryDelay;
   setConnected(false);
+  renderPending();
   // The dashboard has its own connection notice. Losing the following GET
   // does not invalidate a receipt already confirmed by the host.
   if(!admissionNotice)message("connectionFailed");
@@ -152,7 +175,7 @@ async function api(path, method="GET", body, readKey, requestId){
   };
   // Only reads can be cancelled here. An interrupted mutation may already
   // have been committed and must retain its original idempotency key.
-  const {response,value}=await (method==="GET"?boundedRead(request):request());
+  const {response,value}=await (method==="GET"?boundedRead(request):requestId?waitForReceipt(request):request());
   if(session!==sessionRevision)throw new Error("auth");
   if(response.status===401||response.status===403){
     showLogin();
@@ -165,6 +188,12 @@ async function api(path, method="GET", body, readKey, requestId){
     const known={"incompatible-options":"incompatible","sponsorblock-mark-requires-mkv":"sponsorblock-mark-requires-mkv","cookie-file-missing":"cookie-file-missing","cookie-file-unreadable":"cookie-file-unreadable","cookie-file-unsupported":"cookie-file-unsupported","cookie-file-rejected":"cookie-file-rejected","live-open-in-app":"liveDesktop"};
     const error=new Error(known[code] || (i18n.resources.en[code]?code:response.status===400 && code!=="analysis-failed"?"invalid":"failed"));
     error.status=response.status;
+    // The host returns an empty 429 before admission. Do not treat a
+    // transport exception or an unexpected payload as a host refusal.
+    if(requestId&&response.status===429&&!response.redirected&&(!response.url||response.url===location.origin+path)&&
+       (!response.headers.get("content-type")||
+        value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===0))
+      error.refused=true;
     throw error;
   }
   if(readKey){
@@ -193,6 +222,7 @@ async function negotiateReads(){
 function renderConnection(){
   $("connectButton").disabled=pairing||!hostAvailable;
   $("addButton").disabled=adding||!connected;
+  for(const control of document.querySelectorAll("#pendingList button"))control.disabled=adding||!connected;
   $("pauseButton").disabled=$("logout").disabled=!connected;
   for(const control of document.querySelectorAll("[data-command]")){
     if(!connected&&!control.disabled){control.dataset.paused="1";control.disabled=true}
@@ -223,13 +253,15 @@ function showLogin(discardEdits=false,waitForPair=true){
   }
   if(discardEdits){
     priorityDrafts.clear();pendingPresetId=null;uncertainAdds.clear();
+    nextAttempt=0;
     $("url").value=$("pairingCode").value=$("queueSearch").value=$("liveSearch").value="";
     queueView={page:0,status:"",q:""};liveView={page:0,status:"",q:""};
     $("queueStatus").value=$("liveStatus").value="";
     $("addForm").reset?.();updateRangeMode();
   }
+  renderPending();
 }
-function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true)}
+function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("logout").hidden=!authenticationRequired;setConnected(true);renderPending()}
 function renderReadiness(snapshot){
   readiness=snapshot;
   $("readinessPanel").hidden=!snapshot;
@@ -481,53 +513,153 @@ function validateAdmission(result){
       (result.warning!=null&&result.warning!=="sponsorblock-remove-experimental"))throw new Error("failed");
   return result;
 }
-async function submitAdmission(body){
-  if(readVersion===null||needsPair||!connected||navigator.onLine===false)throw new Error("connectionFailed");
-  if(readVersion===1&&!negotiated)await negotiateReads();
-  if(!offersAdmission){
-    if(admissionSeen)throw new Error("failed");
-    return validateAdmission(await api("/api/queue/add","POST",body));
+function canReview(signature,entry){
+  return !adding&&connected&&!needsPair&&!$("dashboard").hidden&&navigator.onLine!==false&&
+    uncertainAdds.get(signature)===entry;
+}
+function focusPending(){
+  (uncertainAdds.size?$("pendingHeading"):$("url")).focus?.();
+}
+function renderPending(){
+  const visible=!$("dashboard").hidden&&!needsPair&&uncertainAdds.size>0;
+  $("pendingPanel").hidden=!visible;
+  $("pendingFull").hidden=!visible||uncertainAdds.size<pendingLimit;
+  setText($("pendingHeading"),visible?`${t("pendingTitle")} (${uncertainAdds.size}/${pendingLimit})`:"");
+  const rows=[];
+  if(visible)for(const [signature,entry] of uncertainAdds){
+    const row=document.createElement("li"),description=document.createElement("p");
+    // A tab-local number and time distinguish operations without exposing
+    // addresses, titles, query strings, presets or idempotency keys to the DOM.
+    const label=`${t("retryCount")} #${entry.number} · ${new Date(entry.created).toLocaleString(language)} · ${t(entry.range)}`;
+    description.textContent=label+" · "+t(entry.expired?"pendingExpired":"pendingUnknown");
+    row.append(description);
+    function control(key,handler){
+      const action=document.createElement("button");
+      action.type="button";action.className="secondary";action.textContent=t(key);
+      action.setAttribute("aria-label",t(key)+" · "+label);
+      action.disabled=adding||!connected;
+      action.addEventListener("click",handler);
+      row.append(action);
+    }
+    if(!entry.expired)control("retry",async()=>{
+      if(!canReview(signature,entry))return;
+      const session=sessionRevision;
+      await runAdd(JSON.parse(signature));
+      if(session===sessionRevision&&!$("dashboard").hidden)focusPending();
+    });
+    control("pendingRelease",()=>{
+      if(!canReview(signature,entry)||!globalThis.confirm(label+"\n"+t("pendingCheck"))||!canReview(signature,entry))return;
+      uncertainAdds.delete(signature);
+      message("");renderPending();focusPending();
+    });
+    rows.push(row);
   }
-  // Only an explicit resubmission can repeat an uncertain command. Keep its
-  // original key across reconnects in this tab, never in browser storage.
+  $("pendingList").replaceChildren(...rows);
+}
+function admissionOrigin(){
+  if(!globalThis.isSecureContext)return null;
+  if(location.protocol==="https:"||location.protocol==="http:"&&location.hostname==="127.0.0.1")
+    return location.origin&&location.origin!=="null"?location.origin:null;
+  return null;
+}
+async function checkReplay(signature,entry,session){
+  function requireTarget(){
+    if(!entry.origin||admissionOrigin()!==entry.origin||session!==sessionRevision||!connected||
+       needsPair||!authenticationRequired||readVersion!==1||navigator.onLine===false||
+       uncertainAdds.get(signature)!==entry)throw new Error("pendingUnverified");
+  }
+  requireTarget();
+  if(entry.expired)throw new Error("pendingExpired");
+  // v1 exposes no profile identifier. After a disconnect or a new pairing,
+  // the user must also verify the PC and profile before any old body is sent.
+  if(entry.session!==session&&!globalThis.confirm(entry.origin+"\n"+t("pendingVerify")))throw new Error("pendingUnverified");
+  requireTarget();
+  await negotiateReads();
+  requireTarget();
+  if(!offersAdmission)throw new Error("pendingUnverified");
+  const status=await api("/api/v1/status");
+  requireTarget();
+  validateRead("status",status);
+}
+async function submitAdmission(body,session){
+  if(readVersion===null||needsPair||!connected||navigator.onLine===false)throw new Error("connectionFailed");
+  // The exact serialized command is the lookup key and the only saved copy
+  // of its fields. This map never leaves this tab's JavaScript context.
   const signature=JSON.stringify(body);
-  let id=uncertainAdds.get(signature);
-  const firstAttempt=!id;
-  if(!id){
-    if(uncertainAdds.size>=16)throw new Error("failed");
-    id=admissionId(Date.now(),crypto.getRandomValues(new Uint8Array(16)));
-    uncertainAdds.set(signature,id);
+  let entry=uncertainAdds.get(signature);
+  const firstAttempt=!entry;
+  if(entry){
+    await checkReplay(signature,entry,session);
+    if(session!==sessionRevision||admissionOrigin()!==entry.origin)throw new Error("pendingUnverified");
+  }else{
+    if(readVersion===1&&!negotiated)await negotiateReads();
+    if(session!==sessionRevision)throw new Error("auth");
+    if(!offersAdmission){
+      if(admissionSeen)throw new Error("failed");
+      return validateAdmission(await api("/api/queue/add","POST",body));
+    }
+    if(uncertainAdds.size>=pendingLimit)throw new Error("pendingFull");
+    const created=Date.now();
+    const id=admissionId(created,crypto.getRandomValues(new Uint8Array(16)));
+    entry={id,created,origin:admissionOrigin(),session,number:++nextAttempt,expired:false,
+      range:body.rangeMode==="custom"?"custom":"full"};
+    uncertainAdds.set(signature,entry);
   }
   let response;
-  try { response=await api("/api/v1/queue/add","POST",body,null,id) }
+  try { response=await api("/api/v1/queue/add","POST",body,null,entry.id) }
   catch(error){
-    // A validation rejection can release a fresh key. A previous lost reply
-    // still needs its original key even if a subsequent request is rejected.
-    if(firstAttempt&&[400,413,415,422].includes(error.status)&&uncertainAdds.get(signature)===id)
+    if(session!==sessionRevision||uncertainAdds.get(signature)!==entry)throw error;
+    // Kestrel refuses a fresh request before admission. A rejection during
+    // replay says nothing about a previous, possibly committed request.
+    // The host resolves a named preset before preparing any candidates.
+    // Other conflicts (especially idempotency-conflict) remain uncertain.
+    const unavailablePreset=body.presetId&&error.status===409&&error.message==="presetUnavailable";
+    if(firstAttempt&&([400,413,415,422].includes(error.status)||error.refused||unavailablePreset)){
       uncertainAdds.delete(signature);
-    throw error;
+      throw error.refused?new Error("pendingRefused"):error;
+    }
+    if(error.status===410)entry.expired=true;
+    throw new Error(entry.expired?"pendingExpired":"pendingUnknown");
   }
-  if(response?.apiVersion!==1||response.requestId!==id)throw new Error("failed");
+  if(session!==sessionRevision||response?.apiVersion!==1||response.requestId!==entry.id)
+    throw new Error("failed");
   validateAdmission(response);
-  if(uncertainAdds.get(signature)===id)uncertainAdds.delete(signature);
+  if(uncertainAdds.get(signature)===entry)uncertainAdds.delete(signature);
   return response;
 }
-$("addForm").addEventListener("submit",async event=>{
-  event.preventDefault();if(adding||!connected)return;adding=true;renderConnection();
+function readAddForm(){
+  const rangeMode=$("rangeMode").value;
+  const range=MTDTimeInput.range(rangeMode,timeParts("from"),timeParts("to"));
+  const presetId=$("namedPreset").value||null;
+  return {url:$("url").value,presetId,
+    quality:$("quality").value||(presetId?null:"best"),container:$("container").value||(presetId?null:"Auto"),rangeMode,...range,
+    useSubtitleDefaults:$("useSubtitleDefaults").checked||(presetId?null:false),
+    useSponsorBlockDefaults:$("useSponsorBlockDefaults").checked||(presetId?null:false)};
+}
+async function runAdd(body){
+  if(adding||!connected)return;
+  adding=true;renderConnection();
   const session=sessionRevision;
   try{
-    const rangeMode=$("rangeMode").value;
-    const range=MTDTimeInput.range(rangeMode,timeParts("from"),timeParts("to"));
-    const presetId=$("namedPreset").value||null;
-    const url=$("url").value;
-    const result=await submitAdmission({url,presetId,
-      quality:$("quality").value||(presetId?null:"best"),container:$("container").value||(presetId?null:"Auto"),rangeMode,...range,
-      useSubtitleDefaults:$("useSubtitleDefaults").checked||(presetId?null:false),
-      useSponsorBlockDefaults:$("useSponsorBlockDefaults").checked||(presetId?null:false)});
-    if(result.added>0&&$("url").value===url)$("url").value="";
+    const result=await submitAdmission(body,session);
+    if(session!==sessionRevision)return;
+    if(result.added>0&&$("url").value===body.url){
+      try{if(JSON.stringify(readAddForm())===JSON.stringify(body))$("url").value=""}
+      catch{/* A partially edited range belongs to the new draft. */}
+    }
     showAdmission(result);
     await refresh();
-  }catch(error){commandError(session,error)}finally{adding=false;renderConnection()}
+  }catch(error){
+    commandError(session,error);
+    if(session===sessionRevision&&error.message==="pendingFull")focusPending();
+  }finally{
+    adding=false;renderConnection();
+    if(session===sessionRevision)renderPending();
+  }
+}
+$("addForm").addEventListener("submit",async event=>{
+  event.preventDefault();if(adding||!connected)return;
+  try{await runAdd(readAddForm())}catch(error){message(error.message)}
 });
 // One polling cadence serves both the unpaired screen and dashboard.
 async function poll(){

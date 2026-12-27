@@ -10,6 +10,7 @@ namespace ModernTubeDownloader.Services;
 
 public sealed class HistoryService(AppPaths paths, IAppLogger logger)
 {
+    internal AppPaths Profile => paths;
     private static readonly JsonSerializerOptions ReadOptions = new(JsonDefaults.Options) { AllowDuplicateProperties = false };
     private readonly object sync = new();
     private readonly SemaphoreSlim saveGate = new(1, 1);

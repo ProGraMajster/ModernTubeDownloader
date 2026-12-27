@@ -285,6 +285,7 @@ public sealed class DownloadJobExecutor(
         }
         string? sponsorStatus = null;
         using var transferSpace = storage?.OpenReservation();
+        var estimatedTransfer = false;
         if (preflightMetadata is not null)
         {
             var sizes = selection.FormatIds.Select(id => preflightMetadata.Formats.FirstOrDefault(format => format.Id == id))
@@ -294,6 +295,7 @@ public sealed class DownloadJobExecutor(
                 var expected = (long)sizes.Sum(size => (decimal)size!.Value);
                 transferSpace?.Refresh(new StorageAllocation(settings.Current.TemporaryDirectory, expected * 2),
                     new StorageAllocation(outputDirectory, expected));
+                estimatedTransfer = transferSpace is not null;
             }
         }
         FileSystemUtilities.EnsureWritableDirectory(settings.Current.TemporaryDirectory);
@@ -307,6 +309,18 @@ public sealed class DownloadJobExecutor(
         var formatHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(formatKey)))[..32];
         var sessionRoot = audioReceipt?.Session ?? proposedSession;
         var attemptDirectory = Path.Combine(sessionRoot, $"attempt-{item.AttemptCount:D2}-{Guid.NewGuid():N}");
+        void CheckTransferSpace(long size, bool inputWritten)
+        {
+            if (!estimatedTransfer)
+            {
+                storage?.Preflight(attemptDirectory, size);
+                return;
+            }
+            // Replace this job's estimate under the existing reservation lock. The
+            // volume's current free count already excludes an input written to disk.
+            transferSpace!.Refresh(new StorageAllocation(attemptDirectory, inputWritten ? size : checked(size * 2)),
+                new StorageAllocation(outputDirectory, size));
+        }
         var verifiedSource = media is null || directOriginal ? null : VerifiedHttpTransfer.SelectSource(item.SourceUrl, media, requestedRange,
             subtitleOptions, sponsorBlock, legacy.Value);
         logger.Info($"VOD workspace QueueItemId={item.Id} JobSessionId={item.JobSessionId} " +
@@ -359,8 +373,9 @@ public sealed class DownloadJobExecutor(
                 var input = await new VerifiedHttpTransfer(storage).DownloadSlicesAsync(slices, attemptDirectory,
                     CreateDownloadProgress(update, DownloadStatus.DownloadingVideo, "Downloading video"),
                     reason => logger.Warning($"HLS range verification failed QueueItemId={item.Id} Reason={reason}"),
+                    size => CheckTransferSpace(size, inputWritten: false),
                     cancellationToken).ConfigureAwait(false);
-                storage?.Preflight(attemptDirectory, new FileInfo(input).Length);
+                CheckTransferSpace(new FileInfo(input).Length, inputWritten: true);
                 update(row => { row.Status = DownloadStatus.Merging; row.StatusMessageKey = "Queue.Detail.Merging"; }, true);
                 await ffmpeg.RemuxAsync(input, videoFile, item.DurationSeconds, CreateMergeProgress(update), cancellationToken,
                     transportStream: true).ConfigureAwait(false);
@@ -419,7 +434,7 @@ public sealed class DownloadJobExecutor(
                 container = await VerifyTypedMediaAsync(videoFile, media, cancellationToken).ConfigureAwait(false);
                 if (container == "aac" && media.Audio == YtDlpAudioFormat.M4a)
                 {
-                    storage?.Preflight(attemptDirectory, new FileInfo(videoFile).Length);
+                    CheckTransferSpace(new FileInfo(videoFile).Length, inputWritten: true);
                     wrappedAudio = await ffmpeg.WrapAdtsAsync(videoFile, attemptDirectory, media, cancellationToken).ConfigureAwait(false);
                     container = "m4a";
                 }

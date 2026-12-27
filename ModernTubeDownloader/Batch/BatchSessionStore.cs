@@ -9,11 +9,15 @@ namespace ModernTubeDownloader.Batch;
 public sealed partial class BatchSessionStore(string root)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    // The folder exists before the commit marker. Coordinate readers across
+    // store instances, without holding the registry while scanning other imports.
+    private static readonly AtomicJsonFile.PathGateRegistry Creating = new();
     private static readonly JsonSerializerOptions Lines = new(JsonDefaults.Options) { WriteIndented = false };
     private string Folder(Guid id) => Path.Combine(root, id.ToString("N"));
     public async Task CreateAsync(BatchImportSession session, IAsyncEnumerable<BatchImportEntry> entries, CancellationToken token)
     {
         var folder = Folder(session.Id);
+        using var import = await Creating.AcquireAsync(folder, CancellationToken.None).ConfigureAwait(false);
         CheckDirectory(root);
         CheckDirectory(folder);
         Directory.CreateDirectory(folder);
@@ -81,7 +85,8 @@ public sealed partial class BatchSessionStore(string root)
     }
 
     internal async IAsyncEnumerable<BatchImportSession> UnfinishedSessionsAsync(
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token, Action<Exception>? onUnreadable = null)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token, Action<Exception>? onUnreadable = null,
+        Action<Guid>? onMissing = null)
     {
         foreach (var id in SessionIds())
         {
@@ -89,8 +94,10 @@ public sealed partial class BatchSessionStore(string root)
             BatchImportSession? value;
             try
             {
+                using var import = await Creating.AcquireAsync(Folder(id), token).ConfigureAwait(false);
                 value = await ReadHeaderAsync(id, token).ConfigureAwait(false);
                 if (value is null && await IsTerminalImportAsync(Folder(id), id, token).ConfigureAwait(false)) continue;
+                if (value is null && onMissing is not null) { onMissing(id); continue; }
                 if (value is null) throw InvalidSession((int)BatchRecoveryReason.MissingManifest);
             }
             catch (Exception error) when (onUnreadable is not null && IsStorageError(error))

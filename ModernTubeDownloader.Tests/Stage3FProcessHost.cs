@@ -20,6 +20,8 @@ internal static class Stage3FProcessHost
 
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["--live-publication-child", var liveRoot, var liveMode])
+            return await WorkflowIntegrationTests.LivePublicationChildAsync(liveRoot, liveMode);
         if (args is ["--remote-admission-cut", var fixture, var stage, var requestId, var channel])
             return await WebRemoteAdmissionTests.CutAsync(fixture, stage, requestId, channel);
         if (args is ["--stage3p-cut", var skipHome, var skipPoint])

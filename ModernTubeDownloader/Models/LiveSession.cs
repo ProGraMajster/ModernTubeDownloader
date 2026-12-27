@@ -86,6 +86,6 @@ public sealed class LiveSession
 
     [JsonIgnore] public bool IsActive => State is LiveSessionState.Starting or LiveSessionState.Recording or
         LiveSessionState.Reconnecting or LiveSessionState.Finalizing;
-    [JsonIgnore] public bool CanResume => State is LiveSessionState.Partial or LiveSessionState.Interrupted or
-        LiveSessionState.Failed or LiveSessionState.Cancelled;
+    [JsonIgnore] public bool CanResume => StatusMessageKey != "Live.Publishing" &&
+        State is LiveSessionState.Partial or LiveSessionState.Interrupted or LiveSessionState.Failed or LiveSessionState.Cancelled;
 }

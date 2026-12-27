@@ -30,6 +30,7 @@ public sealed class FileAppLogger : IAppLogger, IDisposable
     private readonly Dictionary<Guid, (DiagnosticModule Module, DiagnosticStage Stage)> operationContext = [];
     private volatile bool captureContext;
     internal Guid SessionId => session;
+    internal string LogDirectory => directory;
     internal void CaptureOperationContext(bool enabled)
     {
         if (captureContext == enabled) return;

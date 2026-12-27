@@ -53,7 +53,7 @@ function createPage() {
     if (!elements.has(id)) elements.set(id, {
       value: '', textContent: '', disabled: false, hidden: false, checked: false, dataset: {},
       options: Array.from({ length: 8 }, () => ({ textContent: '' })), listeners: {},
-      addEventListener(name, handler) { this.listeners[name] = handler; }
+      replaceChildren() {}, addEventListener(name, handler) { this.listeners[name] = handler; }
     });
     return elements.get(id);
   };

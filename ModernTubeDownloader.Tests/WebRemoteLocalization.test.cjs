@@ -12,6 +12,11 @@ test('desktop registry catalog supports regional preferences, browser fallback a
     assert.deepEqual(words.admissionResult.match(/\{\d+\}/g)?.sort(),['{0}','{1}'],code);
     assert.deepEqual(words.admissionNone.match(/\{\d+\}/g),['{0}'],code);
     assert.ok(words['sponsorblock-remove-experimental'].includes('SponsorBlock'),code);
+    for (const key of ['pendingTitle','pendingUnknown','pendingRelease','pendingCheck','pendingExpired',
+      'pendingVerify','pendingUnverified','pendingFull','pendingRefused']) {
+      assert.ok(words[key]?.trim(),code+' '+key);
+      if(code==='pl'||code==='en') assert.equal(page.i18n.resources[code][key],words[key]);
+    }
     if(code==='pl'||code==='en')
       for(const key of ['admissionResult','admissionNone','sponsorblock-remove-experimental'])
         assert.equal(page.i18n.resources[code][key],words[key]);

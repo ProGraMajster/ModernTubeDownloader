@@ -224,6 +224,7 @@ public sealed partial class BatchSessionStore
 
     public async Task<BatchRecoveryResult> InspectAsync(Guid id, CancellationToken token = default)
     {
+        using var import = await Creating.AcquireAsync(Folder(id), token).ConfigureAwait(false);
         await gate.WaitAsync(token).ConfigureAwait(false);
         try { return (await InspectCoreAsync(id, token).ConfigureAwait(false)).Result; }
         finally { gate.Release(); }

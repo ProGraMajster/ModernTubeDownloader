@@ -14,6 +14,7 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
     public bool LoadFailed => persistence.LoadFailed;
     internal int Count { get { lock (sync) return sessions.Count; } }
     public bool IsReadOnly => LoadFailed || dependencyAvailability?.Invoke() == false;
+    internal HistoryService? History { get; init; }
 
     // The service is the UI/API boundary; only the scheduler owns worker tasks/processes.
     internal void AttachScheduler(ILiveSessionCommands scheduler)
@@ -65,6 +66,12 @@ public sealed class LiveSessionService(LiveSessionPersistenceService persistence
     public async Task LoadAsync(CancellationToken token = default)
     {
         var loaded = await persistence.LoadAsync(token).ConfigureAwait(false);
+        if (!IsReadOnly && History is { } history)
+        {
+            foreach (var session in loaded)
+                if (session.State == LiveSessionState.Finalizing || session.StatusMessageKey == LivePartPublication.Publishing)
+                    await LivePartPublication.RecoverAsync(session, history, logger, token).ConfigureAwait(false);
+        }
         lock (sync)
         {
             sessions.Clear();

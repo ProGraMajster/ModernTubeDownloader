@@ -89,6 +89,7 @@ internal sealed partial class DownloadsView : UserControl
     private readonly Panel queueToolbar;
     private readonly Label queueTitle;
     private readonly Label admissionCountdown;
+    private readonly Label previousPlaylistResult = AppUi.Muted();
     private readonly Label storageWarning;
     private readonly Label queueSummary = AppUi.Muted();
     private readonly Label queuePageText = AppUi.Muted();
@@ -282,7 +283,10 @@ internal sealed partial class DownloadsView : UserControl
             () => { BuildQueueMenu(); queueMenu.Show(
                 moreButton,
                 moreButton.PointToScreen(new System.Drawing.Point(0, moreButton.Height + 4))); });
-        queueToolbar.Controls.AddRange([queueTitle, admissionCountdown, pauseButton, moreButton]);
+        previousPlaylistResult.AccessibleAutomationId = "PlaylistPreviousAddResult";
+        previousPlaylistResult.Multiline = true;
+        previousPlaylistResult.Visible = false;
+        queueToolbar.Controls.AddRange([queueTitle, admissionCountdown, pauseButton, moreButton, previousPlaylistResult]);
         queueSummary.Multiline = true; queueSummary.AccessibleAutomationId = "QueueOverallSummary";
         queuePageText.AccessibleAutomationId = "QueuePageSummary";
         AppUi.Secondary(queuePrevious); AppUi.Secondary(queueNext);
@@ -466,6 +470,7 @@ internal sealed partial class DownloadsView : UserControl
         queueNext.SetBounds(44, queueProgress.Bottom + 5, 38, 30);
         queuePageText.SetBounds(92, queueProgress.Bottom + 5, width - 92, 30);
         if (queueSummary.Visible) queueToolbar.Height = (queuePageText.Visible ? queuePageText.Bottom : queueProgress.Bottom) + 4;
+        LayoutPreviousPlaylistResult();
         var queueTop = queueToolbar.Bottom + 4;
         if (services.Queue.Storage.State.IsBlocked)
         {
@@ -674,6 +679,7 @@ internal sealed partial class DownloadsView : UserControl
     private async Task AnalyzeAsync(bool detectedPlaylist = false, bool search = false, Discovery? review = null)
     {
         if (routeLocked && !search && review is null) return;
+        InvalidatePlaylistAnalysis();
         if (!search && review is null) ordinaryAttempt = true;
         analyzeCancellation?.Cancel();
         playlistPreview.CancelChecks();
@@ -729,6 +735,8 @@ internal sealed partial class DownloadsView : UserControl
                     services.Settings.Current.DefaultQualityPresetId,
                     services.Settings.Current.PreferredVideoContainer, services.Settings.Current.AllowMetadataOnlyAnalysis);
                 await ApplyPlaylistScopeAsync();
+                if (disposed || !ReferenceEquals(analyzeCancellation, currentAnalysis) || cancellationToken.IsCancellationRequested)
+                    return;
                 SetPreviewState(PreviewState.PlaylistAnalyzed);
                 CapturePresetBaseline();
             }
@@ -877,6 +885,7 @@ internal sealed partial class DownloadsView : UserControl
 
     private void ClearAnalyzedPreview()
     {
+        InvalidatePlaylistAnalysis();
         discovery = null;
         jobReviewed = false;
         UiCrashDiagnostics.VerifyUiThread("downloads.clear-preview");
@@ -1015,11 +1024,18 @@ internal sealed partial class DownloadsView : UserControl
 
     private bool checkingHistoryDuplicates;
 
-    private async Task<bool> ConfirmHistoryDuplicatesAsync(IEnumerable<string> sources, string acceptText)
+    private async Task<bool> ConfirmHistoryDuplicatesAsync(IEnumerable<string> sources, string acceptText, Func<bool>? stillCurrent = null)
     {
         if (checkingHistoryDuplicates || disposed) return false;
         checkingHistoryDuplicates = true;
-        try { return await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, acceptText, lifetimeCancellation.Token, show: ShowDuplicateReview) && !disposed; }
+        Task<DialogResult> Show(Form dialog, Form owner) => stillCurrent?.Invoke() == false
+            ? Task.FromResult(DialogResult.Cancel)
+            : ShowDuplicateReview?.Invoke(dialog, owner) ?? dialog.ShowDialog(owner);
+        try
+        {
+            return await HistoryDuplicateDialog.ConfirmAsync(services, FindForm(), sources, acceptText,
+                lifetimeCancellation.Token, show: Show) && !disposed && stillCurrent?.Invoke() != false;
+        }
         finally { checkingHistoryDuplicates = false; }
     }
 
@@ -1097,11 +1113,41 @@ internal sealed partial class DownloadsView : UserControl
 
     private ApprovedPlaylistInputs? stagedInputs;
     private bool playlistAdmissionPending;
+    private long playlistAnalysis;
+    private QueueBatchAddResult? lastPlaylistResult;
+
+    private void InvalidatePlaylistAnalysis()
+    {
+        // A cleared preview can still retain its model, and a new analysis can have the same URL.
+        playlistAnalysis++;
+        if (lastPlaylistResult is not null) ShowPreviousPlaylistResult();
+    }
+
+    private void ShowPreviousPlaylistResult()
+    {
+        previousPlaylistResult.Text = previousPlaylistResult.AccessibleName = lastPlaylistResult is { } result
+            ? text.Get("Playlist.PreviousSelectionResult", result.Added, result.DuplicatesSkipped)
+            : text["Playlist.PreviousSelectionCancelled"];
+        previousPlaylistResult.Visible = true;
+    }
+
+    private void LayoutPreviousPlaylistResult()
+    {
+        if (!previousPlaylistResult.Visible) return;
+        previousPlaylistResult.SetBounds(0, queueToolbar.Height, queueToolbar.Width, AppTypography.TextHeight(46));
+        queueToolbar.Height = previousPlaylistResult.Bottom;
+    }
 
     private async void PlaylistAddRequested(object? sender, EventArgs e)
     {
-        if (playlistAdmissionPending || playlistPreview.Selection is not { } selection) return;
+        if (disposed || playlistAdmissionPending || previewState != PreviewState.PlaylistAnalyzed ||
+            playlistPreview.Selection is not { } selection) return;
+        var analysis = playlistAnalysis;
+        bool StillCurrent() => !disposed && analysis == playlistAnalysis &&
+            previewState == PreviewState.PlaylistAnalyzed && ReferenceEquals(selection, playlistPreview.Selection);
         playlistAdmissionPending = true;
+        lastPlaylistResult = null;
+        previousPlaylistResult.Visible = false;
         try
         {
             if (!playlistPreview.TryGetRange(out var requestedRange, out var rangeError))
@@ -1120,12 +1166,12 @@ internal sealed partial class DownloadsView : UserControl
                 var approved = DownloadPreparation.PreparePlaylist(selection, playlistPreview.SelectedPreset,
                     playlistPreview.SelectedContainer, requestedRange, currentSubtitles, currentSponsorBlock,
                     preparedPreset, currentSubtitleLevel, currentMedia, explicitEnhancements);
-                if (approved.Count == 0 || !await ConfirmHistoryDuplicatesAsync(approved.Select(job => job.SourceUrl), text["Batch.Add"]) ||
-                    !ReferenceEquals(playlistPreview.Selection, selection) || previewState != PreviewState.PlaylistAnalyzed)
+                if (approved.Count == 0 || !await ConfirmHistoryDuplicatesAsync(approved.Select(job => job.SourceUrl), text["Batch.Add"], StillCurrent) ||
+                    !StillCurrent())
                     return;
-                services.Queue.AddRangeSkippingDuplicates(approved);
+                lastPlaylistResult = services.Queue.AddRangeSkippingDuplicates(approved);
                 // This preview represents one approval. New results require a new search.
-                ClearAnalyzedPreview();
+                if (StillCurrent()) ClearAnalyzedPreview();
                 return;
             }
             var scope = stagedInputs?.SecondPolicy ?? effective?.Workflow?.Selection;
@@ -1134,49 +1180,68 @@ internal sealed partial class DownloadsView : UserControl
                 playlistPreview.SelectedPreset, playlistPreview.SelectedContainer,
                 requestedRange, currentSubtitles, currentSponsorBlock, preparedPreset, currentSubtitleLevel,
                 currentMedia, explicitEnhancements, stagedInputs?.SecondPolicy);
-            if (stagedInputs is not null || scope?.BreakPerInput is not null)
+            var group = stagedInputs is not null || scope?.BreakPerInput is not null;
+            if (group)
             {
                 var input = new ApprovedPlaylistInput(selection.Playlist, effective?.Output, candidates,
                     secondStop is null && scope is not null && selection.Preview(scope).StoppedByFilter);
-                await ReviewPlaylistInputGroupAsync(input, scope!);
-                return;
+                var jobs = await ReviewPlaylistInputGroupAsync(input, scope!, StillCurrent);
+                if (jobs is null || !StillCurrent()) return;
+                candidates = jobs;
             }
-            if (!await ConfirmHistoryDuplicatesAsync(candidates.Select(item => item.SourceUrl), text["Batch.Add"])) return;
-            if (!await ConfirmCheckedPositionsAsync(selection, candidates.Count)) return;
-            if (!await ConfirmPlaylistMetadataAsync(selection.Playlist, candidates, effective?.Output))
-                return;
-            var result = services.Queue.AddRangeSkippingDuplicates(candidates);
-            var unavailable = selection.Playlist.Entries.Count(entry => !entry.IsAvailable);
+            else
+            {
+                if (!await ConfirmHistoryDuplicatesAsync(candidates.Select(item => item.SourceUrl), text["Batch.Add"], StillCurrent) ||
+                    !StillCurrent()) return;
+                if (!await ConfirmCheckedPositionsAsync(selection, candidates.Count) || !StillCurrent()) return;
+                if (!await ConfirmPlaylistMetadataAsync(selection.Playlist, candidates, effective?.Output, StillCurrent) ||
+                    !StillCurrent()) return;
+            }
+            // From here the queue owns this transaction. Its synchronous Changed event may open another source.
+            var result = lastPlaylistResult = services.Queue.AddRangeSkippingDuplicates(candidates);
+            if (group) stagedInputs = null;
+            if (!StillCurrent()) return;
+            var unavailable = selection.Playlist.EntryCount - selection.AvailableCount;
             playlistPreview.SetFeedback(text.Get("Playlist.AddSummary", result.Added, result.DuplicatesSkipped, unavailable));
-            if (result.Added > 0)
-                selectedItemId = services.Queue.Snapshot().Last().Id;
+            if (!group && result.Added > 0)
+                selectedItemId = services.Queue.Snapshot().LastOrDefault()?.Id;
         }
         catch (OperationCanceledException) when (disposed || lifetimeCancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             services.Logger.Error("Adding selected playlist entries failed.", ex);
+            if (!StillCurrent()) return;
             playlistPreview.SetFeedback(ex.Message == "Comments.SingleVideo" ||
                 ex.Message.StartsWith("Playlist.Metadata", StringComparison.Ordinal) ? text[ex.Message] :
                 ex is ArgumentException ? text["Range.Error.Duration"] : text["Error.Generic"]);
         }
-        finally { playlistAdmissionPending = false; }
+        finally
+        {
+            playlistAdmissionPending = false;
+            if (!disposed)
+            {
+                if (!StillCurrent()) ShowPreviousPlaylistResult();
+                UpdateLayout();
+            }
+        }
     }
 
-    private async Task ReviewPlaylistInputGroupAsync(ApprovedPlaylistInput input, YtDlpSelectionIntent scope)
+    private async Task<IReadOnlyList<DownloadQueueItem>?> ReviewPlaylistInputGroupAsync(
+        ApprovedPlaylistInput input, YtDlpSelectionIntent scope, Func<bool> stillCurrent)
     {
-        if (FindForm() is not { } owner) return;
+        if (FindForm() is not { } owner) return null;
         if (stagedInputs is null)
         {
             var mode = text[scope.BreakPerInput == true ? "Selection.StopThisInput" : "Selection.StopGroup"];
             using var stage = AppMessageBox.Confirmation(text["Selection.BreakPerInput"], mode + Environment.NewLine +
                 text["Selection.GroupScope"], text["Selection.StageInput"], text["Common.Cancel"], "GroupStage");
             stage.Size = new(Math.Max(620, stage.Size.Width), AppTypography.TextHeight(300));
-            if (await stage.ShowDialog(owner) == DialogResult.Yes && !disposed)
+            if (await playlistPreview.ShowPlaylistDialog(stage, owner) == DialogResult.Yes && stillCurrent())
             {
                 stagedInputs = new(input, scope);
                 playlistPreview.SetFeedback(text["Selection.InputStaged"]);
             }
-            return;
+            return null;
         }
 
         var group = stagedInputs;
@@ -1184,8 +1249,8 @@ internal sealed partial class DownloadsView : UserControl
         {
             using var discard = AppMessageBox.Confirmation(text["Selection.BreakPerInput"], text["Selection.InputStaged"],
                 text["Selection.DiscardGroup"], text["Common.Cancel"], "GroupDiscard");
-            if (await discard.ShowDialog(owner) == DialogResult.Yes) stagedInputs = null;
-            return;
+            if (await playlistPreview.ShowPlaylistDialog(discard, owner) == DialogResult.Yes && stillCurrent()) stagedInputs = null;
+            return null;
         }
         var body = text.Get("Selection.GroupPreview", group.First.Playlist.Title, group.First.Jobs.Count,
             input.Playlist.Title, input.Jobs.Count);
@@ -1193,23 +1258,24 @@ internal sealed partial class DownloadsView : UserControl
         using var approve = AppMessageBox.Confirmation(text["Selection.BreakPerInput"], body + Environment.NewLine +
             text["Selection.GroupScope"], text["Batch.Add"], text["Selection.DiscardGroup"], "GroupApprove");
         approve.Size = new(Math.Max(660, approve.Size.Width), AppTypography.TextHeight(355));
-        if (await approve.ShowDialog(owner) != DialogResult.Yes || disposed)
+        var answer = await playlistPreview.ShowPlaylistDialog(approve, owner);
+        if (!stillCurrent()) return null;
+        if (answer != DialogResult.Yes)
         {
             stagedInputs = null;
-            return;
+            return null;
         }
         var jobs = group.Bind(input);
-        if (!await ConfirmHistoryDuplicatesAsync(jobs.Select(item => item.SourceUrl), text["Batch.Add"])) return;
-        if (!await ConfirmPlaylistMetadataAsync(group.First.Playlist, group.First.Jobs, group.First.Output) ||
-            !await ConfirmPlaylistMetadataAsync(input.Playlist, input.Jobs, input.Output)) return;
-        var admitted = services.Queue.AddRangeSkippingDuplicates(jobs);
-        stagedInputs = null;
-        playlistPreview.SetFeedback(text.Get("Playlist.AddSummary", admitted.Added, admitted.DuplicatesSkipped,
-            input.Playlist.Entries.Count(entry => !entry.IsAvailable)));
+        if (!await ConfirmHistoryDuplicatesAsync(jobs.Select(item => item.SourceUrl), text["Batch.Add"], stillCurrent) ||
+            !stillCurrent()) return null;
+        if (!await ConfirmPlaylistMetadataAsync(group.First.Playlist, group.First.Jobs, group.First.Output, stillCurrent) ||
+            !stillCurrent() || !await ConfirmPlaylistMetadataAsync(input.Playlist, input.Jobs, input.Output, stillCurrent))
+            return null;
+        return jobs;
     }
 
     private async Task<bool> ConfirmPlaylistMetadataAsync(PlaylistMetadata playlist, IReadOnlyList<DownloadQueueItem> candidates,
-        YtDlpOutputIntent? output)
+        YtDlpOutputIntent? output, Func<bool> stillCurrent)
     {
         var plan = PlaylistMetadataPublication.Preview(playlist, candidates, output, services.Settings.Current);
         if (plan is null && (output?.PlaylistMetafiles != true || candidates.Count == 0)) return true;
@@ -1220,11 +1286,11 @@ internal sealed partial class DownloadsView : UserControl
         using var confirm = AppMessageBox.Confirmation(text["OutputOptions.PlaylistMetafiles"], message,
             text["Batch.Add"], text["Common.Cancel"], "PlaylistMetadataConfirm");
         confirm.Size = new(Math.Max(620, confirm.Size.Width), AppTypography.TextHeight(320));
-        if (await confirm.ShowDialog(owner) != DialogResult.Yes || disposed) return false;
+        if (await playlistPreview.ShowPlaylistDialog(confirm, owner) != DialogResult.Yes || !stillCurrent()) return false;
         if (plan is not null)
             await new PlaylistMetadataPublication(services.Paths, services.Queue.Storage).PrepareAsync(
                 plan, playlist, candidates, services.Thumbnails, lifetimeCancellation.Token);
-        return true;
+        return stillCurrent();
     }
 
     private async void DetailsClicked(object? sender, EventArgs e)
@@ -1256,6 +1322,7 @@ internal sealed partial class DownloadsView : UserControl
         if (FindForm() is not { } owner) return;
         var reviewed = discovery;
         var videoAtOpen = analyzedMetadata;
+        var analysisAtOpen = playlistAnalysis;
         try
         {
             using var form = new AdvancedDownloadOptionsForm(text, services.Settings.Current,
@@ -1271,7 +1338,8 @@ internal sealed partial class DownloadsView : UserControl
             using var automationRegistration = RegisterAdvancedForAutomation?.Invoke(form);
 #endif
             if (await ShowAdvancedOptions(form, owner) != DialogResult.OK) return;
-            if (disposed || !ReferenceEquals(videoAtOpen, analyzedMetadata) || !ReferenceEquals(reviewed, discovery)) return;
+            if (disposed || analysisAtOpen != playlistAnalysis || !ReferenceEquals(videoAtOpen, analyzedMetadata) ||
+                !ReferenceEquals(reviewed, discovery)) return;
             if (reviewed is not null)
             {
                 if (!Current(reviewed) || form.Media?.Workflow?.Network != reviewed.Network)
@@ -1293,6 +1361,7 @@ internal sealed partial class DownloadsView : UserControl
                 combined != LocalRouteApproval.NeedsCombinedProbe(video, currentMedia))
                 PopulateAvailableQualities(video);
             if (previewState == PreviewState.PlaylistAnalyzed) await ApplyPlaylistScopeAsync();
+            if (disposed || analysisAtOpen != playlistAnalysis) return;
             if (currentSponsorSelection is { } choice)
                 feedback.Text = choice.Processor == SponsorProcessor.NativeKeyframes ? text["SponsorBlock.RemoveExperimentalWarning"] :
                     text[currentSponsorBlock.Mode == SponsorBlockMode.Mark ? "SponsorCut.Mark" : "SponsorCut.Exact"] + " · MP4 · " + choice.Server.Origin;
@@ -1302,6 +1371,7 @@ internal sealed partial class DownloadsView : UserControl
         catch (Exception ex)
         {
             services.Logger.Error("Opening advanced download options failed.", ex);
+            if (disposed || analysisAtOpen != playlistAnalysis) return;
             if (previewState == PreviewState.PlaylistAnalyzed)
                 playlistPreview.SetFeedback(text["Error.Generic"]);
             else feedback.Text = text["Error.Generic"];
@@ -1344,7 +1414,8 @@ internal sealed partial class DownloadsView : UserControl
             string.Join(Environment.NewLine, details);
         using var form = AppMessageBox.Confirmation(text["Playlist.AddSelected"], message, text["Batch.Add"], text["Common.Cancel"], "PlaylistCheckedReview");
         form.Size = new(Math.Max(620, form.Size.Width), AppTypography.TextHeight(325));
-        return await form.ShowDialog(owner) == DialogResult.Yes && !disposed && ReferenceEquals(playlistPreview.Selection, selection);
+        return await playlistPreview.ShowPlaylistDialog(form, owner) == DialogResult.Yes && !disposed &&
+            ReferenceEquals(playlistPreview.Selection, selection);
     }
 
     private bool CanQueueWithEnhancements(MediaTimeRange range, out string error)
@@ -1704,6 +1775,7 @@ internal sealed partial class DownloadsView : UserControl
             {
                 playlistPreview.SetOptions(preset.Quality.Id, preset.Container);
                 await ApplyPlaylistScopeAsync();
+                if (disposed || !PreviewIsCurrent()) return;
             }
             else if (metadata is not null)
             {
@@ -1876,6 +1948,7 @@ internal sealed partial class DownloadsView : UserControl
 
     private void ApplyLocalization()
     {
+        if (previousPlaylistResult.Visible) ShowPreviousPlaylistResult();
         pageTitle.Text = text["Downloads.Title"];
         pageSubtitle.Text = text["Downloads.Subtitle"];
         bindingInputMode = true;

@@ -49,14 +49,24 @@ public sealed partial class WorkflowIntegrationTests
         Assert.True(rejected is ArgumentException or IOException, rejected?.ToString());
     }
 
-    [Theory]
+    private sealed class AuthorizedSourceTheoryAttribute : TheoryAttribute
+    {
+        public AuthorizedSourceTheoryAttribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MTD_STAGE3E_YOUTUBE")) ||
+                string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MTD_STAGE3E_EXPERT")))
+                Skip = "Both runtime variants require an authorized source and a private evidence directory.";
+        }
+    }
+
+    [AuthorizedSourceTheory]
     [InlineData("2026.12.06", "MTD_STAGE3D_OLD")]
     [InlineData("2026.12.12", "MTD_STAGE3D_NEW")]
     [Trait("Fixture", "Stage3EExpertLive")]
     public async Task ExpertUsesOwnedDenoForAuthorizedSource(string version, string executableEnv)
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3E_YOUTUBE") is not { Length: > 0 } source ||
-            Environment.GetEnvironmentVariable("MTD_STAGE3E_EXPERT") is not { Length: > 0 } evidence) return;
+        var source = OptInFactAttribute.Require("MTD_STAGE3E_YOUTUBE");
+        var evidence = OptInFactAttribute.Require("MTD_STAGE3E_EXPERT");
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(110));
         var token = limit.Token;
         var paths = AppPaths.Create(Path.Combine(root, "profile"));

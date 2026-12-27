@@ -67,6 +67,28 @@
     if(preference==="browser"||preference==="auto")return (languages||[]).map(match).find(Boolean)||"en";
     return match(desktopLanguage)||"en";
   }
+  Object.assign(resources.en, {
+    "pendingTitle": "Unconfirmed additions",
+    "pendingUnknown": "Outcome unknown",
+    "pendingRelease": "Clear attempt",
+    "pendingCheck": "Have you checked the queue and History on the PC? Clear only this attempt? Nothing will be sent. Adding again may create a duplicate.",
+    "pendingExpired": "Key expired. Outcome unknown. Check the queue and History on the PC.",
+    "pendingVerify": "Is this the same PC and profile? Retry with the original ID only if you are sure.",
+    "pendingUnverified": "Cannot verify the original PC or access. No retry sent.",
+    "pendingFull": "Limit reached. Retry an item below or check the queue and History on the PC before clearing one attempt.",
+    "pendingRefused": "The host refused this request. Try again later."
+  });
+  Object.assign(resources.pl, {
+    "pendingTitle": "Niepotwierdzone dodania",
+    "pendingUnknown": "Wynik nieznany",
+    "pendingRelease": "Rozlicz próbę",
+    "pendingCheck": "Czy sprawdzono kolejkę i historię na PC? Rozliczyć tylko tę próbę? Nic nie zostanie wysłane. Ponowne dodanie może utworzyć duplikat.",
+    "pendingExpired": "Klucz wygasł. Wynik nieznany. Sprawdź kolejkę i historię na PC.",
+    "pendingVerify": "Czy to ten sam komputer i profil? Ponów z pierwotnym ID tylko przy pewności.",
+    "pendingUnverified": "Nie można potwierdzić zgodności komputera lub uprawnień. Nie ponowiono próby.",
+    "pendingFull": "Osiągnięto limit. Ponów wybraną próbę poniżej lub sprawdź kolejkę i historię na PC, a następnie rozlicz jedną próbę.",
+    "pendingRefused": "Host odmówił przyjęcia tego żądania. Spróbuj później."
+  });
   let preference="app", desktopLanguage="en";
   try{preference=root.localStorage?.getItem("mtdRemoteLanguage")||"app"}catch{}
   // Preserve the previous browser-based Auto for existing users.

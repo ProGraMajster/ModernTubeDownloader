@@ -3,3 +3,9 @@ header{flex-wrap:wrap}.remoteControls{display:flex;align-items:center;gap:10px;f
 #supportPanel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
 #supportPanel h2{margin-bottom:4px}#supportAction::after{content:" ↗" / ""}
 #supportFallback{width:100%;min-width:0}#supportCopy{margin-top:10px}
+#pendingPanel{overflow-wrap:anywhere}
+#pendingList{list-style:none;padding:0;margin:0}
+#pendingList li{border-top:1px solid #728bb655;padding:12px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#pendingList p{flex-basis:100%;margin:0}
+#pendingList button{min-height:44px;max-width:100%;overflow-wrap:anywhere}
+#pendingHeading:focus{outline:2px solid #63c9ff;outline-offset:3px}

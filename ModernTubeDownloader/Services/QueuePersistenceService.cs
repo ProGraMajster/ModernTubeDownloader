@@ -27,6 +27,9 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     private static readonly AtomicJsonFile.PathGateRegistry Gates = new();
     private readonly QueueMetadataStore metadata = new(paths.QueueFile);
     private bool? versioned;
+    // Guarded by the same per-path gate as the store. A load, a failed write or a
+    // migration invalidates permission to compare a subsequent routine checkpoint.
+    private bool plainCheckpointCommitted;
     private volatile QueueAdmissions admissions = QueueAdmissions.Empty;
     internal QueueAdmissions Admissions => admissions;
     public bool LoadFailed { get; private set; }
@@ -73,6 +76,7 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     public async Task<IReadOnlyList<DownloadQueueItem>> LoadAsync(CancellationToken cancellationToken = default)
     {
         using var operation = await Gates.AcquireAsync(paths.QueueFile, cancellationToken).ConfigureAwait(false);
+        plainCheckpointCommitted = false;
         try
         {
             // File.Exists also returns false for access failures. Open the file so
@@ -249,10 +253,15 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
     internal Task SaveAdmissionAsync(IReadOnlyList<DownloadQueueItem> items, QueueAdmissions proposal,
         Action beforeCommit, CancellationToken token) => SaveCoreAsync(items, proposal, beforeCommit, token);
 
-    private async Task SaveCoreAsync(IReadOnlyList<DownloadQueueItem> items, QueueAdmissions? proposal,
-        Action? beforeCommit, CancellationToken cancellationToken)
+    internal Task<bool> SaveIfDifferentAsync(IReadOnlyList<DownloadQueueItem> items, CancellationToken token) =>
+        SaveCoreAsync(items, null, null, token, comparePlainCheckpoint: true);
+
+    private async Task<bool> SaveCoreAsync(IReadOnlyList<DownloadQueueItem> items, QueueAdmissions? proposal,
+        Action? beforeCommit, CancellationToken cancellationToken, bool comparePlainCheckpoint = false)
     {
         using var operation = await Gates.AcquireAsync(paths.QueueFile, cancellationToken).ConfigureAwait(false);
+        var mayCompare = comparePlainCheckpoint && plainCheckpointCommitted;
+        plainCheckpointCommitted = false;
         if (LoadFailed) throw new IOException("Queue could not be loaded; preserve the original file and restart after recovery.");
         var next = proposal ?? admissions;
         if (versioned is null)
@@ -272,8 +281,12 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
         if (versioned == false && next == QueueAdmissions.Empty &&
             payloads.All(content => content is null) && !Path.Exists(LegacyBackup))
         {
-            await AtomicJsonFile.WriteAsync(paths.QueueFile, items, cancellationToken).ConfigureAwait(false);
-            return;
+            // The queue exposes mutable rows. A revision, timestamp or matching length
+            // cannot prove equality. Keep the legacy writer and its replacement gate.
+            var write = !mayCompare || !await MatchesSavedQueueAsync(items, cancellationToken).ConfigureAwait(false);
+            if (write) await AtomicJsonFile.WriteAsync(paths.QueueFile, items, cancellationToken).ConfigureAwait(false);
+            plainCheckpointCommitted = true;
+            return write;
         }
 
         var root = Path.GetDirectoryName(Path.GetFullPath(paths.QueueFile))!;
@@ -301,6 +314,52 @@ public sealed class QueuePersistenceService(AppPaths paths, IAppLogger logger, I
         admissions = next;
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.MetadataCommitted);
         metadata.Sweep(rows.Select(row => row.Metadata), DateTime.UtcNow);
+        return true;
+    }
+
+    private async Task<bool> MatchesSavedQueueAsync(IReadOnlyList<DownloadQueueItem> items, CancellationToken token)
+    {
+        FileStream input;
+        try { input = QueueMetadataStore.OpenRead(paths.QueueFile); }
+        catch (FileNotFoundException) { return false; }
+        await using (input)
+        {
+            using var comparison = new QueueByteComparison(input);
+            await JsonSerializer.SerializeAsync(comparison, items, JsonDefaults.Options, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return comparison.Equal && input.Position == input.Length;
+        }
+    }
+
+    // Compare streaming JSON to a handle which excludes both edits and replacement.
+    // The second serialization is needed only for a changed explicit snapshot.
+    private sealed class QueueByteComparison(FileStream input) : Stream
+    {
+        private readonly byte[] buffer = new byte[32768];
+        public bool Equal { get; private set; } = true;
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken token = default)
+        {
+            while (Equal && !data.IsEmpty)
+            {
+                var count = Math.Min(buffer.Length, data.Length);
+                var read = await input.ReadAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+                Equal = read != 0 && data.Span[..read].SequenceEqual(buffer.AsSpan(0, read));
+                data = data[read..];
+            }
+        }
+
+        public override Task WriteAsync(byte[] data, int offset, int count, CancellationToken token) =>
+            WriteAsync(data.AsMemory(offset, count), token).AsTask();
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override void Write(byte[] data, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] data, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 
     private static QueueMetadataContent? GetFilePayload(DownloadQueueItem item)

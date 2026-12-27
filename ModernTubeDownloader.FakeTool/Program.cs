@@ -662,6 +662,14 @@ if (arguments.Contains("-f"))
     return 0;
 }
 
+if (ValueAfter(arguments, "-show_entries") is { } liveProbeFields &&
+    Environment.GetEnvironmentVariable("MTD_TEST_LIVE_PROBES") is { Length: > 0 } probes &&
+    Path.IsPathFullyQualified(probes) && File.Exists(Path.Combine(probes, "live.fixture")))
+{
+    var type = liveProbeFields == "format=duration" ? "duration" : "media";
+    await File.AppendAllTextAsync(Path.Combine(probes, "ffprobe.tsv"), $"{Environment.ProcessId}\t{type}\t{Path.GetFileName(arguments[^1])}\n");
+}
+
 if (ValueAfter(arguments, "-show_entries") ==
     "format=duration,start_time,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate:stream_tags=language,title:stream_disposition=attached_pic,default,forced")
 {

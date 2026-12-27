@@ -376,6 +376,7 @@ internal sealed partial class DownloadsView
         dashboardPaging.SetBounds(dashboardPrevious.Right + 4, dashboardPrevious.Top + 2, 62, dashboardPrevious.Height); dashboardPaging.Text = $"{dashboardPage + 1}/{pages}";
         dashboardPrevious.Enabled = dashboardPage > 0; dashboardNext.Enabled = dashboardPage < pages - 1;
         admissionCountdown.SetBounds(0, toolbarBaseHeight - 2, queueToolbar.Width, AppTypography.TextHeight(28));
+        LayoutPreviousPlaylistResult();
         var listTop = queueToolbar.Bottom + 4;
         if (services.Queue.Storage.State.IsBlocked) { storageWarning.SetBounds(margin + origin.X + 12, listTop, queueWidth - 24, AppTypography.TextHeight(104)); listTop = storageWarning.Bottom + gap; }
         else storageWarning.SetBounds(0, 0, 0, 0);

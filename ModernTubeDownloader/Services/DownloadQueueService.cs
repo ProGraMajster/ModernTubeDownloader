@@ -565,7 +565,7 @@ public sealed partial class DownloadQueueService
             _ = SaveSafelyAsync("Status." + status);
     }
 
-    public Task SaveAsync(CancellationToken cancellationToken = default) => SaveCheckpointAsync(true, cancellationToken);
+    public Task SaveAsync(CancellationToken cancellationToken = default) => SaveCheckpointAsync(true, cancellationToken, "Explicit");
 
     /// <summary>Updates completed media references without replacing queue identities or statuses.</summary>
     public async Task RelocateCompletedPathsAsync(IReadOnlyDictionary<string, string> replacements, CancellationToken token = default)
@@ -679,7 +679,7 @@ public sealed partial class DownloadQueueService
             {
                 DownloadQueueItem[] snapshot; long writingRevision;
                 lock (sync) { snapshot = items.Select(item => item.PersistenceCopy()).ToArray(); writingRevision = revision; }
-                await WriteQueueAsync(snapshot, writingRevision, retryDegraded ? "Explicit" : reason, cancellationToken).ConfigureAwait(false);
+                await WriteQueueAsync(snapshot, writingRevision, reason, cancellationToken).ConfigureAwait(false);
                 lock (sync) savedRevision = writingRevision;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -693,8 +693,12 @@ public sealed partial class DownloadQueueService
         var measured = logger.IsEnabled(DiagnosticLevel.Debug);
         var observer = QueueStoreTrace.Observer;
         var started = measured || observer is not null ? Stopwatch.GetTimestamp() : 0;
-        await persistence.SaveAsync(snapshot, token).ConfigureAwait(false);
-        observer?.Invoke(new(reason, snapshot.Length, (persistence as QueuePersistenceService)?.SavedLength,
+        var wrote = true;
+        if (reason == "Explicit" && !Storage.State.IsBlocked && persistence is QueuePersistenceService store)
+            wrote = await store.SaveIfDifferentAsync(snapshot, token).ConfigureAwait(false);
+        else
+            await persistence.SaveAsync(snapshot, token).ConfigureAwait(false);
+        observer?.Invoke(new(reason, snapshot.Length, wrote ? (persistence as QueuePersistenceService)?.SavedLength : 0,
             writingRevision, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
         if (measured) logger.Event(new(DiagnosticModule.Queue, DiagnosticStage.Save, DiagnosticOutcome.Completed,
             DiagnosticLevel.Debug, DurationMs: (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
@@ -726,7 +730,7 @@ public sealed partial class DownloadQueueService
                 // clear degraded state on a stale checkpoint; bound reconciliation.
                 for (var attempt = 0; attempt < 3; attempt++)
                 {
-                    await SaveAsync(token).ConfigureAwait(false);
+                    await SaveCheckpointAsync(true, token, "Recovery").ConfigureAwait(false);
                     if (!HasUnsavedChanges) break;
                 }
                 if (HasUnsavedChanges) return false;

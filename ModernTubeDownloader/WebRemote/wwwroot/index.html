@@ -76,7 +76,7 @@
       </section>
       <section class="panel"><h2 id="addHeading">Dodaj materiał</h2><form id="addForm">
         <p id="remoteSourceScope">Zdalne dodawanie jest obecnie ograniczone do obsługiwanych adresów YouTube.</p>
-        <label id="urlLabel" for="url">Adres filmu lub playlisty</label><input id="url" type="url" maxlength="2048" required placeholder="https://www.youtube.com/watch?v=…">
+        <label id="urlLabel" for="url">Adres filmu lub playlisty</label><input id="url" type="url" autocomplete="off" spellcheck="false" maxlength="2048" required placeholder="https://www.youtube.com/watch?v=…">
         <label id="presetLabel" for="namedPreset">Preset</label><select id="namedPreset"><option value="" id="presetNone">Bez presetu</option></select>
         <div class="columns"><div><label id="qualityLabel" for="quality">Jakość</label><select id="quality"><option value="" data-label="presetInherit">Wartość domyślna</option><option value="best" data-label="best">Najlepsza dostępna</option><option value="2160">2160p / 4K</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option><option value="audio" data-label="audio">Tylko dźwięk</option></select></div><div><label id="containerLabel" for="container">Kontener</label><select id="container"><option value="" data-label="presetInherit">Wartość domyślna</option><option value="Auto" data-label="auto">Auto</option><option value="Mp4">MP4</option><option value="Mkv">MKV</option><option value="WebM">WebM</option></select></div></div>
         <label id="rangeLabel" for="rangeMode">Zakres materiału</label><select id="rangeMode"><option value="full">Całość</option><option value="custom">Niestandardowy</option></select>
@@ -100,6 +100,11 @@
         <div><label class="optionToggle"><input id="useSponsorBlockDefaults" type="checkbox"> <span id="sponsorDefaultsLabel">SponsorBlock według ustawień aplikacji</span></label></div>
         <button type="submit" id="addButton">Dodaj do kolejki</button>
       </form></section>
+      <section id="pendingPanel" class="panel" aria-labelledby="pendingHeading" hidden>
+        <h2 id="pendingHeading" tabindex="-1" aria-live="polite"></h2>
+        <p id="pendingFull" role="status" hidden></p>
+        <ul id="pendingList"></ul>
+      </section>
       <section class="panel" id="supportPanel" aria-labelledby="navAbout">
         <div><h2 id="navAbout">O aplikacji</h2><small>ModernTubeDownloader · ProGraMajster</small></div>
         <button type="button" class="secondary" id="supportAction">Wesprzyj rozwój</button>

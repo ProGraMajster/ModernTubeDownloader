@@ -120,14 +120,14 @@ internal sealed partial class VerifiedHttpTransfer
     }
 
     internal async Task<string> DownloadSlicesAsync(SpanPlan plan, string directory, IProgress<DownloadProgress> progress,
-        Action<string> reject, CancellationToken token)
+        Action<string> reject, Action<long> checkSpace, CancellationToken token)
     {
         OrganizerPathSafety.CheckAncestors(directory, directoriesOnly: true);
         var path = Path.Combine(directory, "ranges.ts.part");
         var first = plan.Parts[0].Start;
         var last = plan.Parts[^1].Start + plan.Parts[^1].Length;
         var length = last - first;
-        storage?.Preflight(directory, length);
+        checkSpace(length);
         ProcessLogContext.Vod?.UseManagedHttp();
         using var output = File.OpenHandle(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.Asynchronous);
         var gate = new object();

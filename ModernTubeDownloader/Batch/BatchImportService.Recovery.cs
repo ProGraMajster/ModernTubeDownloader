@@ -16,6 +16,18 @@ public sealed partial class BatchImportService
                     Counts: new(Directories: group.Count(), Items: group.Sum(value => (long)value.VerifiedRows),
                         Code: (int)group.Key.Reason, Context: (int)group.Key.State, Total: group.Key.SchemaVersion)));
             Volatile.Write(ref attentionCount, results.Count(value => value.RequiresAttention));
+            if (results.All(value => value.SessionId.HasValue))
+            {
+                var missing = results.Where(value => value.Reason == BatchRecoveryReason.MissingManifest)
+                    .Select(value => value.SessionId!.Value).ToArray();
+                var keys = IncidentKeys(missing);
+                // A manual inspection can confirm recovery. It must not acknowledge
+                // a new folder for which startup has never issued a warning.
+                if (missing.Length == 0 || await IsOngoingAsync(missing.Length, keys, cancellation).ConfigureAwait(false))
+                    logger.Event(new(DiagnosticModule.Batch, DiagnosticStage.Scan, DiagnosticOutcome.Progress,
+                        OperationId: operation, Counts: new(Missing: missing.Length, ScanComplete: true))
+                        { RelatedOperations = keys.Length > 0 ? keys : null });
+            }
             return results.Select(value => WithRecoveryEvidence(value, DiagnosticStage.Scan, operation)).ToArray();
         }, token);
 

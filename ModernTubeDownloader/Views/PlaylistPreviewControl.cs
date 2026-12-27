@@ -41,6 +41,9 @@ internal sealed class PlaylistPreviewControl : UserControl
     private readonly Label checkStatus = AppUi.Muted();
     private readonly Func<PlaylistEntry, CancellationToken, Task<PlaylistFormatCheck>>? inspect;
     private CancellationTokenSource? checking;
+    private long reviewGeneration;
+    internal Func<Form, Form, Task<DialogResult>> ShowPlaylistDialog { get; set; } =
+        (dialog, owner) => dialog.ShowDialog(owner);
     private HashSet<string> archived = [];
     private int archiveRevision;
     private bool archiveBusy;
@@ -424,7 +427,11 @@ internal sealed class PlaylistPreviewControl : UserControl
         }
     }
 
-    internal void CancelChecks() => checking?.Cancel();
+    internal void CancelChecks()
+    {
+        reviewGeneration++;
+        checking?.Cancel();
+    }
 
     private async Task ShowDetailsAsync(int ordinal)
     {
@@ -433,7 +440,9 @@ internal sealed class PlaylistPreviewControl : UserControl
         {
             using var form = new VideoDetailsForm(details.ForDisplay(target.Playlist.Entries[ordinal].SourceUrl), text, thumbnails,
                 canRetryAnalysis: checking is null);
-            if (await form.ShowDialog(owner) != DialogResult.Retry || !ReferenceEquals(selection, target)) return;
+            var generation = reviewGeneration;
+            if (await ShowPlaylistDialog(form, owner) != DialogResult.Retry || generation != reviewGeneration ||
+                !ReferenceEquals(selection, target)) return;
         }
         await CheckAsync(selectedOnly: false, retryOrdinal: ordinal);
     }
@@ -452,7 +461,9 @@ internal sealed class PlaylistPreviewControl : UserControl
             if (FindForm() is not { } owner) return;
             using var confirm = AppMessageBox.Confirmation(text["Discovery.CheckSelected"], range,
                 text["Common.Analyze"], text["Common.Cancel"], "PlaylistCheckConfirm");
-            if (await confirm.ShowDialog(owner) != DialogResult.Yes || !ReferenceEquals(selection, target) || checking is not null)
+            var generation = reviewGeneration;
+            if (await ShowPlaylistDialog(confirm, owner) != DialogResult.Yes || generation != reviewGeneration ||
+                !ReferenceEquals(selection, target) || checking is not null)
                 return;
         }
         using var owned = new CancellationTokenSource();

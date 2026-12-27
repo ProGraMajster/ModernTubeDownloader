@@ -1,5 +1,7 @@
+using ModernTubeDownloader.Core.YtDlp;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Models;
+using ModernTubeDownloader.Organizer;
 using ModernTubeDownloader.Utilities;
 
 namespace ModernTubeDownloader.Services;
@@ -17,11 +19,14 @@ public sealed class LiveRecordingExecutor(
     QueueStorageSafety? storage = null) : ILiveRecordingExecutor
 {
     private readonly YtDlpDownloadService downloader = new(runner, settings, logger);
+    internal Func<CancellationToken, Task>? SaveSession { get; init; }
 
     public async Task ExecuteAsync(LiveSession live,
         Action<Action<LiveSession>, bool> update, CancellationToken cancellationToken)
     {
         ThrowIfStorageExhausted();
+        if (live.StatusMessageKey == LivePartPublication.Publishing)
+            throw new InvalidDataException("OutputOptions.InvalidJournal");
         try
         {
             await runner.ExecuteAuthenticationAttemptAsync(live.SourceUrl,
@@ -57,7 +62,8 @@ public sealed class LiveRecordingExecutor(
 
         var format = selection.AudioOnly ? selection.AudioFormatId! : selection.RequiresMerge
             ? $"{selection.VideoFormatId}+{selection.AudioFormatId}" : selection.VideoFormatId!;
-        var sessionRoot = live.WorkspacePath ?? Path.Combine(settings.Current.TemporaryDirectory, "LiveSessions", live.Id.ToString("N"));
+        var sessionRoot = OrganizerPathSafety.LocalPath(live.WorkspacePath ??
+            Path.Combine(settings.Current.TemporaryDirectory, "LiveSessions", live.Id.ToString("N")));
         if (Path.GetFileName(Path.TrimEndingDirectorySeparator(sessionRoot)) != live.Id.ToString("N"))
             throw new InvalidDataException("LIVE workspace identity does not match its session.");
         update(current => current.WorkspacePath = sessionRoot, true);
@@ -187,7 +193,7 @@ public sealed class LiveRecordingExecutor(
             // launch; LiveRecordingScheduler marks the session Interrupted.
             throw;
         }
-        catch (Exception error)
+        catch (Exception error) when (live.StatusMessageKey != LivePartPublication.Publishing)
         {
             var failure = DownloadFailureClassifier.Classify(error, isLiveCapture: true);
             var evidence = FailureEvidence.Record(logger, DiagnosticModule.Live, DiagnosticStage.Run, partOperation, parent,
@@ -256,14 +262,12 @@ public sealed class LiveRecordingExecutor(
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
-    private async Task<string?> FinalizePartAsync(LiveSession live,
+    private async Task<ArtifactInput?> FinalizePartAsync(LiveSession live,
         string partDirectory, FormatSelection selection, string? preferredFile = null)
     {
         ThrowIfStorageExhausted();
-        var candidates = Directory.EnumerateFiles(partDirectory, "*", SearchOption.AllDirectories)
-            .Where(path => !path.EndsWith(".ytdl", StringComparison.OrdinalIgnoreCase) &&
-                           !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
-                           !Path.GetFileName(path).StartsWith("recovered.", StringComparison.OrdinalIgnoreCase))
+        var candidates = Directory.EnumerateFiles(partDirectory, "capture.*", SearchOption.TopDirectoryOnly)
+            .Where(IsMediaCandidate)
             .OrderByDescending(path => path == preferredFile)
             .ThenByDescending(path => new FileInfo(path).Length)
             .ToArray();
@@ -273,13 +277,13 @@ public sealed class LiveRecordingExecutor(
             var probe = await ffmpeg.TryProbeMediaAsync(candidate).ConfigureAwait(false);
             if (probe is null || !probe.HasAudio || !selection.AudioOnly && !probe.HasVideo)
                 continue;
-            var recovered = Path.Combine(partDirectory, "recovered.mkv");
+            var recovered = Path.Combine(partDirectory, $"recovered.{Guid.NewGuid():N}.mkv");
             try
             {
                 ThrowIfStorageExhausted();
                 await ffmpeg.RemuxAsync(candidate, recovered, probe.DurationSeconds, null, CancellationToken.None)
                     .ConfigureAwait(false);
-                if (await CommitVerifiedPartAsync(live, recovered, selection).ConfigureAwait(false) is { } saved)
+                if (await VerifyPartAsync(recovered, selection).ConfigureAwait(false) is { } saved)
                     return saved;
             }
             catch (Exception ex)
@@ -299,11 +303,11 @@ public sealed class LiveRecordingExecutor(
             {
                 try
                 {
-                    var recovered = Path.Combine(partDirectory, "recovered.mkv");
+                    var recovered = Path.Combine(partDirectory, $"recovered.{Guid.NewGuid():N}.mkv");
                     ThrowIfStorageExhausted();
                     await ffmpeg.MergeAsync(video, audio, recovered, commonDuration, null, CancellationToken.None,
                         maximumDurationSeconds: commonDuration).ConfigureAwait(false);
-                    return await CommitVerifiedPartAsync(live, recovered, selection, commonDuration).ConfigureAwait(false);
+                    return await VerifyPartAsync(recovered, selection, commonDuration).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -327,55 +331,62 @@ public sealed class LiveRecordingExecutor(
         return double.IsFinite(duration);
     }
 
-    private async Task<string?> CommitVerifiedPartAsync(LiveSession live, string recovered, FormatSelection selection,
+    private async Task<ArtifactInput?> VerifyPartAsync(string recovered, FormatSelection selection,
         double? maximumDuration = null)
     {
-        var verified = await ffmpeg.TryProbeMediaAsync(recovered).ConfigureAwait(false);
+        using var held = ToolCleanupFile.Open(recovered, false, false);
+        if (!ToolCleanupFile.HasSingleLink(held)) return null;
+        var verified = await ffmpeg.TryProbeMediaAsync(recovered, localArtifact: true).ConfigureAwait(false);
         if (verified is null || verified.DurationSeconds is not > 0 || !verified.HasAudio ||
             !selection.AudioOnly && !verified.HasVideo ||
             maximumDuration is { } cap && verified.DurationSeconds > cap + .1) return null;
-        var finalPath = FileSystemUtilities.ResolveFinalPath(settings.Current.FinalOutputDirectory,
-            $"{SafeTitle(live.Title)} [{FileSystemUtilities.SafeIdentifier(live.MediaId)}] [Part {live.PartIndex}]",
-            "mkv", Settings.FileConflictBehavior.Rename, overwrite: false);
-        ThrowIfStorageExhausted();
-        File.Move(recovered, finalPath);
-        logger.Info($"LIVE part verified LiveSessionId={live.Id} PartIndex={live.PartIndex} " +
-            $"RecoveredBytes={new FileInfo(finalPath).Length} RecordedDuration={verified.DurationSeconds:F1}");
-        return finalPath;
+        var stamp = await DownloadArtifactPublisher.InspectAsync(recovered, CancellationToken.None).ConfigureAwait(false);
+        return new(DownloadArtifactKind.PrimaryMedia, "mkv", recovered, Required: true,
+            MediaProbe: new(verified.FormatName, verified.VideoCodec ?? "", verified.AudioCodecs.FirstOrDefault() ?? "",
+                verified.DurationSeconds.Value), ExpectedSha256: stamp.Hash);
     }
 
-    private async Task RecordPartAsync(LiveSession live, string finalPath,
+    private async Task RecordPartAsync(LiveSession live, ArtifactInput input,
         int partIndex, string historyStatus, Action<Action<LiveSession>, bool> update)
     {
-        var verifiedDuration = TimeSpan.Zero;
-        double? partDuration = null;
-        foreach (var part in live.Parts.Append(finalPath).Distinct())
-            if (await ffmpeg.TryProbeDurationAsync(part).ConfigureAwait(false) is > 0 and var seconds)
-            {
-                verifiedDuration += TimeSpan.FromSeconds(seconds);
-                if (part == finalPath) partDuration = seconds;
-            }
-        update(current =>
+        ThrowIfStorageExhausted();
+        var partial = historyStatus == "Partial";
+        var output = OrganizerPathSafety.LocalPath(settings.Current.FinalOutputDirectory);
+        var finalPath = FileSystemUtilities.ResolveFinalPath(output,
+            $"{SafeTitle(live.Title)} [{FileSystemUtilities.SafeIdentifier(live.MediaId)}] [Part {partIndex}]",
+            "mkv", Settings.FileConflictBehavior.Rename, overwrite: false);
+        if (live.State != LiveSessionState.Finalizing)
+            update(current => current.State = LiveSessionState.Finalizing, true);
+        if (SaveSession is not null) await SaveSession(CancellationToken.None).ConfigureAwait(false);
+        // A degraded VOD store does not own this recording. Keep the free-space
+        // check for a cross-volume copy, even while the VOD queue is read-only.
+        ThrowIfStorageExhausted();
+        var publisher = new DownloadArtifactPublisher(history.Profile,
+            storage is { State.IsBlocked: true } ? new QueueStorageSafety() : storage)
         {
-            if (!current.Parts.Contains(finalPath)) current.Parts.Add(finalPath);
-            current.PartIndex = Math.Max(current.PartIndex, partIndex + 1);
-            current.BytesWritten = current.Parts.Where(File.Exists).Sum(path => new FileInfo(path).Length);
-            if (verifiedDuration > TimeSpan.Zero) current.RecordedDuration = verifiedDuration;
-        }, true);
+            OnJournalSaved = async () =>
+            {
+                update(current => current.StatusMessageKey = LivePartPublication.Publishing, true);
+                if (SaveSession is not null) await SaveSession(CancellationToken.None).ConfigureAwait(false);
+            }
+        };
         try
         {
-            await history.AddAsync(new DownloadHistoryEntry(live.Id, live.Title, live.SourceUrl,
-                live.MediaId, live.Channel, QualityPreset.Find(live.QualityPresetId).DisplayName,
-                finalPath, DateTimeOffset.Now, historyStatus, live.ThumbnailUrl, live.QualityPresetId,
-                LivePartIndex: partIndex, WasLiveRecording: true,
-                RecordingStartedAt: live.RecordingStartedAt, RecordingEndedAt: DateTimeOffset.UtcNow,
-                RecordedDuration: live.RecordedDuration, WasPartial: historyStatus == "Partial", PartsCount: live.Parts.Count,
-                DurationSeconds: partDuration, FileSizeBytes: HistoryOutputFacts.TryFileSize(finalPath, logger)),
+            if (history.Find(live.Id, partIndex) is not null) throw new InvalidDataException("OutputOptions.InvalidJournal");
+            var published = (await publisher.PublishAsync(LivePartPublication.Job(live), Path.GetDirectoryName(input.Source!)!,
+                output, Path.GetFileName(finalPath), [input], false, Settings.FileConflictBehavior.Rename, CancellationToken.None,
+                partial: partial, ordinary: true).ConfigureAwait(false)).Single();
+            logger.Info($"LIVE part verified LiveSessionId={live.Id} PartIndex={partIndex} " +
+                $"RecoveredBytes={published.Bytes} RecordedDuration={published.MediaProbe!.DurationSeconds:F1}");
+            await LivePartPublication.RecordAsync(live, publisher, published, partial, history, ffmpeg, update, SaveSession,
                 CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            logger.Error($"LIVE part was saved but history update failed LiveSessionId={live.SessionId} PartIndex={partIndex}.", ex);
+            if (live.StatusMessageKey == LivePartPublication.Publishing)
+                update(current => current.RecoveryWarningKey = "OutputOptions.InvalidJournal", true);
+            logger.Error($"LIVE publication failed LiveSessionId={live.SessionId} PartIndex={partIndex}.", ex);
+            throw;
         }
     }
 

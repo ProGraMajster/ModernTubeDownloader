@@ -153,7 +153,7 @@ public sealed class AppServices : IDisposable
             migrationError is not null || liveStore.LoadFailed ? DiagnosticOutcome.Failed : DiagnosticOutcome.Completed,
             migrationError is not null || liveStore.LoadFailed ? DiagnosticLevel.Warn : DiagnosticLevel.Info,
             DurationMs: stageClock.ElapsedMilliseconds, Exception: migrationError));
-        var live = new LiveSessionService(liveStore, settings, logger, () => !history.LoadFailed);
+        var live = new LiveSessionService(liveStore, settings, logger, () => !history.LoadFailed) { History = history };
         using (PerformanceDiagnostics.Measure("live.load")) live.LoadAsync().GetAwaiter().GetResult();
         var storageSafety = new QueueStorageSafety(storageProbe, () =>
             [paths.RootDirectory, paths.AuthenticationDirectory, settings.Current.TemporaryDirectory, settings.Current.FinalOutputDirectory]);
@@ -180,7 +180,8 @@ public sealed class AppServices : IDisposable
         var downloader = new DownloadJobExecutor(paths, settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety, queueStore);
         var processor = new QueueProcessor(queue, downloader, settings, logger);
         var liveScheduler = new LiveRecordingScheduler(live,
-            new LiveRecordingExecutor(settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety),
+            new LiveRecordingExecutor(settings, ytDlpRunner, metadata, ffmpeg, history, logger, storageSafety)
+                { SaveSession = live.SaveAsync },
             new YtDlpLiveAvailabilityProbe(metadata), settings, logger);
         var thumbnails = new ThumbnailCacheService(paths, logger, () => settings.Current.DownloadThumbnail, thumbnailClient,
             diskBudgetBytes: () => settings.Current.ThumbnailDiskBudgetMiB * 1024L * 1024);

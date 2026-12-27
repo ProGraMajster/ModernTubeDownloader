@@ -20,8 +20,8 @@ async function browser(initial = {}) {
     return {
       dataset: {}, listeners: {}, options: Array.from({ length: 8 }, () => ({})),
       value: '', textContent: '', hidden: false, replacements: 0,
-      append() {}, closest() { return null; }, setAttribute() {},
-      replaceChildren() { this.replacements++; },
+      children: [], append(...nodes) { this.children.push(...nodes); }, closest() { return null; }, setAttribute() {},
+      replaceChildren(...nodes) { this.children = nodes; this.replacements++; },
       addEventListener(name, handler) { this.listeners[name] = handler; }
     };
   }
@@ -66,8 +66,8 @@ async function browser(initial = {}) {
   const ctx = vm.createContext({
     document, navigator: { languages: ['en-GB'], standalone:state.standalone, serviceWorker: {
       async register(path, options) { registrations.push([path, options.scope, options.updateViaCache]); }
-    } }, location: { protocol: state.protocol || 'https:' }, isSecureContext: state.secure ?? true,
-    addEventListener(name, callback) { listeners[name] = callback; },
+    } }, location: { protocol: state.protocol || 'https:', origin: 'https://127.0.0.1:9413' }, isSecureContext: state.secure ?? true,
+    addEventListener(name, callback) { listeners[name] = callback; }, confirm(text) { return state.confirm?.(text) ?? true; },
     localStorage: { getItem() {}, setItem(key, value) { writes.push({ key, value }); } },
     sessionStorage: { removeItem() {} }, URL, URLSearchParams, fetch, crypto: require('node:crypto').webcrypto,
     Date: class extends Date { static now() { return state.time; } }, AbortController, setTimeout, clearTimeout, ...initial.clock,
@@ -520,13 +520,13 @@ test('a lost confirmation and explicit replay show the original counts and warni
 });
 
 test('uncertain receipts survive 401, pairing and expiry without automatically retrying any of the 16 commands', async () => {
-  for (const initial of ['lost', 429]) {
+  for (const retry of [410, 429]) {
     const keys = [];
     const b = await browser({capabilities: [...features, 'queue.add'], intercept: r => {
       if (r.route !== '/api/v1/queue/add') return;
       keys.push(r.options.headers['Idempotency-Key']);
-      if (keys.length > 16) return json({error:'idempotency-expired'}, 410);
-      return initial === 'lost' ? Promise.reject(new Error('lost')) : json({}, 429);
+      if (keys.length > 16) return retry === 410 ? json({error:'idempotency-expired'}, 410) : new Response(null, {status:429});
+      return Promise.reject(new Error('lost'));
     }});
     const url = 'https://example.test/clip/';
     for (let i = 0; i < 16; i++) {
@@ -639,7 +639,7 @@ test('obsolete POST replies and transport errors cannot overwrite messages after
     assert.equal(b.element('message').textContent, current);
     assert.equal(b.element('dashboard').hidden, false);
     assert.equal(b.element('url').value, url);
-    assert.equal(b.run('Array.from(uncertainAdds.values())[0]'), key);
+    assert.equal(pendingKeys(b)[0], key);
     assert.equal(b.state.requests.filter(r => r.options.method === 'POST').length, 1);
   }
 });
@@ -651,4 +651,273 @@ test('an active session still requests pairing after a rejected command', async 
   assert.equal(b.element('dashboard').hidden, true);
   assert.equal(b.element('message').textContent, b.run('t("auth")'));
   assert.equal(b.run('uncertainAdds.size'), 1);
+});
+
+function pendingKeys(b) {
+  return Array.from(b.run('uncertainAdds.values()'), value => value.id ?? value);
+}
+function pendingRows(b) { return b.element('pendingList').children; }
+function rowText(row) { return [row.textContent, ...row.children.map(rowText)].join(' '); }
+function pendingButton(b, index, label) {
+  const button = pendingRows(b)[index]?.children.find(node => node.textContent === b.run('t("' + label + '")'));
+  assert.ok(button, label);
+  return button;
+}
+function pendingBrowser(whenAdding) {
+  return browser({capabilities: [...features, 'queue.add'], intercept: r => {
+    if (r.route === '/api/v1/queue/add') return whenAdding(r.options);
+  }});
+}
+const addPosts = b => b.state.requests.filter(r => r.route === '/api/v1/queue/add');
+const missingReply = () => Promise.reject(new Error('lost'));
+const refusal = () => new Response(null, {status:429});
+const receipt = options => json({
+  apiVersion:1, requestId:options.headers['Idempotency-Key'], added:1, duplicatesSkipped:0
+});
+const syntheticUrl = index => 'https://youtu.be/sensitive-id-' + index + '?token=private-canary#private-fragment';
+
+test('R2: 16 fresh 429 refusals leave all slots free after 120 seconds, but retry refusal stays uncertain', async () => {
+  let phase = 'refuse';
+  const b = await pendingBrowser(options => phase === 'accept' ? receipt(options) :
+    phase === 'lost' ? missingReply() : refusal());
+  for (let i=0; i<16; i++) await send(b, syntheticUrl(i));
+  for (let i=0; i<40; i++) await b.timer();
+  assert.equal(addPosts(b).length,16);
+  assert.equal(pendingKeys(b).length,0);
+  assert.equal(b.element('message').textContent,b.run('t("pendingRefused")'));
+  assert.equal(b.element('url').value,syntheticUrl(15));
+  phase='lost';
+  await send(b,syntheticUrl(16));
+  const keys=pendingKeys(b);
+  assert.equal(keys.length,1);
+  phase='refuse';
+  await send(b,syntheticUrl(16));
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.equal(addPosts(b).at(-1).options.headers['Idempotency-Key'],keys[0]);
+  assert.match(rowText(pendingRows(b)[0]),/Outcome unknown/);
+  phase='accept';
+  await send(b,syntheticUrl(17));
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.equal(addPosts(b).length,19);
+});
+
+test('R2: 16 lost confirmations, 25h, 401, pair, 410, cancel and clear one attempt without a write', async () => {
+  let phase='lost';
+  const b = await pendingBrowser(options => phase === 'lost' ? missingReply() :
+    phase === 'expired' ? json({error:'idempotency-expired'},410) : receipt(options));
+  for (let i=0; i<16; i++) {
+    await send(b,syntheticUrl(i));
+    b.state.time += 60_000;
+  }
+  const keys=pendingKeys(b);
+  assert.equal(new Set(keys).size,16);
+  const draft=syntheticUrl(17);
+  await send(b,draft);
+  assert.equal(addPosts(b).length,16);
+  assert.equal(b.element('url').value,draft);
+  assert.equal(b.element('message').textContent,b.run('t("pendingFull")'));
+  assert.equal(b.element('pendingPanel').hidden,false);
+  assert.match(b.element('pendingHeading').textContent,/16\s*\/\s*16/);
+  assert.equal(pendingRows(b).length,16);
+  const list=rowText(b.element('pendingList'));
+  assert.match(list,/#6/);
+  assert.match(list,/\d+:\d+/);
+  assert.doesNotMatch(list,/sensitive-id|token|private-|https|youtu\.be/);
+  assert.ok(keys.every(key=>!list.includes(key)));
+  assert.equal(b.writes.length,0);
+
+  b.state.time+=25*60*60*1000;
+  b.state.authenticated=false;
+  await b.poll();
+  assert.equal(b.element('dashboard').hidden,true);
+  assert.equal(b.element('pendingPanel').hidden,true);
+  assert.equal(pendingRows(b).length,0);
+  assert.deepEqual(pendingKeys(b),keys);
+  await b.pair();
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.equal(addPosts(b).length,16);
+
+  const prompts=[];
+  b.state.confirm=text=>{prompts.push(text);return false;};
+  await pendingButton(b,5,'retry').listeners.click();
+  assert.equal(addPosts(b).length,16);
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.match(prompts.at(-1),/same PC and profile/);
+  phase='expired';
+  b.state.confirm=()=>true;
+  await pendingButton(b,5,'retry').listeners.click();
+  assert.equal(addPosts(b).length,17);
+  assert.equal(addPosts(b)[16].options.headers['Idempotency-Key'],keys[5]);
+  assert.equal(addPosts(b)[16].options.body,addPosts(b)[5].options.body);
+  assert.match(rowText(pendingRows(b)[5]),/expired.*unknown.*queue.*History/i);
+  assert.equal(pendingRows(b)[5].children.some(node=>node.textContent==='Retry'),false);
+  assert.deepEqual(pendingKeys(b),keys);
+  const before=b.state.requests.length;
+  b.state.confirm=text=>{prompts.push(text);return false;};
+  const clear=pendingButton(b,5,'pendingRelease');
+  clear.listeners.click();
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.match(prompts.at(-1),/duplicate/);
+  assert.ok(prompts.every(text=>!/(private-|token|sensitive-id)/.test(text)));
+  b.state.confirm=()=>true;
+  clear.listeners.click();
+  clear.listeners.click();
+  assert.equal(b.state.requests.length,before);
+  assert.deepEqual(pendingKeys(b),keys.filter((_,i)=>i!==5));
+  assert.equal(b.element('url').value,draft);
+  assert.doesNotMatch(b.element('message').textContent,/Added to queue/);
+  await b.poll();
+  assert.equal(addPosts(b).length,17);
+  phase='accept';
+  await b.element('addForm').listeners.submit({preventDefault(){}});
+  assert.equal(addPosts(b).length,18);
+  assert.equal(JSON.parse(addPosts(b)[17].options.body).url,draft);
+  assert.ok(!keys.includes(addPosts(b)[17].options.headers['Idempotency-Key']));
+  assert.deepEqual(pendingKeys(b),keys.filter((_,i)=>i!==5));
+  await b.element('logout').listeners.click();
+  assert.deepEqual(pendingKeys(b),[]);
+  assert.equal(pendingRows(b).length,0);
+  assert.equal(b.element('url').value,'');
+});
+
+test('R2: revalidate origin, secure context and queue.add permission before disclosing a previous body', async () => {
+  for (const change of ['origin','context','permission','revoked','offline','denied']) {
+    const b=await pendingBrowser(missingReply);
+    await send(b,syntheticUrl(0));
+    const keys=pendingKeys(b);
+    if(change==='origin')b.run('location.origin="https://127.0.0.1:9414"');
+    if(change==='context')b.run('isSecureContext=false');
+    if(change==='permission')b.state.capabilities=features;
+    if(change==='revoked')b.state.authenticated=false;
+    if(change==='offline')b.listeners.offline();
+    if(change==='denied')b.state.intercept=r=>r.route==='/api/v1/status'&&json({},403);
+    await send(b,syntheticUrl(0));
+    assert.equal(addPosts(b).length,1,change);
+    assert.deepEqual(pendingKeys(b),keys);
+    if(change==='revoked'||change==='denied')assert.equal(b.element('dashboard').hidden,true);
+  }
+});
+
+test('R2: double retry sends exactly the immutable selection and does not erase another URL or command', async () => {
+  let accept=false;
+  const b=await pendingBrowser(options=>accept?receipt(options):missingReply());
+  b.element('quality').value='720';
+  await send(b,syntheticUrl(0));
+  b.element('quality').value='360';
+  await send(b,syntheticUrl(1));
+  const keys=pendingKeys(b);
+  const retry=pendingButton(b,0,'retry');
+  b.element('url').value=syntheticUrl(2);
+  accept=true;
+  const first=retry.listeners.click();
+  const second=retry.listeners.click();
+  await Promise.all([first,second]);
+  await retry.listeners.click();
+  const posts=addPosts(b);
+  assert.equal(posts.length,3);
+  assert.equal(posts[2].options.body,posts[0].options.body);
+  assert.equal(posts[2].options.headers['Idempotency-Key'],keys[0]);
+  assert.deepEqual(pendingKeys(b),[keys[1]]);
+  assert.equal(b.element('url').value,syntheticUrl(2));
+  assert.equal(b.element('quality').value,'360');
+  assert.match(b.element('message').textContent,/Added to queue \(1\)/);
+});
+
+test('R2: late replies after reconnection cannot remove a new command or hold the submit lock', async () => {
+  let release;
+  const b=await pendingBrowser(options=>release?missingReply():new Promise(resolve=>{release=()=>resolve(receipt(options));}));
+  const old=send(b,syntheticUrl(1));
+  await tick();
+  b.listeners.offline();
+  b.listeners.online();
+  await tick();
+  await send(b,syntheticUrl(2));
+  release();
+  await old;
+  assert.equal(addPosts(b).length,2);
+  assert.equal(pendingKeys(b).length,2);
+  assert.equal(b.element('url').value,syntheticUrl(2));
+  assert.equal(b.writes.length,0);
+});
+
+test('R2: after 120 seconds a stalled POST releases only the UI lock, keeping its ID despite a late reply', async () => {
+  let release;
+  const b=await timedBrowser({capabilities:[...features,'queue.add'],intercept:r=>{
+    if(r.route!=='/api/v1/queue/add')return;
+    if(release)return receipt(r.options);
+    return new Promise(resolve=>{release=()=>resolve(receipt(r.options));});
+  }});
+  const pending=send(b,syntheticUrl(1));
+  await tick();
+  const keys=pendingKeys(b);
+  for(let i=0;i<39;i++)await b.step();
+  assert.equal(b.run('adding'),true);
+  assert.equal(b.run('connected'),true);
+  await b.step();
+  const unlocked=!b.run('adding');
+  const sent=addPosts(b).length;
+  release();
+  await pending;
+  assert.equal(unlocked,true);
+  assert.equal(sent,1);
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.equal(b.run('admissionNotice'),null);
+  assert.equal(b.element('url').value,syntheticUrl(1));
+  await pendingButton(b,0,'retry').listeners.click();
+  assert.equal(addPosts(b).length,2);
+  assert.equal(addPosts(b)[1].options.headers['Idempotency-Key'],keys[0]);
+  assert.deepEqual(pendingKeys(b),[]);
+  assert.equal(b.element('url').value,'');
+});
+
+test('R2: ambiguous 429 metadata or a transport exception with status 429 cannot free a key',async()=>{
+  for(const respond of [()=>json({error:'unknown-host'},429),()=>Promise.reject({status:429})]){
+    const b=await pendingBrowser(respond);
+    await send(b,syntheticUrl(1));
+    assert.equal(pendingKeys(b).length,1);
+    assert.equal(b.element('url').value,syntheticUrl(1));
+  }
+});
+
+test('R2: legacy requests without an idempotency key retain their original submit lock until completion',async()=>{
+  let release,posts=0;
+  const b=await browser({versions:null,intercept:r=>{
+    if(r.route!=='/api/queue/add')return;
+    if(++posts>1)return json({added:1,duplicatesSkipped:0});
+    return new Promise(resolve=>{release=()=>resolve(json({added:1,duplicatesSkipped:0}));});
+  }});
+  const original=send(b,syntheticUrl(1));
+  await tick();
+  b.listeners.offline();
+  b.listeners.online();
+  await tick();
+  await send(b,syntheticUrl(2));
+  release();
+  await original;
+  assert.equal(posts,1);
+  assert.equal(b.element('url').value,syntheticUrl(2));
+  assert.equal(b.run('adding'),false);
+  assert.deepEqual(pendingKeys(b),[]);
+});
+
+test('R2: only a first explicit preset refusal is final, never a conflicting key or a retry',async()=>{
+  let outcome='presetUnavailable';
+  const b=await pendingBrowser(()=>outcome?json({error:outcome},409):missingReply());
+  b.element('namedPreset').value='12345678-1234-1234-1234-123456789012';
+  await send(b,syntheticUrl(1));
+  assert.equal(b.element('message').textContent,b.run('t("presetUnavailable")'));
+  assert.equal(b.element('url').value,syntheticUrl(1));
+  assert.equal(pendingKeys(b).length,0);
+  outcome='idempotency-conflict';
+  await send(b,syntheticUrl(2));
+  assert.equal(pendingKeys(b).length,1);
+  outcome=null;
+  await send(b,syntheticUrl(3));
+  const keys=pendingKeys(b);
+  assert.equal(keys.length,2);
+  outcome='presetUnavailable';
+  await send(b,syntheticUrl(3));
+  assert.deepEqual(pendingKeys(b),keys);
+  assert.equal(addPosts(b).at(-1).options.headers['Idempotency-Key'],keys[1]);
+  assert.equal(b.element('message').textContent,b.run('t("pendingUnknown")'));
 });

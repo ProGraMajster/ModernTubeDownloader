@@ -9,11 +9,11 @@ namespace ModernTubeDownloader.Tests;
 
 public sealed class DownloadArtifactPublisherTests
 {
-    [Fact]
+    [OptInFact("MTD_STAGE3D_SECOND_VOLUME")]
     [Trait("Fixture", "Stage3DSecondVolume")]
     public async Task PublishesVerifiedCopyAcrossLocalVolumes()
     {
-        if (Environment.GetEnvironmentVariable("MTD_STAGE3D_SECOND_VOLUME") is not { Length: > 0 } destinationRoot) return;
+        var destinationRoot = OptInFactAttribute.Require("MTD_STAGE3D_SECOND_VOLUME");
         using var token = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var source = Directory.CreateTempSubdirectory("mtd-volume-source-").FullName;
         var destination = Path.GetFullPath(Path.Combine(destinationRoot, $"mtd-volume-fixture-{Guid.NewGuid():N}"));

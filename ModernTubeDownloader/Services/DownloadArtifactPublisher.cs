@@ -139,6 +139,7 @@ internal sealed partial class DownloadArtifactPublisher(AppPaths paths, QueueSto
                 ? PublicationBinding(item) : null);
         await SaveAsync(path, journal, token).ConfigureAwait(false);
         DownloadRecoveryCheckpoint.Reach(DownloadRecoveryPoint.JournalSaved);
+        if (OnJournalSaved is not null) await OnJournalSaved().ConfigureAwait(false);
         return await CompleteAsync(path, journal, token).ConfigureAwait(false);
     }
 

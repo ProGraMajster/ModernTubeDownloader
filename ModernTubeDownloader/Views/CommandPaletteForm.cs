@@ -1,5 +1,9 @@
 using ModernFormsNext;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Point = System.Drawing.Point;
+using Rectangle = System.Drawing.Rectangle;
+using Size = System.Drawing.Size;
 using ModernTubeDownloader.Infrastructure;
 using ModernTubeDownloader.Services;
 using ModernTubeDownloader.Theming;
@@ -15,10 +19,14 @@ internal sealed class CommandPaletteForm : Form
 {
     private readonly AppServices services;
     private readonly Func<string, IReadOnlyList<PaletteItem>> lookup;
-    private readonly Panel content = new() { Dock = DockStyle.Fill };
+    private readonly AppScrollPanel content = new() { Dock = DockStyle.Fill };
     private readonly TextBox search = new AppThemeTextBox { AccessibleAutomationId = "CommandPaletteSearch" };
     private readonly ListBox results = new() { AccessibleAutomationId = "CommandPaletteResults" };
-    private readonly Label status = AppUi.Muted();
+    private readonly TextBox status = new AppThemeTextBox
+    {
+        AccessibleAutomationId = "CommandPaletteSelection", MultiLine = true, ReadOnly = true,
+        ScrollBars = ScrollBars.Vertical, TextAlign = ContentAlignment.TopLeft
+    };
     private readonly AppVectorIcon selectedIcon = new(AppIconKind.ChevronRight, 20, AppThemeTokens.Accent)
         { AccessibilityView = ModernFormsNext.Accessibility.AccessibilityView.Hidden };
     private readonly Button action = new() { AccessibleAutomationId = "CommandPaletteOpen" };
@@ -29,6 +37,7 @@ internal sealed class CommandPaletteForm : Form
     private int layoutPasses;
     private long lastLayoutReport;
     private bool shownOnce;
+    private bool placing;
 
     internal PaletteItem? Chosen { get; private set; }
 
@@ -44,7 +53,7 @@ internal sealed class CommandPaletteForm : Form
         AllowMaximize = false;
         AllowMinimize = false;
         Resizeable = false;
-        ClientSize = new(560, 390);
+        ClientSize = PreferredViewport();
         AccessibilityObject.AutomationId = "CommandPaletteWindow";
         AppWindowLifetime.Attach(this);
         AppUi.BindBackground(content);
@@ -53,24 +62,32 @@ internal sealed class CommandPaletteForm : Form
         results.AccessibleName = title;
         action.Text = text["Common.Select"];
         close.Text = text["Common.Close"];
-        status.Multiline = true;
         AppUi.Input(search);
         AppUi.Input(results);
+        AppUi.Input(status);
         AppUi.Primary(action); AppUi.Secondary(close);
         AppTypography.Bind(results, 11);
         content.Controls.AddRange([search, results, selectedIcon, status, action, close]);
         content.SizeChanged += (_, _) => Arrange();
         Controls.Add(content);
-        AppTypography.RegisterLayout(content, Arrange);
+        AppTypography.RegisterLayout(content, () =>
+        {
+            if (shownOnce) Place(this, center: false);
+            Arrange();
+        });
         Arrange();
         Shown += (_, _) =>
         {
             shownOnce = true;
+            Place(this, center: false);
             search.Select();
             ReportLayout();
         };
+        LocationChanged += (_, _) => { if (shownOnce) Place(this, center: false); };
         DpiChanged += (_, _) =>
         {
+            if (shownOnce) Place(this, center: false);
+            Arrange();
             if (shownOnce && Stopwatch.GetElapsedTime(lastLayoutReport) >= TimeSpan.FromSeconds(1))
                 ReportLayout();
         };
@@ -90,11 +107,71 @@ internal sealed class CommandPaletteForm : Form
     internal void CenterOn(Form owner)
     {
         StartPosition = FormStartPosition.Manual;
-        // The owner already has its monitor's transform. A newly created dialog
-        // can still report the scale of the other monitor before it is shown.
-        Location = owner.PointToScreen(new((owner.Size.Width - Size.Width) / 2,
-            (owner.Size.Height - Size.Height) / 2));
+        Place(owner, center: true);
     }
+
+    private static Size PreferredViewport() => new(560 + AppTypography.TextHeight(180) - 180,
+        390 + AppTypography.TextHeight(220) - 220);
+
+    private void Place(Form anchor, bool center)
+    {
+        if (placing) return;
+        placing = true;
+        try
+        {
+            // Screen coordinates are physical pixels. Use the owner's monitor until our own
+            // HWND exists, then use the current one on every DPI or monitor transition.
+            var monitor = NativeWorkArea(anchor);
+            if (monitor is null && !center) return;
+            var frame = new Size(Math.Max(0, Size.Width - ClientSize.Width), Math.Max(0, Size.Height - ClientSize.Height));
+            var available = monitor?.ClientLimit(frame) ?? anchor.ClientSize;
+            var desired = PreferredViewport();
+            var size = new Size(Math.Clamp(available.Width, 1, desired.Width), Math.Clamp(available.Height, 1, desired.Height));
+            if (ClientSize != size) ClientSize = size;
+            var location = center
+                ? anchor.PointToScreen(new((anchor.Size.Width - Size.Width) / 2, (anchor.Size.Height - Size.Height) / 2))
+                : Location;
+            if (monitor is { } target) location = target.Constrain(location, Size);
+            if (Location != location) Location = location;
+        }
+        finally { placing = false; }
+    }
+
+    internal readonly record struct WorkArea(Rectangle Pixels, double Scale)
+    {
+        internal Size ClientLimit(Size frame) => new(
+            Math.Max(1, (int)(Pixels.Width / Scale) - frame.Width),
+            Math.Max(1, (int)(Pixels.Height / Scale) - frame.Height));
+
+        internal Point Constrain(Point origin, Size window)
+        {
+            var right = Pixels.Right - (int)Math.Ceiling(window.Width * Scale);
+            var bottom = Pixels.Bottom - (int)Math.Ceiling(window.Height * Scale);
+            return new(Math.Clamp(origin.X, Pixels.Left, Math.Max(Pixels.Left, right)),
+                Math.Clamp(origin.Y, Pixels.Top, Math.Max(Pixels.Top, bottom)));
+        }
+    }
+
+    private static WorkArea? NativeWorkArea(Form window)
+    {
+        if (!OperatingSystem.IsWindows() || window.PlatformHandle.HandleDescriptor != "HWND") return null;
+        var handle = window.PlatformHandle.Handle;
+        var monitor = MonitorFromWindow(handle, 2); // MONITOR_DEFAULTTONEAREST
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var dpi = GetDpiForWindow(handle);
+        if (monitor == IntPtr.Zero || dpi == 0 || !GetMonitorInfoW(monitor, ref info)) return null;
+        return new WorkArea(Rectangle.FromLTRB(info.WorkLeft, info.WorkTop, info.WorkRight, info.WorkBottom), dpi / 96d);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        internal int Size, Left, Top, Right, Bottom, WorkLeft, WorkTop, WorkRight, WorkBottom, Flags;
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
 
     protected override void OnLoad(EventArgs e)
     {
@@ -146,7 +223,19 @@ internal sealed class CommandPaletteForm : Form
         var item = index >= 0 && index < shown.Count ? shown[index] : null;
         action.Enabled = selectedIcon.Visible = item is not null;
         if (item is not null) selectedIcon.SetKind(item.Icon);
-        status.Text = item is null ? services.Localization["CommandPalette.Empty"] : $"{item.Name}  ·  {item.Aliases}";
+        status.Text = status.AccessibleName = item is null ? services.Localization["CommandPalette.Empty"] : $"{item.Name}  ·  {item.Aliases}";
+        status.SelectionStart = status.SelectionEnd = 0;
+        status.ScrollToCaret();
+        KeepSelectionVisible();
+    }
+
+    private void KeepSelectionVisible()
+    {
+        var index = results.SelectedIndex;
+        if (index < 0 || index >= results.Items.Count) return;
+        var count = Math.Max(1, results.VisibleItemCount);
+        if (index < results.FirstVisibleIndex) results.FirstVisibleIndex = index;
+        else if (index >= results.FirstVisibleIndex + count) results.FirstVisibleIndex = index - count + 1;
     }
 
     private void Move(int direction)
@@ -167,18 +256,28 @@ internal sealed class CommandPaletteForm : Form
     private void Arrange()
     {
         var started = Stopwatch.GetTimestamp();
-        var width = Math.Max(1, content.Width - 32);
-        var line = AppTypography.TextHeight(36);
-        results.ItemHeight = AppTypography.TextHeight(34);
-        search.SetBounds(16, 14, width, line);
-        var footer = Math.Max(search.Bottom + 3 * line, content.Height - line - 14);
-        var resultHeight = Math.Max(1, footer - search.Bottom - line - 16);
-        results.SetBounds(16, search.Bottom + 8, width, resultHeight);
-        status.SetBounds(46, results.Bottom + 6, Math.Max(1, width - 30), line);
-        selectedIcon.SetBounds(18, status.Top + (line - 20) / 2, 20, 20);
-        var buttonWidth = Math.Max(1, width / 4);
-        action.SetBounds(16, footer, buttonWidth, line);
+        // Grow glyph space, not the surrounding padding. Even a forced 560 x 390 viewport
+        // retains three complete rows at 200% text. Very short work areas can scroll the panel too.
+        var line = Math.Max(36, AppTypography.TextHeight(22) + 10);
+        var row = Math.Max(34, AppTypography.TextHeight(21) + 7);
+        var description = AppTypography.TextHeight(36);
+        const int margin = 14, gap = 5;
+        var chrome = 2 * margin + 3 * gap + 2 * line + description;
+        var scroll = content.Height < chrome + 2 * row;
+        if (content.AutoScroll != scroll) content.AutoScroll = scroll;
+        var origin = content.DisplayRectangle.Location;
+        var width = Math.Max(1, content.ClientSize.Width - 32 - (scroll ? 20 : 0));
+        var left = origin.X + 16;
+        search.SetBounds(left, origin.Y + margin, width, line);
+        results.ItemHeight = row;
+        results.SetBounds(left, search.Bottom + gap, width, Math.Max(2 * row, content.Height - chrome));
+        status.SetBounds(left + 30, results.Bottom + gap, Math.Max(1, width - 30), description);
+        selectedIcon.SetBounds(left + 2, status.Top + (description - 20) / 2, 20, 20);
+        var footer = status.Bottom + gap;
+        var buttonWidth = Math.Max(1, (width - 8) / 2);
+        action.SetBounds(left, footer, buttonWidth, line);
         close.SetBounds(action.Right + 8, footer, buttonWidth, line);
+        KeepSelectionVisible();
         layoutPasses++;
         layoutMs += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
